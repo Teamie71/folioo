@@ -4,7 +4,7 @@ import { text, vars } from '@folioo/bud-tokens';
 
 export function RecommendationMajorStepMobile() {
   return (
-    <div className='min-h-[calc(100dvh-52px)] bg-white pb-[2rem]'>
+    <div className='min-h-[calc(100dvh-52px)] pb-[2rem]'>
       <div className='px-[1rem]'>
         <div className='pt-[0.75rem]'>
           {/* <RecommendationMobileProgressBar currentStep={1} /> */}

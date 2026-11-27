@@ -1,14 +1,11 @@
 'use client';
 
-import { text, vars } from '@folioo/bud-tokens';
+import { text } from '@folioo/bud-tokens';
 import { RecommendationLandingIllustration } from '../shared/RecommendationLandingIllustration';
 
 export function RecommendationLandingMobile() {
   return (
-    <div
-      className='flex min-h-[calc(100dvh-52px)] w-full flex-col items-center px-[1rem] pt-[5rem]'
-      style={{ background: vars.color.bg.default }}
-    >
+    <div className='flex min-h-[calc(100dvh-52px)] w-full flex-col items-center px-[1rem] pt-[5rem]'>
       <div className='flex w-full max-w-[17.3125rem] flex-col items-center gap-[1.75rem]'>
         <div className='flex w-full flex-col items-center gap-[1rem] text-center'>
           <p className={text.body.body2.semibold}>

@@ -5,7 +5,7 @@ import { text, vars } from '@folioo/bud-tokens';
 
 export function RecommendationMajorStep() {
   return (
-    <div className='min-h-[100dvh] bg-white'>
+    <div className='min-h-[100dvh]'>
       <div className='mx-auto w-[66rem]'>
         <div className='pt-[1.75rem] pb-[1.25rem]'>
           <RecommendationTestHeader />
