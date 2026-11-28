@@ -3,46 +3,9 @@
 import { text, vars } from '@folioo/bud-tokens';
 
 export function RecommendationValuesStepMobile() {
-  // const {
-  //   question,
-  //   selected,
-  //   isFirstQuestion,
-  //   isLoading,
-  //   error,
-  //   select,
-  //   goBack,
-  //   retry,
-  // } = useValueBalanceGame();
-
-  // if (isLoading || !question) {
-  //   if (error && !isLoading) {
-  //     return (
-  //       <div className='min-h-[calc(100dvh-52px)] bg-white pb-[2rem]'>
-  //         <div className='px-[1rem] pt-[0.75rem]'>
-  //           <RecommendationMobileProgressBar currentStep={3} />
-  //           <div className='mt-[1.5rem] flex flex-col gap-[0.75rem]'>
-  //             <p className='typo-b2 text-gray9'>{error}</p>
-  //             <button
-  //               type='button'
-  //               onClick={() => void retry()}
-  //               className='typo-b2 text-main w-fit underline'
-  //             >
-  //               다시 시도
-  //             </button>
-  //           </div>
-  //         </div>
-  //       </div>
-  //     );
-  //   }
-
-  //   return null;
-  // }
-
   return (
     <div className='min-h-[calc(100dvh-52px)] bg-white pb-[2rem]'>
       <div className='px-[1rem] pt-[0.75rem]'>
-        {/* <RecommendationMobileProgressBar currentStep={3} /> */}
-
         <div className='mt-[1.5rem] flex flex-col items-center gap-[1.75rem]'>
           <div className='flex w-full flex-col gap-[0.25rem]'>
             <h2 className={text.header.h4}>
@@ -61,43 +24,7 @@ export function RecommendationValuesStepMobile() {
           </p>
         </div>
 
-        {/* {error ? (
-          <p className='typo-c2 mt-[1rem] text-red-500'>{error}</p>
-        ) : null} */}
-
-        <div className='mt-[1.75rem]'>
-          {/* <RecommendationValueQuestionTransition
-            question={question}
-            selected={selected}
-            onSelect={select}
-            axis='x'
-            className='flex w-full flex-col gap-[1.125rem]'
-          >
-            {(panel, selectChoice) => (
-              <>
-                <RecommendationBalanceCard
-                  variant='mobile'
-                  text={panel.question.left.card}
-                  selected={panel.selected === 'left'}
-                  onClick={() => selectChoice('left')}
-                />
-                <RecommendationBalanceCard
-                  variant='mobile'
-                  text={panel.question.right.card}
-                  selected={panel.selected === 'right'}
-                  onClick={() => selectChoice('right')}
-                />
-              </>
-            )}
-          </RecommendationValueQuestionTransition>
-        </div> */}
-        </div>
-
-        {/* {!isFirstQuestion && (
-        <div className='mt-[2rem] px-[1rem]'>
-          <RecommendationPrevButton onClick={goBack} />
-        </div>
-      )} */}
+        <div className='mt-[1.75rem]'></div>
       </div>
     </div>
   );

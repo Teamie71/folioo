@@ -6,9 +6,7 @@ export function RecommendationMajorStepMobile() {
   return (
     <div className='min-h-[calc(100dvh-52px)] pb-[2rem]'>
       <div className='px-[1rem]'>
-        <div className='pt-[0.75rem]'>
-          {/* <RecommendationMobileProgressBar currentStep={1} /> */}
-        </div>
+        <div className='pt-[0.75rem]'></div>
 
         <h2 style={{ marginTop: '1.5rem' }} className={text.header.h4}>
           전공이 무엇인가요?
@@ -28,32 +26,11 @@ export function RecommendationMajorStepMobile() {
             className='flex flex-col items-start gap-y-[0.75rem]'
             role='group'
             aria-label='전공 선택'
-          >
-            {/* {RECOMMENDATION_MAJOR_MOBILE_ROWS.map((row) => (
-              <div
-                key={row.join('-')}
-                className='flex flex-nowrap items-start gap-[0.625rem]'
-              >
-                {row.map((majorId) => {
-                  const major = majorById.get(majorId);
-                  if (!major) return null;
-
-                  return (
-                    <RecommendationMajorChipItem
-                      key={major.id}
-                      major={major}
-                      selected={selected === major.id}
-                      onSelect={setMajorId}
-                    />
-                  );
-                })}
-              </div>
-            ))} */}
-          </div>
+          ></div>
         </div>
       </div>
 
-      <div className='mt-[2rem]'>{/* 버튼 컴포넌트 */}</div>
+      <div className='mt-[2rem]'></div>
     </div>
   );
 }

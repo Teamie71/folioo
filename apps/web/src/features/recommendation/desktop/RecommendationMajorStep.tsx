@@ -24,38 +24,7 @@ export function RecommendationMajorStep() {
             </p>
           </div>
 
-          {/* <ToggleGroup
-            type='single'
-            value={selected}
-            onValueChange={(value) => {
-              if (!value) return;
-              setMajorId(value);
-            }}
-            className='mt-[1.5rem] flex max-w-[26.8125rem] flex-col items-start gap-y-[0.75rem]'
-          >
-            {anyMajor && (
-              <ToggleGroupItem
-                key={anyMajor.id}
-                value={anyMajor.id}
-                className={MAJOR_CHIP_CLS}
-              >
-                <MajorChipLabel label={anyMajor.label} />
-              </ToggleGroupItem>
-            )}
-            <div className='flex flex-wrap items-start justify-start gap-x-[0.625rem] gap-y-[0.75rem]'>
-              {otherMajors.map((major) => (
-                <ToggleGroupItem
-                  key={major.id}
-                  value={major.id}
-                  className={MAJOR_CHIP_CLS}
-                >
-                  <MajorChipLabel label={major.label} />
-                </ToggleGroupItem>
-              ))}
-            </div>
-          </ToggleGroup> */}
-
-          <div className='mt-[3.75rem]'>{/* 버튼 컴포넌트 */}</div>
+          <div className='mt-[3.75rem]'></div>
         </div>
       </div>
     </div>
