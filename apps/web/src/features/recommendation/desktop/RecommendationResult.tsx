@@ -1,10 +1,13 @@
 'use client';
 
 import { ShareIcon } from '@/components/icons';
+
 import { Icon } from '@/components/ui/icon';
 import { text, vars } from '@folioo/bud-tokens';
 
-export function RecommendationResult() {
+import { RecommendationShareBanner } from '../shared/RecommendationShareBanner';
+
+export function RecommendationResult({ isShare }: { isShare: boolean }) {
   return (
     <div className='min-h-[100dvh] pb-[6.25rem]'>
       <div className='mx-auto w-[64rem]'>
@@ -19,6 +22,8 @@ export function RecommendationResult() {
             직무 찾기 결과
           </h1>
         </header>
+
+        {isShare && <RecommendationShareBanner />}
 
         <div className='mx-auto w-[46.625rem]'>
           <p style={{ marginTop: '1.25rem' }} className={text.body.body2.bold}>

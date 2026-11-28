@@ -4,10 +4,14 @@ import { ShareIcon } from '@/components/icons';
 import { Icon } from '@/components/ui/icon';
 import { text, vars } from '@folioo/bud-tokens';
 
-export function RecommendationResultMobile() {
+import { RecommendationShareBanner } from '../shared/RecommendationShareBanner';
+
+export function RecommendationResultMobile({ isShare }: { isShare: boolean }) {
   return (
     <div className='min-h-[calc(100dvh-52px)] pb-[2.5rem]'>
-      <div className='px-[1rem] pt-[0.75rem]'>
+      {isShare && <RecommendationShareBanner />}
+
+      <div className={`px-[1rem] ${isShare ? 'pt-[1.25rem]' : 'pt-[0.75rem]'}`}>
         <p className={text.body.body2.semibold}>USERNAME 님은...</p>
 
         <h2
