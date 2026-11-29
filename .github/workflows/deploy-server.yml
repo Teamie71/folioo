@@ -1,0 +1,209 @@
+name: Deploy Server
+
+on:
+  push:
+    branches: [dev, main]
+    paths:
+      - 'apps/server/**'
+      - '.github/workflows/deploy-server.yml'
+  workflow_dispatch:
+    inputs:
+      target:
+        description: '배포 대상 (prod는 main, dev는 dev 브랜치에서만 실행 가능)'
+        type: choice
+        options: [test, dev, prod]
+        default: test
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-server-${{ inputs.target || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  REGION: asia-northeast3
+  DOCKER_IMAGE: asia-northeast3-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/folioo-docker/folioo-server
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      target: ${{ steps.target.outputs.target }}
+      image_tag: ${{ steps.target.outputs.image_tag }}
+      migrate: ${{ steps.target.outputs.migrate }}
+    steps:
+      - name: Resolve deploy target
+        id: target
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TARGET: ${{ inputs.target }}
+          REF: ${{ github.ref }}
+        run: |
+          if [[ "$EVENT_NAME" == workflow_dispatch ]]; then
+            TARGET="$INPUT_TARGET"
+          elif [[ "$REF" == refs/heads/main ]]; then
+            TARGET=prod
+          else
+            TARGET=dev
+          fi
+
+          if [[ "$TARGET" == prod && "$REF" != refs/heads/main ]]; then
+            echo "::error::prod는 main 브랜치에서만 배포할 수 있습니다 (현재 $REF)"
+            exit 1
+          fi
+          if [[ "$TARGET" == dev && "$REF" != refs/heads/dev ]]; then
+            echo "::error::dev는 dev 브랜치에서만 배포할 수 있습니다 (현재 $REF)"
+            exit 1
+          fi
+
+          case "$TARGET" in
+            prod) IMAGE_TAG='latest'; MIGRATE='true' ;;
+            dev) IMAGE_TAG='dev'; MIGRATE='true' ;;
+            test) IMAGE_TAG='test'; MIGRATE='false' ;;
+          esac
+
+          {
+            echo "target=$TARGET"
+            echo "image_tag=$IMAGE_TAG"
+            echo "migrate=$MIGRATE"
+          } >> "$GITHUB_OUTPUT"
+          echo "target=$TARGET image_tag=$IMAGE_TAG migrate=$MIGRATE"
+
+  build:
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Check runtime config exists
+        run: gcloud secrets describe "folioo-${{ needs.resolve.outputs.target }}-config" --format='value(name)'
+
+      - name: Authenticate to Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push image
+        uses: docker/build-push-action@v5
+        with:
+          context: apps/server
+          push: true
+          tags: |
+            ${{ env.DOCKER_IMAGE }}:${{ needs.resolve.outputs.image_tag }}
+            ${{ env.DOCKER_IMAGE }}:${{ github.sha }}
+          cache-from: type=gha,scope=server
+          cache-to: type=gha,mode=max,scope=server
+
+  migrate:
+    needs: [resolve, build]
+    if: needs.resolve.outputs.migrate == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ needs.resolve.outputs.target }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 2.75.0
+
+      - name: Apply Supabase migrations
+        working-directory: apps/server
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [[ -z "$DB_URL" ]]; then
+            echo "::error::SUPABASE_DB_URL secret is missing in this environment"
+            exit 1
+          fi
+          if printf '%s' "$DB_URL" | grep -q ':6543'; then
+            echo "::error::SUPABASE_DB_URL points to transaction pooler port 6543. Use session mode 5432."
+            exit 1
+          fi
+          supabase db push --db-url "$DB_URL"
+
+  deploy:
+    needs: [resolve, build, migrate]
+    if: always() && needs.build.result == 'success' && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ needs.resolve.outputs.target }}
+    env:
+      TARGET: ${{ needs.resolve.outputs.target }}
+      IMAGE_TAG: ${{ needs.resolve.outputs.image_tag }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+          service_account: ${{ secrets.WIF_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ secrets.GCP_PROJECT_ID }}
+
+      - name: Resolve target VM
+        run: |
+          if [[ "$TARGET" == test ]]; then
+            echo "GCE_NAME=folioo-test-server" >> "$GITHUB_ENV"
+            echo "GCE_ZONE=${REGION}-a" >> "$GITHUB_ENV"
+          else
+            gcloud storage cp "gs://${{ secrets.TF_STATE_BUCKET }}/deploy-config.json" /tmp/deploy-config.json
+            echo "GCE_NAME=$(jq -r ".${TARGET}_gce_name" /tmp/deploy-config.json)" >> "$GITHUB_ENV"
+            echo "GCE_ZONE=$(jq -r ".${TARGET}_gce_zone" /tmp/deploy-config.json)" >> "$GITHUB_ENV"
+          fi
+
+      - name: Write env file from Secret Manager
+        run: |
+          umask 077
+          gcloud secrets versions access latest --secret="folioo-${TARGET}-config" \
+            | jq -r 'to_entries[] | "\(.key | ascii_upcase)=\(.value)"' > ".env.${TARGET}"
+
+      - name: Copy deploy files to VM
+        run: |
+          gcloud compute ssh "$GCE_NAME" --zone="$GCE_ZONE" --tunnel-through-iap --quiet \
+            --command='sudo mkdir -p /home/folioo'
+          gcloud compute scp ".env.${TARGET}" \
+            apps/server/docker-compose.infra.yml \
+            "apps/server/docker-compose.${TARGET}.yml" \
+            apps/server/scripts/deploy-blue-green.sh \
+            "$GCE_NAME:~" --zone="$GCE_ZONE" --tunnel-through-iap --quiet
+          rm -f ".env.${TARGET}"
+
+      - name: Deploy (Blue-Green)
+        run: |
+          gcloud compute ssh "$GCE_NAME" --zone="$GCE_ZONE" --tunnel-through-iap --quiet --command="
+            set -e
+            sudo mv ~/.env.${TARGET} ~/docker-compose.infra.yml ~/docker-compose.${TARGET}.yml ~/deploy-blue-green.sh /home/folioo/
+            sudo chmod 600 /home/folioo/.env.${TARGET}
+            bash /home/folioo/deploy-blue-green.sh '${TARGET}' '${DOCKER_IMAGE}' '${IMAGE_TAG}'
+          "
