@@ -64,14 +64,12 @@ jobs:
             exit 0
           fi
 
-          if gcloud storage cp "gs://${{ secrets.TF_STATE_BUCKET }}/terraform.tfvars" terraform.tfvars; then
-            echo "has_tfvars=true" >> "$GITHUB_OUTPUT"
-            echo "Loaded terraform.tfvars from state bucket"
-            exit 0
+          if ! gcloud storage cp "gs://${{ secrets.TF_STATE_BUCKET }}/terraform.tfvars" terraform.tfvars; then
+            echo "::error::terraform.tfvars를 state 버킷에서 읽지 못했습니다. 객체 존재 여부와 배포 계정의 버킷 권한을 확인하세요."
+            exit 1
           fi
-
-          echo "terraform.tfvars not found in bucket; skipping non-PR Terraform plan/apply"
-          echo "has_tfvars=false" >> "$GITHUB_OUTPUT"
+          echo "has_tfvars=true" >> "$GITHUB_OUTPUT"
+          echo "Loaded terraform.tfvars from state bucket"
 
       - name: Terraform Format Check
         id: fmt
