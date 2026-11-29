@@ -37,7 +37,11 @@ service_container() {
   "${DC[@]}" ps --format json 2>/dev/null | jq -sr --arg service "$1" '.[] | select(.Service == $service) | .Name'
 }
 
-ACTIVE_SERVICE=$("${DC[@]}" ps --format json 2>/dev/null | jq -sr '.[].Service' | grep -E "^$TARGET-(blue|green)$" | head -1 || true)
+if ! RUNNING_SERVICES=$("${DC[@]}" ps --format json | jq -sr '.[].Service'); then
+  echo "Failed to read running services: aborting without touching slots"
+  exit 1
+fi
+ACTIVE_SERVICE=$(printf '%s\n' "$RUNNING_SERVICES" | grep -E "^$TARGET-(blue|green)$" | head -1 || true)
 case "$ACTIVE_SERVICE" in
   "$TARGET-blue") NEW_SLOT=green ;;
   *) NEW_SLOT=blue ;;
