@@ -94,19 +94,19 @@ Both secret payloads must keep the same key names used by Finders-style runtime 
 
 ```json
 {
-    "APP_PROFILE": "dev",
-    "SUPABASE_DB_URL": "postgresql://user:password@host:5432/postgres",
-    "KAKAO_CLIENT_ID": "kakao-client-id",
-    "KAKAO_CLIENT_SECRET": "kakao-client-secret",
-    "GOOGLE_CLIENT_ID": "google-client-id",
-    "GOOGLE_CLIENT_SECRET": "google-client-secret",
-    "GOOGLE_CALLBACK_URL": "https://dev-api.folioo.ai.kr/auth/google/callback",
-    "NAVER_CLIENT_ID": "naver-client-id",
-    "NAVER_CLIENT_SECRET": "naver-client-secret",
-    "NAVER_CALLBACK_URL": "https://dev-api.folioo.ai.kr/auth/naver/callback",
-    "JWT_SECRET_TOKEN": "jwt-access-secret",
-    "JWT_REFRESH_TOKEN": "jwt-refresh-secret",
-    "OAUTH_REFRESH_TOKEN_ENCRYPTION_KEY": "strong-oauth-token-encryption-key"
+  "APP_PROFILE": "dev",
+  "SUPABASE_DB_URL": "postgresql://user:password@host:5432/postgres",
+  "KAKAO_CLIENT_ID": "kakao-client-id",
+  "KAKAO_CLIENT_SECRET": "kakao-client-secret",
+  "GOOGLE_CLIENT_ID": "google-client-id",
+  "GOOGLE_CLIENT_SECRET": "google-client-secret",
+  "GOOGLE_CALLBACK_URL": "https://dev-api.folioo.ai.kr/auth/google/callback",
+  "NAVER_CLIENT_ID": "naver-client-id",
+  "NAVER_CLIENT_SECRET": "naver-client-secret",
+  "NAVER_CALLBACK_URL": "https://dev-api.folioo.ai.kr/auth/naver/callback",
+  "JWT_SECRET_TOKEN": "jwt-access-secret",
+  "JWT_REFRESH_TOKEN": "jwt-refresh-secret",
+  "OAUTH_REFRESH_TOKEN_ENCRYPTION_KEY": "strong-oauth-token-encryption-key"
 }
 ```
 
@@ -114,19 +114,19 @@ Both secret payloads must keep the same key names used by Finders-style runtime 
 
 ```json
 {
-    "APP_PROFILE": "prod",
-    "SUPABASE_DB_URL": "postgresql://user:password@host:5432/postgres",
-    "KAKAO_CLIENT_ID": "kakao-client-id",
-    "KAKAO_CLIENT_SECRET": "kakao-client-secret",
-    "GOOGLE_CLIENT_ID": "google-client-id",
-    "GOOGLE_CLIENT_SECRET": "google-client-secret",
-    "GOOGLE_CALLBACK_URL": "https://prod-api.folioo.ai.kr/auth/google/callback",
-    "NAVER_CLIENT_ID": "naver-client-id",
-    "NAVER_CLIENT_SECRET": "naver-client-secret",
-    "NAVER_CALLBACK_URL": "https://prod-api.folioo.ai.kr/auth/naver/callback",
-    "JWT_SECRET_TOKEN": "jwt-access-secret",
-    "JWT_REFRESH_TOKEN": "jwt-refresh-secret",
-    "OAUTH_REFRESH_TOKEN_ENCRYPTION_KEY": "strong-oauth-token-encryption-key"
+  "APP_PROFILE": "prod",
+  "SUPABASE_DB_URL": "postgresql://user:password@host:5432/postgres",
+  "KAKAO_CLIENT_ID": "kakao-client-id",
+  "KAKAO_CLIENT_SECRET": "kakao-client-secret",
+  "GOOGLE_CLIENT_ID": "google-client-id",
+  "GOOGLE_CLIENT_SECRET": "google-client-secret",
+  "GOOGLE_CALLBACK_URL": "https://prod-api.folioo.ai.kr/auth/google/callback",
+  "NAVER_CLIENT_ID": "naver-client-id",
+  "NAVER_CLIENT_SECRET": "naver-client-secret",
+  "NAVER_CALLBACK_URL": "https://prod-api.folioo.ai.kr/auth/naver/callback",
+  "JWT_SECRET_TOKEN": "jwt-access-secret",
+  "JWT_REFRESH_TOKEN": "jwt-refresh-secret",
+  "OAUTH_REFRESH_TOKEN_ENCRYPTION_KEY": "strong-oauth-token-encryption-key"
 }
 ```
 

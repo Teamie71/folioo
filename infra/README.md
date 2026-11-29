@@ -6,8 +6,8 @@ This directory is the Terraform skeleton for Folioo's GCP migration.
 
 - Implemented: WIF, Artifact Registry, CI identity, GCE compute (dev/prod), networking (Cloud NAT), Cloudflare tunnel.
 - Excluded:
-    - Cloud SQL: Folioo uses Supabase as fixed external DB.
-    - GCS storage module: not required by current Folioo server architecture.
+  - Cloud SQL: Folioo uses Supabase as fixed external DB.
+  - GCS storage module: not required by current Folioo server architecture.
 
 ## Layout
 

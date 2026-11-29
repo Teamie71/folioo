@@ -550,16 +550,16 @@ terraform output -raw prod_tunnel_token
 1. `env-contract.md`에 키 문서화
 2. Secret Manager에 JSON 업데이트:
 
-    ```bash
-    # 현재 값 가져오기
-    gcloud secrets versions access latest --secret=folioo-dev-config --project=project-70c92536-0c79-44bb-ba0 > /tmp/config.json
+   ```bash
+   # 현재 값 가져오기
+   gcloud secrets versions access latest --secret=folioo-dev-config --project=project-70c92536-0c79-44bb-ba0 > /tmp/config.json
 
-    # 키 추가 (jq 사용)
-    jq '. + {"NEW_KEY": "new-value"}' /tmp/config.json | \
-      gcloud secrets versions add folioo-dev-config --project=project-70c92536-0c79-44bb-ba0 --data-file=-
+   # 키 추가 (jq 사용)
+   jq '. + {"NEW_KEY": "new-value"}' /tmp/config.json | \
+     gcloud secrets versions add folioo-dev-config --project=project-70c92536-0c79-44bb-ba0 --data-file=-
 
-    rm /tmp/config.json
-    ```
+   rm /tmp/config.json
+   ```
 
 3. CD 워크플로우 재실행하여 반영
 
@@ -570,10 +570,10 @@ CD 워크플로우에서 `supabase db push` 단계가 실패하면:
 1. 워크플로우 로그에서 실패 원인 확인
 2. 로컬에서 마이그레이션 수정 후 다시 push
 3. 혹은 수동으로 실행:
-    ```bash
-    # Supabase CLI 설치 필요
-    supabase db push --db-url "postgresql://user:pass@host:5432/postgres"
-    ```
+   ```bash
+   # Supabase CLI 설치 필요
+   supabase db push --db-url "postgresql://user:pass@host:5432/postgres"
+   ```
 
 > **주의**: port `6543`(Transaction Pooler)은 마이그레이션에 사용할 수 없습니다.
 
@@ -602,13 +602,13 @@ terraform force-unlock <LOCK_ID>
 1. `id-token: write` 퍼미션이 워크플로우에 있는지 확인
 2. `WIF_PROVIDER` Secret 값이 full resource name인지 확인
 3. 리포지토리 이름이 `attribute_condition`과 일치하는지 확인:
-    ```bash
-    # 현재 설정 확인
-    gcloud iam workload-identity-pools providers describe github-provider \
-      --workload-identity-pool=folioo-pool \
-      --location=global \
-      --project=project-70c92536-0c79-44bb-ba0
-    ```
+   ```bash
+   # 현재 설정 확인
+   gcloud iam workload-identity-pools providers describe github-provider \
+     --workload-identity-pool=folioo-pool \
+     --location=global \
+     --project=project-70c92536-0c79-44bb-ba0
+   ```
 
 ### 10.4 배포 후 Health Check 실패
 
