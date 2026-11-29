@@ -109,8 +109,8 @@ infra/
 ### 3.1 필수 도구 설치
 
 ```bash
-# Terraform (>= 1.5.0)
-brew install terraform  # macOS
+# Terraform 1.17.2 (state와 CI가 쓰는 버전과 맞춘다)
+brew install hashicorp/tap/terraform  # macOS (기본 저장소의 terraform은 1.5.x에 멈춰 있다)
 # 또는 https://developer.hashicorp.com/terraform/install
 
 # Google Cloud SDK
