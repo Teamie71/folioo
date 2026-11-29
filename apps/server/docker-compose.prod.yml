@@ -18,7 +18,7 @@
 services:
     # ── Production Blue Slot ──
     prod-blue:
-        image: ${DOCKER_IMAGE:-asia-northeast3-docker.pkg.dev/project-70c92536-0c79-44bb-ba0/folioo-docker/folioo-server}:latest
+        image: ${DOCKER_IMAGE:-asia-northeast3-docker.pkg.dev/project-70c92536-0c79-44bb-ba0/folioo-docker/folioo-server}:${IMAGE_TAG:-latest}
         restart: unless-stopped
         env_file:
             - path: .env.prod
@@ -50,7 +50,7 @@ services:
 
     # ── Production Green Slot ──
     prod-green:
-        image: ${DOCKER_IMAGE:-asia-northeast3-docker.pkg.dev/project-70c92536-0c79-44bb-ba0/folioo-docker/folioo-server}:latest
+        image: ${DOCKER_IMAGE:-asia-northeast3-docker.pkg.dev/project-70c92536-0c79-44bb-ba0/folioo-docker/folioo-server}:${IMAGE_TAG:-latest}
         restart: unless-stopped
         env_file:
             - path: .env.prod
