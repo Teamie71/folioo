@@ -93,8 +93,15 @@ jobs:
         with:
           project_id: ${{ secrets.GCP_PROJECT_ID }}
 
-      - name: Check runtime config exists
-        run: gcloud secrets describe "folioo-${{ needs.resolve.outputs.target }}-config" --format='value(name)'
+      - name: Check runtime config is readable
+        env:
+          CONFIG_SECRET: folioo-${{ needs.resolve.outputs.target }}-config
+        run: |
+          if ! gcloud secrets versions access latest --secret="$CONFIG_SECRET" > /dev/null; then
+            echo "::error::$CONFIG_SECRET를 읽을 수 없습니다. 시크릿 존재 여부와 실행 계정의 secretAccessor 권한을 확인하세요."
+            exit 1
+          fi
+          echo "$CONFIG_SECRET readable"
 
       - name: Authenticate to Artifact Registry
         run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
