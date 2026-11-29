@@ -58,6 +58,10 @@ remove_new_container() {
   sudo docker rm -f "$NEW_CONTAINER" >/dev/null 2>&1 || true
 }
 
+container_state() {
+  sudo docker inspect --format='{{.State.Status}}/{{.State.Health.Status}}/{{.RestartCount}}' "$1" 2>/dev/null || echo not_found
+}
+
 for attempt in $(seq 1 "$HEALTH_CHECK_ATTEMPTS"); do
   STATUS=$(sudo docker inspect --format='{{.State.Health.Status}}' "$NEW_CONTAINER" 2>/dev/null || echo not_found)
   if [[ "$STATUS" == healthy ]]; then
@@ -77,12 +81,19 @@ for attempt in $(seq 1 "$HEALTH_CHECK_ATTEMPTS"); do
   echo "Waiting ($attempt/$HEALTH_CHECK_ATTEMPTS) status=$STATUS"
   sleep "$HEALTH_CHECK_INTERVAL_SECONDS"
 done
+HEALTHY_STATE=$(container_state "$NEW_CONTAINER")
 
 if [[ -n "$ACTIVE_SERVICE" ]]; then
   OLD_CONTAINER=$(service_container "$ACTIVE_SERVICE")
   if [[ -n "$OLD_CONTAINER" ]]; then
     echo "Waiting ${TRAEFIK_SETTLE_SECONDS}s for traefik to route to $NEW_SERVICE"
     sleep "$TRAEFIK_SETTLE_SECONDS"
+    SETTLED_STATE=$(container_state "$NEW_CONTAINER")
+    if [[ "$SETTLED_STATE" != "$HEALTHY_STATE" ]]; then
+      echo "$NEW_SERVICE changed during settle ($HEALTHY_STATE -> $SETTLED_STATE): keeping $OLD_CONTAINER, rolling back"
+      remove_new_container
+      exit 1
+    fi
     echo "Stopping old slot $OLD_CONTAINER"
     sudo docker stop -t 30 "$OLD_CONTAINER" >/dev/null
     sudo docker rm "$OLD_CONTAINER" >/dev/null
