@@ -30,7 +30,7 @@ export default function CommonErrorLayout({
           svg={<MainLogoSymbolIcon />}
           color={vars.color.icon.primary}
           size={isMobile ? 80 : 150}
-          className='opacity-20'
+          className='opacity-20 [&>svg]:blur-[0.125rem]'
         />
 
         <div className={`${titleText} max-w-full ${titleMargin}`}>
