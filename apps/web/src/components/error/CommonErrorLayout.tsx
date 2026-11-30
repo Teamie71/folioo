@@ -1,9 +1,9 @@
 'use client';
 
 import { text, vars } from '@folioo/bud-tokens';
-import { BlurredLogoIcon } from '@/components/icons';
 
 import { Icon } from '@/components/ui/icon';
+import { MainLogoSymbolIcon } from '../icons';
 import * as styles from './CommonErrorLayout.css';
 
 type CommonErrorLayoutProps = {
@@ -27,9 +27,10 @@ export default function CommonErrorLayout({
     >
       <div className='flex w-full max-w-[32.9375rem] flex-col items-center text-center'>
         <Icon
-          svg={<BlurredLogoIcon />}
+          svg={<MainLogoSymbolIcon />}
           color={vars.color.icon.primary}
           size={isMobile ? 80 : 150}
+          className='opacity-20'
         />
 
         <div className={`${titleText} max-w-full ${titleMargin}`}>
