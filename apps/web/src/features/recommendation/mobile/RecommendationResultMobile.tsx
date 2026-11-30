@@ -93,7 +93,7 @@ export function RecommendationResultMobile({ isShare }: { isShare: boolean }) {
             <Icon
               svg={<ShareIcon />}
               size={16}
-              color={vars.color.icon.selected}
+              color={vars.color.icon.default}
             />
             <span className={text.caption.caption1.regular}>결과 공유하기</span>
           </button>
