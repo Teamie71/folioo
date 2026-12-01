@@ -150,7 +150,7 @@ jobs:
             echo "::error::SUPABASE_DB_URL points to transaction pooler port 6543. Use session mode 5432."
             exit 1
           fi
-          supabase db push --db-url "$DB_URL"
+          supabase db push --include-all --db-url "$DB_URL"
 
   deploy:
     needs: [resolve, build, migrate]
