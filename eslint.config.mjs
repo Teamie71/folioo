@@ -10,6 +10,8 @@ export default defineConfig(
     '**/.next/**',
     '**/.turbo/**',
     '**/coverage/**',
+    // 서버는 자체 ESLint 설정과 api job에서 린트합니다.
+    'apps/server/**',
     'packages/bud/tokens/src/tokens/**',
     'packages/bud/tokens/scripts/generate-tokens.mjs',
   ]),
