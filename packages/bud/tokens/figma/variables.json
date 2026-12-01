@@ -491,21 +491,21 @@
               }
             },
             {
-              "name": "border/placeholder",
-              "type": "color",
-              "isAlias": true,
-              "value": {
-                "collection": "Primitive: Colors",
-                "name": "gray/gray500"
-              }
-            },
-            {
               "name": "text/inverse",
               "type": "color",
               "isAlias": true,
               "value": {
                 "collection": "Primitive: Colors",
                 "name": "base/white"
+              }
+            },
+            {
+              "name": "border/placeholder",
+              "type": "color",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Colors",
+                "name": "gray/gray500"
               }
             },
             {
@@ -587,15 +587,6 @@
               "value": {
                 "collection": "Primitive: Colors",
                 "name": "base/black"
-              }
-            },
-            {
-              "name": "border/border-error",
-              "type": "color",
-              "isAlias": true,
-              "value": {
-                "collection": "Primitive: Colors",
-                "name": "state/error/primary"
               }
             },
             {
@@ -1068,21 +1059,21 @@
               }
             },
             {
-              "name": "body/body1/regular/size",
-              "type": "number",
-              "isAlias": true,
-              "value": {
-                "collection": "Primitive: Typography",
-                "name": "size/18"
-              }
-            },
-            {
               "name": "body/body2/semibold/weight",
               "type": "number",
               "isAlias": true,
               "value": {
                 "collection": "Primitive: Typography",
                 "name": "weight/semibold"
+              }
+            },
+            {
+              "name": "body/body1/regular/size",
+              "type": "number",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Typography",
+                "name": "size/18"
               }
             },
             {
@@ -1713,15 +1704,6 @@
               "value": {
                 "collection": "Primitive: Numbers",
                 "name": "0"
-              }
-            },
-            {
-              "name": "spacing/spacing-3xs",
-              "type": "number",
-              "isAlias": true,
-              "value": {
-                "collection": "Primitive: Numbers",
-                "name": "2"
               }
             },
             {

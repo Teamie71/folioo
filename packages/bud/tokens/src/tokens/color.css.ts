@@ -37,6 +37,5 @@ export const color = {
     divider: style({ borderColor: semantic.color.border.divider }),
     mapline: style({ borderColor: semantic.color.border.mapline }),
     focus: style({ borderColor: semantic.color.border.focus }),
-    error: style({ borderColor: semantic.color.border.error }),
   },
 };
