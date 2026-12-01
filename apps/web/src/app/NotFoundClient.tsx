@@ -27,7 +27,7 @@ export default function NotFoundClient() {
         <p className={`${text.body.body1.regular} mt-[2.5rem]`}>
           잠시 후 다시 시도하거나, 메인 페이지로 이동해 주세요.
           <br />
-          문제가 계속될 경우
+          문제가 계속될 경우{' '}
           <a
             href='mailto:teamie0701@gmail.com'
             className='underline underline-offset-[0.3125rem]'
