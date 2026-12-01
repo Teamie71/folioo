@@ -228,7 +228,54 @@ ${textLines.join('\n')}
 `,
 );
 
+/* ── 시맨틱 색상 클래스: 역할(bg/text/border)별 단일 속성 클래스 ───────── */
+const COLOR_PROP_MAP = {
+  bg: 'backgroundColor',
+  text: 'color',
+  border: 'borderColor',
+};
+const colorTree = {};
+let colorCount = 0;
+for (const [group, cssProp] of Object.entries(COLOR_PROP_MAP)) {
+  const entries = tokens.semantic.color?.[group] ?? {};
+  for (const key of Object.keys(entries)) {
+    const tokenRef = access('semantic.color', [group, key]);
+    setDeep(colorTree, [group, key], `style({ ${cssProp}: ${tokenRef} })`);
+    colorCount += 1;
+  }
+}
+
+writeFileSync(
+  resolve(OUT, 'color.css.ts'),
+  `${header}import { style } from '@vanilla-extract/css';
+import { semantic } from './semantic.css';
+
+export const color = {
+${emitTree(colorTree, 1)}
+};
+`,
+);
+
+/* ── 모서리 클래스: Semantic Radius마다 borderRadius 클래스 하나 ───────── */
+const radiusTree = {};
+const radiusKeys = Object.keys(tokens.semantic.radius ?? {});
+for (const key of radiusKeys) {
+  const tokenRef = access('semantic.radius', [key]);
+  setDeep(radiusTree, [key], `style({ borderRadius: ${tokenRef} })`);
+}
+
+writeFileSync(
+  resolve(OUT, 'radius.css.ts'),
+  `${header}import { style } from '@vanilla-extract/css';
+import { semantic } from './semantic.css';
+
+export const radius = {
+${emitTree(radiusTree, 1)}
+};
+`,
+);
+
 /* ── 보고 ─────────────────────────────────────────────────────────────── */
 const count = (o) => Object.values(o).reduce((n, v) => n + (v && 'figma' in v ? 1 : count(v)), 0);
-console.log(`primitive ${count(tokens.primitive)} · semantic ${count(tokens.semantic)} · shadow ${effects.length} · text ${textEntries.length}`);
+console.log(`primitive ${count(tokens.primitive)} · semantic ${count(tokens.semantic)} · shadow ${effects.length} · text ${textEntries.length} · color ${colorCount} · radius ${radiusKeys.length}`);
 if (warnings.length) console.warn('\n확인 필요:\n- ' + warnings.join('\n- '));

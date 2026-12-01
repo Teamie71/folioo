@@ -45,6 +45,20 @@ import { text } from '@folioo/bud-tokens';
 <p className={text.body.body2.regular}>사소한 경험도 정리해두면 이력서에 바로 쓸 수 있어요.</p>
 ```
 
+### 색상·모서리 스타일
+
+`bg`, `text`, `border` 시맨틱 색상과 `radius` 모서리를 역할별 CSS 속성으로 고정한 클래스가 들어 있어요. `className` 안에서 타입 검사를 유지하며 정적 시각 스타일을 적용할 때 사용해요.
+
+```tsx
+import { color, radius } from '@folioo/bud-tokens';
+
+<a className={`${color.text.link} underline`} href='mailto:teamie0701@gmail.com'>
+  teamie0701@gmail.com
+</a>
+<hr className={`w-full border-t ${color.border.divider}`} />
+<div className={`${color.bg.subtle} ${radius.lg}`}>…</div>
+```
+
 ### Tailwind와 함께 쓸 때
 
 Tailwind는 배치(flex, grid, gap 등)에만 쓰고, 색·글자·모서리는 Bud 토큰을 써요. 간격 값이 필요하면 CSS 변수를 그대로 쓸 수 있어요.
@@ -55,16 +69,18 @@ Tailwind는 배치(flex, grid, gap 등)에만 쓰고, 색·글자·모서리는 
 
 ## 토큰 구조
 
-| 내보내기           | 내용                                    | 예시                             |
-| ------------------ | --------------------------------------- | -------------------------------- |
-| `vars.color`       | 배경·텍스트·테두리·아이콘·그라데이션 색 | `vars.color.text.default`        |
-| `vars.typography`  | 스타일별 크기·굵기·행간·자간            | `vars.typography.header.h1.size` |
-| `vars.spacing`     | 간격 (none ~ 4xl)                       | `vars.spacing.md` → 16px         |
-| `vars.radius`      | 모서리 (none ~ full)                    | `vars.radius.full` → 100px       |
-| `vars.shadow`      | 그림자                                  | `vars.shadow.modal`              |
-| `vars.shadowColor` | 그림자·오버레이 색                      | `vars.shadowColor.overlay`       |
-| `text`             | 텍스트 스타일 클래스 20개               | `text.caption.caption1.bold`     |
-| `primitive`        | 원본 값. 화면에서는 직접 쓰지 않아요    | `primitive.color.gray['900']`    |
+| 내보내기           | 내용                                      | 예시                             |
+| ------------------ | ----------------------------------------- | -------------------------------- |
+| `vars.color`       | 배경·텍스트·테두리·아이콘·그라데이션 색   | `vars.color.text.default`        |
+| `vars.typography`  | 스타일별 크기·굵기·행간·자간              | `vars.typography.header.h1.size` |
+| `vars.spacing`     | 간격 (none ~ 4xl)                         | `vars.spacing.md` → 16px         |
+| `vars.radius`      | 모서리 (none ~ full)                      | `vars.radius.full` → 100px       |
+| `vars.shadow`      | 그림자                                    | `vars.shadow.modal`              |
+| `vars.shadowColor` | 그림자·오버레이 색                        | `vars.shadowColor.overlay`       |
+| `text`             | 텍스트 스타일 클래스 20개                 | `text.caption.caption1.bold`     |
+| `color`            | 역할별 색상 클래스 (`bg`/`text`/`border`) | `color.text.link`                |
+| `radius`           | 모서리 반경 클래스 (`none` ~ `full`)      | `radius.lg`                      |
+| `primitive`        | 원본 값. 화면에서는 직접 쓰지 않아요      | `primitive.color.gray['900']`    |
 
 ## 피그마 이름과 코드 이름
 

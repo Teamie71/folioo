@@ -1,20 +1,11 @@
-@layer theme, base, components, utilities;
+@layer theme, base, bud, components, utilities;
 
 @import 'tailwindcss/theme.css' layer(theme);
-@import '@folioo/bud-tokens/style.css' layer(theme);
 @import 'tailwindcss/preflight.css' layer(base);
+@import '@folioo/bud-tokens/style.css' layer(bud);
 @import 'tailwindcss/utilities.css' layer(utilities);
 
 @source '../';
-
-/* Keep the family name aligned with BUD's font.default token. */
-@font-face {
-  font-family: 'Pretendard';
-  src: url('/fonts/pretendard/PretendardVariable.woff2') format('woff2');
-  font-weight: 45 920;
-  font-style: normal;
-  font-display: swap;
-}
 
 @layer base {
   html {

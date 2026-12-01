@@ -3,7 +3,7 @@
 import { ChevronLeftIcon, MainLogoIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
-import { text, vars } from '@folioo/bud-tokens';
+import { color, text, vars } from '@folioo/bud-tokens';
 import { useRouter } from 'next/navigation';
 
 export default function MarketingPage() {
@@ -42,10 +42,7 @@ export default function MarketingPage() {
               <span className={text.header.h3}>마케팅 정보 수신</span>
             </div>
 
-            <p
-              className='w-full border-t'
-              style={{ borderColor: vars.color.border.divider }}
-            />
+            <hr className={`w-full border-t ${color.border.divider}`} />
           </div>
 
           {/* 내용 */}
