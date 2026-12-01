@@ -1,3 +1,7 @@
-export default async function NotFound() {
-  return null;
+'use client';
+
+import NotFoundClient from './NotFoundClient';
+
+export default function NotFound() {
+  return <NotFoundClient />;
 }
