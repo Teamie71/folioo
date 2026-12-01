@@ -1,0 +1,49 @@
+# ========================================
+# Folioo Server - Test Blue-Green (GCE 배포용)
+# ========================================
+# docker-compose.infra.yml (base) 위에 덮어쓰는 override 파일
+# 부하 테스트 등 검증용 서버. dev DB를 함께 쓰므로 마이그레이션은 dev 배포에서만 적용한다.
+#
+# 사용법:
+#   docker compose -f docker-compose.infra.yml -f docker-compose.test.yml --profile blue up -d
+# ========================================
+
+x-test-app: &test-app
+    image: ${DOCKER_IMAGE}:${IMAGE_TAG:-test}
+    restart: unless-stopped
+    env_file:
+        - path: .env.test
+          required: false
+    environment:
+        APP_PROFILE: dev
+        TZ: Asia/Seoul
+    healthcheck:
+        test: ['CMD', 'curl', '-f', 'http://localhost:3000/health']
+        interval: 20s
+        timeout: 5s
+        retries: 5
+        start_period: 30s
+    labels:
+        - 'traefik.enable=true'
+        - 'traefik.http.routers.test.rule=Host(`test-api.folioo.ai.kr`)'
+        - 'traefik.http.routers.test.entrypoints=web'
+        - 'traefik.http.services.test.loadbalancer.server.port=3000'
+        - 'traefik.http.services.test.loadbalancer.server.scheme=http'
+    logging:
+        driver: 'json-file'
+        options:
+            max-size: '10m'
+            max-file: '3'
+    networks:
+        - folioo-network
+
+services:
+    test-blue:
+        <<: *test-app
+        profiles:
+            - blue
+
+    test-green:
+        <<: *test-app
+        profiles:
+            - green
