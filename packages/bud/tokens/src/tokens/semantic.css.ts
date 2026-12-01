@@ -28,6 +28,7 @@ const values = {
       divider: primitive.color.gray["400"], // Semantic: Colors / border/border-divider
       mapline: primitive.color.gray["500"], // Semantic: Colors / border/border-mapline
       focus: primitive.color.base.black, // Semantic: Colors / border/border-focus
+      error: primitive.color.state.error.primary, // Semantic: Colors / border/border-error
     },
     text: {
       default: primitive.color.gray["900"], // Semantic: Colors / text/default
@@ -196,6 +197,7 @@ const values = {
   },
   radius: {
     none: primitive.number["0"], // Semantic: Radius / radius/radius-none
+    "2xs": primitive.number["2"], // Semantic: Radius / radius/radius-2xs
     xs: primitive.number["4"], // Semantic: Radius / radius/radius-xs
     sm: primitive.number["6"], // Semantic: Radius / radius/radius-sm
     md: primitive.number["8"], // Semantic: Radius / radius/radius-md
@@ -207,6 +209,7 @@ const values = {
   },
   spacing: {
     none: primitive.number["0"], // Semantic: Spacing / spacing/spacing-none
+    "3xs": primitive.number["2"], // Semantic: Spacing / spacing/spacing-3xs
     "2xs": primitive.number["4"], // Semantic: Spacing / spacing/spacing-2xs
     xs: primitive.number["8"], // Semantic: Spacing / spacing/spacing-xs
     sm: primitive.number["12"], // Semantic: Spacing / spacing/spacing-sm
@@ -216,6 +219,7 @@ const values = {
     "2xl": primitive.number["32"], // Semantic: Spacing / spacing/spacing-2xl
     "3xl": primitive.number["40"], // Semantic: Spacing / spacing/spacing-3xl
     "4xl": primitive.number["60"], // Semantic: Spacing / spacing/spacing-4xl
+    "5xl": primitive.number["80"], // Semantic: Spacing / spacing/spacing-5xl
   },
   shadowColor: {
     default: primitive.color.opacity["15"], // Semantic: Shadow / default

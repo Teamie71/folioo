@@ -590,6 +590,15 @@
               }
             },
             {
+              "name": "border/border-error",
+              "type": "color",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Colors",
+                "name": "state/error/primary"
+              }
+            },
+            {
               "name": "icon/default",
               "type": "color",
               "isAlias": true,
@@ -1607,6 +1616,15 @@
               }
             },
             {
+              "name": "radius/radius-2xs",
+              "type": "number",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Numbers",
+                "name": "2"
+              }
+            },
+            {
               "name": "radius/radius-xs",
               "type": "number",
               "isAlias": true,
@@ -1698,6 +1716,15 @@
               }
             },
             {
+              "name": "spacing/spacing-3xs",
+              "type": "number",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Numbers",
+                "name": "2"
+              }
+            },
+            {
               "name": "spacing/spacing-2xs",
               "type": "number",
               "isAlias": true,
@@ -1776,6 +1803,15 @@
               "value": {
                 "collection": "Primitive: Numbers",
                 "name": "60"
+              }
+            },
+            {
+              "name": "spacing/spacing-5xl",
+              "type": "number",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Numbers",
+                "name": "80"
               }
             }
           ]
