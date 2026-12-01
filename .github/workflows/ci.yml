@@ -24,6 +24,7 @@ jobs:
     outputs:
       bud: ${{ steps.plan.outputs.bud }}
       web: ${{ steps.plan.outputs.web }}
+      api: ${{ steps.plan.outputs.api }}
       skipped: ${{ steps.plan.outputs.skipped }}
 
     steps:
@@ -164,10 +165,54 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm exec turbo run build --filter=./apps/web
 
+  api:
+    name: api
+    needs: plan
+    if: ${{ needs.plan.outputs.api == 'true' }}
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          # 운영 이미지(node:20-alpine)와 맞춥니다. #30에서 이미지와 함께 24로 올립니다.
+          node-version: '20'
+          cache: pnpm
+          cache-dependency-path: apps/server/pnpm-lock.yaml
+
+      - name: Install server dependencies
+        id: install
+        run: pnpm run api:setup
+
+      - name: Lint
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm run api:lint
+
+      - name: Check formatting
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm run api:format:check
+
+      - name: Build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm run api:build
+
+      - name: Unit tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm run api:test
+
   ci-ok:
     name: ci-ok
     if: ${{ !cancelled() }}
-    needs: [plan, repo, bud, web]
+    needs: [plan, repo, bud, web, api]
     timeout-minutes: 5
     runs-on: ubuntu-latest
 

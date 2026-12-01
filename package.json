@@ -9,7 +9,16 @@
     "format:check": "prettier --check .",
     "lint": "eslint . --max-warnings 0",
     "check-types": "turbo run check-types",
-    "check": "pnpm format:check && pnpm lint && pnpm check-types && pnpm build"
+    "check": "pnpm format:check && pnpm lint && pnpm check-types && pnpm build",
+    "api:setup": "pnpm -C apps/server install --frozen-lockfile",
+    "api:dev": "pnpm -C apps/server run start:dev",
+    "api:build": "pnpm -C apps/server run build",
+    "api:lint": "pnpm -C apps/server run lint",
+    "api:format": "pnpm -C apps/server run format",
+    "api:format:check": "pnpm -C apps/server run format:check",
+    "api:test": "pnpm -C apps/server run test",
+    "api:test:e2e": "pnpm -C apps/server run test:e2e",
+    "api:check": "pnpm run api:lint && pnpm run api:format:check && pnpm run api:build && pnpm run api:test"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
