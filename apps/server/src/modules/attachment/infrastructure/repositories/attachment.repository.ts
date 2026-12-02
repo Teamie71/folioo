@@ -1,0 +1,81 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { MoreThan, Repository } from 'typeorm';
+import { Attachment } from '../../domain/attachment.entity';
+import { AttachmentStatus } from '../../domain/enums/attachment-status.enum';
+
+@Injectable()
+export class AttachmentRepository {
+    constructor(
+        @InjectRepository(Attachment)
+        private readonly attachmentRepository: Repository<Attachment>
+    ) {}
+
+    /**
+     * 사용자 행을 잠그고 활성 여부를 돌려준다. 사용자가 없으면 false.
+     *
+     * 탈퇴는 사용자 비활성화와 첨부 삭제 예약을 한 트랜잭션에서 처리한다(FO-190).
+     * 발급도 같은 사용자 행을 잠가, 탈퇴와 겹쳐도 탈퇴 뒤에 PENDING이 새로 생기지 않게 한다.
+     * 사용자와 파일을 함께 잠글 때는 항상 사용자 → 파일 순서로 잠근다.
+     * 트랜잭션 안에서 호출해야 한다.
+     */
+    async lockActiveUser(userId: number, timeoutMs = 3000): Promise<boolean> {
+        await this.attachmentRepository.query(
+            "SELECT set_config('lock_timeout', $1, true), set_config('statement_timeout', $1, true)",
+            [String(timeoutMs)]
+        );
+        const rows: Array<{ is_active: boolean }> = await this.attachmentRepository.query(
+            'SELECT is_active FROM users WHERE id = $1 FOR UPDATE',
+            [userId]
+        );
+        return rows.length > 0 && rows[0].is_active === true;
+    }
+
+    countIssuedSince(userId: number, since: Date): Promise<number> {
+        return this.attachmentRepository.count({
+            where: { userId, createdAt: MoreThan(since) },
+        });
+    }
+
+    countActivePending(userId: number, now: Date): Promise<number> {
+        return this.attachmentRepository.count({
+            where: { userId, status: AttachmentStatus.PENDING, expiresAt: MoreThan(now) },
+        });
+    }
+
+    findByIdAndUserId(id: string, userId: number): Promise<Attachment | null> {
+        return this.attachmentRepository.findOne({ where: { id, userId } });
+    }
+
+    save(entity: Attachment): Promise<Attachment> {
+        return this.attachmentRepository.save(entity);
+    }
+
+    /**
+     * 아직 PENDING이고 업로드 기한이 지나지 않았을 때만 READY로 바꾼다.
+     * 동시에 호출되거나 만료 처리와 겹쳐도 한 번만 바뀐다. 바뀐 행 수를 돌려준다.
+     */
+    async markReady(id: string, generation: string, expiresAt: Date, now: Date): Promise<number> {
+        const result = await this.attachmentRepository
+            .createQueryBuilder()
+            .update(Attachment)
+            .set({ status: AttachmentStatus.READY, generation, expiresAt })
+            .where('id = :id', { id })
+            .andWhere('status = :status', { status: AttachmentStatus.PENDING })
+            .andWhere('expires_at > :now', { now })
+            .execute();
+        return result.affected ?? 0;
+    }
+
+    /** 검증에 실패한 PENDING 파일을 삭제 대상으로 바꾼다. 바뀐 행 수를 돌려준다. */
+    async markPendingForDeletion(id: string, now: Date): Promise<number> {
+        const result = await this.attachmentRepository
+            .createQueryBuilder()
+            .update(Attachment)
+            .set({ status: AttachmentStatus.DELETE_PENDING, expiresAt: null, nextDeleteAt: now })
+            .where('id = :id', { id })
+            .andWhere('status = :status', { status: AttachmentStatus.PENDING })
+            .execute();
+        return result.affected ?? 0;
+    }
+}

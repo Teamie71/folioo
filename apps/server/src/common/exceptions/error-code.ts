@@ -224,6 +224,46 @@ export const ErrorMap: Record<ErrorCode, ErrorDetail> = {
         message: '오늘 AI 에이전트 사용 횟수를 모두 사용했습니다.',
         statusCode: HttpStatus.TOO_MANY_REQUESTS,
     },
+    [ErrorCode.ATTACHMENT_NOT_FOUND]: {
+        message: '첨부파일을 찾을 수 없습니다.',
+        statusCode: HttpStatus.NOT_FOUND,
+    },
+    [ErrorCode.ATTACHMENT_UNSUPPORTED_TYPE]: {
+        message: 'PDF, PNG, JPG, DOCX, PPTX, TXT 파일만 첨부할 수 있습니다.',
+        statusCode: HttpStatus.BAD_REQUEST,
+    },
+    [ErrorCode.ATTACHMENT_SIZE_EXCEEDED]: {
+        message: '5MB 이하의 파일만 첨부할 수 있습니다.',
+        statusCode: HttpStatus.BAD_REQUEST,
+    },
+    [ErrorCode.ATTACHMENT_INVALID_FILE]: {
+        message: '업로드한 파일이 신청한 파일 정보와 다릅니다. 파일을 다시 올려 주세요.',
+        statusCode: HttpStatus.BAD_REQUEST,
+    },
+    [ErrorCode.ATTACHMENT_UPLOAD_NOT_FOUND]: {
+        message: '업로드된 파일이 없습니다. 업로드를 마친 뒤 다시 시도해 주세요.',
+        statusCode: HttpStatus.BAD_REQUEST,
+    },
+    [ErrorCode.ATTACHMENT_INVALID_STATUS]: {
+        message: '지금은 이 첨부파일을 처리할 수 없습니다.',
+        statusCode: HttpStatus.CONFLICT,
+    },
+    [ErrorCode.ATTACHMENT_UPLOAD_EXPIRED]: {
+        message: '업로드 시간이 지났습니다. 파일을 다시 올려 주세요.',
+        statusCode: HttpStatus.GONE,
+    },
+    [ErrorCode.ATTACHMENT_UPLOAD_RATE_LIMITED]: {
+        message: '파일 업로드 요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.',
+        statusCode: HttpStatus.TOO_MANY_REQUESTS,
+    },
+    [ErrorCode.ATTACHMENT_UPLOAD_DISABLED]: {
+        message: '지금은 파일을 첨부할 수 없습니다.',
+        statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+    },
+    [ErrorCode.ATTACHMENT_STORAGE_FAILED]: {
+        message: '파일 저장소에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.',
+        statusCode: HttpStatus.BAD_GATEWAY,
+    },
     [ErrorCode.ASSESSMENT_NOT_FOUND]: {
         message: '해당 직무·기업형태 추천 분석 결과를 찾을 수 없습니다.',
         statusCode: HttpStatus.NOT_FOUND,
