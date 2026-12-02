@@ -491,21 +491,21 @@
               }
             },
             {
-              "name": "border/placeholder",
-              "type": "color",
-              "isAlias": true,
-              "value": {
-                "collection": "Primitive: Colors",
-                "name": "gray/gray500"
-              }
-            },
-            {
               "name": "text/inverse",
               "type": "color",
               "isAlias": true,
               "value": {
                 "collection": "Primitive: Colors",
                 "name": "base/white"
+              }
+            },
+            {
+              "name": "border/placeholder",
+              "type": "color",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Colors",
+                "name": "gray/gray500"
               }
             },
             {
@@ -1059,21 +1059,21 @@
               }
             },
             {
-              "name": "body/body1/regular/size",
-              "type": "number",
-              "isAlias": true,
-              "value": {
-                "collection": "Primitive: Typography",
-                "name": "size/18"
-              }
-            },
-            {
               "name": "body/body2/semibold/weight",
               "type": "number",
               "isAlias": true,
               "value": {
                 "collection": "Primitive: Typography",
                 "name": "weight/semibold"
+              }
+            },
+            {
+              "name": "body/body1/regular/size",
+              "type": "number",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Typography",
+                "name": "size/18"
               }
             },
             {
@@ -1607,6 +1607,15 @@
               }
             },
             {
+              "name": "radius/radius-2xs",
+              "type": "number",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Numbers",
+                "name": "2"
+              }
+            },
+            {
               "name": "radius/radius-xs",
               "type": "number",
               "isAlias": true,
@@ -1776,6 +1785,15 @@
               "value": {
                 "collection": "Primitive: Numbers",
                 "name": "60"
+              }
+            },
+            {
+              "name": "spacing/spacing-5xl",
+              "type": "number",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Numbers",
+                "name": "80"
               }
             }
           ]
