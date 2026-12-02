@@ -31,7 +31,6 @@ export default function WaitingPage() {
           </Button>
         </div>
       )}
-      ;
     </>
   );
 }
