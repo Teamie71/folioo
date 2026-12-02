@@ -8,7 +8,7 @@ import { LoadingSpinnerIcon } from '@/components/icons';
 
 export function RecommendationWaiting() {
   return (
-    <div className='min-h-[100dvh] bg-white'>
+    <div className='min-h-[100dvh]'>
       <div className='mx-auto w-[66rem] pt-[1.75rem]'>
         <RecommendationTestHeader />
 

@@ -3,7 +3,7 @@
 import { ShareIcon } from '@/components/icons';
 
 import { Icon } from '@/components/ui/icon';
-import { text, vars } from '@folioo/bud-tokens';
+import { color, radius, text, vars } from '@folioo/bud-tokens';
 
 import { RecommendationShareBanner } from '../shared/RecommendationShareBanner';
 
@@ -12,13 +12,9 @@ export function RecommendationResult({ isShare }: { isShare: boolean }) {
     <div className='min-h-[100dvh] pb-[6.25rem]'>
       <div className='mx-auto w-[64rem]'>
         <header
-          style={{ backgroundColor: vars.color.bg.secondary }}
-          className='flex h-[2.625rem] items-center px-[8.6875rem]'
+          className={`${color.bg.secondary} flex h-[2.625rem] items-center px-[8.6875rem]`}
         >
-          <h1
-            className={text.header.h4}
-            style={{ color: vars.color.text.selected }}
-          >
+          <h1 className={`${text.header.h4} ${color.text.selected}`}>
             직무 찾기 결과
           </h1>
         </header>
@@ -26,13 +22,10 @@ export function RecommendationResult({ isShare }: { isShare: boolean }) {
         {isShare && <RecommendationShareBanner />}
 
         <div className='mx-auto w-[46.625rem]'>
-          <p style={{ marginTop: '1.25rem' }} className={text.body.body2.bold}>
+          <p className={`${text.body.body2.bold} mt-[1.25rem]`}>
             userName님은...
           </p>
-          <h2
-            style={{ marginTop: '1.5rem', textAlign: 'center' }}
-            className={text.header.h3}
-          >
+          <h2 className={`${text.header.h3} mt-[1.5rem] text-center`}>
             일과 삶의 균형을 중시하는
             <br />
             체계형 인재
@@ -40,8 +33,7 @@ export function RecommendationResult({ isShare }: { isShare: boolean }) {
 
           <div className='mt-[2.5rem] flex items-center gap-[0.5rem]'>
             <span
-              className={text.caption.caption1.bold}
-              style={{ color: vars.color.text.selected }}
+              className={`${text.caption.caption1.bold} ${color.text.selected}`}
             >
               전공
             </span>
@@ -50,8 +42,7 @@ export function RecommendationResult({ isShare }: { isShare: boolean }) {
 
           <section className='mt-[2.5rem]'>
             <h3
-              className={text.caption.caption1.bold}
-              style={{ color: vars.color.text.selected }}
+              className={`${text.caption.caption1.bold} ${color.text.selected}`}
             >
               선호 근무 조건
             </h3>
@@ -60,8 +51,7 @@ export function RecommendationResult({ isShare }: { isShare: boolean }) {
 
           <section className='mt-[2.5rem]'>
             <h3
-              className={text.caption.caption1.bold}
-              style={{ color: vars.color.text.selected }}
+              className={`${text.caption.caption1.bold} ${color.text.selected}`}
             >
               userName님께 딱 맞는 직무
             </h3>
@@ -70,8 +60,7 @@ export function RecommendationResult({ isShare }: { isShare: boolean }) {
 
           <section className='mt-[2.5rem]'>
             <h3
-              className={text.caption.caption1.bold}
-              style={{ color: vars.color.text.selected }}
+              className={`${text.caption.caption1.bold} ${color.text.selected}`}
             >
               userName님께 딱 맞는 기업 형태
             </h3>
@@ -82,17 +71,13 @@ export function RecommendationResult({ isShare }: { isShare: boolean }) {
             <h3 className={text.body.body2.bold}>
               모든 직무 준비의 시작, 경험 정리!
             </h3>
-            <p
-              style={{ marginTop: '0.25rem' }}
-              className={text.caption.caption1.regular}
-            >
+            <p className={`${text.caption.caption1.regular} mt-[0.25rem]`}>
               수업, 동아리, 아르바이트 경험도 모두 활용할 수 있어요.
             </p>
           </section>
 
           <p
-            style={{ marginTop: '2.5rem', textAlign: 'center' }}
-            className={text.caption.caption1.regular}
+            className={`${text.caption.caption1.regular} mt-[2.5rem] text-center`}
           >
             내 친구들의 맞춤 직무는 무엇일까요?
             <br />
@@ -102,7 +87,7 @@ export function RecommendationResult({ isShare }: { isShare: boolean }) {
           <div className='mt-[2.5rem] flex items-center justify-center gap-[1rem]'>
             <button
               type='button'
-              className='border-gray4 flex w-[9.75rem] cursor-pointer items-center justify-center gap-[0.375rem] rounded-[12px] border px-[0.625rem] py-[0.75rem]'
+              className={`${color.border.button} ${radius.lg} flex w-[9.75rem] cursor-pointer items-center justify-center gap-[0.375rem] border px-[0.625rem] py-[0.75rem]`}
             >
               <Icon
                 svg={<ShareIcon />}
@@ -115,8 +100,7 @@ export function RecommendationResult({ isShare }: { isShare: boolean }) {
             </button>
             <button
               type='button'
-
-              className='border-gray4 flex w-[9.75rem] cursor-pointer items-center justify-center rounded-[12px] border px-[0.625rem] py-[0.75rem]'
+              className={`${color.border.button} ${radius.lg} flex w-[9.75rem] cursor-pointer items-center justify-center border px-[0.625rem] py-[0.75rem]`}
             >
               <span className={text.caption.caption1.regular}>
                 테스트 다시하기

@@ -1,6 +1,6 @@
 'use client';
 
-import { text, vars } from '@folioo/bud-tokens';
+import { color, text } from '@folioo/bud-tokens';
 
 export function RecommendationMajorStepMobile() {
   return (
@@ -8,15 +8,10 @@ export function RecommendationMajorStepMobile() {
       <div className='px-[1rem]'>
         <div className='pt-[0.75rem]'></div>
 
-        <h2 style={{ marginTop: '1.5rem' }} className={text.header.h4}>
-          전공이 무엇인가요?
-        </h2>
+        <h2 className={`${text.header.h4} mt-[1.5rem]`}>전공이 무엇인가요?</h2>
 
         <div className='mt-[0.25rem] flex max-w-[17.375rem] flex-col gap-[1.5rem]'>
-          <p
-            className={text.caption.caption2}
-            style={{ color: vars.color.text.secondary }}
-          >
+          <p className={`${text.caption.caption2} ${color.text.secondary}`}>
             선택한 전공을 직무 찾기에 반영해요.
             <br />
             일부 전공은 찾기 대상 직무가 한정될 수 있어요.

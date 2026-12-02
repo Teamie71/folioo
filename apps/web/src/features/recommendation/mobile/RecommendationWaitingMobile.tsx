@@ -7,7 +7,7 @@ import { text, vars } from '@folioo/bud-tokens';
 
 export function RecommendationWaitingMobile() {
   return (
-    <div className='flex min-h-[calc(100dvh-52px)] flex-col bg-white'>
+    <div className='flex min-h-[calc(100dvh-52px)] flex-col'>
       <div className='px-[1rem] pt-[0.75rem]'></div>
 
       <div className='flex flex-1 flex-col items-center justify-center gap-[1.25rem] pb-[3.25rem]'>
