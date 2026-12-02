@@ -59,6 +59,8 @@ Both secret payloads must keep the same key names used by Finders-style runtime 
 - `PAYAPP_USER_ID`
 - `PAYAPP_LINK_KEY`
 - `PAYAPP_LINK_VALUE`
+- `ATTACHMENT_UPLOAD_ENABLED` (첨부 업로드 URL 발급. `true`일 때만 켜지며 기본 꺼짐. prod는 FO-190과 개인정보 검토 후)
+- `ATTACHMENT_BUCKET` (첨부 원본 GCS 버킷. dev/prod 분리. 업로드를 켤 때 필수. 키 파일 없이 VM 서비스 계정으로 서명)
 
 ## Environment Routing Rules
 
