@@ -209,6 +209,16 @@ Legend:
 - GET `/api/v1/experience-map/activity-status` -> IMPLEMENTED (활동별 최신 요청의 `status`(running/completed/failed/cancelled)와 `seen`, `ai_experience_request` 직접 조회, lease 만료된 running은 failed)
 - POST `/api/v1/experience-map/activity-status/{blockId}/seen` -> IMPLEMENTED (최신 요청을 확인 처리, 처리 중이면 기록 안 함, 멱등)
 
+### Attachment (GCS 첨부 원본)
+
+> 업로드 URL 발급은 `ATTACHMENT_UPLOAD_ENABLED=true`일 때만 켜지며 기본값은 꺼짐입니다(`ATTACHMENT503`). 버킷은 `ATTACHMENT_BUCKET`으로 받습니다.
+> 실제 GCS 서명·업로드 검증은 버킷과 서비스 계정 준비(FO-186) 뒤에 진행합니다.
+
+- POST `/attachments` -> IMPLEMENTED (body: `filename`, `content_type`, `size_bytes`. PDF/PNG/JPG/DOCX/PPTX/TXT, 5MB 이하. PENDING 저장 후 PUT 서명 URL 5분, complete 기한 15분. 최근 1시간 30회·업로드 대기 5개 초과 시 429 `ATTACHMENT429`)
+- POST `/attachments/{attachmentId}/complete` -> IMPLEMENTED (GCS 크기·Content-Type·파일 앞부분 확인 후 READY, 24시간 안에 전송하지 않으면 자동 삭제 대상. 멱등. 신고와 다른 파일이면 삭제 대상으로 바꾸고 400 `ATTACHMENT4003`)
+- 업로드 순서: `POST /attachments` → 응답의 `headers`를 그대로 붙여 `upload_url`로 PUT(로그인 헤더·쿠키 없이) → `complete`. PUT이 412를 받거나 응답이 유실되면 `complete`로 결과를 확인합니다.
+- 스모크 테스트: `FOLIOO_ACCESS_TOKEN=... node scripts/attachment-upload-smoke.mjs --file ./sample.pdf [--negative]` (`--negative`는 크기·Content-Type·조건 헤더를 바꾼 PUT이 GCS에서 거절되는지 확인)
+
 ### Auth
 
 - GET `/auth/kakao` -> IMPLEMENTED (Public, OAuth redirect)

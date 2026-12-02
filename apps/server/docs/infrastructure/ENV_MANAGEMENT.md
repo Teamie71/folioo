@@ -71,3 +71,10 @@ After changing secrets, trigger deployment so each server rewrites `/home/folioo
 - `AI_BASE_URL`: main backend -> AI server base URL
 - `AI_SERVICE_API_KEY`: main backend -> AI server `X-API-Key`
 - `MAIN_BACKEND_API_KEY`: AI server -> main backend internal API `X-API-Key` (main backend validates)
+
+### Attachment (GCS)
+
+- `ATTACHMENT_UPLOAD_ENABLED`: 첨부 업로드 URL 발급 여부. `true`일 때만 켜지며 기본값은 꺼짐입니다. prod는 FO-190과 개인정보 검토가 끝날 때까지 켜지 않습니다. 꺼져 있어도 이미 발급한 업로드의 complete는 동작합니다.
+- `ATTACHMENT_BUCKET`: 첨부 원본 버킷 이름(dev/prod 분리). 업로드를 켤 때 필수입니다. DB에는 버킷 이름을 저장하지 않습니다.
+- 인증은 ADC를 사용하며 JSON 키 파일을 쓰지 않습니다. VM 서비스 계정에 버킷의 `roles/storage.objectUser`와 서명용 `roles/iam.serviceAccountTokenCreator`가 필요합니다(FO-186).
+- 로컬에서 실제 버킷을 쓸 때: `gcloud auth application-default login --impersonate-service-account=<dev 서비스 계정>`
