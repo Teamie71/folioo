@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModuleOptions, TypeOrmOptionsFactory } from '@nestjs/typeorm';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
+import { LoggerOptions } from 'typeorm';
+import { RedactingTypeOrmLogger } from './redacting-typeorm-logger';
 
 @Injectable()
 export class TypeOrmConfigService implements TypeOrmOptionsFactory {
@@ -11,6 +13,7 @@ export class TypeOrmConfigService implements TypeOrmOptionsFactory {
         const profile = this.configService.get<string>('APP_PROFILE', 'local');
         const isProd = profile === 'prod';
         const supabaseOptions = this.resolveSupabaseOptions(profile);
+        const logging: LoggerOptions = !isProd ? ['error', 'query'] : false;
 
         return {
             type: 'postgres',
@@ -22,7 +25,9 @@ export class TypeOrmConfigService implements TypeOrmOptionsFactory {
             database: supabaseOptions?.database ?? this.configService.get<string>('DB_SCHEMA'),
             autoLoadEntities: true,
             synchronize: false,
-            logging: !isProd ? ['error', 'query'] : false,
+            logging,
+            // 첨부 파일명 같은 개인정보가 쿼리 파라미터로 로그에 남지 않게 한다.
+            logger: new RedactingTypeOrmLogger(logging),
             namingStrategy: new SnakeNamingStrategy(),
         };
     }
