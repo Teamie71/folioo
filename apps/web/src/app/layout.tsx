@@ -1,6 +1,23 @@
 import type { Metadata } from 'next';
+import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
 import '@/styles/globals.css';
+
+const pretendard = localFont({
+  src: '../../public/fonts/pretendard/PretendardVariable.woff2',
+  weight: '45 920',
+  style: 'normal',
+  display: 'fallback',
+  variable: '--bud-typography-font-default',
+  fallback: [
+    '-apple-system',
+    'BlinkMacSystemFont',
+    'system-ui',
+    'Apple SD Gothic Neo',
+    'Noto Sans KR',
+    'sans-serif',
+  ],
+});
 
 export const metadata: Metadata = {
   title: 'Folioo — 스타일 개발 환경',
@@ -9,7 +26,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang='ko'>
+    <html lang='ko' className={pretendard.variable}>
       <body>{children}</body>
     </html>
   );

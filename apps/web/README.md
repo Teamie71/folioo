@@ -133,13 +133,12 @@ Pretendard v1.3.9의 공식 가변 WOFF2 원본을 웹에서 직접 제공합니
 - SHA-256: `9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4`
 - 지원 굵기: 공식 가변 폰트 선언 기준 45–920, normal 스타일. 현재 BUD의 400·500·600·700을 포함합니다.
 
-루트 layout이 가져오는 `src/styles/globals.css`의 `@font-face`에서 로딩합니다.
-웹은 원본 폰트의 CSS family를 `Pretendard`로 등록해 기존 BUD 기본 폰트 토큰과 연결합니다.
+루트 layout(`src/app/layout.tsx`)의 `next/font/local`에서 로딩합니다.
+웹은 `variable: '--bud-typography-font-default'`로 로드한 폰트 변수를 `<html>`에 연결해 기존 BUD 기본 폰트 토큰(`vars.typography.font.default`)과 바로 연동합니다.
 BUD 토큰의 이름·값과 생성 소스는 변경하지 않으며, 웹의 폰트 파일 제공 책임과 디자인 토큰을 분리합니다.
 
-`font-display: swap`으로 로딩 전에는 fallback을 표시하고 완료 후 전환합니다.
-폰트 파일은 `/fonts/pretendard/PretendardVariable.woff2`에서 요청되며 런타임 CDN 요청이나 로컬 설치 폰트 우선 사용은 설정하지 않습니다.
-전체 가변 파일 하나를 사용하므로 동적 서브셋·분할 로딩 최적화는 포함하지 않습니다.
+`next/font/local`의 자동 `preload`, `adjustFontFallback`, `immutable` 정적 캐싱과 `display: 'fallback'`을 사용해 새로고침 시 글자가 흔들리는 FOUT/레이아웃 이동을 줄입니다.
+런타임 CDN 요청이나 로컬 설치 폰트 우선 사용은 설정하지 않으며, 전체 가변 파일 하나를 사용하므로 동적 서브셋·분할 로딩 최적화는 포함하지 않습니다.
 
 ## 환경 변수
 
