@@ -1,13 +1,12 @@
 import { CorrectionPortfolioIcon } from '@/components/icons';
 import { Icon } from '@/components/ui/icon';
-import { text, vars } from '@folioo/bud-tokens';
+import { color, text, vars } from '@folioo/bud-tokens';
 
 export function CorrectionMain() {
   return (
     <div className='flex flex-col gap-[4.5rem] pb-[6.25rem]'>
       <header
-        style={{ backgroundColor: vars.color.bg.secondary }}
-        className='flex min-h-[15.625rem] w-full items-center px-[1rem]'
+        className={`${color.bg.secondary} flex min-h-[15.625rem] w-full items-center px-[1rem]`}
       >
         <div className='mx-auto flex w-full max-w-[66rem] flex-col gap-[1.25rem]'>
           <div className='flex items-center gap-[1.125rem]'>
@@ -29,12 +28,7 @@ export function CorrectionMain() {
       <section className='mx-auto w-full max-w-[68rem] px-[1rem]'>
         <h2 className={text.header.h3}>나의 첨삭</h2>
         <p
-          style={{
-            marginTop: '3.25rem',
-            color: vars.color.text.unactive,
-            textAlign: 'center',
-          }}
-          className={text.header.h5}
+          className={`${text.header.h5} ${color.text.unactive} mt-[3.25rem] text-center`}
         >
           아직 진행된 첨삭이 없어요.
           <br />

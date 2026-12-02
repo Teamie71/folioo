@@ -1,11 +1,10 @@
-import { primitive, text, vars } from '@folioo/bud-tokens';
+import { color, primitive, radius, text } from '@folioo/bud-tokens';
 
 export function CorrectionMainMobile() {
   return (
     <div className='w-full'>
       <div
-        style={{ backgroundColor: vars.color.bg.secondary }}
-        className='flex flex-col gap-[1rem] px-[1rem] py-[1.5rem]'
+        className={`${color.bg.secondary} flex flex-col gap-[1rem] px-[1rem] py-[1.5rem]`}
       >
         <p
           className={text.caption.caption1.regular}
@@ -16,24 +15,16 @@ export function CorrectionMainMobile() {
           AI 컨설턴트가 포트폴리오를 첨삭해드려요.
         </p>
         <p
-          className={`${text.caption.caption1.regular} py-[0.5rem] text-center`}
-          style={{
-            backgroundColor: vars.color.bg.default,
-            color: vars.color.text.link,
-            borderRadius: vars.radius.md,
-          }}
+          className={`${text.caption.caption1.regular} ${color.bg.default} ${color.text.link} ${radius.md} py-[0.5rem] text-center`}
         >
           새로운 포트폴리오 첨삭은 PC에서만 할 수 있어요.
         </p>
       </div>
 
       <section className='px-[1rem] pt-[2rem] pb-[6.25rem]'>
-        <div className={text.header.h4}>
-          <h2>나의 첨삭</h2>
-        </div>
+        <h2 className={text.header.h4}>나의 첨삭</h2>
         <p
-          className={`${text.body.body2.bold} mt-[3.25rem] text-center`}
-          style={{ color: vars.color.text.unactive }}
+          className={`${text.body.body2.bold} ${color.text.unactive} mt-[3.25rem] text-center`}
         >
           아직 진행된 첨삭이 없어요.
           <br />
