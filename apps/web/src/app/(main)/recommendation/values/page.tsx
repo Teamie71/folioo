@@ -1,3 +1,5 @@
+import { RecommendationValuesStep } from '@/features/recommendation/RecommendationValuesStep';
+
 export default function ValuesPage() {
-  return <h1>Values Page</h1>;
+  return <RecommendationValuesStep />;
 }

@@ -1,3 +1,5 @@
+import { RecommendationWaiting } from '@/features/recommendation/RecommendationWaiting';
+
 export default function WaitingPage() {
-  return <h1>Waiting Page</h1>;
+  return <RecommendationWaiting />;
 }

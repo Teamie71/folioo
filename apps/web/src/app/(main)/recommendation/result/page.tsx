@@ -1,3 +1,5 @@
+import { RecommendationResult } from '@/features/recommendation/RecommendationResult';
+
 export default function ResultPage() {
-  return <h1>Result Page</h1>;
+  return <RecommendationResult />;
 }

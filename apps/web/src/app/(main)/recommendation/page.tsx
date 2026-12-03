@@ -1,3 +1,5 @@
+import { RecommendationLanding } from '@/features/recommendation/RecommendationLanding';
+
 export default function RecommendationPage() {
-  return <h1>Recommendation Page</h1>;
+  return <RecommendationLanding />;
 }
