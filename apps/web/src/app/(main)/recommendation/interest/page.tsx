@@ -1,3 +1,5 @@
+import { RecommendationInterestStep } from '@/features/recommendation/RecommendationInterestStep';
+
 export default function InterestPage() {
-  return <h1>Interest Page</h1>;
+  return <RecommendationInterestStep />;
 }
