@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-const ILLUSTRATION_VIDEO_SRC = 'videos/landing.mp4';
-const ILLUSTRATION_GIF_SRC = 'images/landing.gif';
+const RECOMMENDATION_INTRO_VIDEO_SRC = '/videos/recommendation-intro.mp4';
+const RECOMMENDATION_INTRO_GIF_SRC = '/images/recommendation-intro.gif';
 const ILLUSTRATION_CLASS = 'h-[17.5rem] w-[15.625rem] shrink-0 object-contain';
 
 export function RecommendationLandingIllustration() {
@@ -32,7 +32,7 @@ export function RecommendationLandingIllustration() {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={ILLUSTRATION_GIF_SRC}
+        src={RECOMMENDATION_INTRO_GIF_SRC}
         alt=''
         className={ILLUSTRATION_CLASS}
         width={232}
@@ -46,7 +46,7 @@ export function RecommendationLandingIllustration() {
   return (
     <video
       ref={videoRef}
-      src={ILLUSTRATION_VIDEO_SRC}
+      src={RECOMMENDATION_INTRO_VIDEO_SRC}
       className={`${ILLUSTRATION_CLASS} outline-none [&::-webkit-media-controls]:!hidden [&::-webkit-media-controls-enclosure]:!hidden`}
       playsInline
       muted
