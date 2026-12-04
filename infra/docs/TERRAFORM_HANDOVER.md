@@ -70,6 +70,7 @@
 | GCE VM (dev/prod)           | Upstash Redis (외부 SaaS)            |
 | Cloud NAT, Cloud Router     | Docker Compose 파일 (git 관리)       |
 | Artifact Registry           | GCP Secret Manager의 시크릿 _값_     |
+| 첨부 원본 버킷 (dev)        | 버킷 안의 파일 (앱이 관리)           |
 | WIF Pool/Provider           | GitHub Repository Secrets의 _값_     |
 | Service Accounts + IAM      | Supabase 마이그레이션 (supabase CLI) |
 | Cloudflare Tunnel, DNS, ZTA | 앱 코드 및 Dockerfile                |
@@ -88,6 +89,7 @@ infra/
 ├── outputs.tf              # Terraform 출력값 (CI에서 활용)
 ├── wif.tf                  # Workload Identity Federation + SA + IAM
 ├── artifact-registry.tf    # Docker 이미지 저장소
+├── attachment-storage.tf   # 첨부 원본 버킷(dev) + VM SA 권한
 ├── environments/
 │   ├── dev.tfvars.example  # Dev 변수 예시 (실제 값은 GCS에)
 │   └── prod.tfvars.example # Prod 변수 예시
@@ -269,6 +271,7 @@ GitHub Actions → OIDC Token → WIF Pool (folioo-pool) → Provider (github-pr
 | --------------------------------------- | -------------------------- |
 | `roles/artifactregistry.writer`         | Docker 이미지 Push         |
 | `roles/storage.objectAdmin`             | TF state/deploy-config R/W |
+| `roles/storage.admin`                   | 버킷 관리 (TF apply)       |
 | `roles/secretmanager.secretAccessor`    | 시크릿 읽기 (CD)           |
 | `roles/compute.instanceAdmin.v1`        | GCE SSH/SCP (배포)         |
 | `roles/iap.tunnelResourceAccessor`      | IAP 터널 접근              |
@@ -284,6 +287,19 @@ asia-northeast3-docker.pkg.dev/project-70c92536-0c79-44bb-ba0/folioo-docker/foli
 
 - `prevent_destroy = true` — 실수로 삭제 방지 (lifecycle)
 - 이미지 태그: `dev` (dev 배포), `latest` (prod 배포), `<commit-sha>` (롤백용)
+
+### 5.6 첨부 원본 버킷 — `attachment-storage.tf`
+
+경험정리 첨부 원본을 저장합니다. 프론트가 서버에서 받은 presigned URL로 직접 PUT하고, 서버가 상태·삭제를 관리합니다.
+
+- 버킷: `folioo-dev-attachments` (dev만. prod는 VM SA 분리 후 추가)
+- 접근: UBLA, 공개 접근 차단(`enforced`), `prevent_destroy`
+- 삭제: soft delete 끔(삭제한 원본을 남기지 않음), dev는 30일 지난 객체 자동 삭제
+- CORS: `PUT`만 허용, origin은 `attachment_dev_cors_origins` 변수
+- 권한: VM SA에 버킷 `roles/storage.objectUser`, 자기 자신에 `roles/iam.serviceAccountTokenCreator`(키 없는 서명)
+- github-actions의 `roles/storage.admin`은 버킷 생성용이며 범위가 넓어 FO-183에서 줄입니다
+
+dev·prod·test VM이 아직 같은 SA(`folioo-vm-runtime-sa`)를 쓰므로 test VM도 dev 버킷에 접근할 수 있습니다. VM SA 분리 때 정리합니다.
 
 ---
 
