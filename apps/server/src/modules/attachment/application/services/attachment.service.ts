@@ -14,6 +14,7 @@ import { Attachment } from '../../domain/attachment.entity';
 import { AttachmentStatus } from '../../domain/enums/attachment-status.enum';
 import { matchesSignature } from '../../domain/attachment-signature';
 import {
+    ATTACHMENT_FILENAME_MAX_LENGTH,
     ATTACHMENT_HEAD_BYTES,
     ATTACHMENT_ISSUE_LIMIT_PER_HOUR,
     ATTACHMENT_ISSUE_WINDOW_MS,
@@ -53,9 +54,14 @@ export class AttachmentService {
             throw new BusinessException(ErrorCode.ATTACHMENT_UPLOAD_DISABLED);
         }
 
+        // 일부 문자는 NFC 정규화 뒤에 길어지므로 저장할 값으로 길이를 다시 확인한다.
         const filename = params.filename.normalize('NFC').trim();
         const contentType = normalizeContentType(params.contentType);
-        if (!filename || !isAllowedType(filename, contentType)) {
+        if (
+            !filename ||
+            [...filename].length > ATTACHMENT_FILENAME_MAX_LENGTH ||
+            !isAllowedType(filename, contentType)
+        ) {
             throw new BusinessException(ErrorCode.ATTACHMENT_UNSUPPORTED_TYPE);
         }
         if (params.sizeBytes > ATTACHMENT_MAX_SIZE_BYTES) {
@@ -114,26 +120,28 @@ export class AttachmentService {
             throw new BusinessException(ErrorCode.ATTACHMENT_INVALID_FILE);
         }
 
-        const expiresAt = new Date(now.getTime() + ATTACHMENT_UNSENT_TTL_MS);
-        const affected = await this.attachmentRepository.markReady(
+        // 만료 검사와 보관 기한은 GCS 확인이 끝난 뒤의 DB 시각을 기준으로 한다.
+        const expiresAt = await this.attachmentRepository.markReady(
             attachment.id,
             metadata.generation,
-            expiresAt,
-            now
+            ATTACHMENT_UNSENT_TTL_MS
         );
-        if (affected > 0) {
+        if (expiresAt) {
             attachment.status = AttachmentStatus.READY;
             attachment.generation = metadata.generation;
             attachment.expiresAt = expiresAt;
             return AttachmentResDTO.from(attachment);
         }
 
-        // 동시에 호출된 complete가 먼저 바꿨거나, 그사이 만료·삭제 처리됐다.
+        // 동시에 호출된 complete가 먼저 바꿨거나, 그사이 기한이 지났거나 만료·삭제 처리됐다.
         const latest = await this.findOwnedOrThrow(userId, attachmentId);
         if (latest.status === AttachmentStatus.READY) {
             return AttachmentResDTO.from(latest);
         }
-        this.assertCompletable(latest, now);
+        if (latest.status === AttachmentStatus.PENDING) {
+            // PENDING인데 바뀌지 않았다면 UPDATE 시점에 이미 기한이 지났다.
+            throw new BusinessException(ErrorCode.ATTACHMENT_UPLOAD_EXPIRED);
+        }
         throw new BusinessException(ErrorCode.ATTACHMENT_INVALID_STATUS);
     }
 

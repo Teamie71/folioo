@@ -52,19 +52,30 @@ export class AttachmentRepository {
     }
 
     /**
-     * 아직 PENDING이고 업로드 기한이 지나지 않았을 때만 READY로 바꾼다.
-     * 동시에 호출되거나 만료 처리와 겹쳐도 한 번만 바뀐다. 바뀐 행 수를 돌려준다.
+     * 아직 PENDING이고 업로드 기한이 지나지 않았을 때만 READY로 바꾸고 새 보관 기한을 돌려준다.
+     * 바뀌지 않았으면 null을 돌려준다. 동시에 호출되거나 만료 처리와 겹쳐도 한 번만 바뀐다.
+     *
+     * GCS 확인에 시간이 걸릴 수 있으므로 요청 시작 시각이 아니라 이 UPDATE를 실행하는
+     * DB 시각으로 만료를 검사하고, 보관 기한도 같은 시각부터 계산한다.
      */
-    async markReady(id: string, generation: string, expiresAt: Date, now: Date): Promise<number> {
-        const result = await this.attachmentRepository
-            .createQueryBuilder()
-            .update(Attachment)
-            .set({ status: AttachmentStatus.READY, generation, expiresAt })
-            .where('id = :id', { id })
-            .andWhere('status = :status', { status: AttachmentStatus.PENDING })
-            .andWhere('expires_at > :now', { now })
-            .execute();
-        return result.affected ?? 0;
+    async markReady(id: string, generation: string, ttlMs: number): Promise<Date | null> {
+        const result: unknown = await this.attachmentRepository.query(
+            `UPDATE attachment
+                SET status = $3,
+                    generation = $2,
+                    expires_at = now() + make_interval(secs => $4::double precision / 1000),
+                    updated_at = now()
+              WHERE id = $1
+                AND status = $5
+                AND expires_at > now()
+          RETURNING expires_at`,
+            [id, generation, AttachmentStatus.READY, ttlMs, AttachmentStatus.PENDING]
+        );
+        // postgres 드라이버는 UPDATE ... RETURNING 결과를 [rows, affected]로 돌려준다.
+        const rows = (Array.isArray(result) && Array.isArray(result[0]) ? result[0] : []) as Array<{
+            expires_at: Date;
+        }>;
+        return rows.length > 0 ? new Date(rows[0].expires_at) : null;
     }
 
     /** 검증에 실패한 PENDING 파일을 삭제 대상으로 바꾼다. 바뀐 행 수를 돌려준다. */

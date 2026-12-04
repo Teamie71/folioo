@@ -59,20 +59,22 @@ class InMemoryAttachmentRepository {
         return Promise.resolve(entity);
     }
 
-    markReady(id: string, generation: string, expiresAt: Date, now: Date): Promise<number> {
+    /** 실제 저장소처럼 UPDATE 시점의 DB 시각(dbNow)으로 만료를 검사한다. */
+    markReady(id: string, generation: string, ttlMs: number): Promise<Date | null> {
         const row = this.rows.get(id);
+        const dbNow = this.dbNow ?? this.now;
         if (
             !row ||
             row.status !== AttachmentStatus.PENDING ||
             row.expiresAt === null ||
-            row.expiresAt.getTime() <= now.getTime()
+            row.expiresAt.getTime() <= dbNow.getTime()
         ) {
-            return Promise.resolve(0);
+            return Promise.resolve(null);
         }
         row.status = AttachmentStatus.READY;
         row.generation = generation;
-        row.expiresAt = expiresAt;
-        return Promise.resolve(1);
+        row.expiresAt = new Date(dbNow.getTime() + ttlMs);
+        return Promise.resolve(row.expiresAt);
     }
 
     markPendingForDeletion(id: string, now: Date): Promise<number> {
@@ -88,6 +90,8 @@ class InMemoryAttachmentRepository {
 
     /** 테스트에서 save 시각(created_at)을 정한다. */
     now = new Date();
+    /** markReady를 실행하는 DB 시각. 없으면 now를 쓴다. */
+    dbNow: Date | null = null;
 }
 
 class FakeObjectStorage extends ObjectStoragePort {
@@ -240,6 +244,18 @@ describe('AttachmentService', () => {
             expect(repository.rows.size).toBe(0);
         });
 
+        it('NFC 정규화 뒤 255자를 넘는 파일명은 거절하고, 255자 파일명은 허용한다', async () => {
+            // U+0344는 NFC에서 두 글자(U+0308 U+0301)가 된다. 131자 → 258자
+            const grows = { ...pdf, filename: '̈́'.repeat(127) + '.pdf' };
+            await expect(service.issueUpload(userId, grows, now)).rejects.toEqual(
+                new BusinessException(ErrorCode.ATTACHMENT_UNSUPPORTED_TYPE)
+            );
+            expect(repository.rows.size).toBe(0);
+
+            const longest = { ...pdf, filename: '가'.repeat(251) + '.pdf' };
+            await expect(service.issueUpload(userId, longest, now)).resolves.toBeDefined();
+        });
+
         it('정확히 5MB는 허용하고 1바이트라도 넘으면 거절한다', async () => {
             await expect(
                 service.issueUpload(userId, { ...pdf, sizeBytes: ATTACHMENT_MAX_SIZE_BYTES }, now)
@@ -312,8 +328,10 @@ describe('AttachmentService', () => {
     });
 
     describe('completeUpload', () => {
-        it('파일을 확인하고 READY로 바꾸며 24시간 뒤 만료를 설정한다', async () => {
+        it('파일을 확인하고 READY로 바꾸며 READY로 바뀐 시각부터 24시간 뒤 만료를 설정한다', async () => {
             const { attachment_id } = await issueAndUpload();
+            // 요청은 1분에 시작했지만 GCS 확인이 끝나 READY로 바뀐 DB 시각은 3분이다.
+            repository.dbNow = minutes(3);
 
             const result = await service.completeUpload(userId, attachment_id, minutes(1));
 
@@ -321,9 +339,22 @@ describe('AttachmentService', () => {
                 attachment_id,
                 status: AttachmentStatus.READY,
                 filename: '포트폴리오.pdf',
-                expires_at: new Date(minutes(1).getTime() + 24 * 60 * 60 * 1000),
+                expires_at: new Date(minutes(3).getTime() + 24 * 60 * 60 * 1000),
             });
             expect(repository.rows.get(attachment_id)!.generation).toBe('1700000000000001');
+        });
+
+        it('GCS를 확인하는 사이 업로드 기한이 지나면 410을 주고 READY로 바꾸지 않는다', async () => {
+            const { attachment_id } = await issueAndUpload();
+            // 요청은 기한(15분) 전인 14분에 시작했지만 GCS 확인이 끝났을 때는 16분이다.
+            storage.afterGetMetadata = () => {
+                repository.dbNow = minutes(16);
+            };
+
+            await expect(
+                service.completeUpload(userId, attachment_id, minutes(14))
+            ).rejects.toEqual(new BusinessException(ErrorCode.ATTACHMENT_UPLOAD_EXPIRED));
+            expect(repository.rows.get(attachment_id)!.status).toBe(AttachmentStatus.PENDING);
         });
 
         it('이미 READY면 GCS를 다시 확인하지 않고 같은 결과를 준다', async () => {
