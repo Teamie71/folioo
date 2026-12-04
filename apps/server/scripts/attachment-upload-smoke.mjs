@@ -85,7 +85,15 @@ async function put(upload, data, headerOverrides = {}) {
     }
     // 로그인 Authorization 헤더나 쿠키는 보내지 않는다.
     const response = await fetch(upload.upload_url, { method: 'PUT', headers, body: data });
-    return response.status;
+    // GCS XML 오류 응답의 <Code>만 꺼낸다. 본문 전체는 서명 정보를 담을 수 있어 출력하지 않는다.
+    const text = response.ok ? '' : await response.text().catch(() => '');
+    const code = text.match(/<Code>([^<]+)<\/Code>/)?.[1] ?? '';
+    return { status: response.status, code };
+}
+
+/** 서명 조건 위반은 GCS가 4xx로 거절해야 한다. 5xx는 거절 근거가 아니므로 실패로 본다. */
+function isClientError(status) {
+    return status >= 400 && status < 500;
 }
 
 const results = [];
@@ -107,11 +115,15 @@ async function main() {
     const upload = await issue(args.base, token, args.file, data, contentType);
     check('발급', !!upload.attachment_id, `attachment_id=${upload.attachment_id}`);
 
-    const putStatus = await put(upload, data);
-    check('GCS PUT', putStatus === 200, `status=${putStatus}`);
+    const uploaded = await put(upload, data);
+    check('GCS PUT', uploaded.status === 200, `status=${uploaded.status} ${uploaded.code}`);
 
     const duplicate = await put(upload, data);
-    check('같은 URL로 다시 PUT하면 412', duplicate === 412, `status=${duplicate}`);
+    check(
+        '같은 URL로 다시 PUT하면 412',
+        duplicate.status === 412,
+        `status=${duplicate.status} ${duplicate.code}`
+    );
 
     const completed = await api(
         args.base,
@@ -147,8 +159,12 @@ async function main() {
         ];
         for (const [name, overrides, body] of cases) {
             const target = await issue(args.base, token, args.file, data, contentType);
-            const status = await put(target, body, overrides);
-            check(`${name}은 거절`, status >= 400, `status=${status}`);
+            const rejected = await put(target, body, overrides);
+            check(
+                `${name}은 4xx로 거절`,
+                isClientError(rejected.status),
+                `status=${rejected.status} ${rejected.code}`
+            );
         }
     }
 
