@@ -1,0 +1,37 @@
+/**
+ * 첨부 원본 저장소 인터페이스. 구현은 `src/infra/storage`(GCS)에 있다.
+ *
+ * 서명 URL은 1회용이 아니다. 로그·Sentry·checkpoint에 남기거나 LLM에 전달하지 않는다.
+ */
+
+export type SignedUpload = {
+    url: string;
+    /** 업로드할 때 그대로 보내야 하는 헤더. 서명에 포함되어 있어 바꾸면 거절된다. */
+    headers: Record<string, string>;
+};
+
+export type StoredObjectMetadata = {
+    generation: string;
+    sizeBytes: number;
+    contentType: string | null;
+};
+
+export abstract class ObjectStoragePort {
+    /**
+     * 새 객체를 PUT으로 올리는 V4 서명 URL을 만든다.
+     * Content-Type, 정확한 크기(x-goog-content-length-range), 새 객체만 허용하는 조건
+     * (x-goog-if-generation-match: 0)을 서명에 포함한다.
+     */
+    abstract createUploadUrl(params: {
+        objectKey: string;
+        contentType: string;
+        sizeBytes: number;
+        expiresAt: Date;
+    }): Promise<SignedUpload>;
+
+    /** 객체 메타데이터. 객체가 없으면 null */
+    abstract getMetadata(objectKey: string): Promise<StoredObjectMetadata | null>;
+
+    /** generation을 고정해 앞부분 `length`바이트를 읽는다. 파일이 더 짧으면 있는 만큼만 준다. */
+    abstract readHead(objectKey: string, generation: string, length: number): Promise<Buffer>;
+}

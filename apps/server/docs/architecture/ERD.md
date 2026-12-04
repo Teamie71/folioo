@@ -1,7 +1,7 @@
 # Folioo ERD
 
 > 포트폴리오 관리 플랫폼 데이터베이스 설계서
-> v2.9.0 | 2026-08-07
+> v2.10.0 | 2026-12-03
 
 ---
 
@@ -40,6 +40,7 @@
 |                          | `ai_experience_session`          | 사용자별 AI 세션 (1:1)               |
 |                          | `ai_experience_request`          | AI 요청 이력 (멱등/재시도/커밋 상태) |
 |                          | `ai_commit_log`                  | AI 커밋 롤백용 스냅샷 (최신 1건)     |
+| **attachment**           | `attachment`                     | 첨부파일 원본 메타데이터 (GCS)       |
 
 > **Note**: `block` 계열 스키마는 경험 정리 v3 개편(구조화 트리)을 위해 신설되었습니다.
 > 기존 `experience`/`portfolio` 스키마는 삭제하지 않고 그대로 유지하며, `experience_meta.experience_id`로
@@ -95,6 +96,9 @@ users
    ├── 1:1 ─ ai_experience_session ─── 1:N ─ ai_experience_request (세션 요청 이력)
    │
    └── 1:1 ─ ai_commit_log (최신 커밋 1건, 롤백용)
+
+users
+   └── 1:N ─ attachment (첨부 원본, GCS attachments/{id}. 활동이 아니라 사용자에 속함, CASCADE 없음)
 ```
 
 > **Note**: `experience_meta`, `review`는 `(block_id, block_kind)` 복합 FK로 `block(id, kind)`를 참조하며,
@@ -575,6 +579,31 @@ PayType: 'CARD' |
 | updated_blocks    | jsonb (null) | 이전 content 복원용                            |
 | created_at        | timestamptz  | 24시간 TTL (배치로 정리, DB 네이티브 TTL 아님) |
 
+### attachment (첨부파일 원본 메타데이터)
+
+원본은 GCS `attachments/{id}`에 있고 DB에는 상태·만료·삭제 재시도만 저장한다. 파일은 활동이 아니라 사용자에게 속하며,
+활동을 삭제해도 남는다. 삭제 전에 `object_key`를 잃지 않도록 `users`를 CASCADE로 참조하지 않는다.
+
+| 컬럼                  | 타입               | 설명                                                                         |
+| --------------------- | ------------------ | ---------------------------------------------------------------------------- |
+| id                    | uuid (PK)          | 서버가 생성                                                                  |
+| user_id               | integer            | FK → users.id (CASCADE 없음)                                                 |
+| object_key            | text (UK)          | `attachments/{id}`. 파일명은 개인정보일 수 있어 넣지 않음                    |
+| generation            | bigint (null)      | complete에서 확인한 GCS generation. READY 이후 필수                          |
+| filename              | varchar(255, null) | 원래 파일명. DELETED가 되면 비움                                             |
+| content_type          | varchar(100)       | PDF·PNG·JPEG·DOCX·PPTX·TXT                                                   |
+| size_bytes            | integer            | 1바이트 ~ 5MB                                                                |
+| status                | varchar(20)        | `PENDING` / `READY` / `DELETE_PENDING` / `DELETED` (CHECK)                   |
+| upload_url_expires_at | timestamptz        | PUT URL 만료 (발급 후 5분)                                                   |
+| expires_at            | timestamptz (null) | PENDING: 업로드 기한(15분), READY: 미전송 자동 삭제(24시간), NULL: 만료 없음 |
+| next_delete_at        | timestamptz (null) | GCS 삭제 재시도 시각                                                         |
+| delete_attempts       | integer            | GCS 삭제 시도 횟수                                                           |
+| created_at            | timestamptz        |                                                                              |
+| updated_at            | timestamptz        |                                                                              |
+
+> **Note**: RLS를 켜 Supabase 공개 API 역할의 접근을 막는다. 상태 흐름은
+> `PENDING → READY → DELETE_PENDING → DELETED`이며 `PENDING`도 `DELETE_PENDING`으로 갈 수 있다.
+
 ---
 
 ## 인덱스 설계
@@ -604,22 +633,24 @@ PayType: 'CARD' |
 | `review`                         | `block_id`                                                                     |                         |
 | `ai_experience_session`          | `user_id+session_id`(UNIQUE)                                                   | 복합 FK 대상            |
 | `ai_experience_request`          | `user_id+session_id`, `user_id+request_hash`                                   | 세션 조회, 멱등성 판정  |
+| `attachment`                     | `user_id+created_at+id`, `status+expires_at` partial, `next_delete_at` partial | 발급 제한·목록, 정리    |
 
 ---
 
 ## 변경 이력
 
-| 버전  | 날짜       | 변경 내용                                                                                                                                                                                                                                                                                                                                                             |
-| ----- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| 2.9.0 | 2026-08-07 | 경험 정리 v3 개편 — 블록 트리 스키마 신설. `block_kind`, `block`(자기참조 트리, 1~5단계), `experience_meta`(EXPERIENCE 블록 메타, portfolio enum 재사용), `review`(첨삭 대상 마킹), `experience_map`(낙관적 잠금), `ai_experience_session`/`ai_experience_request`/`ai_commit_log`(AI 에이전트 세션·요청·커밋 롤백) 추가. 기존 `experience`/`portfolio` 스키마는 유지 |
-| 2.8.0 | 2026-03-23 | 문서 현행화 — `correction_rag_data`, `term`, `withdrawn_user` 테이블 추가, `ExperienceStatus.GENERATE_FAILED`/`CorrectionStatus.FAILED                                                                                                                                                                                                                                | RAG_FAILED`/`PdfExtractionStatus` enum 반영, 버전 헤더 동기화 |
-| 2.7.0 | 2026-03-08 | 이용권 지급/노출 분리 구조 반영 — `ticket_grant`, `ticket_grant_notice` 추가, `ticket.ticket_grant_id` 연결, `TicketSource.ADMIN` 반영, 기존 이벤트/결제/운영 지급 흐름과의 공존 구조 문서화                                                                                                                                                                          |
-| 2.6.0 | 2026-03-03 | 포트폴리오 첨삭 선택 매핑 테이블(`correction_portfolio_selection`) 추가 및 관련 인덱스 설계 반영                                                                                                                                                                                                                                                                      |
-| 2.5.0 | 2026-02-25 | 이벤트 하이브리드 스키마 보강 — `event.ui_config`, `event.ops_config`, `event_participation.reward_status/granted_by/grant_reason` 추가, `event_feedback_submission` 신규(외부 피드백 이력/멱등 처리), 운영 수동 지급 시나리오 반영                                                                                                                                   |
-| 2.4.0 | 2026-02-09 | 이벤트 도메인 설계 보완 — `event_participation` UNIQUE(user_id, event_id) 추가, jsonb 타입 안전성 가이드 추가, 동시성 처리 가이드 추가                                                                                                                                                                                                                                |
-| 2.3.0 | 2026-02-07 | Insight-Activity N:M 관계 재설계 — `insight_activity` 매핑 테이블 추가, `insight.activity_id` 제거. 인사이트는 pgvector 기반으로 관리.                                                                                                                                                                                                                                |
-| 2.2.0 | 2026-02-04 | 설계 리뷰 전건 해결 — `user` → `users`(예약어 회피), snake_case 통일, `user_agreement` FK 정리, `portfolio_correction`에 `user_id` 추가, `login_id` bigint→varchar, FK 인덱스 설계 추가. 설계 리뷰 섹션 제거(전건 해결)                                                                                                                                               |
-| 2.1.0 | 2026-02-04 | 크레딧 → 이용권(ticket) 시스템 전면 재설계 — `ticket_product`, `ticket`, `payment`(PayApp 연동), `event`, `event_participation` 신규. `pg_product`, `service_product`, `service_purchase`, `credit_transaction` 삭제. `portfolio.experience_id` nullable 확정. 설계 리뷰 16건 반영 현황 추가                                                                          |
-| 2.0.0 | 2026-02-03 | 기획 변경에 따른 ERD 전면 개편 — SocialUser 분리, chat 제거, UserAgreement·Event 추가, User/Experience/Payment/creditTransaction 구조 변경                                                                                                                                                                                                                            |
-| 1.1.0 | 2026-01-28 | user.img_url 컬럼 제거 (프로필 이미지 기능 미사용)                                                                                                                                                                                                                                                                                                                    |
-| 1.0.0 | 2026-01-16 | 최초 작성 (ERD 이미지 기반)                                                                                                                                                                                                                                                                                                                                           |
+| 버전   | 날짜       | 변경 내용                                                                                                                                                                                                                                                                                                                                                             |
+| ------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.10.0 | 2026-12-03 | 첨부 원본 메타데이터 `attachment` 추가 (FO-187). 원본은 GCS에 두고 상태·만료·삭제 재시도만 관리                                                                                                                                                                                                                                                                       |
+| 2.9.0  | 2026-08-07 | 경험 정리 v3 개편 — 블록 트리 스키마 신설. `block_kind`, `block`(자기참조 트리, 1~5단계), `experience_meta`(EXPERIENCE 블록 메타, portfolio enum 재사용), `review`(첨삭 대상 마킹), `experience_map`(낙관적 잠금), `ai_experience_session`/`ai_experience_request`/`ai_commit_log`(AI 에이전트 세션·요청·커밋 롤백) 추가. 기존 `experience`/`portfolio` 스키마는 유지 |
+| 2.8.0  | 2026-03-23 | 문서 현행화 — `correction_rag_data`, `term`, `withdrawn_user` 테이블 추가, `ExperienceStatus.GENERATE_FAILED`/`CorrectionStatus.FAILED \| RAG_FAILED`/`PdfExtractionStatus` enum 반영, 버전 헤더 동기화                                                                                                                                                               |
+| 2.7.0  | 2026-03-08 | 이용권 지급/노출 분리 구조 반영 — `ticket_grant`, `ticket_grant_notice` 추가, `ticket.ticket_grant_id` 연결, `TicketSource.ADMIN` 반영, 기존 이벤트/결제/운영 지급 흐름과의 공존 구조 문서화                                                                                                                                                                          |
+| 2.6.0  | 2026-03-03 | 포트폴리오 첨삭 선택 매핑 테이블(`correction_portfolio_selection`) 추가 및 관련 인덱스 설계 반영                                                                                                                                                                                                                                                                      |
+| 2.5.0  | 2026-02-25 | 이벤트 하이브리드 스키마 보강 — `event.ui_config`, `event.ops_config`, `event_participation.reward_status/granted_by/grant_reason` 추가, `event_feedback_submission` 신규(외부 피드백 이력/멱등 처리), 운영 수동 지급 시나리오 반영                                                                                                                                   |
+| 2.4.0  | 2026-02-09 | 이벤트 도메인 설계 보완 — `event_participation` UNIQUE(user_id, event_id) 추가, jsonb 타입 안전성 가이드 추가, 동시성 처리 가이드 추가                                                                                                                                                                                                                                |
+| 2.3.0  | 2026-02-07 | Insight-Activity N:M 관계 재설계 — `insight_activity` 매핑 테이블 추가, `insight.activity_id` 제거. 인사이트는 pgvector 기반으로 관리.                                                                                                                                                                                                                                |
+| 2.2.0  | 2026-02-04 | 설계 리뷰 전건 해결 — `user` → `users`(예약어 회피), snake_case 통일, `user_agreement` FK 정리, `portfolio_correction`에 `user_id` 추가, `login_id` bigint→varchar, FK 인덱스 설계 추가. 설계 리뷰 섹션 제거(전건 해결)                                                                                                                                               |
+| 2.1.0  | 2026-02-04 | 크레딧 → 이용권(ticket) 시스템 전면 재설계 — `ticket_product`, `ticket`, `payment`(PayApp 연동), `event`, `event_participation` 신규. `pg_product`, `service_product`, `service_purchase`, `credit_transaction` 삭제. `portfolio.experience_id` nullable 확정. 설계 리뷰 16건 반영 현황 추가                                                                          |
+| 2.0.0  | 2026-02-03 | 기획 변경에 따른 ERD 전면 개편 — SocialUser 분리, chat 제거, UserAgreement·Event 추가, User/Experience/Payment/creditTransaction 구조 변경                                                                                                                                                                                                                            |
+| 1.1.0  | 2026-01-28 | user.img_url 컬럼 제거 (프로필 이미지 기능 미사용)                                                                                                                                                                                                                                                                                                                    |
+| 1.0.0  | 2026-01-16 | 최초 작성 (ERD 이미지 기반)                                                                                                                                                                                                                                                                                                                                           |
