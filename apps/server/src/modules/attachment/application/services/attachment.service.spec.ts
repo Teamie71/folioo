@@ -229,6 +229,11 @@ describe('AttachmentService', () => {
             ],
             ['확장자 없음', { filename: 'pdf', contentType: 'application/pdf', sizeBytes: 1 }],
             [
+                'MIME이 객체 기본 속성 이름',
+                { filename: 'a.pdf', contentType: 'constructor', sizeBytes: 1 },
+            ],
+            ['MIME이 toString', { filename: 'a.pdf', contentType: 'toString', sizeBytes: 1 }],
+            [
                 'DOCX를 PPTX로 신고',
                 {
                     filename: 'a.docx',

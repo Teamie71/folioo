@@ -53,6 +53,9 @@ export function extensionOf(filename: string): string {
 
 /** MIME과 확장자의 조합이 허용 목록에 있는지 확인한다. */
 export function isAllowedType(filename: string, contentType: string): boolean {
-    const extensions = ATTACHMENT_ALLOWED_TYPES[contentType];
-    return !!extensions && extensions.includes(extensionOf(filename));
+    // `constructor` 같은 상속된 키가 허용 목록으로 조회되지 않게 자체 키만 본다.
+    if (!Object.prototype.hasOwnProperty.call(ATTACHMENT_ALLOWED_TYPES, contentType)) {
+        return false;
+    }
+    return ATTACHMENT_ALLOWED_TYPES[contentType].includes(extensionOf(filename));
 }

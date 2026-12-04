@@ -21,7 +21,9 @@ const FILE_SIGNATURES: Readonly<Record<string, readonly Buffer[]>> = {
 };
 
 export function matchesSignature(contentType: string, head: Buffer): boolean {
-    const signatures = FILE_SIGNATURES[contentType];
+    const signatures = Object.prototype.hasOwnProperty.call(FILE_SIGNATURES, contentType)
+        ? FILE_SIGNATURES[contentType]
+        : undefined;
     if (!signatures) {
         // text/plain은 signature가 없다. 앞부분이 UTF-8로 읽히는지로 판정한다.
         // 한글은 3바이트라 고정 길이로 자르면 문자 중간에서 끊기므로 stream 모드로
