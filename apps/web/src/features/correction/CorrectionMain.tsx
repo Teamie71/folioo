@@ -16,7 +16,7 @@ export function CorrectionMain({ isMobile }: { isMobile: boolean }) {
           className={`flex flex-col ${isMobile ? 'gap-[1rem]' : 'mx-auto w-full max-w-[66rem] gap-[1.25rem]'}`}
         >
           {!isMobile && (
-            <div className='flex items-center gap-[1.125rem]'>
+            <div className='flex items-center gap-[1rem]'>
               <Icon
                 svg={<CorrectionPortfolioIcon />}
                 size={32}
