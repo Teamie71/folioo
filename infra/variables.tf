@@ -73,6 +73,16 @@ variable "allowed_email_domains" {
   default     = []
 }
 
+variable "attachment_dev_cors_origins" {
+  description = "Frontend origins allowed to PUT attachments to the dev bucket"
+  type        = list(string)
+  default = [
+    "http://localhost:3000",
+    "https://folioo-dev.vercel.app",
+    "https://folioo-dev-git-dev-folioo.vercel.app",
+  ]
+}
+
 variable "github_repository" {
   description = "GitHub repository in owner/repo format"
   type        = string

@@ -54,6 +54,14 @@ resource "google_project_iam_member" "github_actions_storage" {
   member  = "serviceAccount:${google_service_account.github_actions.email}"
 }
 
+# IAM: Create and configure GCS buckets (attachment buckets, CORS, bucket IAM)
+# 범위가 넓으므로 FO-183에서 줄인다.
+resource "google_project_iam_member" "github_actions_storage_admin" {
+  project = var.project_id
+  role    = "roles/storage.admin"
+  member  = "serviceAccount:${google_service_account.github_actions.email}"
+}
+
 # IAM: Read secrets from Secret Manager (deploy workflows)
 resource "google_project_iam_member" "github_actions_secret_accessor" {
   project = var.project_id

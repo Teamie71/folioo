@@ -29,6 +29,11 @@ output "deploy_config" {
   })
 }
 
+output "dev_attachment_bucket" {
+  description = "Dev attachment bucket name (ATTACHMENT_BUCKET in folioo-dev-config)"
+  value       = google_storage_bucket.attachment_dev.name
+}
+
 output "nat_static_egress_ip" {
   description = "Static egress IP reserved for Cloud NAT"
   value       = module.networking.nat_static_egress_ip
