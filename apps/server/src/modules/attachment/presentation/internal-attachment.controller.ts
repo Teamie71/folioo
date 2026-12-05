@@ -28,7 +28,8 @@ export class InternalAttachmentController {
         description:
             '티켓의 sub(user_id)·rid(request_id)·aids(attachment_id)로 연결을 확인하고, ' +
             '업로드 당시 generation으로 고정한 5분짜리 GET URL을 준다. ' +
-            '처음 호출하면 첨부를 24시간 자동 삭제에서 빼고 보관을 확정한다. 여러 번 호출해도 안전하다. ' +
+            'URL 발급에 성공하면 첨부를 24시간 자동 삭제에서 빼고 보관을 확정한다(서명에 실패하면 바꾸지 않는다). ' +
+            '여러 번 호출해도 안전하다. ' +
             '실패 응답의 details.recovery: stop(중단) / retry(잠시 후 재시도).',
     })
     @ApiCommonResponse(ResolveAttachmentResDTO)

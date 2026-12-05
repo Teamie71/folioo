@@ -53,6 +53,7 @@ export class ExperienceMapTicketFacade {
         const attachmentId = await this.attachmentLinkService.prepareTicketAttachment(
             userId,
             requestId,
+            blockId,
             attachmentIds,
             alreadyIssued
         );

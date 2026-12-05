@@ -64,6 +64,19 @@ export class AttachmentRepository {
             .getOne();
     }
 
+    /**
+     * 보관 기한(expires_at)이 지금 지났는지 DB의 실제 현재 시각으로 확인한다.
+     * now()는 트랜잭션 시작 시각이라 잠금을 기다린 시간이 빠지므로 clock_timestamp()를 쓴다.
+     * 행을 잠근 뒤에 호출해야 한다. expires_at이 NULL이면 false.
+     */
+    async isExpiredNow(id: string): Promise<boolean> {
+        const rows: Array<{ expired: boolean }> = await this.attachmentRepository.query(
+            'SELECT (expires_at IS NOT NULL AND expires_at <= clock_timestamp()) AS expired FROM attachment WHERE id = $1',
+            [id]
+        );
+        return rows[0]?.expired === true;
+    }
+
     /** AI가 읽은 첨부를 자동 삭제 대상에서 뺀다(expires_at = NULL). 잠근 READY 행에만 호출한다. */
     async clearExpiry(id: string): Promise<void> {
         await this.attachmentRepository.update({ id }, { expiresAt: null });

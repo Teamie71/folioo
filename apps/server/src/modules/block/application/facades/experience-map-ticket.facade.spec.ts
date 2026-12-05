@@ -28,7 +28,7 @@ describe('ExperienceMapTicketFacade', () => {
             consume: jest.fn(() => calls.push('consume')),
         };
         links = {
-            prepareTicketAttachment: jest.fn((_u, _r, ids?: string[]) => {
+            prepareTicketAttachment: jest.fn((_u, _r, _b, ids?: string[]) => {
                 calls.push('prepare');
                 return Promise.resolve(ids?.[0] ?? null);
             }),
@@ -76,13 +76,14 @@ describe('ExperienceMapTicketFacade', () => {
         });
     });
 
-    it('재시도 여부를 첨부 확인에 넘긴다', async () => {
+    it('활동과 재시도 여부를 첨부 확인에 넘긴다', async () => {
         usage.hasReservation.mockResolvedValue(true);
         await facade.issueTicket(1, '12', 'req-1', [ATTACHMENT_ID]);
 
         expect(links.prepareTicketAttachment).toHaveBeenCalledWith(
             1,
             'req-1',
+            '12',
             [ATTACHMENT_ID],
             true
         );

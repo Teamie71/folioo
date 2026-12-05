@@ -14,15 +14,31 @@ import { AttachmentStatus } from '../../domain/enums/attachment-status.enum';
 const FILE = '8f1c2d3e-4b5a-4c6d-8e7f-90a1b2c3d4e5';
 const OTHER_FILE = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
 const REQ = '550e8400-e29b-41d4-a716-446655440000';
+const BLOCK = '12';
 
 class InMemoryAttachments {
     rows = new Map<string, Attachment>();
+    /** isExpiredNow가 쓰는 DB 현재 시각(잠근 뒤의 clock_timestamp) */
+    dbNow = new Date('2026-12-05T00:00:00.000Z');
 
-    findByIdAndUserIdForUpdate(id: string, userId: number): Promise<Attachment | null> {
+    private copy(id: string, userId: number): Promise<Attachment | null> {
         const row = this.rows.get(id);
         return Promise.resolve(
             row && row.userId === userId ? Object.assign(new Attachment(), row) : null
         );
+    }
+
+    findByIdAndUserId(id: string, userId: number) {
+        return this.copy(id, userId);
+    }
+
+    findByIdAndUserIdForUpdate(id: string, userId: number) {
+        return this.copy(id, userId);
+    }
+
+    isExpiredNow(id: string): Promise<boolean> {
+        const expiresAt = this.rows.get(id)?.expiresAt ?? null;
+        return Promise.resolve(expiresAt !== null && expiresAt.getTime() <= this.dbNow.getTime());
     }
 
     clearExpiry(id: string): Promise<void> {
@@ -57,7 +73,10 @@ class InMemoryLinks {
 
 class FakeStorage extends ObjectStoragePort {
     fail = false;
+    signed = 0;
     lastDownload: Parameters<ObjectStoragePort['createDownloadUrl']>[0] | null = null;
+    /** 서명 직후 실행되는 훅. 서명과 보관 확정 사이에 끼어드는 변경을 흉내 낸다. */
+    afterSign: (() => void) | null = null;
 
     createUploadUrl(): never {
         throw new Error('not used');
@@ -72,7 +91,9 @@ class FakeStorage extends ObjectStoragePort {
         if (this.fail) {
             return Promise.reject(new Error('signBlob denied'));
         }
+        this.signed++;
         this.lastDownload = params;
+        this.afterSign?.();
         return Promise.resolve(`https://storage.example/${params.objectKey}?sig=secret`);
     }
 }
@@ -98,6 +119,7 @@ function errorOf(code: ErrorCode, details?: unknown) {
 
 describe('AttachmentLinkService', () => {
     const now = new Date('2026-12-05T00:00:00.000Z');
+    const originalExpiry = new Date('2026-12-06T00:00:00.000Z');
     let attachments: InMemoryAttachments;
     let links: InMemoryLinks;
     let storage: FakeStorage;
@@ -124,42 +146,38 @@ describe('AttachmentLinkService', () => {
 
     afterEach(() => jest.restoreAllMocks());
 
-    const link = (attachmentId = FILE) =>
+    const link = (attachmentId = FILE, blockId = BLOCK) =>
         links.save(
             ExperienceRequestAttachment.create({
                 userId: 1,
                 requestId: REQ,
                 attachmentId,
-                blockId: '12',
+                blockId,
                 ticketExpiresAt: new Date('2026-12-05T00:05:00.000Z'),
             })
         );
+    const prepare = (ids: string[] | undefined, issued = false, blockId = BLOCK) =>
+        service.prepareTicketAttachment(1, REQ, blockId, ids, issued);
 
     describe('prepareTicketAttachment', () => {
         it('첨부가 없으면 null을 주고 아무것도 확인하지 않는다', async () => {
             enabled = false;
-            await expect(
-                service.prepareTicketAttachment(1, REQ, undefined, false, now)
-            ).resolves.toBeNull();
-            await expect(
-                service.prepareTicketAttachment(1, REQ, [], true, now)
-            ).resolves.toBeNull();
+            await expect(prepare(undefined)).resolves.toBeNull();
+            await expect(prepare([], true)).resolves.toBeNull();
         });
 
         it('READY이고 보관 기한 안의 본인 첨부를 연결할 수 있고, expires_at은 바꾸지 않는다', async () => {
-            await expect(service.prepareTicketAttachment(1, REQ, [FILE], false, now)).resolves.toBe(
-                FILE
-            );
-            expect(attachments.rows.get(FILE)!.expiresAt).toEqual(
-                new Date('2026-12-06T00:00:00.000Z')
-            );
+            await expect(prepare([FILE])).resolves.toBe(FILE);
+            expect(attachments.rows.get(FILE)!.expiresAt).toEqual(originalExpiry);
+        });
+
+        it('대문자 UUID도 같은 첨부로 보고 소문자 ID를 준다', async () => {
+            await expect(prepare([FILE.toUpperCase()])).resolves.toBe(FILE);
         });
 
         it('이미 AI가 읽은 첨부(expires_at = NULL)도 다른 턴에 다시 연결할 수 있다', async () => {
             attachments.rows.set(FILE, attachment({ expiresAt: null }));
-            await expect(service.prepareTicketAttachment(1, REQ, [FILE], false, now)).resolves.toBe(
-                FILE
-            );
+            await expect(prepare([FILE])).resolves.toBe(FILE);
         });
 
         it.each([
@@ -184,37 +202,35 @@ describe('AttachmentLinkService', () => {
                 ErrorCode.ATTACHMENT_GONE,
             ],
             [
-                '보관 기한 경과',
-                () => attachments.rows.set(FILE, attachment({ expiresAt: now })),
+                '잠금을 기다리는 사이 보관 기한이 지남',
+                () => (attachments.dbNow = originalExpiry),
                 ErrorCode.ATTACHMENT_GONE,
             ],
         ])('%s이면 거절한다', async (_label, arrange, code) => {
             arrange();
-            await expect(
-                service.prepareTicketAttachment(1, REQ, [FILE], false, now)
-            ).rejects.toEqual(errorOf(code));
+            await expect(prepare([FILE])).rejects.toEqual(errorOf(code));
         });
 
         it('2개 이상이면 거절한다', async () => {
-            await expect(
-                service.prepareTicketAttachment(1, REQ, [FILE, OTHER_FILE], false, now)
-            ).rejects.toEqual(errorOf(ErrorCode.BAD_REQUEST));
-        });
-
-        it('같은 request_id로 처음과 같은 첨부를 보내면 허용한다', async () => {
-            await link();
-            await expect(service.prepareTicketAttachment(1, REQ, [FILE], true, now)).resolves.toBe(
-                FILE
+            await expect(prepare([FILE, OTHER_FILE])).rejects.toEqual(
+                errorOf(ErrorCode.BAD_REQUEST)
             );
         });
 
+        it('같은 request_id로 처음과 같은 활동·첨부를 보내면 허용한다', async () => {
+            await link();
+            await expect(prepare([FILE], true)).resolves.toBe(FILE);
+            await expect(prepare([FILE.toUpperCase()], true, '012')).resolves.toBe(FILE);
+        });
+
         it.each([
-            ['다른 첨부로 바꿈', [OTHER_FILE], true, true],
-            ['첨부를 뺌', [], true, true],
-            ['첨부 없던 요청에 첨부를 추가함', [FILE], true, false],
-        ])('같은 request_id로 %s이면 거절한다', async (_label, ids, issued, linked) => {
+            ['다른 첨부로 바꿈', [OTHER_FILE], true, true, BLOCK],
+            ['첨부를 뺌', [], true, true, BLOCK],
+            ['첨부 없던 요청에 첨부를 추가함', [FILE], true, false, BLOCK],
+            ['다른 활동으로 보냄', [FILE], true, true, '34'],
+        ])('같은 request_id로 %s이면 거절한다', async (_label, ids, issued, linked, blockId) => {
             if (linked) await link();
-            await expect(service.prepareTicketAttachment(1, REQ, ids, issued, now)).rejects.toEqual(
+            await expect(prepare(ids, issued, blockId)).rejects.toEqual(
                 errorOf(ErrorCode.ATTACHMENT_LINK_MISMATCH)
             );
         });
@@ -225,7 +241,7 @@ describe('AttachmentLinkService', () => {
             userId: 1,
             requestId: REQ,
             attachmentId: FILE,
-            blockId: '12',
+            blockId: BLOCK,
             ticketExpiresAt: new Date(now.getTime() + minute * 60_000),
         });
 
@@ -261,6 +277,13 @@ describe('AttachmentLinkService', () => {
             expect(attachments.rows.get(FILE)!.expiresAt).toBeNull();
         });
 
+        it('대문자 UUID로 요청해도 같은 첨부로 본다', async () => {
+            await link();
+            await expect(service.resolve(1, REQ, FILE.toUpperCase(), now)).resolves.toMatchObject({
+                attachment_id: FILE,
+            });
+        });
+
         it('여러 번 호출해도 같은 결과를 주고, 보관 기한이 지난 READY 첨부도 읽을 수 있다', async () => {
             attachments.rows.set(FILE, attachment({ expiresAt: new Date(now.getTime() - 1) }));
             await link();
@@ -286,8 +309,8 @@ describe('AttachmentLinkService', () => {
             await expect(service.resolve(1, REQ, FILE, now)).rejects.toEqual(
                 errorOf(ErrorCode.ATTACHMENT_LINK_NOT_FOUND, { recovery: 'stop' })
             );
-            expect(storage.lastDownload).toBeNull();
-            expect(attachments.rows.get(FILE)!.expiresAt).not.toBeNull();
+            expect(storage.signed).toBe(0);
+            expect(attachments.rows.get(FILE)!.expiresAt).toEqual(originalExpiry);
         });
 
         it.each([AttachmentStatus.DELETE_PENDING, AttachmentStatus.DELETED])(
@@ -298,16 +321,41 @@ describe('AttachmentLinkService', () => {
                 await expect(service.resolve(1, REQ, FILE, now)).rejects.toEqual(
                     errorOf(ErrorCode.ATTACHMENT_GONE, { recovery: 'stop' })
                 );
-                expect(storage.lastDownload).toBeNull();
+                expect(storage.signed).toBe(0);
             }
         );
 
-        it('서명에 실패하면 502와 recovery=retry를 주고 URL을 노출하지 않는다', async () => {
+        it('서명에 실패하면 502와 recovery=retry를 주고 보관 기한을 바꾸지 않는다', async () => {
             await link();
             storage.fail = true;
             await expect(service.resolve(1, REQ, FILE, now)).rejects.toEqual(
                 errorOf(ErrorCode.ATTACHMENT_STORAGE_FAILED, { recovery: 'retry' })
             );
+            expect(attachments.rows.get(FILE)!.expiresAt).toEqual(originalExpiry);
         });
+
+        it.each([
+            [
+                '활동이 삭제되어 연결이 사라짐',
+                () => links.rows.clear(),
+                ErrorCode.ATTACHMENT_LINK_NOT_FOUND,
+            ],
+            [
+                '첨부가 삭제 예정이 됨',
+                () => (attachments.rows.get(FILE)!.status = AttachmentStatus.DELETE_PENDING),
+                ErrorCode.ATTACHMENT_GONE,
+            ],
+        ])(
+            '서명한 뒤 %s면 만든 URL을 주지 않고 보관을 확정하지 않는다',
+            async (_label, change, code) => {
+                await link();
+                storage.afterSign = change;
+                await expect(service.resolve(1, REQ, FILE, now)).rejects.toEqual(
+                    errorOf(code, { recovery: 'stop' })
+                );
+                expect(storage.signed).toBe(1);
+                expect(attachments.rows.get(FILE)!.expiresAt).toEqual(originalExpiry);
+            }
+        );
     });
 });
