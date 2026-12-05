@@ -203,19 +203,20 @@ Legend:
 
 ### Experience Map - AI 에이전트 사용 한도
 
-- POST `/api/v1/experience-map/ticket` -> IMPLEMENTED (턴 실행용 `scope=turn` + `rid`(=request_id), 새 `request_id`면 일일 한도 1회 차감, 한도 초과 시 429 `EXPERIENCE_MAP429`)
+- POST `/api/v1/experience-map/ticket` -> IMPLEMENTED (턴 실행용 `scope=turn` + `rid`(=request_id), 새 `request_id`면 일일 한도 1회 차감, 한도 초과 시 429 `EXPERIENCE_MAP429`. `attachment_ids`(턴당 최대 1개, READY 파일)를 주면 요청에 연결하고 티켓에 `aids`로 담음. 연결과 차감은 한 트랜잭션. 같은 `request_id`로 다른 첨부면 409 `ATTACHMENT4092`, `ATTACHMENT_TICKET_ENABLED`가 꺼져 있으면 503 `ATTACHMENT5031`)
 - POST `/api/v1/experience-map/ticket/read` -> IMPLEMENTED (대화 내역 조회용 `scope=read`, 한도 차감 없음)
-- GET `/api/v1/experience-map/usage` -> IMPLEMENTED (`used`/`limit`/`reset_at`, 모든 에이전트 합산 10회, KST 자정 초기화, 실패 턴 제외)
+- GET `/api/v1/experience-map/usage` -> IMPLEMENTED (`used`/`limit`/`reset_at`, 모든 에이전트 합산 40회, KST 자정 초기화, 실패 턴 제외)
 - GET `/api/v1/experience-map/activity-status` -> IMPLEMENTED (활동별 최신 요청의 `status`(running/completed/failed/cancelled)와 `seen`, `ai_experience_request` 직접 조회, lease 만료된 running은 failed)
 - POST `/api/v1/experience-map/activity-status/{blockId}/seen` -> IMPLEMENTED (최신 요청을 확인 처리, 처리 중이면 기록 안 함, 멱등)
 
 ### Attachment (GCS 첨부 원본)
 
 > 업로드 URL 발급은 `ATTACHMENT_UPLOAD_ENABLED=true`일 때만 켜지며 기본값은 꺼짐입니다(`ATTACHMENT503`). 버킷은 `ATTACHMENT_BUCKET`으로 받습니다.
-> 실제 GCS 서명·업로드 검증은 버킷과 서비스 계정 준비(FO-186) 뒤에 진행합니다.
+> 경험정리 티켓에 첨부를 담는 것은 `ATTACHMENT_TICKET_ENABLED=true`일 때만 켜집니다(AI 서버 FO-189 배포 후).
 
 - POST `/attachments` -> IMPLEMENTED (body: `filename`, `content_type`, `size_bytes`. PDF/PNG/JPG/DOCX/PPTX/TXT, 5MB 이하. PENDING 저장 후 PUT 서명 URL 5분, complete 기한 15분. 최근 1시간 30회·업로드 대기 5개 초과 시 429 `ATTACHMENT429`)
 - POST `/attachments/{attachmentId}/complete` -> IMPLEMENTED (GCS 크기·Content-Type·파일 앞부분 확인 후 READY, 24시간 안에 전송하지 않으면 자동 삭제 대상. 멱등. 신고와 다른 파일이면 삭제 대상으로 바꾸고 400 `ATTACHMENT4003`)
+- POST `/internal/attachments/resolve` -> IMPLEMENTED (AI 서버용, `X-API-Key`. body: `user_id`, `request_id`, `attachment_id`. 요청과 연결된 READY 첨부의 5분짜리 GET 서명 URL(generation 고정)과 파일명·MIME·크기 반환. 처음 호출 시 `expires_at`을 NULL로 바꿔 보관 확정, 멱등. 실패 시 `details.recovery`: 연결 없음 404 `ATTACHMENT4041`·삭제됨 410 `ATTACHMENT4101`은 `stop`, 저장소 오류 502 `ATTACHMENT502`는 `retry`)
 - 업로드 순서: `POST /attachments` → 응답의 `headers`를 그대로 붙여 `upload_url`로 PUT(로그인 헤더·쿠키 없이) → `complete`. PUT이 412를 받거나 응답이 유실되면 `complete`로 결과를 확인합니다.
 - 스모크 테스트: `FOLIOO_ACCESS_TOKEN=... node scripts/attachment-upload-smoke.mjs --file ./sample.pdf [--negative]` (`--negative`는 크기·Content-Type·조건 헤더를 바꾼 PUT이 GCS에서 거절되는지 확인)
 

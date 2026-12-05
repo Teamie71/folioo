@@ -1,7 +1,7 @@
 # Folioo ERD
 
 > 포트폴리오 관리 플랫폼 데이터베이스 설계서
-> v2.10.0 | 2026-12-03
+> v2.11.0 | 2026-12-05
 
 ---
 
@@ -41,6 +41,7 @@
 |                          | `ai_experience_request`          | AI 요청 이력 (멱등/재시도/커밋 상태) |
 |                          | `ai_commit_log`                  | AI 커밋 롤백용 스냅샷 (최신 1건)     |
 | **attachment**           | `attachment`                     | 첨부파일 원본 메타데이터 (GCS)       |
+|                          | `experience_request_attachment`  | AI 요청-첨부 연결 (턴당 1개)         |
 
 > **Note**: `block` 계열 스키마는 경험 정리 v3 개편(구조화 트리)을 위해 신설되었습니다.
 > 기존 `experience`/`portfolio` 스키마는 삭제하지 않고 그대로 유지하며, `experience_meta.experience_id`로
@@ -99,6 +100,7 @@ users
 
 users
    └── 1:N ─ attachment (첨부 원본, GCS attachments/{id}. 활동이 아니라 사용자에 속함, CASCADE 없음)
+                └── 1:N ─ experience_request_attachment ─── N:1 ─ block(level=2, EXPERIENCE, 삭제 시 연결만 CASCADE)
 ```
 
 > **Note**: `experience_meta`, `review`는 `(block_id, block_kind)` 복합 FK로 `block(id, kind)`를 참조하며,
@@ -604,6 +606,25 @@ PayType: 'CARD' |
 > **Note**: RLS를 켜 Supabase 공개 API 역할의 접근을 막는다. 상태 흐름은
 > `PENDING → READY → DELETE_PENDING → DELETED`이며 `PENDING`도 `DELETE_PENDING`으로 갈 수 있다.
 
+### experience_request_attachment (AI 요청-첨부 연결)
+
+경험정리 티켓을 발급할 때 첨부를 요청(턴)에 연결한다(FO-188). AI 서버의 resolve는 이 연결이 있는 첨부만 읽을 수 있다.
+`ai_experience_request`는 티켓 발급 뒤 AI 서버가 만들므로 FK를 걸지 않는다.
+
+| 컬럼              | 타입        | 설명                                                                       |
+| ----------------- | ----------- | -------------------------------------------------------------------------- |
+| user_id           | integer     | PK. FK → users.id, CASCADE                                                 |
+| request_id        | uuid        | PK. 티켓의 `rid`. 턴당 첨부 1개                                            |
+| attachment_id     | uuid        | FK → attachment.id (CASCADE 없음)                                          |
+| block_id          | bigint      | 활동. `(block_id, block_kind)` → block(id, kind), CASCADE                  |
+| block_kind        | ENUM        | 복합FK용, `EXPERIENCE` 고정 CHECK                                          |
+| ticket_expires_at | timestamptz | 이 연결로 발급한 마지막 티켓의 만료 시각. 정리 작업은 이때까지 파일을 남김 |
+| created_at        | timestamptz |                                                                            |
+| updated_at        | timestamptz |                                                                            |
+
+> **Note**: 활동이 삭제되면 연결만 지워지고 `attachment`의 상태와 `expires_at`은 바뀌지 않는다.
+> 티켓 발급은 `expires_at`을 바꾸지 않고, AI가 처음 resolve할 때 `NULL`로 바꿔 24시간 자동 삭제에서 뺀다. RLS를 켠다.
+
 ---
 
 ## 인덱스 설계
@@ -634,6 +655,7 @@ PayType: 'CARD' |
 | `ai_experience_session`          | `user_id+session_id`(UNIQUE)                                                   | 복합 FK 대상            |
 | `ai_experience_request`          | `user_id+session_id`, `user_id+request_hash`                                   | 세션 조회, 멱등성 판정  |
 | `attachment`                     | `user_id+created_at+id`, `status+expires_at` partial, `next_delete_at` partial | 발급 제한·목록, 정리    |
+| `experience_request_attachment`  | `attachment_id+ticket_expires_at`, `block_id`                                  | 사용 중 확인, 활동 삭제 |
 
 ---
 
@@ -641,6 +663,7 @@ PayType: 'CARD' |
 
 | 버전   | 날짜       | 변경 내용                                                                                                                                                                                                                                                                                                                                                             |
 | ------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.11.0 | 2026-12-05 | AI 요청-첨부 연결 `experience_request_attachment` 추가 (FO-188). 턴당 1개, 활동 삭제 시 연결만 삭제                                                                                                                                                                                                                                                                   |
 | 2.10.0 | 2026-12-03 | 첨부 원본 메타데이터 `attachment` 추가 (FO-187). 원본은 GCS에 두고 상태·만료·삭제 재시도만 관리                                                                                                                                                                                                                                                                       |
 | 2.9.0  | 2026-08-07 | 경험 정리 v3 개편 — 블록 트리 스키마 신설. `block_kind`, `block`(자기참조 트리, 1~5단계), `experience_meta`(EXPERIENCE 블록 메타, portfolio enum 재사용), `review`(첨삭 대상 마킹), `experience_map`(낙관적 잠금), `ai_experience_session`/`ai_experience_request`/`ai_commit_log`(AI 에이전트 세션·요청·커밋 롤백) 추가. 기존 `experience`/`portfolio` 스키마는 유지 |
 | 2.8.0  | 2026-03-23 | 문서 현행화 — `correction_rag_data`, `term`, `withdrawn_user` 테이블 추가, `ExperienceStatus.GENERATE_FAILED`/`CorrectionStatus.FAILED \| RAG_FAILED`/`PdfExtractionStatus` enum 반영, 버전 헤더 동기화                                                                                                                                                               |
