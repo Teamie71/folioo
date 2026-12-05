@@ -74,8 +74,8 @@ After changing secrets, trigger deployment so each server rewrites `/home/folioo
 
 ### Attachment (GCS)
 
-- `ATTACHMENT_UPLOAD_ENABLED`: 첨부 업로드 URL 발급 여부. `true`일 때만 켜지며 기본값은 꺼짐입니다. prod는 FO-190과 개인정보 검토가 끝날 때까지 켜지 않습니다. 꺼져 있어도 이미 발급한 업로드의 complete는 동작합니다(GCS를 조회하므로 `ATTACHMENT_BUCKET`과 권한은 유지).
-- `ATTACHMENT_BUCKET`: 첨부 원본 버킷 이름(dev/prod 분리). 업로드를 켤 때 필수입니다. 발급을 끈 뒤에도 이미 발급한 업로드의 complete가 끝날 때까지(최대 15분) 유지해야 합니다. DB에는 버킷 이름을 저장하지 않습니다.
+- `ATTACHMENT_UPLOAD_ENABLED`: 첨부 업로드 URL 발급 여부. `true`일 때만 켜지며 기본값은 꺼짐입니다. prod는 FO-190과 개인정보 검토가 끝날 때까지 켜지 않습니다. 꺼져 있어도 이미 발급한 업로드의 complete와 AI의 첨부 읽기(resolve)는 동작합니다(`ATTACHMENT_BUCKET`과 권한은 유지).
+- `ATTACHMENT_BUCKET`: 첨부 원본 버킷 이름(dev/prod 분리). 업로드를 켤 때 필수입니다. complete와 AI의 첨부 읽기(resolve)가 이 버킷을 쓰므로 저장된 첨부를 읽어야 하는 동안은 발급을 꺼도 유지해야 합니다. 새 업로드만 막으려면 `ATTACHMENT_UPLOAD_ENABLED`만 끕니다. DB에는 버킷 이름을 저장하지 않습니다.
 - `ATTACHMENT_TICKET_ENABLED`: 경험정리 AI 티켓에 첨부를 담을지 여부(FO-188). `true`일 때만 켜지며 기본값은 꺼짐입니다. AI 서버가 티켓의 `aids`와 resolve를 지원한 뒤(FO-189) 켭니다. 꺼져 있어도 첨부 없는 티켓과 이미 발급한 티켓의 resolve는 동작합니다.
 - 인증은 ADC를 사용하며 JSON 키 파일을 쓰지 않습니다. VM 서비스 계정에 버킷의 `roles/storage.objectUser`와 서명용 `roles/iam.serviceAccountTokenCreator`가 필요합니다(FO-186).
 - 로컬에서 실제 버킷을 쓸 때: `gcloud auth application-default login --impersonate-service-account=<dev 서비스 계정>`
