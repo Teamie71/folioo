@@ -1,3 +1,4 @@
+import { AttachmentModule } from 'src/modules/attachment/attachment.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { JwtModule } from '@nestjs/jwt';
@@ -53,6 +54,8 @@ import { TemplateController } from './presentation/template.controller';
             AiAgentUsage,
         ]),
         AiRelayModule,
+        // 티켓 발급 때 첨부를 요청에 연결한다(FO-188).
+        AttachmentModule,
         // 티켓 서명 전용 시크릿(EXPMAP_TICKET_SECRET)을 쓰는 별도 JwtService.
         // auth.module.ts의 JwtModule(JWT_SECRET_TOKEN)과는 모듈 스코프가 분리되어 서로 섞이지 않는다.
         JwtModule.registerAsync({

@@ -264,6 +264,22 @@ export const ErrorMap: Record<ErrorCode, ErrorDetail> = {
         message: '파일 저장소에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.',
         statusCode: HttpStatus.BAD_GATEWAY,
     },
+    [ErrorCode.ATTACHMENT_LINK_NOT_FOUND]: {
+        message: '요청과 연결된 첨부파일을 찾을 수 없습니다.',
+        statusCode: HttpStatus.NOT_FOUND,
+    },
+    [ErrorCode.ATTACHMENT_GONE]: {
+        message: '보관 기간이 지났거나 삭제된 첨부파일입니다. 파일을 다시 올려 주세요.',
+        statusCode: HttpStatus.GONE,
+    },
+    [ErrorCode.ATTACHMENT_LINK_MISMATCH]: {
+        message: '같은 요청에는 처음 첨부한 파일만 다시 보낼 수 있습니다.',
+        statusCode: HttpStatus.CONFLICT,
+    },
+    [ErrorCode.ATTACHMENT_TICKET_DISABLED]: {
+        message: '지금은 AI 대화에 파일을 첨부할 수 없습니다.',
+        statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+    },
     [ErrorCode.ASSESSMENT_NOT_FOUND]: {
         message: '해당 직무·기업형태 추천 분석 결과를 찾을 수 없습니다.',
         statusCode: HttpStatus.NOT_FOUND,

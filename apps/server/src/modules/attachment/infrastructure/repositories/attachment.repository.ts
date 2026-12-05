@@ -43,6 +43,32 @@ export class AttachmentRepository {
         });
     }
 
+    /**
+     * 사용자의 첨부 행을 FOR UPDATE로 잠가 읽는다. 없거나 다른 사용자의 첨부면 null.
+     * 트랜잭션 안에서 호출해야 한다. 사용자·요청과 함께 잠글 때는 첨부를 연결보다 먼저 잠근다.
+     */
+    async findByIdAndUserIdForUpdate(
+        id: string,
+        userId: number,
+        timeoutMs = 3000
+    ): Promise<Attachment | null> {
+        await this.attachmentRepository.query(
+            "SELECT set_config('lock_timeout', $1, true), set_config('statement_timeout', $1, true)",
+            [String(timeoutMs)]
+        );
+        return this.attachmentRepository
+            .createQueryBuilder('attachment')
+            .setLock('pessimistic_write')
+            .where('attachment.id = :id', { id })
+            .andWhere('attachment.user_id = :userId', { userId })
+            .getOne();
+    }
+
+    /** AI가 읽은 첨부를 자동 삭제 대상에서 뺀다(expires_at = NULL). 잠근 READY 행에만 호출한다. */
+    async clearExpiry(id: string): Promise<void> {
+        await this.attachmentRepository.update({ id }, { expiresAt: null });
+    }
+
     findByIdAndUserId(id: string, userId: number): Promise<Attachment | null> {
         return this.attachmentRepository.findOne({ where: { id, userId } });
     }
