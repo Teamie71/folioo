@@ -2,7 +2,7 @@ import { CorrectionPortfolioIcon } from '@/components/icons';
 import { Icon } from '@/components/ui/icon';
 import { color, radius, text, vars } from '@folioo/bud-tokens';
 
-export function CorrectionMain({ isMobile }: { isMobile: boolean }) {
+export function CorrectionMain({ isMobile = false }: { isMobile?: boolean }) {
   return (
     <div
       className={
