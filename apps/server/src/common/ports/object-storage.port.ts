@@ -29,6 +29,16 @@ export abstract class ObjectStoragePort {
         expiresAt: Date;
     }): Promise<SignedUpload>;
 
+    /**
+     * 객체를 GET으로 읽는 V4 서명 URL을 만든다.
+     * generation을 서명에 포함해 complete에서 확인한 버전만 읽게 한다.
+     */
+    abstract createDownloadUrl(params: {
+        objectKey: string;
+        generation: string;
+        expiresAt: Date;
+    }): Promise<string>;
+
     /** 객체 메타데이터. 객체가 없으면 null */
     abstract getMetadata(objectKey: string): Promise<StoredObjectMetadata | null>;
 

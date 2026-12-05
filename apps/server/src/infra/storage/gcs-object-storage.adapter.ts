@@ -54,6 +54,18 @@ export class GcsObjectStorageAdapter extends ObjectStoragePort {
         return { url, headers };
     }
 
+    async createDownloadUrl(params: {
+        objectKey: string;
+        generation: string;
+        expiresAt: Date;
+    }): Promise<string> {
+        // generation을 지정한 File은 서명 URL의 query에 generation을 넣어 함께 서명한다.
+        const [url] = await this.getBucket()
+            .file(params.objectKey, { generation: Number(params.generation) })
+            .getSignedUrl({ version: 'v4', action: 'read', expires: params.expiresAt });
+        return url;
+    }
+
     async getMetadata(objectKey: string): Promise<StoredObjectMetadata | null> {
         try {
             const [metadata] = await this.getBucket().file(objectKey).getMetadata();
