@@ -42,19 +42,32 @@ export class ExperienceMapAiController {
             '해당 활동의 세션이 없으면 AI 서버 POST /sessions를 호출해 생성합니다. ' +
             'request_id를 body로 전달하면 새로 만들지 않고 그대로 재사용합니다(재시도 턴 유지). ' +
             '새 request_id면 일일 사용 한도(모든 에이전트 합산 40회)에서 1회 차감하고, 한도를 넘으면 429. ' +
-            '이미 차감된 request_id의 재시도는 다시 차감하지 않으며, 실패 처리된 request_id를 재시도하면 다시 차감한다.',
+            '이미 차감된 request_id의 재시도는 다시 차감하지 않으며, 실패 처리된 request_id를 재시도하면 다시 차감한다. ' +
+            'attachment_ids(턴당 최대 1개, READY 파일)를 주면 요청에 연결하고 티켓의 aids에 담는다. ' +
+            '연결과 차감은 함께 처리되어 연결에 실패하면 차감하지 않는다. 같은 request_id로 다른 첨부를 보내면 409. ' +
+            'ATTACHMENT_TICKET_ENABLED가 꺼져 있으면 첨부가 있는 요청은 503.',
     })
     @ApiCommonResponse(IssueTicketResDTO)
     @ApiCommonErrorResponse(
         ErrorCode.UNAUTHORIZED,
         ErrorCode.BLOCK_NOT_FOUND,
-        ErrorCode.EXPERIENCE_MAP_DAILY_LIMIT_EXCEEDED
+        ErrorCode.EXPERIENCE_MAP_DAILY_LIMIT_EXCEEDED,
+        ErrorCode.ATTACHMENT_NOT_FOUND,
+        ErrorCode.ATTACHMENT_INVALID_STATUS,
+        ErrorCode.ATTACHMENT_GONE,
+        ErrorCode.ATTACHMENT_LINK_MISMATCH,
+        ErrorCode.ATTACHMENT_TICKET_DISABLED
     )
     async issueTicket(
         @User('sub') userId: number,
         @Body() body: IssueTicketReqDTO
     ): Promise<IssueTicketResDTO> {
-        return this.experienceMapTicketFacade.issueTicket(userId, body.block_id, body.request_id);
+        return this.experienceMapTicketFacade.issueTicket(
+            userId,
+            body.block_id,
+            body.request_id,
+            body.attachment_ids
+        );
     }
 
     @Post('ticket/read')

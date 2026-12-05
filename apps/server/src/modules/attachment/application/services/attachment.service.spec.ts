@@ -118,6 +118,10 @@ class FakeObjectStorage extends ObjectStoragePort {
         });
     }
 
+    createDownloadUrl(): Promise<string> {
+        return Promise.reject(new Error('발급·complete에서는 읽기 URL을 만들지 않는다'));
+    }
+
     getMetadata(objectKey: string): Promise<StoredObjectMetadata | null> {
         const metadata = this.objects.get(objectKey)?.metadata ?? null;
         this.afterGetMetadata?.();

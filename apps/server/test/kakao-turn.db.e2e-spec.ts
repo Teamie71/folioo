@@ -32,6 +32,7 @@ import { UserStatus } from '../src/modules/user/domain/enums/user-status.enum';
 import { getSeoulDateString } from '../src/common/utils/seoul-date.util';
 import { ExperienceMapTicketFacade } from '../src/modules/block/application/facades/experience-map-ticket.facade';
 import { ExperienceMapTicketService } from '../src/modules/block/application/services/experience-map-ticket.service';
+import { AttachmentLinkService } from '../src/modules/attachment/application/services/attachment-link.service';
 
 const databaseUrl = process.env.KAKAO_TEST_DATABASE_URL;
 const describeDatabase = databaseUrl ? describe : describe.skip;
@@ -351,7 +352,11 @@ describeDatabase('Kakao turn PostgreSQL transactions', () => {
                     throw new Error('signing failed');
                 },
             } as unknown as ExperienceMapTicketService,
-            usage
+            usage,
+            {
+                prepareTicketAttachment: () => Promise.resolve(null),
+                saveTicketLink: () => Promise.resolve(),
+            } as unknown as AttachmentLinkService
         );
         await expect(tickets.issueTicket(1, '12')).rejects.toThrow('signing failed');
         expect((await usage.getSummary(1)).used).toBe(0);

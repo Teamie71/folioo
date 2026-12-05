@@ -13,11 +13,15 @@ interface ExperienceMapTicketPayload {
     bid: string;
     scope: ExperienceMapTicketScope;
     rid?: string;
+    /** 이번 턴의 첨부 ID(FO-188). AI 서버는 요청 본문이 아니라 이 값만 첨부로 인정한다. */
+    aids?: string[];
 }
 
 export interface IssuedTicket {
     ticket: string;
     expiresIn: number;
+    /** 티켓의 exp */
+    expiresAt: Date;
 }
 
 @Injectable()
@@ -32,7 +36,8 @@ export class ExperienceMapTicketService {
         sessionId: string,
         blockId: string,
         scope: ExperienceMapTicketScope,
-        requestId?: string
+        requestId?: string,
+        attachmentIds: string[] = []
     ): IssuedTicket {
         const expiresIn = Number(
             this.configService.get<string>('EXPMAP_TICKET_TTL_SECONDS') ??
@@ -45,8 +50,11 @@ export class ExperienceMapTicketService {
             scope,
             // 턴 티켓은 request_id에 묶어 티켓 1장으로 턴 1회만 실행되게 한다
             ...(requestId && { rid: requestId }),
+            // 첨부가 없으면 claim을 넣지 않아 기존 티켓과 같은 모양을 유지한다
+            ...(attachmentIds.length > 0 && { aids: attachmentIds }),
         };
         const ticket = this.jwtService.sign(payload, { expiresIn });
-        return { ticket, expiresIn };
+        const { exp } = this.jwtService.decode<{ exp: number }>(ticket);
+        return { ticket, expiresIn, expiresAt: new Date(exp * 1000) };
     }
 }
