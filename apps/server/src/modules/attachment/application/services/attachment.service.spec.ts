@@ -132,6 +132,10 @@ class FakeObjectStorage extends ObjectStoragePort {
         return Promise.resolve(this.objects.get(objectKey)!.data.subarray(0, length));
     }
 
+    deleteObject(): Promise<void> {
+        return Promise.reject(new Error('발급·complete에서는 원본을 지우지 않는다'));
+    }
+
     put(objectKey: string, data: Buffer, contentType: string | null, sizeBytes = data.length) {
         this.objects.set(objectKey, {
             metadata: { generation: '1700000000000001', sizeBytes, contentType },
