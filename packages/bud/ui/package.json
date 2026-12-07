@@ -1,0 +1,59 @@
+{
+  "name": "@bud-design/ui",
+  "version": "0.1.0",
+  "description": "React components for BUD Design",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": [
+    "*.css",
+    "**/*.css.ts"
+  ],
+  "main": "./dist/runtime/index.cjs",
+  "module": "./dist/runtime/index.js",
+  "types": "./dist/runtime/index.d.ts",
+  "bin": {
+    "bud-design": "./scripts/bud-design.mjs"
+  },
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/runtime/index.d.ts",
+        "default": "./dist/runtime/index.js"
+      },
+      "require": {
+        "types": "./dist/runtime/index.d.cts",
+        "default": "./dist/runtime/index.cjs"
+      }
+    },
+    "./style.css": "./dist/runtime/index.css"
+  },
+  "files": [
+    "dist/runtime",
+    "examples",
+    "registry.json",
+    "scripts/bud-design.mjs",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "check-types": "tsc --noEmit",
+    "prepack": "pnpm --filter @bud-design/ui... run build"
+  },
+  "dependencies": {
+    "@bud-design/tokens": "workspace:^"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.0",
+    "@vanilla-extract/css": "1.17.4",
+    "@vanilla-extract/esbuild-plugin": "2.3.19",
+    "tsup": "8.5.0",
+    "typescript": "5.9.3"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

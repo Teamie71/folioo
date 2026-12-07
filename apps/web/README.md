@@ -58,7 +58,7 @@ rm -f apps/web/tsconfig.tsbuildinfo
 
 - 웹의 `.css.ts`는 `@vanilla-extract/next-plugin`과 Webpack으로 컴파일합니다.
 - `dev`와 `build` 모두 `--webpack`을 사용합니다. Turborepo와는 별개의 설정입니다.
-- 웹은 workspace 의존성인 `@bud-design/tokens`를 사용합니다.
+- 웹은 `@bud-design/tokens`와 `@bud-design/ui`를 workspace 의존성으로 사용합니다. UI 패키지의 빌드와 예제 설치 방법은 [BUD UI README](../../packages/bud/ui/README.md)를 확인합니다.
 
 ## 자동 생성 타입 파일
 
