@@ -15,11 +15,13 @@ import { SocialAccountUnlinkClient } from './infrastructure/clients/social-accou
 import { AuthModule } from '../auth/auth.module';
 import { WithdrawnUser } from './domain/withdrawn-user.entity';
 import { WithdrawnUserRepository } from './infrastructure/repositories/withdrawn-user.repository';
+import { AttachmentModule } from '../attachment/attachment.module';
 
 @Module({
     imports: [
         TypeOrmModule.forFeature([User, SocialUser, UserAgreement, Term, WithdrawnUser]),
         forwardRef(() => AuthModule),
+        AttachmentModule,
     ],
     controllers: [UserController],
     providers: [
