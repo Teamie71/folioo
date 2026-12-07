@@ -1,6 +1,6 @@
 {
   "name": "@bud-design/tokens",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Design tokens for BUD Design, built with vanilla-extract",
   "license": "MIT",
   "type": "module",
