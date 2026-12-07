@@ -1,11 +1,11 @@
-# @folioo/bud-tokens
+# @bud-design/tokens
 
 Folioo 디자인 시스템 **Bud**의 디자인 토큰 패키지예요. 피그마 변수에서 만든 토큰을 vanilla-extract 테마와 CSS 변수로 제공해요.
 
 ## 설치
 
 ```bash
-pnpm add @folioo/bud-tokens
+pnpm add @bud-design/tokens
 ```
 
 ## 사용법
@@ -13,7 +13,7 @@ pnpm add @folioo/bud-tokens
 앱의 최상위(예: `app/layout.tsx`)에서 스타일시트를 한 번 불러와요. 모든 CSS 변수가 `:root`에 등록돼요.
 
 ```ts
-import '@folioo/bud-tokens/style.css';
+import '@bud-design/tokens/style.css';
 ```
 
 ### vanilla-extract에서
@@ -21,7 +21,7 @@ import '@folioo/bud-tokens/style.css';
 ```ts
 // Button.css.ts
 import { style } from '@vanilla-extract/css';
-import { vars } from '@folioo/bud-tokens';
+import { vars } from '@bud-design/tokens';
 
 export const primary = style({
   background: vars.color.bg.primary,
@@ -39,7 +39,7 @@ export const primary = style({
 피그마 텍스트 스타일과 같은 이름의 클래스가 들어 있어요.
 
 ```tsx
-import { text } from '@folioo/bud-tokens';
+import { text } from '@bud-design/tokens';
 
 <h1 className={text.header.h1}>경험 정리</h1>
 <p className={text.body.body2.regular}>사소한 경험도 정리해두면 이력서에 바로 쓸 수 있어요.</p>
@@ -50,7 +50,7 @@ import { text } from '@folioo/bud-tokens';
 `bg`, `text`, `border` 시맨틱 색상과 `radius` 모서리를 역할별 CSS 속성으로 고정한 클래스가 들어 있어요. `className` 안에서 타입 검사를 유지하며 정적 시각 스타일을 적용할 때 사용해요.
 
 ```tsx
-import { color, radius } from '@folioo/bud-tokens';
+import { color, radius } from '@bud-design/tokens';
 
 <a className={`${color.text.link} underline`} href='mailto:teamie0701@gmail.com'>
   teamie0701@gmail.com

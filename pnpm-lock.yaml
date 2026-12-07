@@ -37,7 +37,7 @@ importers:
 
   apps/web:
     dependencies:
-      '@folioo/bud-tokens':
+      '@bud-design/tokens':
         specifier: workspace:*
         version: link:../../packages/bud/tokens
       '@hookform/resolvers':

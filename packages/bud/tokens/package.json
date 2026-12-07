@@ -1,7 +1,7 @@
 {
-  "name": "@folioo/bud-tokens",
+  "name": "@bud-design/tokens",
   "version": "0.2.1",
-  "description": "Bud design tokens (Folioo design system) built with vanilla-extract",
+  "description": "Design tokens for BUD Design, built with vanilla-extract",
   "license": "MIT",
   "type": "module",
   "sideEffects": [

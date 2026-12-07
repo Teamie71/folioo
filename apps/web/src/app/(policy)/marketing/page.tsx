@@ -3,7 +3,7 @@
 import { ChevronLeftIcon, MainLogoIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
-import { color, text, vars } from '@folioo/bud-tokens';
+import { color, text, vars } from '@bud-design/tokens';
 import { useRouter } from 'next/navigation';
 
 export default function MarketingPage() {

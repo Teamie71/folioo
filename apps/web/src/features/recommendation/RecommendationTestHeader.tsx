@@ -1,4 +1,4 @@
-import { text } from '@folioo/bud-tokens';
+import { text } from '@bud-design/tokens';
 
 export function RecommendationTestHeader() {
   return (

@@ -27,7 +27,7 @@ mise exec -- pnpm run web:dev
 BUD 원본을 수정한 경우에도 토큰을 다시 빌드합니다.
 
 ```sh
-mise exec -- pnpm exec turbo run build --filter=@folioo/bud-tokens
+mise exec -- pnpm exec turbo run build --filter=@bud-design/tokens
 mise exec -- pnpm --filter @folioo/web dev
 ```
 
@@ -58,7 +58,7 @@ rm -f apps/web/tsconfig.tsbuildinfo
 
 - 웹의 `.css.ts`는 `@vanilla-extract/next-plugin`과 Webpack으로 컴파일합니다.
 - `dev`와 `build` 모두 `--webpack`을 사용합니다. Turborepo와는 별개의 설정입니다.
-- 웹은 workspace 의존성인 `@folioo/bud-tokens`를 사용합니다.
+- 웹은 workspace 의존성인 `@bud-design/tokens`를 사용합니다.
 
 ## 자동 생성 타입 파일
 

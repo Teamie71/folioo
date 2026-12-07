@@ -1,4 +1,4 @@
-import { text, vars } from '@folioo/bud-tokens';
+import { text, vars } from '@bud-design/tokens';
 
 export function RecommendationShareBanner() {
   return (

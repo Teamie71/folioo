@@ -1,4 +1,4 @@
-import { color, text, vars } from '@folioo/bud-tokens';
+import { color, text, vars } from '@bud-design/tokens';
 
 import { MainLogoSymbolIcon } from '@/components/icons';
 import { Icon } from '@/components/ui/icon';

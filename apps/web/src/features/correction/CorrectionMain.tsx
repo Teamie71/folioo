@@ -1,6 +1,6 @@
 import { CorrectionPortfolioIcon } from '@/components/icons';
 import { Icon } from '@/components/ui/icon';
-import { color, radius, text, vars } from '@folioo/bud-tokens';
+import { color, radius, text, vars } from '@bud-design/tokens';
 
 export function CorrectionMain({ isMobile = false }: { isMobile?: boolean }) {
   return (
