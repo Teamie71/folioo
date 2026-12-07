@@ -48,6 +48,43 @@ export const ATTACHMENT_MAX_ACTIVE_PENDING = 5;
 /** complete에서 형식 확인을 위해 읽는 파일 앞부분 크기 */
 export const ATTACHMENT_HEAD_BYTES = 1024;
 
+/**
+ * 티켓 만료 뒤에도 사용 중으로 보는 여유 시간 (FO-190).
+ * 티켓을 받은 프론트가 만료 직전에 AI 서버로 보내면, AI 서버가 요청 기록을 만들기까지 시간이 걸린다.
+ * 이 사이에 파일이 삭제·만료 처리되지 않게 한다.
+ */
+export const ATTACHMENT_TICKET_GRACE_MS = 2 * 60 * 1000;
+
+/** 목록 조회 기본·최대 개수 */
+export const ATTACHMENT_LIST_DEFAULT_LIMIT = 20;
+export const ATTACHMENT_LIST_MAX_LIMIT = 100;
+
+/** 만료 처리 작업이 한 번에 처리하는 행 수 */
+export const ATTACHMENT_EXPIRE_BATCH_SIZE = 100;
+
+/** GCS 삭제 작업이 한 번에 가져가는 행 수 */
+export const ATTACHMENT_DELETE_BATCH_SIZE = 20;
+
+/**
+ * GCS 삭제를 가져간 작업이 결과를 기록하지 못하고 멈췄을 때, 다른 작업이 다시 가져가기까지의 시간.
+ * 가져갈 때 next_delete_at을 이만큼 미룬다.
+ */
+export const ATTACHMENT_DELETE_CLAIM_MS = 5 * 60 * 1000;
+
+/** GCS 삭제 실패 시 재시도 간격: 2^실패횟수 분, 최대 1시간 */
+export const ATTACHMENT_DELETE_RETRY_BASE_MS = 60 * 1000;
+export const ATTACHMENT_DELETE_RETRY_MAX_MS = 60 * 60 * 1000;
+
+/**
+ * 업로드 URL 만료 뒤에도 늦게 끝나는 PUT을 기다리는 시간.
+ * 업로드 URL은 upload_url_expires_at까지 쓸 수 있으므로, 그 전에 GCS에서 지워도 사용자가 다시 올릴 수 있다.
+ * upload_url_expires_at + 이 시간이 지나기 전에 삭제했다면 그 시각에 한 번 더 지운 뒤 DELETED로 바꾼다.
+ */
+export const ATTACHMENT_LATE_UPLOAD_WINDOW_MS = 10 * 60 * 1000;
+
+/** GCS 삭제가 이 횟수 이상 연속으로 실패하면 error 로그를 남긴다 */
+export const ATTACHMENT_DELETE_ALERT_ATTEMPTS = 5;
+
 export function normalizeContentType(contentType: string): string {
     return contentType.split(';')[0].trim().toLowerCase();
 }
