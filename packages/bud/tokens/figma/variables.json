@@ -21,6 +21,12 @@
               "value": "#404D9E"
             },
             {
+              "name": "main/primary/primary3",
+              "type": "color",
+              "isAlias": false,
+              "value": "#333E7E"
+            },
+            {
               "name": "main/secondary/secondary1",
               "type": "color",
               "isAlias": false,
@@ -37,6 +43,12 @@
               "type": "color",
               "isAlias": false,
               "value": "#93B3F4"
+            },
+            {
+              "name": "main/secondary/secondary4",
+              "type": "color",
+              "isAlias": false,
+              "value": "#E0DFE8"
             },
             {
               "name": "state/success/primary",
@@ -347,6 +359,15 @@
               }
             },
             {
+              "name": "bg/pressed",
+              "type": "color",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Colors",
+                "name": "gray/gray300"
+              }
+            },
+            {
               "name": "bg/inverse",
               "type": "color",
               "isAlias": true,
@@ -374,6 +395,15 @@
               }
             },
             {
+              "name": "bg/primary-pressed",
+              "type": "color",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Colors",
+                "name": "main/primary/primary3"
+              }
+            },
+            {
               "name": "bg/secondary",
               "type": "color",
               "isAlias": true,
@@ -389,6 +419,15 @@
               "value": {
                 "collection": "Primitive: Colors",
                 "name": "main/secondary/secondary2"
+              }
+            },
+            {
+              "name": "bg/secondary-pressed",
+              "type": "color",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Colors",
+                "name": "main/secondary/secondary4"
               }
             },
             {
@@ -491,21 +530,21 @@
               }
             },
             {
-              "name": "text/inverse",
-              "type": "color",
-              "isAlias": true,
-              "value": {
-                "collection": "Primitive: Colors",
-                "name": "base/white"
-              }
-            },
-            {
               "name": "border/placeholder",
               "type": "color",
               "isAlias": true,
               "value": {
                 "collection": "Primitive: Colors",
                 "name": "gray/gray500"
+              }
+            },
+            {
+              "name": "text/inverse",
+              "type": "color",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Colors",
+                "name": "base/white"
               }
             },
             {
@@ -572,6 +611,15 @@
               }
             },
             {
+              "name": "text/primary",
+              "type": "color",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Colors",
+                "name": "main/primary/primary1"
+              }
+            },
+            {
               "name": "text/error",
               "type": "color",
               "isAlias": true,
@@ -596,6 +644,15 @@
               "value": {
                 "collection": "Primitive: Colors",
                 "name": "gray/gray500"
+              }
+            },
+            {
+              "name": "icon/default-hover",
+              "type": "color",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Colors",
+                "name": "gray/gray600"
               }
             },
             {
@@ -987,21 +1044,21 @@
               }
             },
             {
-              "name": "body/body2/semibold/size",
-              "type": "number",
-              "isAlias": true,
-              "value": {
-                "collection": "Primitive: Typography",
-                "name": "size/16"
-              }
-            },
-            {
               "name": "body/body2/bold/weight",
               "type": "number",
               "isAlias": true,
               "value": {
                 "collection": "Primitive: Typography",
                 "name": "weight/bold"
+              }
+            },
+            {
+              "name": "body/body2/semibold/size",
+              "type": "number",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Typography",
+                "name": "size/16"
               }
             },
             {
@@ -1059,21 +1116,21 @@
               }
             },
             {
-              "name": "body/body2/semibold/weight",
-              "type": "number",
-              "isAlias": true,
-              "value": {
-                "collection": "Primitive: Typography",
-                "name": "weight/semibold"
-              }
-            },
-            {
               "name": "body/body1/regular/size",
               "type": "number",
               "isAlias": true,
               "value": {
                 "collection": "Primitive: Typography",
                 "name": "size/18"
+              }
+            },
+            {
+              "name": "body/body2/semibold/weight",
+              "type": "number",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Typography",
+                "name": "weight/semibold"
               }
             },
             {
@@ -1704,6 +1761,15 @@
               "value": {
                 "collection": "Primitive: Numbers",
                 "name": "0"
+              }
+            },
+            {
+              "name": "spacing/spacing-3xs",
+              "type": "number",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Numbers",
+                "name": "2"
               }
             },
             {

@@ -6,11 +6,14 @@ export const color = {
   bg: {
     default: style({ backgroundColor: semantic.color.bg.default }),
     hover: style({ backgroundColor: semantic.color.bg.hover }),
+    pressed: style({ backgroundColor: semantic.color.bg.pressed }),
     inverse: style({ backgroundColor: semantic.color.bg.inverse }),
     primary: style({ backgroundColor: semantic.color.bg.primary }),
     primaryHover: style({ backgroundColor: semantic.color.bg.primaryHover }),
+    primaryPressed: style({ backgroundColor: semantic.color.bg.primaryPressed }),
     secondary: style({ backgroundColor: semantic.color.bg.secondary }),
     secondaryHover: style({ backgroundColor: semantic.color.bg.secondaryHover }),
+    secondaryPressed: style({ backgroundColor: semantic.color.bg.secondaryPressed }),
     subtle: style({ backgroundColor: semantic.color.bg.subtle }),
     unactive: style({ backgroundColor: semantic.color.bg.unactive }),
     unselected: style({ backgroundColor: semantic.color.bg.unselected }),
@@ -28,6 +31,7 @@ export const color = {
     placeholder: style({ color: semantic.color.text.placeholder }),
     link: style({ color: semantic.color.text.link }),
     selected: style({ color: semantic.color.text.selected }),
+    primary: style({ color: semantic.color.text.primary }),
     error: style({ color: semantic.color.text.error }),
   },
   border: {
@@ -37,5 +41,9 @@ export const color = {
     divider: style({ borderColor: semantic.color.border.divider }),
     mapline: style({ borderColor: semantic.color.border.mapline }),
     focus: style({ borderColor: semantic.color.border.focus }),
+  },
+  social: {
+    kakao: style({ backgroundColor: semantic.color.social.kakao }),
+    naver: style({ backgroundColor: semantic.color.social.naver }),
   },
 };

@@ -7,11 +7,14 @@ const values = {
     bg: {
       default: primitive.color.base.white, // Semantic: Colors / bg/default
       hover: primitive.color.gray["200"], // Semantic: Colors / bg/hover
+      pressed: primitive.color.gray["300"], // Semantic: Colors / bg/pressed
       inverse: primitive.color.gray["700"], // Semantic: Colors / bg/inverse
       primary: primitive.color.main.primary["1"], // Semantic: Colors / bg/primary
       primaryHover: primitive.color.main.primary["2"], // Semantic: Colors / bg/primary-hover
+      primaryPressed: primitive.color.main.primary["3"], // Semantic: Colors / bg/primary-pressed
       secondary: primitive.color.main.secondary["1"], // Semantic: Colors / bg/secondary
       secondaryHover: primitive.color.main.secondary["2"], // Semantic: Colors / bg/secondary-hover
+      secondaryPressed: primitive.color.main.secondary["4"], // Semantic: Colors / bg/secondary-pressed
       subtle: primitive.color.base.stone, // Semantic: Colors / bg/subtle
       unactive: primitive.color.gray["400"], // Semantic: Colors / bg/unactive
       unselected: primitive.color.gray["300"], // Semantic: Colors / bg/unselected
@@ -37,10 +40,12 @@ const values = {
       placeholder: primitive.color.gray["500"], // Semantic: Colors / text/placeholder
       link: primitive.color.main.primary["1"], // Semantic: Colors / text/link
       selected: primitive.color.main.primary["1"], // Semantic: Colors / text/selected
+      primary: primitive.color.main.primary["1"], // Semantic: Colors / text/primary
       error: primitive.color.state.error.primary, // Semantic: Colors / text/error
     },
     icon: {
       default: primitive.color.gray["500"], // Semantic: Colors / icon/default
+      defaultHover: primitive.color.gray["600"], // Semantic: Colors / icon/default-hover
       strong: primitive.color.base.black, // Semantic: Colors / icon/strong
       inverse: primitive.color.base.white, // Semantic: Colors / icon/inverse
       selected: primitive.color.main.primary["1"], // Semantic: Colors / icon/selected
@@ -208,6 +213,7 @@ const values = {
   },
   spacing: {
     none: primitive.number["0"], // Semantic: Spacing / spacing/spacing-none
+    "3xs": primitive.number["2"], // Semantic: Spacing / spacing/spacing-3xs
     "2xs": primitive.number["4"], // Semantic: Spacing / spacing/spacing-2xs
     xs: primitive.number["8"], // Semantic: Spacing / spacing/spacing-xs
     sm: primitive.number["12"], // Semantic: Spacing / spacing/spacing-sm

@@ -228,11 +228,12 @@ ${textLines.join('\n')}
 `,
 );
 
-/* ── 시맨틱 색상 클래스: 역할(bg/text/border)별 단일 속성 클래스 ───────── */
+/* ── 시맨틱 색상 클래스: 역할별 단일 속성 클래스 ────────────────────── */
 const COLOR_PROP_MAP = {
   bg: 'backgroundColor',
   text: 'color',
   border: 'borderColor',
+  social: 'backgroundColor',
 };
 const colorTree = {};
 let colorCount = 0;
