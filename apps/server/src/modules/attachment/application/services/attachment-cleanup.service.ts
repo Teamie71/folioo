@@ -85,34 +85,58 @@ export class AttachmentCleanupService {
         return { pending, deleted, retained };
     }
 
-    /** GCS 삭제를 한 번 돌린다. 결과별 개수를 돌려준다. */
-    async deleteOnce(): Promise<{ deleted: number; rechecking: number; failed: number }> {
+    /**
+     * GCS 삭제를 한 번 돌린다. 결과별 개수를 돌려준다.
+     *
+     * 파일마다 따로 처리한다. 한 파일의 GCS 삭제나 결과 기록이 실패해도 나머지 파일은 계속 지운다.
+     * 결과를 기록하지 못한 파일(`unrecorded`)은 선점(next_delete_at)이 끝나면 다시 가져간다.
+     */
+    async deleteOnce(): Promise<{
+        deleted: number;
+        rechecking: number;
+        failed: number;
+        unrecorded: number;
+    }> {
         const claimed = await this.attachmentRepository.claimForGcsDelete(
             ATTACHMENT_DELETE_BATCH_SIZE,
             ATTACHMENT_DELETE_CLAIM_MS
         );
-        const result = { deleted: 0, rechecking: 0, failed: 0 };
+        const result = { deleted: 0, rechecking: 0, failed: 0, unrecorded: 0 };
         for (const item of claimed) {
             try {
-                await this.objectStorage.deleteObject(item.objectKey);
+                const outcome = await this.deleteItem(item.id, item.objectKey);
+                if (outcome === 'DELETED') result.deleted += 1;
+                if (outcome === 'RECHECK') result.rechecking += 1;
+                if (outcome === 'FAILED') result.failed += 1;
             } catch (error) {
-                result.failed += 1;
-                await this.recordFailure(item.id, error);
-                continue;
+                result.unrecorded += 1;
+                this.logger.error(
+                    `첨부 GCS 삭제 결과 기록 실패 (attachmentId=${item.id})`,
+                    error instanceof Error ? error.stack : undefined
+                );
             }
-            const outcome = await this.attachmentRepository.recordGcsDeleted(
-                item.id,
-                ATTACHMENT_LATE_UPLOAD_WINDOW_MS
-            );
-            if (outcome === 'DELETED') result.deleted += 1;
-            if (outcome === 'RECHECK') result.rechecking += 1;
         }
         if (claimed.length > 0) {
             this.logger.log(
-                `첨부 GCS 삭제: 완료 ${result.deleted}, 재확인 예정 ${result.rechecking}, 실패 ${result.failed}`
+                `첨부 GCS 삭제: 완료 ${result.deleted}, 재확인 예정 ${result.rechecking}, ` +
+                    `실패 ${result.failed}, 기록 실패 ${result.unrecorded}`
             );
         }
         return result;
+    }
+
+    /** 한 파일을 GCS에서 지우고 결과를 기록한다. 결과 기록이 실패하면 예외를 던진다. */
+    private async deleteItem(
+        id: string,
+        objectKey: string
+    ): Promise<'DELETED' | 'RECHECK' | 'SKIPPED' | 'FAILED'> {
+        try {
+            await this.objectStorage.deleteObject(objectKey);
+        } catch (error) {
+            await this.recordFailure(id, error);
+            return 'FAILED';
+        }
+        return this.attachmentRepository.recordGcsDeleted(id, ATTACHMENT_LATE_UPLOAD_WINDOW_MS);
     }
 
     @Transactional()

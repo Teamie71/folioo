@@ -115,6 +115,7 @@ describe('AttachmentCleanupService (FO-190)', () => {
                 deleted: 1,
                 rechecking: 1,
                 failed: 0,
+                unrecorded: 0,
             });
             expect(repository.claimForGcsDelete).toHaveBeenCalledWith(
                 ATTACHMENT_DELETE_BATCH_SIZE,
@@ -142,6 +143,7 @@ describe('AttachmentCleanupService (FO-190)', () => {
                 deleted: 1,
                 rechecking: 0,
                 failed: 1,
+                unrecorded: 0,
             });
             expect(repository.recordGcsDeleteFailed).toHaveBeenCalledWith(
                 'a',
@@ -151,6 +153,40 @@ describe('AttachmentCleanupService (FO-190)', () => {
             expect(repository.recordGcsDeleted).toHaveBeenCalledTimes(1);
             expect(warnLog).toHaveBeenCalled();
             expect(errorLog).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['삭제 성공 기록', 'recordGcsDeleted'],
+            ['삭제 실패 기록', 'recordGcsDeleteFailed'],
+        ] as const)('%s이 실패해도 다음 파일을 계속 지운다', async (_label, failing) => {
+            repository.claimForGcsDelete.mockResolvedValue([
+                { id: 'a', objectKey: 'attachments/a' },
+                { id: 'b', objectKey: 'attachments/b' },
+            ]);
+            if (failing === 'recordGcsDeleted') {
+                storage.deleteObject.mockResolvedValue(undefined);
+                repository.recordGcsDeleted
+                    .mockRejectedValueOnce(new Error('connection reset'))
+                    .mockResolvedValueOnce('DELETED');
+            } else {
+                storage.deleteObject
+                    .mockRejectedValueOnce(new Error('503'))
+                    .mockResolvedValueOnce(undefined);
+                repository.recordGcsDeleteFailed.mockRejectedValue(new Error('connection reset'));
+                repository.recordGcsDeleted.mockResolvedValue('DELETED');
+            }
+
+            await expect(create().deleteOnce()).resolves.toEqual({
+                deleted: 1,
+                rechecking: 0,
+                failed: 0,
+                unrecorded: 1,
+            });
+            expect(storage.deleteObject.mock.calls).toEqual([['attachments/a'], ['attachments/b']]);
+            expect(errorLog).toHaveBeenCalledWith(
+                expect.stringContaining('attachmentId=a'),
+                expect.anything()
+            );
         });
 
         it('연속 실패가 기준 횟수 이상이면 error 로그를 남긴다', async () => {

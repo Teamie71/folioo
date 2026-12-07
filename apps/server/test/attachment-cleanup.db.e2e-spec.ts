@@ -366,6 +366,7 @@ describeDatabase('Attachment cleanup PostgreSQL queries', () => {
                 deleted: 1,
                 rechecking: 0,
                 failed: 0,
+                unrecorded: 0,
             });
             expect(storage.deleteObject).toHaveBeenCalledWith(`attachments/${id}`);
             const row = await read(id);
@@ -384,6 +385,7 @@ describeDatabase('Attachment cleanup PostgreSQL queries', () => {
                 deleted: 0,
                 rechecking: 1,
                 failed: 0,
+                unrecorded: 0,
             });
             const row = await read(id);
             expect(row.status).toBe(AttachmentStatus.DELETE_PENDING);
@@ -406,6 +408,7 @@ describeDatabase('Attachment cleanup PostgreSQL queries', () => {
                 deleted: 0,
                 rechecking: 0,
                 failed: 1,
+                unrecorded: 0,
             });
             const row = await read(id);
             expect(row.delete_attempts).toBe(1);
