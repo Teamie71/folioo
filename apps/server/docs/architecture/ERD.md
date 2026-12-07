@@ -609,7 +609,7 @@ PayType: 'CARD' |
 > **정리 (FO-190)**: 서버가 1분마다 두 작업을 돌린다.
 >
 > - 만료 처리: 기한이 지난 `PENDING`은 `DELETE_PENDING`으로 바꾼다. 기한이 지난 `READY`는 사용 중(티켓 만료 + 2분 안이고 AI 요청 기록이 없거나, AI 요청이 `running`이고 lease가 유효·NULL)이면 건너뛰고, AI 요청 기록이 있으면(보낸 파일) `expires_at`을 NULL로 바꿔 보관하고, 그 외에는 `DELETE_PENDING`으로 바꾼다.
-> - GCS 삭제: `next_delete_at`이 된 `DELETE_PENDING`을 20개씩 가져가(5분 선점) GCS에서 지운다. `upload_url_expires_at + 10분`이 지났으면 `DELETED`로 바꾸고 `filename`을 비우며, 아니면 늦은 PUT에 대비해 그 시각에 한 번 더 지운다. 실패하면 `delete_attempts`를 늘리고 2^n분(최대 1시간) 뒤 다시 시도한다.
+> - GCS 삭제: `next_delete_at`이 된 `DELETE_PENDING`을 20개씩 가져가(5분 선점) GCS에서 지운다. 가져간 시각(GCS 삭제 시작 전)이 `upload_url_expires_at + 10분`을 지났으면 `DELETED`로 바꾸고 `filename`을 비우며, 아니면 늦은 PUT에 대비해 그 시각에 한 번 더 지운다. 실패하면 `delete_attempts`를 늘리고 2^n분(최대 1시간) 뒤 다시 시도한다.
 >
 > 사용자 삭제(`DELETE /attachments/{id}`)와 탈퇴도 `DELETE_PENDING`으로 바꾸고 원본은 위 작업이 지운다. 탈퇴는 사용 중인 파일도 바꾼다.
 

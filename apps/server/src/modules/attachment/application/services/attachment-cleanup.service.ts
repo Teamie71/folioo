@@ -3,7 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { Interval } from '@nestjs/schedule';
 import { Transactional } from 'typeorm-transactional';
 import { ObjectStoragePort } from 'src/common/ports/object-storage.port';
-import { AttachmentRepository } from '../../infrastructure/repositories/attachment.repository';
+import {
+    AttachmentRepository,
+    ClaimedDeletion,
+} from '../../infrastructure/repositories/attachment.repository';
 import {
     ATTACHMENT_DELETE_ALERT_ATTEMPTS,
     ATTACHMENT_DELETE_BATCH_SIZE,
@@ -104,7 +107,7 @@ export class AttachmentCleanupService {
         const result = { deleted: 0, rechecking: 0, failed: 0, unrecorded: 0 };
         for (const item of claimed) {
             try {
-                const outcome = await this.deleteItem(item.id, item.objectKey);
+                const outcome = await this.deleteItem(item);
                 if (outcome === 'DELETED') result.deleted += 1;
                 if (outcome === 'RECHECK') result.rechecking += 1;
                 if (outcome === 'FAILED') result.failed += 1;
@@ -127,16 +130,19 @@ export class AttachmentCleanupService {
 
     /** 한 파일을 GCS에서 지우고 결과를 기록한다. 결과 기록이 실패하면 예외를 던진다. */
     private async deleteItem(
-        id: string,
-        objectKey: string
+        item: ClaimedDeletion
     ): Promise<'DELETED' | 'RECHECK' | 'SKIPPED' | 'FAILED'> {
         try {
-            await this.objectStorage.deleteObject(objectKey);
+            await this.objectStorage.deleteObject(item.objectKey);
         } catch (error) {
-            await this.recordFailure(id, error);
+            await this.recordFailure(item.id, error);
             return 'FAILED';
         }
-        return this.attachmentRepository.recordGcsDeleted(id, ATTACHMENT_LATE_UPLOAD_WINDOW_MS);
+        return this.attachmentRepository.recordGcsDeleted(
+            item.id,
+            item.claimedAt,
+            ATTACHMENT_LATE_UPLOAD_WINDOW_MS
+        );
     }
 
     @Transactional()

@@ -435,6 +435,35 @@ describeDatabase('Attachment cleanup PostgreSQL queries', () => {
             expect(Number(row.next_after_upload_sec)).toBe(600);
         });
 
+        it('삭제를 대기 종료 전에 가져갔으면, 기록이 종료 뒤여도 한 번 더 지우도록 미룬다', async () => {
+            // 늦은 업로드 대기 종료(T)는 1분 전이다.
+            const id = await insertAttachment({
+                status: AttachmentStatus.DELETE_PENDING,
+                nextDeleteInSec: -1,
+                uploadUrlExpiresInSec: -660,
+            });
+            const nowRows: Array<{ now: Date }> = await db.query('SELECT now() AS now');
+            const now = nowRows[0].now;
+            const beforeT = new Date(now.getTime() - 5 * 60 * 1000);
+
+            await expect(repository.recordGcsDeleted(id, beforeT, 600_000)).resolves.toBe(
+                'RECHECK'
+            );
+            const row = await read(id);
+            expect(row.status).toBe(AttachmentStatus.DELETE_PENDING);
+            expect(row.filename).toBe('a.pdf');
+            // T가 이미 지났으므로 다음 실행에서 바로 다시 가져간다.
+            expect(Number(row.next_delete_in_sec)).toBeLessThanOrEqual(0);
+            const claimed = await repository.claimForGcsDelete(20, 300_000);
+            expect(claimed.map((item) => item.id)).toEqual([id]);
+
+            // T 뒤에 가져간 삭제는 DELETED로 확정한다.
+            await expect(
+                repository.recordGcsDeleted(id, claimed[0].claimedAt, 600_000)
+            ).resolves.toBe('DELETED');
+            expect((await read(id)).filename).toBeNull();
+        });
+
         it('실패하면 시도 횟수를 늘리고 2^n분 뒤로 미룬다. 차례가 아닌 행은 가져가지 않는다', async () => {
             const id = await insertAttachment({
                 status: AttachmentStatus.DELETE_PENDING,

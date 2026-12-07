@@ -44,6 +44,8 @@ export type AttachmentListRow = {
 export type ClaimedDeletion = {
     id: string;
     objectKey: string;
+    /** 가져간 시각(DB now()). GCS 삭제를 시작하기 전 시각이라 최종 삭제 판단의 기준으로 쓴다. */
+    claimedAt: Date;
 };
 
 /** GCS 삭제 성공 뒤의 결과. RECHECK는 늦은 업로드에 대비해 한 번 더 지울 예정이라는 뜻이다. */
@@ -366,7 +368,7 @@ export class AttachmentRepository {
      * 작업이 결과를 기록하지 못하고 멈춰도 그 뒤에 다시 가져가게 한다. 이 문장은 바로 커밋된다.
      */
     async claimForGcsDelete(limit: number, claimMs: number): Promise<ClaimedDeletion[]> {
-        const rows = rowsOf<{ id: string; object_key: string }>(
+        const rows = rowsOf<{ id: string; object_key: string; claimed_at: Date }>(
             await this.attachmentRepository.query(
                 `UPDATE attachment
                     SET next_delete_at = now() + make_interval(secs => $3::double precision / 1000),
@@ -378,31 +380,49 @@ export class AttachmentRepository {
                          ORDER BY next_delete_at NULLS FIRST
                          LIMIT $2
                            FOR UPDATE SKIP LOCKED)
-                RETURNING id, object_key`,
+                RETURNING id, object_key, now() AS claimed_at`,
                 [AttachmentStatus.DELETE_PENDING, limit, claimMs]
             )
         );
-        return rows.map((row) => ({ id: row.id, objectKey: row.object_key }));
+        return rows.map((row) => ({
+            id: row.id,
+            objectKey: row.object_key,
+            claimedAt: new Date(row.claimed_at),
+        }));
     }
 
     /**
      * GCS에서 지운 뒤 기록한다.
-     * 업로드 URL로 아직 올릴 수 있는 시간(upload_url_expires_at + `lateUploadWindowMs`)이 지났으면
-     * DELETED로 바꾸고 파일명을 비운다. 아니면 그 시각에 한 번 더 지우도록 미룬다.
+     * 늦은 업로드 대기 종료 시각(T = upload_url_expires_at + `lateUploadWindowMs`) 뒤에 시작한 삭제면
+     * DELETED로 바꾸고 파일명을 비운다. 아니면 T에 한 번 더 지우도록 미룬다.
+     *
+     * 판단 기준은 기록 시각이 아니라 `claimedAt`(가져간 시각, GCS 삭제 시작 전)이다. T 전에 삭제를 시작하고
+     * T 뒤에 기록하면, 그사이 늦은 PUT으로 다시 생긴 객체가 DELETED로 확정돼 남을 수 있기 때문이다.
+     * upload_url_expires_at은 앱 시계, claimedAt은 DB 시계지만 차이는 대기 시간(10분)보다 훨씬 작다.
      */
-    async recordGcsDeleted(id: string, lateUploadWindowMs: number): Promise<DeletionOutcome> {
+    async recordGcsDeleted(
+        id: string,
+        claimedAt: Date,
+        lateUploadWindowMs: number
+    ): Promise<DeletionOutcome> {
         const rows = rowsOf<{ status: AttachmentStatus }>(
             await this.attachmentRepository.query(
                 `UPDATE attachment
-                    SET status = CASE WHEN now() >= upload_url_expires_at + w.span THEN $2 ELSE status END,
-                        filename = CASE WHEN now() >= upload_url_expires_at + w.span THEN NULL ELSE filename END,
-                        next_delete_at = CASE WHEN now() >= upload_url_expires_at + w.span
+                    SET status = CASE WHEN $5::timestamptz >= upload_url_expires_at + w.span THEN $2 ELSE status END,
+                        filename = CASE WHEN $5::timestamptz >= upload_url_expires_at + w.span THEN NULL ELSE filename END,
+                        next_delete_at = CASE WHEN $5::timestamptz >= upload_url_expires_at + w.span
                                               THEN NULL ELSE upload_url_expires_at + w.span END,
                         updated_at = now()
                    FROM (SELECT make_interval(secs => $4::double precision / 1000) AS span) w
                   WHERE id = $1 AND status = $3
                 RETURNING status`,
-                [id, AttachmentStatus.DELETED, AttachmentStatus.DELETE_PENDING, lateUploadWindowMs]
+                [
+                    id,
+                    AttachmentStatus.DELETED,
+                    AttachmentStatus.DELETE_PENDING,
+                    lateUploadWindowMs,
+                    claimedAt,
+                ]
             )
         );
         if (rows.length === 0) {

@@ -14,6 +14,8 @@ import {
     ATTACHMENT_LATE_UPLOAD_WINDOW_MS,
 } from '../../domain/attachment-policy';
 
+const CLAIMED_AT = new Date('2026-12-08T00:00:00.000Z');
+
 describe('AttachmentCleanupService (FO-190)', () => {
     const repository = {
         expirePending: jest.fn(),
@@ -103,8 +105,8 @@ describe('AttachmentCleanupService (FO-190)', () => {
 
         it('가져간 행을 지우고 결과를 기록한다', async () => {
             repository.claimForGcsDelete.mockResolvedValue([
-                { id: 'a', objectKey: 'attachments/a' },
-                { id: 'b', objectKey: 'attachments/b' },
+                { id: 'a', objectKey: 'attachments/a', claimedAt: CLAIMED_AT },
+                { id: 'b', objectKey: 'attachments/b', claimedAt: CLAIMED_AT },
             ]);
             storage.deleteObject.mockResolvedValue(undefined);
             repository.recordGcsDeleted
@@ -124,14 +126,15 @@ describe('AttachmentCleanupService (FO-190)', () => {
             expect(storage.deleteObject.mock.calls).toEqual([['attachments/a'], ['attachments/b']]);
             expect(repository.recordGcsDeleted).toHaveBeenCalledWith(
                 'a',
+                CLAIMED_AT,
                 ATTACHMENT_LATE_UPLOAD_WINDOW_MS
             );
         });
 
         it('한 건이 실패해도 나머지는 계속 지우고 실패는 재시도로 기록한다', async () => {
             repository.claimForGcsDelete.mockResolvedValue([
-                { id: 'a', objectKey: 'attachments/a' },
-                { id: 'b', objectKey: 'attachments/b' },
+                { id: 'a', objectKey: 'attachments/a', claimedAt: CLAIMED_AT },
+                { id: 'b', objectKey: 'attachments/b', claimedAt: CLAIMED_AT },
             ]);
             storage.deleteObject
                 .mockRejectedValueOnce(new Error('503'))
@@ -160,8 +163,8 @@ describe('AttachmentCleanupService (FO-190)', () => {
             ['삭제 실패 기록', 'recordGcsDeleteFailed'],
         ] as const)('%s이 실패해도 다음 파일을 계속 지운다', async (_label, failing) => {
             repository.claimForGcsDelete.mockResolvedValue([
-                { id: 'a', objectKey: 'attachments/a' },
-                { id: 'b', objectKey: 'attachments/b' },
+                { id: 'a', objectKey: 'attachments/a', claimedAt: CLAIMED_AT },
+                { id: 'b', objectKey: 'attachments/b', claimedAt: CLAIMED_AT },
             ]);
             if (failing === 'recordGcsDeleted') {
                 storage.deleteObject.mockResolvedValue(undefined);
@@ -191,7 +194,7 @@ describe('AttachmentCleanupService (FO-190)', () => {
 
         it('연속 실패가 기준 횟수 이상이면 error 로그를 남긴다', async () => {
             repository.claimForGcsDelete.mockResolvedValue([
-                { id: 'a', objectKey: 'attachments/a' },
+                { id: 'a', objectKey: 'attachments/a', claimedAt: CLAIMED_AT },
             ]);
             storage.deleteObject.mockRejectedValue(new Error('403'));
             repository.recordGcsDeleteFailed.mockResolvedValue(ATTACHMENT_DELETE_ALERT_ATTEMPTS);
