@@ -203,7 +203,7 @@ Legend:
 
 ### Experience Map - AI 에이전트 사용 한도
 
-- POST `/api/v1/experience-map/ticket` -> IMPLEMENTED (턴 실행용 `scope=turn` + `rid`(=request_id), 새 `request_id`면 일일 한도 1회 차감, 한도 초과 시 429 `EXPERIENCE_MAP429`. `attachment_ids`(턴당 최대 1개, READY 파일)를 주면 요청에 연결하고 티켓에 `aids`로 담음. 연결과 차감은 한 트랜잭션. 같은 `request_id`로 다른 첨부면 409 `ATTACHMENT4092`, `ATTACHMENT_TICKET_ENABLED`가 꺼져 있으면 503 `ATTACHMENT5031`)
+- POST `/api/v1/experience-map/ticket` -> IMPLEMENTED (턴 실행용 `scope=turn` + `rid`(=request_id), 새 `request_id`면 일일 한도 1회 차감, 한도 초과 시 429 `EXPERIENCE_MAP429`. `attachment_ids`(턴당 최대 1개, READY 파일)를 주면 요청에 연결하고 티켓에 `aids`로 담음. 2개 이상이면 400 `COMMON400`. 연결과 차감은 한 트랜잭션. 같은 `request_id`로 다른 첨부면 409 `ATTACHMENT4092`, `ATTACHMENT_TICKET_ENABLED`가 꺼져 있으면 503 `ATTACHMENT5031`)
 - POST `/api/v1/experience-map/ticket/read` -> IMPLEMENTED (대화 내역 조회용 `scope=read`, 한도 차감 없음)
 - GET `/api/v1/experience-map/usage` -> IMPLEMENTED (`used`/`limit`/`reset_at`, 모든 에이전트 합산 40회, KST 자정 초기화, 실패 턴 제외)
 - GET `/api/v1/experience-map/activity-status` -> IMPLEMENTED (활동별 최신 요청의 `status`(running/completed/failed/cancelled)와 `seen`, `ai_experience_request` 직접 조회, lease 만료된 running은 failed)
@@ -240,7 +240,7 @@ Legend:
 - POST `/users/me/terms` -> IMPLEMENTED (온보딩 약관 동의, `@AllowPending()`)
 - PATCH `/users/me` -> IMPLEMENTED
 - PATCH `/users/me/marketing-consent` -> IMPLEMENTED
-- DELETE `/users/me` -> IMPLEMENTED (soft delete + social unlink policy)
+- DELETE `/users/me` -> IMPLEMENTED (soft delete + social unlink policy. 비활성화와 같은 트랜잭션에서 사용자의 PENDING·READY 첨부를 모두 `DELETE_PENDING`으로 바꾸고, 원본은 첨부 정리 작업이 GCS에서 지움)
     - Provider behavior: Google/Kakao/Naver unlink uses stored OAuth refresh token (Naver/Kakao refresh access token first when needed).
 
 ### Experience

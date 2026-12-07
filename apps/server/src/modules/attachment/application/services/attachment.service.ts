@@ -310,7 +310,7 @@ export class AttachmentService {
         return attachment;
     }
 
-    /** prod에서는 FO-190과 개인정보 검토가 끝날 때까지 끈다. 기본값은 꺼짐이다. */
+    /** prod에서는 개인정보 검토가 끝날 때까지 끈다(정리 작업 FO-190은 반영됨). 기본값은 꺼짐이다. */
     private isUploadEnabled(): boolean {
         return this.configService.get<string>('ATTACHMENT_UPLOAD_ENABLED') === 'true';
     }
