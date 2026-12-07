@@ -7,6 +7,7 @@
 @import 'tailwindcss/utilities.css' layer(utilities);
 
 @source '../';
+@source '../../components/bud';
 
 @layer base {
   html {

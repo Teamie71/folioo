@@ -4,6 +4,17 @@ import { dirname, join } from 'node:path';
 
 const usage = 'Usage: bud-design add <example>';
 const [command, name, ...extra] = process.argv.slice(2);
+const categories = new Set([
+  'Alert',
+  'Button',
+  'Card',
+  'Content',
+  'Files',
+  'Modal',
+  'Navigation',
+  'Select',
+  'TextField',
+]);
 
 function addExample(exampleName) {
   const registry = JSON.parse(readFileSync(new URL('../registry.json', import.meta.url), 'utf8'));
@@ -17,12 +28,19 @@ function addExample(exampleName) {
   }
 
   const files = registry[exampleName].map((file) => {
-    if (!/^(?:[\w-]+\/)*[\w-]+\.tsx$/.test(file)) {
-      throw new Error(`Invalid example path "${file}".`);
+    const validPath =
+      typeof file === 'string' &&
+      /^(?:[\w-]+\/)+[\w-]+\.tsx$/.test(file) &&
+      categories.has(file.split('/')[0]);
+
+    if (!validPath) {
+      throw new Error(
+        `Invalid example path "${file}". Start with one of: ${[...categories].join(', ')}.`,
+      );
     }
 
     return {
-      path: join('examples', 'bud', file),
+      path: join('components', 'bud', file),
       content: readFileSync(new URL(`../examples/${file}`, import.meta.url)),
     };
   });
