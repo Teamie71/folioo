@@ -22,12 +22,12 @@ mise exec -- pnpm run web:dev
 환경 파일이 이미 있으면 유지하고 필요한 항목만 직접 추가합니다. 현재 기본 페이지는 API 환경 변수 없이 실행됩니다.
 위 셸 예시는 sh/bash/zsh 기준입니다.
 
-루트 `web:dev`는 웹으로 실행 범위를 제한하고 Turbo의 의존 그래프를 통해 토큰 빌드를 선행합니다.
-`pnpm --filter @folioo/web dev`로 앱 스크립트를 직접 실행할 때는 토큰을 먼저 빌드해야 합니다.
-BUD 원본을 수정한 경우에도 토큰을 다시 빌드합니다.
+루트 `web:dev`는 Turbo의 의존 그래프를 통해 BUD 토큰과 UI를 먼저 빌드한 뒤 웹 개발 서버를 실행합니다.
+`pnpm --filter @folioo/web dev`로 앱 스크립트를 직접 실행할 때는 아래 첫 명령으로 UI와 의존 토큰을 함께 빌드합니다.
+직접 실행 중 BUD 원본을 수정한 경우에도 첫 명령으로 다시 빌드합니다.
 
 ```sh
-mise exec -- pnpm exec turbo run build --filter=@folioo/bud-tokens
+mise exec -- pnpm --filter @bud-design/ui... build
 mise exec -- pnpm --filter @folioo/web dev
 ```
 
@@ -58,7 +58,7 @@ rm -f apps/web/tsconfig.tsbuildinfo
 
 - 웹의 `.css.ts`는 `@vanilla-extract/next-plugin`과 Webpack으로 컴파일합니다.
 - `dev`와 `build` 모두 `--webpack`을 사용합니다. Turborepo와는 별개의 설정입니다.
-- 웹은 workspace 의존성인 `@folioo/bud-tokens`를 사용합니다.
+- 웹은 `@bud-design/tokens`와 `@bud-design/ui`를 workspace 의존성으로 사용합니다. UI 패키지의 빌드와 예제 설치 방법은 [BUD UI README](../../packages/bud/ui/README.md)를 확인합니다.
 
 ## 자동 생성 타입 파일
 

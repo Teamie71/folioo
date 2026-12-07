@@ -1,4 +1,4 @@
-import { color, text } from '@folioo/bud-tokens';
+import { color, text } from '@bud-design/tokens';
 import { RecommendationTestHeader } from './RecommendationTestHeader';
 
 export function RecommendationValuesStep({

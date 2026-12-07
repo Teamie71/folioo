@@ -1,4 +1,4 @@
-import { text } from '@folioo/bud-tokens';
+import { text } from '@bud-design/tokens';
 import { RecommendationLandingIllustration } from './RecommendationLandingIllustration';
 
 export function RecommendationLanding({

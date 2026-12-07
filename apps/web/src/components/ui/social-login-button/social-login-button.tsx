@@ -3,7 +3,7 @@ import { KakaoIcon, NaverIcon } from '@/components/icons';
 import { Button } from '../button';
 import { PrefixIcon } from '../icon';
 import { socialLoginButton } from './social-login-button.css';
-import { vars } from '@folioo/bud-tokens';
+import { vars } from '@bud-design/tokens';
 
 const socialTypes = {
   kakao: {

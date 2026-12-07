@@ -1,6 +1,6 @@
 import { LoadingSpinnerIcon } from '@/components/icons';
 import { Icon } from '@/components/ui/icon';
-import { text, vars } from '@folioo/bud-tokens';
+import { text, vars } from '@bud-design/tokens';
 import * as motion from 'framer-motion/client';
 import { RecommendationTestHeader } from './RecommendationTestHeader';
 

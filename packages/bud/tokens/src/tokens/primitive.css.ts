@@ -7,11 +7,13 @@ const values = {
       primary: {
         "1": "#5060c5", // Primitive: Colors / main/primary/primary1
         "2": "#404d9e", // Primitive: Colors / main/primary/primary2
+        "3": "#333e7e", // Primitive: Colors / main/primary/primary3
       },
       secondary: {
         "1": "#f6f5ff", // Primitive: Colors / main/secondary/secondary1
         "2": "#eeedf7", // Primitive: Colors / main/secondary/secondary2
         "3": "#93b3f4", // Primitive: Colors / main/secondary/secondary3
+        "4": "#e0dfe8", // Primitive: Colors / main/secondary/secondary4
       },
     },
     state: {

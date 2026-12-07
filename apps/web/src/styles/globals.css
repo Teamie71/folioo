@@ -2,10 +2,12 @@
 
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/preflight.css' layer(base);
-@import '@folioo/bud-tokens/style.css' layer(bud);
+@import '@bud-design/tokens/style.css' layer(bud);
+@import '@bud-design/ui/style.css';
 @import 'tailwindcss/utilities.css' layer(utilities);
 
 @source '../';
+@source '../../components/bud';
 
 @layer base {
   html {

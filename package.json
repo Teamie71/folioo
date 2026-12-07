@@ -15,6 +15,7 @@
     "check-types": "turbo run check-types",
     "check": "pnpm format:check && pnpm lint && pnpm run web:lint && pnpm check-types && pnpm build",
     "check:all": "pnpm run check && pnpm run ai:check && pnpm run api:check",
+    "bud": "pnpm --dir apps/web exec bud-design",
     "web:dev": "turbo run dev --filter=@folioo/web",
     "web:lint": "pnpm --filter @folioo/web lint",
     "web:check-types": "turbo run check-types --filter=@folioo/web",
