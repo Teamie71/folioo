@@ -320,7 +320,7 @@ type ListCursor = { createdAt: string; id: string };
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** `created_at::text` 형식(예: 2026-12-07 12:00:00.123456+09). 범위를 벗어난 날짜는 DB 오류가 나므로 함께 거른다. */
+/** `created_at::text` 형식(예: 2026-12-07 12:00:00.123456+09). DB가 받지 않는 값은 500이 되므로 여기서 400으로 거른다. */
 const PG_TIMESTAMP_PATTERN =
     /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?)([+-]\d{2})(?::(\d{2}))?$/;
 
@@ -330,6 +330,10 @@ function isPostgresTimestamp(value: string): boolean {
         return false;
     }
     const [, date, time, offsetHours, offsetMinutes] = match;
+    // PostgreSQL은 연도 0000과 ±16시간 이상의 시간대 오프셋을 받지 않는다(JS Date는 받는다).
+    if (Number(date.slice(0, 4)) < 1 || Math.abs(Number(offsetHours)) > 15) {
+        return false;
+    }
     const iso = `${date}T${time}${offsetHours}:${offsetMinutes ?? '00'}`;
     const day = new Date(`${date}T00:00:00Z`);
     // 2026-02-30처럼 다음 달로 넘어가는 날짜도 거른다.

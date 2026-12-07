@@ -284,6 +284,29 @@ describeDatabase('Attachment cleanup PostgreSQL queries', () => {
         });
     });
 
+    describe('GET /attachments cursor 경계값', () => {
+        const encode = (createdAt: string) =>
+            Buffer.from(JSON.stringify([createdAt, randomUUID()]), 'utf8').toString('base64url');
+
+        it.each(['0001-01-01 00:00:00+00', '2026-12-07 12:00:00-15', '2026-12-07 12:00:00+15:59'])(
+            '검증을 통과한 cursor(%s)는 DB에서도 받는다',
+            async (createdAt) => {
+                await expect(
+                    service.listReady(1, { cursor: encode(createdAt) })
+                ).resolves.toBeDefined();
+            }
+        );
+
+        it.each(['0000-01-01 00:00:00+00', '2026-12-07 12:00:00+16'])(
+            'DB가 받지 않는 cursor(%s)는 400',
+            async (createdAt) => {
+                await expect(service.listReady(1, { cursor: encode(createdAt) })).rejects.toEqual(
+                    new BusinessException(ErrorCode.BAD_REQUEST)
+                );
+            }
+        );
+    });
+
     describe('만료 처리 작업', () => {
         it('기한 지난 PENDING만 삭제 대상으로 바꾼다', async () => {
             const expired = await insertAttachment({

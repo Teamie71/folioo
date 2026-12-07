@@ -171,24 +171,29 @@ describe('AttachmentService 목록·삭제 (FO-190)', () => {
             ['잘못된 시각', encode(['2026-13-01 00:00:00+09', ID])],
             ['넘어가는 날짜', encode(['2026-02-30 00:00:00+09', ID])],
             ['ISO 형식', encode(['2026-12-07T00:00:00Z', ID])],
+            ['연도 0000', encode(['0000-01-01 00:00:00+00', ID])],
+            ['오프셋 +16', encode(['2026-12-07 12:00:00+16', ID])],
+            ['오프셋 -23:59', encode(['2026-12-07 12:00:00-23:59', ID])],
             ['잘못된 id', encode(['2026-12-07 12:00:00.1+09', 'not-a-uuid'])],
         ])('잘못된 cursor(%s)는 400', async (_label, cursor) => {
             await expectError(service.listReady(1, { cursor }), ErrorCode.BAD_REQUEST);
             expect(repository.findReadyPage).not.toHaveBeenCalled();
         });
 
-        it.each(['2026-12-07 12:00:00+09', '2026-12-07 12:00:00.123456+05:30'])(
-            'DB 문자열 형식 cursor(%s)는 받는다',
-            async (createdAt) => {
-                repository.findReadyPage.mockResolvedValue([]);
-                await service.listReady(1, { cursor: encode([createdAt, ID]) });
-                expect(repository.findReadyPage).toHaveBeenCalledWith(
-                    1,
-                    { createdAt, id: ID },
-                    ATTACHMENT_LIST_DEFAULT_LIMIT
-                );
-            }
-        );
+        it.each([
+            '2026-12-07 12:00:00+09',
+            '2026-12-07 12:00:00.123456+05:30',
+            '0001-01-01 00:00:00+00',
+            '2026-12-07 12:00:00-15',
+        ])('DB 문자열 형식 cursor(%s)는 받는다', async (createdAt) => {
+            repository.findReadyPage.mockResolvedValue([]);
+            await service.listReady(1, { cursor: encode([createdAt, ID]) });
+            expect(repository.findReadyPage).toHaveBeenCalledWith(
+                1,
+                { createdAt, id: ID },
+                ATTACHMENT_LIST_DEFAULT_LIMIT
+            );
+        });
     });
 
     it('탈퇴 처리는 사용자의 모든 PENDING·READY를 삭제 대상으로 바꾼다', async () => {
