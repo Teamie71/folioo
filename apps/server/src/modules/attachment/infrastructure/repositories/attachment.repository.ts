@@ -305,14 +305,19 @@ export class AttachmentRepository {
     /**
      * 보관 기한이 지난 READY 행을 잠그고 id를 돌려준다. 다른 트랜잭션이 잠근 행은 건너뛴다.
      * 트랜잭션 안에서 호출하고, 이어서 settleExpiredReady로 처리한다.
+     *
+     * 사용 중인 행은 고르지 않는다. 고르면 만료 시각이 이른 사용 중 파일이 매번 배치를 채워
+     * 뒤에 있는 미전송 파일이 정리되지 않는다(lease가 NULL인 running 요청이 남으면 오래 이어진다).
+     * 고른 뒤 사용 중으로 바뀌는 경우는 settleExpiredReady가 다시 확인한다.
      */
     async lockExpiredReady(limit: number): Promise<string[]> {
         const rows: Array<{ id: string }> = await this.attachmentRepository.query(
-            `SELECT id FROM attachment
-              WHERE status = $1 AND expires_at <= now()
-              ORDER BY expires_at
+            `SELECT a.id FROM attachment a
+              WHERE a.status = $1 AND a.expires_at <= now()
+                AND NOT ${IN_USE_SQL}
+              ORDER BY a.expires_at
               LIMIT $2
-                FOR UPDATE SKIP LOCKED`,
+                FOR UPDATE OF a SKIP LOCKED`,
             [AttachmentStatus.READY, limit]
         );
         return rows.map((row) => row.id);

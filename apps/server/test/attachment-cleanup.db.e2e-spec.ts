@@ -358,6 +358,25 @@ describeDatabase('Attachment cleanup PostgreSQL queries', () => {
             expect((await read(fresh)).status).toBe(AttachmentStatus.READY);
         });
 
+        it('만료 시각이 이른 사용 중 파일이 배치를 채워도 뒤의 미전송 파일을 고른다', async () => {
+            const inUse = await insertAttachment({
+                status: AttachmentStatus.READY,
+                expiresInSec: -120,
+            });
+            await link(inUse, -600, { status: 'running', leaseInSec: null });
+            const unsent = await insertAttachment({
+                status: AttachmentStatus.READY,
+                expiresInSec: -60,
+            });
+
+            await expect(repository.lockExpiredReady(1)).resolves.toEqual([unsent]);
+            await expect(repository.settleExpiredReady([unsent])).resolves.toEqual({
+                deleted: 1,
+                retained: 0,
+            });
+            expect((await read(inUse)).status).toBe(AttachmentStatus.READY);
+        });
+
         it('다른 트랜잭션이 잠근 행은 건너뛴다', async () => {
             const id = await insertAttachment({ status: AttachmentStatus.READY, expiresInSec: -1 });
             const runner = db.createQueryRunner();
