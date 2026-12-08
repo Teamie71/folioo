@@ -1,6 +1,6 @@
 import { style } from '@vanilla-extract/css';
 import { text, vars } from '@bud-design/tokens';
-import { componentLayer } from '../layers.css';
+import { componentLayer } from '../../../layers.css';
 
 const desktop = 'screen and (min-width: 48rem)';
 const mobile = 'screen and (width < 48rem)';
@@ -58,27 +58,29 @@ export const panel = style({
   },
 });
 
-export const title = style([
-  text.header.h5,
-  {
-    '@layer': {
-      [componentLayer]: {
-        margin: 0,
-        color: vars.color.text.default,
-        overflowWrap: 'anywhere',
-        whiteSpace: 'pre-line',
-        '@media': {
-          [mobile]: {
-            fontSize: mobileTitle.size,
-            fontWeight: mobileTitle.weight,
-            lineHeight: mobileTitle.lineHeight,
-            letterSpacing: mobileTitle.letterSpacing,
-          },
+export const title = style({
+  '@layer': {
+    [componentLayer]: {
+      margin: 0,
+      color: vars.color.text.default,
+      fontFamily: `${vars.typography.font.default}, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif`,
+      fontSize: vars.typography.header.h5.size,
+      fontWeight: vars.typography.header.h5.weight,
+      lineHeight: vars.typography.header.h5.lineHeight,
+      letterSpacing: vars.typography.header.h5.letterSpacing,
+      overflowWrap: 'anywhere',
+      whiteSpace: 'pre-line',
+      '@media': {
+        [mobile]: {
+          fontSize: mobileTitle.size,
+          fontWeight: mobileTitle.weight,
+          lineHeight: mobileTitle.lineHeight,
+          letterSpacing: mobileTitle.letterSpacing,
         },
       },
     },
   },
-]);
+});
 
 export const description = style([
   text.caption.caption1.regular,

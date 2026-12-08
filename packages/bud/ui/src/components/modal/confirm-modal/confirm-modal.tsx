@@ -1,8 +1,8 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { useRef, useState } from 'react';
 
-import CloseIcon from '../../../../../apps/web/src/components/icons/CloseIcon';
-import ErrorIcon from '../../../../../apps/web/src/components/icons/ErrorIcon';
+import CloseIcon from '../../../../../../../apps/web/src/components/icons/CloseIcon';
+import ErrorIcon from '../../../../../../../apps/web/src/components/icons/ErrorIcon';
 
 import {
   close as closeStyle,

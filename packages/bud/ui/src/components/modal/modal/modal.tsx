@@ -1,7 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useRef } from 'react';
 
-import CloseIcon from '../../../../../apps/web/src/components/icons/CloseIcon';
+import CloseIcon from '../../../../../../../apps/web/src/components/icons/CloseIcon';
 
 import * as styles from './modal.css';
 
