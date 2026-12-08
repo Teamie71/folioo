@@ -1,0 +1,123 @@
+import { style } from '@vanilla-extract/css';
+import { text, vars } from '@bud-design/tokens';
+import { componentLayer } from '../layers.css';
+
+const desktop = 'screen and (min-width: 48rem)';
+const mobile = 'screen and (width < 48rem)';
+const mobileTitle = vars.typography.body.body2.semibold;
+
+export const overlay = style({
+  '@layer': {
+    [componentLayer]: {
+      position: 'fixed',
+      inset: 0,
+      zIndex: 100,
+      display: 'grid',
+      placeItems: 'center',
+      overflowY: 'auto',
+      boxSizing: 'border-box',
+      padding: vars.spacing.md,
+      backgroundColor: 'rgb(0 0 0 / 40%)',
+    },
+  },
+});
+
+export const panel = style({
+  '@layer': {
+    [componentLayer]: {
+      position: 'relative',
+      display: 'flex',
+      flexDirection: 'column',
+      gap: vars.spacing.xs,
+      boxSizing: 'border-box',
+      width: '100%',
+      maxWidth: '17.5rem',
+      paddingBlock: vars.spacing['2xl'],
+      paddingInline: vars.spacing.xl,
+      borderRadius: vars.radius.xl,
+      backgroundColor: vars.color.bg.default,
+      boxShadow: vars.shadow.modal,
+      textAlign: 'center',
+      '@media': {
+        [mobile]: {
+          selectors: {
+            '&[data-dismiss="default"]': {
+              paddingBlockStart: vars.spacing['3xl'],
+            },
+          },
+        },
+        [desktop]: {
+          maxWidth: '32.625rem',
+          gap: vars.spacing.lg,
+          borderRadius: vars.radius['2xl'],
+          paddingBlock: vars.spacing['4xl'],
+          paddingInline: vars.spacing['5xl'],
+        },
+      },
+    },
+  },
+});
+
+export const title = style([
+  text.header.h5,
+  {
+    '@layer': {
+      [componentLayer]: {
+        margin: 0,
+        color: vars.color.text.default,
+        overflowWrap: 'anywhere',
+        whiteSpace: 'pre-line',
+        '@media': {
+          [mobile]: {
+            fontSize: mobileTitle.size,
+            fontWeight: mobileTitle.weight,
+            lineHeight: mobileTitle.lineHeight,
+            letterSpacing: mobileTitle.letterSpacing,
+          },
+        },
+      },
+    },
+  },
+]);
+
+export const description = style([
+  text.caption.caption1.regular,
+  {
+    '@layer': {
+      [componentLayer]: {
+        margin: 0,
+        color: vars.color.text.secondary,
+        overflowWrap: 'anywhere',
+        whiteSpace: 'pre-line',
+      },
+    },
+  },
+]);
+
+export const close = style({
+  '@layer': {
+    [componentLayer]: {
+      position: 'absolute',
+      top: vars.spacing.sm,
+      right: vars.spacing.sm,
+      width: vars.spacing.xl,
+      height: vars.spacing.xl,
+      padding: 0,
+      border: 0,
+      borderRadius: vars.radius.xs,
+      display: 'grid',
+      placeItems: 'center',
+      background: 'transparent',
+      color: vars.color.icon.strong,
+      fontSize: '1.5rem',
+      lineHeight: 1,
+      cursor: 'pointer',
+      selectors: {
+        '&:focus-visible': {
+          outline: `2px solid ${vars.color.border.focus}`,
+          outlineOffset: 2,
+        },
+      },
+    },
+  },
+});

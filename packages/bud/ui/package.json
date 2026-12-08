@@ -40,7 +40,8 @@
     "prepack": "pnpm --filter @bud-design/ui... run build"
   },
   "dependencies": {
-    "@bud-design/tokens": "workspace:^"
+    "@bud-design/tokens": "workspace:^",
+    "@radix-ui/react-dialog": "1.1.15"
   },
   "peerDependencies": {
     "react": "^19.0.0",

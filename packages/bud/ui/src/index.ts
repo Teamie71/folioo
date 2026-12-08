@@ -1,3 +1,3 @@
 import './layers.css';
 
-export {};
+export { Modal, type ModalProps } from './modal/modal';
