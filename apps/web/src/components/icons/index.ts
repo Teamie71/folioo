@@ -1,6 +1,7 @@
 export { default as ChevronLeftIcon } from './ChevronLeftIcon';
 export { default as CloseIcon } from './CloseIcon';
 export { default as CorrectionPortfolioIcon } from './CorrectionPortfolioIcon';
+export { default as ErrorIcon } from './ErrorIcon';
 export { default as KakaoIcon } from './KakaoIcon';
 export { default as LoadingSpinnerIcon } from './LoadingSpinnerIcon';
 export { default as MainLogoIcon } from './MainLogoIcon';
