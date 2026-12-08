@@ -1,4 +1,7 @@
 import './layers.css';
 
-export { ConfirmModal, type ConfirmModalProps } from './confirm-modal/confirm-modal';
-export { Modal, type ModalProps } from './modal/modal';
+export {
+  ConfirmModal,
+  type ConfirmModalProps,
+} from './components/modal/confirm-modal/confirm-modal';
+export { Modal, type ModalProps } from './components/modal/modal/modal';
