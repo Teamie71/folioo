@@ -44,4 +44,11 @@ export abstract class ObjectStoragePort {
 
     /** generation을 고정해 앞부분 `length`바이트를 읽는다. 파일이 더 짧으면 있는 만큼만 준다. */
     abstract readHead(objectKey: string, generation: string, length: number): Promise<Buffer>;
+
+    /**
+     * 현재 객체를 지운다. 객체가 없으면 성공으로 본다(여러 번 호출해도 안전하다).
+     * generation을 지정하지 않는다. complete 전에 지우는 PENDING 파일은 generation을 모르고,
+     * 버킷은 versioning을 쓰지 않아 객체가 하나뿐이다.
+     */
+    abstract deleteObject(objectKey: string): Promise<void>;
 }

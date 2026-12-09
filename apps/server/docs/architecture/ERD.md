@@ -605,6 +605,13 @@ PayType: 'CARD' |
 
 > **Note**: RLS를 켜 Supabase 공개 API 역할의 접근을 막는다. 상태 흐름은
 > `PENDING → READY → DELETE_PENDING → DELETED`이며 `PENDING`도 `DELETE_PENDING`으로 갈 수 있다.
+>
+> **정리 (FO-190)**: 서버가 1분마다 두 작업을 돌린다.
+>
+> - 만료 처리: 기한이 지난 `PENDING`은 `DELETE_PENDING`으로 바꾼다. 기한이 지난 `READY`는 사용 중(티켓 만료 + 2분 안이고 AI 요청 기록이 없거나, AI 요청이 `running`이고 lease가 유효·NULL)이면 건너뛰고, AI 요청 기록이 있으면(보낸 파일) `expires_at`을 NULL로 바꿔 보관하고, 그 외에는 `DELETE_PENDING`으로 바꾼다.
+> - GCS 삭제: `next_delete_at`이 된 `DELETE_PENDING`을 20개씩 가져가(5분 선점) GCS에서 지운다. 가져간 시각(GCS 삭제 시작 전)이 `upload_url_expires_at + 10분`을 지났으면 `DELETED`로 바꾸고 `filename`을 비우며, 아니면 늦은 PUT에 대비해 그 시각에 한 번 더 지운다. 실패하면 `delete_attempts`를 늘리고 2^n분(최대 1시간) 뒤 다시 시도한다.
+>
+> 사용자 삭제(`DELETE /attachments/{id}`)와 탈퇴도 `DELETE_PENDING`으로 바꾸고 원본은 위 작업이 지운다. 탈퇴는 사용 중인 파일도 바꾼다.
 
 ### experience_request_attachment (AI 요청-첨부 연결)
 
@@ -631,31 +638,31 @@ PayType: 'CARD' |
 
 > PostgreSQL은 FK에 자동 인덱스를 생성하지 않음. 아래 FK 컬럼에 `@Index()` 필요.
 
-| 테이블                           | 인덱스 대상 컬럼                                                               | 비고                    |
-| -------------------------------- | ------------------------------------------------------------------------------ | ----------------------- |
-| `social_user`                    | `user_id`                                                                      |                         |
-| `user_agreement`                 | `user_id`                                                                      |                         |
-| `experience`                     | `user_id`                                                                      |                         |
-| `experience_source`              | `experience_id`                                                                |                         |
-| `portfolio`                      | `user_id`, `experience_id`                                                     |                         |
-| `portfolio_correction`           | `user_id`                                                                      |                         |
-| `correction_portfolio_selection` | `portfolio_correction_id`, `portfolio_id`, `portfolio_correction_id+is_active` | 선택 조회 최적화        |
-| `correction_item`                | `portfolio_correction_id`, `portfolio_id`                                      |                         |
-| `insight`                        | `user_id`                                                                      |                         |
-| `insight_activity`               | `insight_id`, `activity_id`                                                    |                         |
-| `activity`                       | `user_id`                                                                      |                         |
-| `ticket`                         | `user_id`, `payment_id`, `event_participation_id`, `ticket_grant_id`           |                         |
-| `ticket_grant`                   | `user_id`, `source_type+source_ref_id`, `actor_type+actor_id`                  | 지급 ledger 조회        |
-| `ticket_grant_notice`            | `ticket_grant_id`, `user_id+status`, `status='PENDING'` partial index          | 엔트리 notice 조회      |
-| `payment`                        | `user_id`, `ticket_product_id`                                                 |                         |
-| `event_participation`            | `user_id`, `event_id` — **UNIQUE 복합키**                                      | 중복 참여 방지          |
-| `event_feedback_submission`      | `event_id`, `user_id`, `phone_num`, `event_id+external_submission_id`(UNIQUE)  | 외부 제출 이력/멱등     |
-| `block`                          | `user_id`, `parent_id`, `id+kind`(UNIQUE)                                      | 트리 순회, 복합 FK 대상 |
-| `review`                         | `block_id`                                                                     |                         |
-| `ai_experience_session`          | `user_id+session_id`(UNIQUE)                                                   | 복합 FK 대상            |
-| `ai_experience_request`          | `user_id+session_id`, `user_id+request_hash`                                   | 세션 조회, 멱등성 판정  |
-| `attachment`                     | `user_id+created_at+id`, `status+expires_at` partial, `next_delete_at` partial | 발급 제한·목록, 정리    |
-| `experience_request_attachment`  | `attachment_id+ticket_expires_at`, `block_id`                                  | 사용 중 확인, 활동 삭제 |
+| 테이블                           | 인덱스 대상 컬럼                                                                      | 비고                    |
+| -------------------------------- | ------------------------------------------------------------------------------------- | ----------------------- |
+| `social_user`                    | `user_id`                                                                             |                         |
+| `user_agreement`                 | `user_id`                                                                             |                         |
+| `experience`                     | `user_id`                                                                             |                         |
+| `experience_source`              | `experience_id`                                                                       |                         |
+| `portfolio`                      | `user_id`, `experience_id`                                                            |                         |
+| `portfolio_correction`           | `user_id`                                                                             |                         |
+| `correction_portfolio_selection` | `portfolio_correction_id`, `portfolio_id`, `portfolio_correction_id+is_active`        | 선택 조회 최적화        |
+| `correction_item`                | `portfolio_correction_id`, `portfolio_id`                                             |                         |
+| `insight`                        | `user_id`                                                                             |                         |
+| `insight_activity`               | `insight_id`, `activity_id`                                                           |                         |
+| `activity`                       | `user_id`                                                                             |                         |
+| `ticket`                         | `user_id`, `payment_id`, `event_participation_id`, `ticket_grant_id`                  |                         |
+| `ticket_grant`                   | `user_id`, `source_type+source_ref_id`, `actor_type+actor_id`                         | 지급 ledger 조회        |
+| `ticket_grant_notice`            | `ticket_grant_id`, `user_id+status`, `status='PENDING'` partial index                 | 엔트리 notice 조회      |
+| `payment`                        | `user_id`, `ticket_product_id`                                                        |                         |
+| `event_participation`            | `user_id`, `event_id` — **UNIQUE 복합키**                                             | 중복 참여 방지          |
+| `event_feedback_submission`      | `event_id`, `user_id`, `phone_num`, `event_id+external_submission_id`(UNIQUE)         | 외부 제출 이력/멱등     |
+| `block`                          | `user_id`, `parent_id`, `id+kind`(UNIQUE)                                             | 트리 순회, 복합 FK 대상 |
+| `review`                         | `block_id`                                                                            |                         |
+| `ai_experience_session`          | `user_id+session_id`(UNIQUE)                                                          | 복합 FK 대상            |
+| `ai_experience_request`          | `user_id+session_id`, `user_id+request_hash`                                          | 세션 조회, 멱등성 판정  |
+| `attachment`                     | `user_id+created_at+id`(+READY partial), `status+expires_at`·`next_delete_at` partial | 발급 제한·목록, 정리    |
+| `experience_request_attachment`  | `attachment_id+ticket_expires_at`, `block_id`                                         | 사용 중 확인, 활동 삭제 |
 
 ---
 
@@ -663,6 +670,7 @@ PayType: 'CARD' |
 
 | 버전   | 날짜       | 변경 내용                                                                                                                                                                                                                                                                                                                                                             |
 | ------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.12.0 | 2026-12-07 | 첨부 목록용 READY 부분 인덱스 추가, 첨부 만료·GCS 삭제 정리 흐름 기록 (FO-190)                                                                                                                                                                                                                                                                                        |
 | 2.11.0 | 2026-12-05 | AI 요청-첨부 연결 `experience_request_attachment` 추가 (FO-188). 턴당 1개, 활동 삭제 시 연결만 삭제                                                                                                                                                                                                                                                                   |
 | 2.10.0 | 2026-12-03 | 첨부 원본 메타데이터 `attachment` 추가 (FO-187). 원본은 GCS에 두고 상태·만료·삭제 재시도만 관리                                                                                                                                                                                                                                                                       |
 | 2.9.0  | 2026-08-07 | 경험 정리 v3 개편 — 블록 트리 스키마 신설. `block_kind`, `block`(자기참조 트리, 1~5단계), `experience_meta`(EXPERIENCE 블록 메타, portfolio enum 재사용), `review`(첨삭 대상 마킹), `experience_map`(낙관적 잠금), `ai_experience_session`/`ai_experience_request`/`ai_commit_log`(AI 에이전트 세션·요청·커밋 롤백) 추가. 기존 `experience`/`portfolio` 스키마는 유지 |

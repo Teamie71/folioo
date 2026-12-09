@@ -276,6 +276,10 @@ export const ErrorMap: Record<ErrorCode, ErrorDetail> = {
         message: '같은 요청에는 처음 첨부한 파일만 다시 보낼 수 있습니다.',
         statusCode: HttpStatus.CONFLICT,
     },
+    [ErrorCode.ATTACHMENT_IN_USE]: {
+        message: 'AI가 지금 이 파일을 사용하고 있습니다. 답변이 끝난 뒤 다시 시도해 주세요.',
+        statusCode: HttpStatus.CONFLICT,
+    },
     [ErrorCode.ATTACHMENT_TICKET_DISABLED]: {
         message: '지금은 AI 대화에 파일을 첨부할 수 없습니다.',
         statusCode: HttpStatus.SERVICE_UNAVAILABLE,

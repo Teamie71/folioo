@@ -92,6 +92,17 @@ export class GcsObjectStorageAdapter extends ObjectStoragePort {
         return data;
     }
 
+    async deleteObject(objectKey: string): Promise<void> {
+        try {
+            await this.getBucket().file(objectKey).delete();
+        } catch (error) {
+            if (isNotFound(error)) {
+                return;
+            }
+            throw error;
+        }
+    }
+
     private getBucket(): Bucket {
         if (!this.bucket) {
             const bucketName = this.configService.getOrThrow<string>('ATTACHMENT_BUCKET');

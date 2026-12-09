@@ -1,6 +1,10 @@
-import { Body, Controller, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
-import { ApiCommonErrorResponse, ApiCommonResponse } from 'src/common/decorators/swagger.decorator';
+import {
+    ApiCommonErrorResponse,
+    ApiCommonMessageResponse,
+    ApiCommonResponse,
+} from 'src/common/decorators/swagger.decorator';
 import { User } from 'src/common/decorators/user.decorator';
 import { ErrorCode } from 'src/common/exceptions/error-code.enum';
 import { AttachmentService } from '../application/services/attachment.service';
@@ -9,11 +13,35 @@ import {
     AttachmentUploadResDTO,
     CreateAttachmentUploadReqDTO,
 } from '../application/dtos/attachment-upload.dto';
+import {
+    AttachmentListResDTO,
+    ListAttachmentsQueryDTO,
+} from '../application/dtos/attachment-list.dto';
 
 @ApiTags('Attachment')
 @Controller('attachments')
 export class AttachmentController {
     constructor(private readonly attachmentService: AttachmentService) {}
+
+    @Get()
+    @ApiOperation({
+        summary: '내 첨부파일 목록',
+        description:
+            '다시 첨부할 수 있는 파일(READY)만 최신순으로 반환합니다. ' +
+            '업로드 중이거나 삭제한 파일, 보관 기한이 지나 정리를 기다리는 파일은 포함하지 않습니다. ' +
+            '다음 페이지는 응답의 next_cursor를 cursor로 보내 받습니다.',
+    })
+    @ApiCommonResponse(AttachmentListResDTO)
+    @ApiCommonErrorResponse(ErrorCode.UNAUTHORIZED, ErrorCode.BAD_REQUEST)
+    listAttachments(
+        @User('sub') userId: number,
+        @Query() query: ListAttachmentsQueryDTO
+    ): Promise<AttachmentListResDTO> {
+        return this.attachmentService.listReady(userId, {
+            cursor: query.cursor,
+            limit: query.limit,
+        });
+    }
 
     @Post()
     @ApiOperation({
@@ -71,5 +99,29 @@ export class AttachmentController {
         @Param('attachmentId', new ParseUUIDPipe()) attachmentId: string
     ): Promise<AttachmentResDTO> {
         return this.attachmentService.completeUpload(userId, attachmentId);
+    }
+
+    @Delete(':attachmentId')
+    @ApiOperation({
+        summary: '첨부파일 삭제',
+        description:
+            '파일을 삭제 대상으로 바꾸고 바로 성공을 반환합니다. 저장소의 원본은 잠시 뒤 정리 작업이 지웁니다. ' +
+            '이미 삭제한 파일이어도 성공합니다. ' +
+            'AI가 지금 이 파일을 사용하고 있으면(티켓 발급 직후이거나 답변 생성 중) 409(ATTACHMENT4093)를 반환하니 ' +
+            '답변이 끝난 뒤 다시 시도하세요.',
+    })
+    @ApiParam({ name: 'attachmentId', description: '첨부파일 id (UUID)' })
+    @ApiCommonMessageResponse('첨부파일이 삭제되었습니다.')
+    @ApiCommonErrorResponse(
+        ErrorCode.UNAUTHORIZED,
+        ErrorCode.ATTACHMENT_NOT_FOUND,
+        ErrorCode.ATTACHMENT_IN_USE
+    )
+    async deleteAttachment(
+        @User('sub') userId: number,
+        @Param('attachmentId', new ParseUUIDPipe()) attachmentId: string
+    ): Promise<string> {
+        await this.attachmentService.deleteAttachment(userId, attachmentId);
+        return '첨부파일이 삭제되었습니다.';
     }
 }

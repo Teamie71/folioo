@@ -203,7 +203,7 @@ Legend:
 
 ### Experience Map - AI 에이전트 사용 한도
 
-- POST `/api/v1/experience-map/ticket` -> IMPLEMENTED (턴 실행용 `scope=turn` + `rid`(=request_id), 새 `request_id`면 일일 한도 1회 차감, 한도 초과 시 429 `EXPERIENCE_MAP429`. `attachment_ids`(턴당 최대 1개, READY 파일)를 주면 요청에 연결하고 티켓에 `aids`로 담음. 연결과 차감은 한 트랜잭션. 같은 `request_id`로 다른 첨부면 409 `ATTACHMENT4092`, `ATTACHMENT_TICKET_ENABLED`가 꺼져 있으면 503 `ATTACHMENT5031`)
+- POST `/api/v1/experience-map/ticket` -> IMPLEMENTED (턴 실행용 `scope=turn` + `rid`(=request_id), 새 `request_id`면 일일 한도 1회 차감, 한도 초과 시 429 `EXPERIENCE_MAP429`. `attachment_ids`(턴당 최대 1개, READY 파일)를 주면 요청에 연결하고 티켓에 `aids`로 담음. 2개 이상이면 400 `COMMON400`. 연결과 차감은 한 트랜잭션. 같은 `request_id`로 다른 첨부면 409 `ATTACHMENT4092`, `ATTACHMENT_TICKET_ENABLED`가 꺼져 있으면 503 `ATTACHMENT5031`)
 - POST `/api/v1/experience-map/ticket/read` -> IMPLEMENTED (대화 내역 조회용 `scope=read`, 한도 차감 없음)
 - GET `/api/v1/experience-map/usage` -> IMPLEMENTED (`used`/`limit`/`reset_at`, 모든 에이전트 합산 40회, KST 자정 초기화, 실패 턴 제외)
 - GET `/api/v1/experience-map/activity-status` -> IMPLEMENTED (활동별 최신 요청의 `status`(running/completed/failed/cancelled)와 `seen`, `ai_experience_request` 직접 조회, lease 만료된 running은 failed)
@@ -216,8 +216,11 @@ Legend:
 
 - POST `/attachments` -> IMPLEMENTED (body: `filename`, `content_type`, `size_bytes`. PDF/PNG/JPG/DOCX/PPTX/TXT, 5MB 이하. PENDING 저장 후 PUT 서명 URL 5분, complete 기한 15분. 최근 1시간 30회·업로드 대기 5개 초과 시 429 `ATTACHMENT429`)
 - POST `/attachments/{attachmentId}/complete` -> IMPLEMENTED (GCS 크기·Content-Type·파일 앞부분 확인 후 READY, 24시간 안에 전송하지 않으면 자동 삭제 대상. 멱등. 신고와 다른 파일이면 삭제 대상으로 바꾸고 400 `ATTACHMENT4003`)
+- GET `/attachments` -> IMPLEMENTED (query: `cursor`, `limit`(기본 20, 최대 100). 다시 첨부할 수 있는 READY 파일만 최신순. 응답 `items`, `next_cursor`(마지막 페이지면 null). object_key·generation·URL은 주지 않음. 잘못된 cursor는 400)
+- DELETE `/attachments/{attachmentId}` -> IMPLEMENTED (삭제 대상(`DELETE_PENDING`)으로 바꾸고 200. 원본은 1분 주기 정리 작업이 GCS에서 지움. 이미 삭제한 파일도 200(멱등). AI가 사용 중이면(티켓 만료 + 2분 안이고 AI 요청 기록이 없거나, AI 요청이 running이고 lease가 유효하거나 NULL) 409 `ATTACHMENT4093`. running이어도 lease가 만료됐고 다른 사용 중 연결이 없으면 삭제됨)
 - POST `/internal/attachments/resolve` -> IMPLEMENTED (AI 서버용, `X-API-Key`. body: `user_id`, `request_id`, `attachment_id`. 요청과 연결된 READY 첨부의 5분짜리 GET 서명 URL(generation 고정)과 파일명·MIME·크기 반환. 처음 호출 시 `expires_at`을 NULL로 바꿔 보관 확정, 멱등. 실패 시 `details.recovery`: 연결 없음 404 `ATTACHMENT4041`·삭제됨 410 `ATTACHMENT4101`은 `stop`, 저장소 오류 502 `ATTACHMENT502`는 `retry`)
 - 업로드 순서: `POST /attachments` → 응답의 `headers`를 그대로 붙여 `upload_url`로 PUT(로그인 헤더·쿠키 없이) → `complete`. PUT이 412를 받거나 응답이 유실되면 `complete`로 결과를 확인합니다.
+- 정리 작업(FO-190): 서버가 1분마다 기한이 지난 PENDING·READY를 처리하고(보낸 파일은 보관), DELETE_PENDING 원본을 GCS에서 지운다. `ATTACHMENT_BUCKET`이 없으면 GCS 삭제는 건너뛴다. 회원 탈퇴 시 사용자의 PENDING·READY 파일은 모두 삭제 대상이 된다.
 - 스모크 테스트: `FOLIOO_ACCESS_TOKEN=... node scripts/attachment-upload-smoke.mjs --file ./sample.pdf [--negative]` (`--negative`는 크기·Content-Type·조건 헤더를 바꾼 PUT이 GCS에서 거절되는지 확인)
 
 ### Auth
@@ -237,7 +240,7 @@ Legend:
 - POST `/users/me/terms` -> IMPLEMENTED (온보딩 약관 동의, `@AllowPending()`)
 - PATCH `/users/me` -> IMPLEMENTED
 - PATCH `/users/me/marketing-consent` -> IMPLEMENTED
-- DELETE `/users/me` -> IMPLEMENTED (soft delete + social unlink policy)
+- DELETE `/users/me` -> IMPLEMENTED (soft delete + social unlink policy. 비활성화와 같은 트랜잭션에서 사용자의 PENDING·READY 첨부를 모두 `DELETE_PENDING`으로 바꾸고, 원본은 첨부 정리 작업이 GCS에서 지움)
     - Provider behavior: Google/Kakao/Naver unlink uses stored OAuth refresh token (Naver/Kakao refresh access token first when needed).
 
 ### Experience

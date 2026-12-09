@@ -120,7 +120,11 @@ export class UserService {
         return AgreeTermsResDTO.from(true, true, isMarketingAgreed, marketingAgreeAt);
     }
 
-    async withdraw(userId: number): Promise<void> {
+    /**
+     * 탈퇴 1단계: 활성 사용자인지 확인하고 소셜 계정 연결을 끊는다.
+     * 외부 API 호출이라 DB 트랜잭션 밖에서 실행한다. 이어서 finalizeWithdrawal을 호출해야 한다.
+     */
+    async unlinkForWithdrawal(userId: number): Promise<User> {
         const user = await this.findByIdOrThrow(userId);
         if (user.isDeactivated()) {
             throw new BusinessException(ErrorCode.DEACTIVATED_USER);
@@ -130,12 +134,16 @@ export class UserService {
         if (socialUser) {
             await this.socialAccountUnlinkClient.unlinkSocialAccount(socialUser);
         }
-
-        await this.finalizeWithdrawal(user);
+        return user;
     }
 
+    /**
+     * 탈퇴 2단계: 사용자를 비활성화하고 소셜 연결 정보를 지운다.
+     * 사용자 행을 UPDATE로 잠그므로, 다른 도메인의 탈퇴 정리(첨부 삭제 예약 등)는
+     * 같은 트랜잭션에서 이 메서드 뒤에 실행한다(잠금 순서: 사용자 → 첨부).
+     */
     @Transactional()
-    private async finalizeWithdrawal(user: User): Promise<void> {
+    async finalizeWithdrawal(user: User): Promise<void> {
         const now = new Date();
         const isDeactivated = await this.userRepository.deactivateById(user.id, now);
         if (!isDeactivated) {

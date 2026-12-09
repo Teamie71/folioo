@@ -18,6 +18,8 @@ import {
     ATTACHMENT_HEAD_BYTES,
     ATTACHMENT_ISSUE_LIMIT_PER_HOUR,
     ATTACHMENT_ISSUE_WINDOW_MS,
+    ATTACHMENT_LIST_DEFAULT_LIMIT,
+    ATTACHMENT_LIST_MAX_LIMIT,
     ATTACHMENT_MAX_ACTIVE_PENDING,
     ATTACHMENT_MAX_SIZE_BYTES,
     ATTACHMENT_PENDING_TTL_MS,
@@ -27,9 +29,10 @@ import {
     normalizeContentType,
 } from '../../domain/attachment-policy';
 import { AttachmentResDTO, AttachmentUploadResDTO } from '../dtos/attachment-upload.dto';
+import { AttachmentListResDTO } from '../dtos/attachment-list.dto';
 
 /**
- * 첨부 업로드 URL 발급과 업로드 확인 (FO-187).
+ * 첨부 업로드 URL 발급과 업로드 확인 (FO-187), 목록 조회·삭제·탈퇴 처리 (FO-190).
  *
  * GCS와 DB는 한 트랜잭션으로 묶을 수 없다. GCS를 호출하는 동안 DB 트랜잭션을 열어 두지
  * 않고, 업로드는 GCS 확인 → DB READY 순서로 처리한다. 어긋난 상태는 complete 재호출과
@@ -145,6 +148,70 @@ export class AttachmentService {
         throw new BusinessException(ErrorCode.ATTACHMENT_INVALID_STATUS);
     }
 
+    /**
+     * 사용자가 다시 쓸 수 있는 파일(READY, 보관 기한 안)을 최신순으로 돌려준다.
+     * 업로드 중(PENDING)이거나 삭제한 파일은 보여 주지 않는다.
+     */
+    async listReady(
+        userId: number,
+        params: { cursor?: string; limit?: number }
+    ): Promise<AttachmentListResDTO> {
+        const limit = Math.min(
+            Math.max(params.limit ?? ATTACHMENT_LIST_DEFAULT_LIMIT, 1),
+            ATTACHMENT_LIST_MAX_LIMIT
+        );
+        const cursor = params.cursor ? decodeCursor(params.cursor) : null;
+        const rows = await this.attachmentRepository.findReadyPage(userId, cursor, limit);
+        const page = rows.slice(0, limit);
+        const last = page.at(-1);
+        const nextCursor =
+            rows.length > limit && last
+                ? encodeCursor({ createdAt: last.cursorCreatedAt, id: last.attachment.id })
+                : null;
+        return AttachmentListResDTO.from(
+            page.map((row) => row.attachment),
+            nextCursor
+        );
+    }
+
+    /**
+     * 파일을 삭제 대상으로 바꾼다. GCS 원본은 정리 작업이 지운다.
+     * 이미 삭제 중이거나 삭제한 파일이면 그대로 성공한다(여러 번 호출해도 안전하다).
+     * AI가 지금 쓰고 있으면 409(ATTACHMENT_IN_USE)로 거절한다.
+     *
+     * 잠금 순서: 첨부 → (연결·AI 요청은 잠그지 않고 읽기만 한다).
+     * 티켓 발급도 첨부를 먼저 잠그므로, 삭제와 티켓 발급은 한쪽이 끝난 뒤에 다른 쪽이 상태를 본다.
+     */
+    @Transactional()
+    async deleteAttachment(userId: number, attachmentId: string): Promise<void> {
+        const attachment = await this.attachmentRepository.findByIdAndUserIdForUpdate(
+            attachmentId.toLowerCase(),
+            userId
+        );
+        if (!attachment) {
+            throw new BusinessException(ErrorCode.ATTACHMENT_NOT_FOUND);
+        }
+        if (
+            attachment.status === AttachmentStatus.DELETE_PENDING ||
+            attachment.status === AttachmentStatus.DELETED
+        ) {
+            return;
+        }
+        if (await this.attachmentRepository.isInUse(attachment.id)) {
+            throw new BusinessException(ErrorCode.ATTACHMENT_IN_USE);
+        }
+        await this.attachmentRepository.markForDeletion(attachment.id);
+    }
+
+    /**
+     * 탈퇴: 사용자의 PENDING·READY 파일을 모두 삭제 대상으로 바꾼다. 바뀐 개수를 돌려준다.
+     * 사용자를 비활성화한 트랜잭션 안에서 호출해야 한다. 비활성화가 롤백되면 같이 롤백된다.
+     */
+    @Transactional()
+    async markAllForDeletionOnWithdrawal(userId: number): Promise<number> {
+        return this.attachmentRepository.markAllForDeletionByUserId(userId);
+    }
+
     @Transactional()
     private async reservePending(
         userId: number,
@@ -243,8 +310,60 @@ export class AttachmentService {
         return attachment;
     }
 
-    /** prod에서는 FO-190과 개인정보 검토가 끝날 때까지 끈다. 기본값은 꺼짐이다. */
+    /** prod에서는 개인정보 검토가 끝날 때까지 끈다(정리 작업 FO-190은 반영됨). 기본값은 꺼짐이다. */
     private isUploadEnabled(): boolean {
         return this.configService.get<string>('ATTACHMENT_UPLOAD_ENABLED') === 'true';
     }
+}
+
+type ListCursor = { createdAt: string; id: string };
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** `created_at::text` 형식(예: 2026-12-07 12:00:00.123456+09). DB가 받지 않는 값은 500이 되므로 여기서 400으로 거른다. */
+const PG_TIMESTAMP_PATTERN =
+    /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?)([+-]\d{2})(?::(\d{2}))?$/;
+
+function isPostgresTimestamp(value: string): boolean {
+    const match = PG_TIMESTAMP_PATTERN.exec(value);
+    if (!match) {
+        return false;
+    }
+    const [, date, time, offsetHours, offsetMinutes] = match;
+    // PostgreSQL은 연도 0000과 ±16시간 이상의 시간대 오프셋을 받지 않는다(JS Date는 받는다).
+    if (Number(date.slice(0, 4)) < 1 || Math.abs(Number(offsetHours)) > 15) {
+        return false;
+    }
+    const iso = `${date}T${time}${offsetHours}:${offsetMinutes ?? '00'}`;
+    const day = new Date(`${date}T00:00:00Z`);
+    // 2026-02-30처럼 다음 달로 넘어가는 날짜도 거른다.
+    return (
+        !Number.isNaN(new Date(iso).getTime()) &&
+        !Number.isNaN(day.getTime()) &&
+        day.toISOString().startsWith(date)
+    );
+}
+
+/** 목록 cursor: 마지막 행의 created_at(DB 문자열, 마이크로초 포함)과 id를 base64url JSON으로 감싼다. */
+function encodeCursor(cursor: ListCursor): string {
+    return Buffer.from(JSON.stringify([cursor.createdAt, cursor.id]), 'utf8').toString('base64url');
+}
+
+function decodeCursor(value: string): ListCursor {
+    try {
+        const parsed: unknown = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
+        if (
+            Array.isArray(parsed) &&
+            parsed.length === 2 &&
+            typeof parsed[0] === 'string' &&
+            typeof parsed[1] === 'string' &&
+            isPostgresTimestamp(parsed[0]) &&
+            UUID_PATTERN.test(parsed[1])
+        ) {
+            return { createdAt: parsed[0], id: parsed[1] };
+        }
+    } catch {
+        // 아래에서 잘못된 요청으로 처리한다.
+    }
+    throw new BusinessException(ErrorCode.BAD_REQUEST);
 }
