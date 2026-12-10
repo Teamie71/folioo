@@ -67,6 +67,7 @@ describeDatabase('Attachment cleanup PostgreSQL queries', () => {
             '20261203120000_create_attachment.sql',
             '20261205120000_create_experience_request_attachment.sql',
             '20261207120000_add_attachment_ready_list_index.sql',
+            '20261210120100_allow_multiple_attachments_per_request.sql',
         ]) {
             await db.query(readFileSync(join(__dirname, '../supabase/migrations', file), 'utf8'));
         }
@@ -213,6 +214,38 @@ describeDatabase('Attachment cleanup PostgreSQL queries', () => {
             await link(id, -600, { status: 'completed', leaseInSec: null });
             await link(id, 60);
             await expect(repository.isInUse(id)).resolves.toBe(true);
+        });
+
+        it('한 요청에 여러 첨부를 순서대로 연결하면 각 첨부가 사용 중이고, 같은 순서 번호는 거절한다', async () => {
+            const first = await insertAttachment({
+                status: AttachmentStatus.READY,
+                expiresInSec: 60,
+            });
+            const second = await insertAttachment({
+                status: AttachmentStatus.READY,
+                expiresInSec: 60,
+            });
+            const third = await insertAttachment({
+                status: AttachmentStatus.READY,
+                expiresInSec: 60,
+            });
+            const requestId = randomUUID();
+            const insertLink = (attachmentId: string, position: number) =>
+                db.query(
+                    `INSERT INTO experience_request_attachment
+                        (user_id, request_id, attachment_id, position, block_id, ticket_expires_at)
+                     VALUES (1, $1, $2, $3, 10, now() + interval '60 seconds')`,
+                    [requestId, attachmentId, position]
+                );
+            await insertLink(first, 0);
+            await insertLink(second, 1);
+
+            await expect(repository.isInUse(first)).resolves.toBe(true);
+            await expect(repository.isInUse(second)).resolves.toBe(true);
+            await expect(repository.isInUse(third)).resolves.toBe(false);
+            await expect(insertLink(third, 1)).rejects.toThrow(
+                /uq_experience_request_attachment_position/
+            );
         });
     });
 

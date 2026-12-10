@@ -11,6 +11,7 @@ import { BusinessException } from 'src/common/exceptions/business.exception';
 import { ErrorCode } from 'src/common/exceptions/error-code.enum';
 
 const ATTACHMENT_ID = '8f1c2d3e-4b5a-4c6d-8e7f-90a1b2c3d4e5';
+const OTHER_ID = '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d';
 
 describe('ExperienceMapTicketFacade', () => {
     const jwtService = new JwtService({ secret: 'test-secret' });
@@ -28,11 +29,11 @@ describe('ExperienceMapTicketFacade', () => {
             consume: jest.fn(() => calls.push('consume')),
         };
         links = {
-            prepareTicketAttachment: jest.fn((_u, _r, _b, ids?: string[]) => {
+            prepareTicketAttachments: jest.fn((_u, _r, _b, ids?: string[]) => {
                 calls.push('prepare');
-                return Promise.resolve(ids?.[0] ?? null);
+                return Promise.resolve(ids ?? []);
             }),
-            saveTicketLink: jest.fn(() => calls.push('saveLink')),
+            saveTicketLinks: jest.fn(() => calls.push('saveLink')),
         };
         facade = new ExperienceMapTicketFacade(
             { findExperienceOrThrow: jest.fn() } as unknown as BlockService,
@@ -51,26 +52,27 @@ describe('ExperienceMapTicketFacade', () => {
         expect(jwtService.verify(ticket)).toMatchObject({ scope: 'turn', rid: 'req-1' });
     });
 
-    it('첨부가 없으면 티켓에 aids를 넣지 않고 연결을 저장하지 않는다', async () => {
+    it('첨부가 없으면 티켓에 aids를 넣지 않고 빈 목록으로 연결을 건너뛴다', async () => {
         const res = await facade.issueTicket(1, '12');
 
         expect(jwtService.verify<Record<string, unknown>>(res.ticket)).not.toHaveProperty('aids');
         expect(res.attachment_ids).toEqual([]);
-        expect(links.saveTicketLink).not.toHaveBeenCalled();
-        expect(calls).toEqual(['lockUser', 'prepare', 'consume']);
+        expect(links.saveTicketLinks).toHaveBeenCalledWith(
+            expect.objectContaining({ attachmentIds: [] })
+        );
     });
 
-    it('첨부를 확인한 뒤 차감하고, 티켓 aids와 같은 첨부를 티켓 만료 시각으로 연결한다', async () => {
-        const res = await facade.issueTicket(1, '12', 'req-1', [ATTACHMENT_ID]);
+    it('첨부를 확인한 뒤 기록하고, 티켓 aids와 같은 순서로 티켓 만료 시각까지 연결한다', async () => {
+        const res = await facade.issueTicket(1, '12', 'req-1', [OTHER_ID, ATTACHMENT_ID]);
         const payload = jwtService.verify<{ aids: string[]; exp: number }>(res.ticket);
 
-        expect(payload.aids).toEqual([ATTACHMENT_ID]);
-        expect(res.attachment_ids).toEqual([ATTACHMENT_ID]);
+        expect(payload.aids).toEqual([OTHER_ID, ATTACHMENT_ID]);
+        expect(res.attachment_ids).toEqual([OTHER_ID, ATTACHMENT_ID]);
         expect(calls).toEqual(['lockUser', 'prepare', 'consume', 'saveLink']);
-        expect(links.saveTicketLink).toHaveBeenCalledWith({
+        expect(links.saveTicketLinks).toHaveBeenCalledWith({
             userId: 1,
             requestId: 'req-1',
-            attachmentId: ATTACHMENT_ID,
+            attachmentIds: [OTHER_ID, ATTACHMENT_ID],
             blockId: '12',
             ticketExpiresAt: new Date(payload.exp * 1000),
         });
@@ -80,7 +82,7 @@ describe('ExperienceMapTicketFacade', () => {
         usage.hasReservation.mockResolvedValue(true);
         await facade.issueTicket(1, '12', 'req-1', [ATTACHMENT_ID]);
 
-        expect(links.prepareTicketAttachment).toHaveBeenCalledWith(
+        expect(links.prepareTicketAttachments).toHaveBeenCalledWith(
             1,
             'req-1',
             '12',
@@ -89,8 +91,8 @@ describe('ExperienceMapTicketFacade', () => {
         );
     });
 
-    it('첨부를 연결할 수 없으면 차감하지 않는다', async () => {
-        links.prepareTicketAttachment.mockRejectedValue(
+    it('첨부를 연결할 수 없으면 사용량을 기록하지 않는다', async () => {
+        links.prepareTicketAttachments.mockRejectedValue(
             new BusinessException(ErrorCode.ATTACHMENT_GONE)
         );
 

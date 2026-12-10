@@ -374,14 +374,7 @@ export class KakaoSkillFacade {
                 return this.failureResponse();
             }
             return { version: '2.0', useCallback: true, data: { text: KAKAO_MESSAGES.ACCEPTED } };
-        } catch (error) {
-            if (
-                error instanceof BusinessException &&
-                (error.getResponse() as { errorCode?: string }).errorCode ===
-                    ErrorCode.EXPERIENCE_MAP_DAILY_LIMIT_EXCEEDED
-            ) {
-                return textResponse(KAKAO_MESSAGES.DAILY_LIMIT);
-            }
+        } catch {
             this.logger.error('Kakao turn preparation failed');
             return this.failureResponse();
         }

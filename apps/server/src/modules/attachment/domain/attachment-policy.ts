@@ -1,12 +1,13 @@
 /**
- * 경험정리 첨부 정책 (FO-185, 2026-11-30)
+ * 경험정리 첨부 정책 (FO-185, 2026-11-30 / FO-233, 2026-12-10)
  *
- * 파일 형식과 크기는 AI 서버(apps/ai/features/experience_map/config.py)와 같아야 한다.
- * 첨삭은 현재 10MB까지 받으므로 첨삭에 첨부를 연결할 때는 용도별 제한을 따로 둔다.
+ * 파일 형식은 AI 서버(apps/ai/features/experience_map/config.py)와 같아야 한다.
+ * 파일당·턴당·사용자 전체 용량 제한은 없다(FO-233). 다만 size_bytes 컬럼이 INT라
+ * 한 파일은 ATTACHMENT_SIZE_BYTES_COLUMN_MAX(약 2GB)까지 저장할 수 있다.
  */
 
-/** 파일당 최대 크기. 정확히 5MB는 허용한다. */
-export const ATTACHMENT_MAX_SIZE_BYTES = 5 * 1024 * 1024;
+/** size_bytes 컬럼(INT)에 저장할 수 있는 최대값. 정책상 제한이 아니라 저장 한계다. */
+export const ATTACHMENT_SIZE_BYTES_COLUMN_MAX = 2_147_483_647;
 
 /** 파일명 최대 길이 (DB 컬럼 길이와 같다) */
 export const ATTACHMENT_FILENAME_MAX_LENGTH = 255;
@@ -19,6 +20,7 @@ export const ATTACHMENT_ALLOWED_TYPES: Readonly<Record<string, readonly string[]
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
     'application/vnd.openxmlformats-officedocument.presentationml.presentation': ['.pptx'],
     'text/plain': ['.txt'],
+    'text/markdown': ['.md'],
 };
 
 /** PUT URL 유효 시간 */
@@ -27,8 +29,8 @@ export const ATTACHMENT_UPLOAD_URL_TTL_MS = 5 * 60 * 1000;
 /** AI 서버용 GET URL 유효 시간. AI는 파일을 읽기 직전에 resolve로 새 URL을 받는다 */
 export const ATTACHMENT_DOWNLOAD_URL_TTL_MS = 5 * 60 * 1000;
 
-/** 한 턴(request_id)에 연결할 수 있는 첨부 수 */
-export const ATTACHMENT_MAX_PER_REQUEST = 1;
+/** 한 턴(request_id)에 연결할 수 있는 첨부 수 (FO-233) */
+export const ATTACHMENT_MAX_PER_REQUEST = 5;
 
 /** PENDING 업로드 기한. 이 시각이 지나면 complete를 거절하고 정리 작업이 지운다 */
 export const ATTACHMENT_PENDING_TTL_MS = 15 * 60 * 1000;

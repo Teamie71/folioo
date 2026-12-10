@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { Transactional } from 'typeorm-transactional';
+import { IsolationLevel, Transactional } from 'typeorm-transactional';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { ErrorCode } from 'src/common/exceptions/error-code.enum';
 import { BlockService } from '../services/block.service';
@@ -35,9 +35,22 @@ export class ExperienceMapFacade {
         private readonly aiCommitRequestRepository: AiCommitRequestRepository
     ) {}
 
-    @Transactional()
     async getMap(userId: number): Promise<ExperienceMapResDTO> {
+        await this.prepareMap(userId);
+        return this.readMap(userId);
+    }
+
+    // 처음 조회하는 사용자의 초기 블록과 맵 행을 만든다. 쓰기는 읽기 스냅샷과 분리해 기본 격리 수준으로 커밋한다.
+    @Transactional()
+    private async prepareMap(userId: number): Promise<void> {
         await this.ensureInitialData(userId);
+        await this.experienceMapService.getOrCreate(userId);
+    }
+
+    // 트리·활동 버전·mapVersion·되돌리기 가능 요청을 같은 시점으로 읽는다. READ COMMITTED에서는 쿼리마다
+    // 커밋된 최신 상태를 보므로, 조회 사이에 다른 쓰기가 커밋되면 이전 트리와 새 활동 버전이 섞일 수 있다.
+    @Transactional({ isolationLevel: IsolationLevel.REPEATABLE_READ })
+    private async readMap(userId: number): Promise<ExperienceMapResDTO> {
         const experienceMap = await this.experienceMapService.getOrCreate(userId);
         const blocks = await this.blockService.getTreeByUserId(userId);
         const experienceBlockIds = blocks
@@ -60,7 +73,7 @@ export class ExperienceMapFacade {
     @Transactional()
     async createBlock(userId: number, body: CreateBlockReqDTO): Promise<BlockResDTO> {
         await this.blockService.getOrCreateRootBlock(userId);
-        const experienceMap = await this.experienceMapService.getOrCreate(userId);
+        const experienceMap = await this.experienceMapService.getOrCreateForUpdate(userId);
         this.experienceMapService.assertVersion(experienceMap, body.expectedMapVersion);
         const block = await this.blockService.createBlock(
             userId,
@@ -68,6 +81,9 @@ export class ExperienceMapFacade {
             body.parentId ?? null,
             body.content ?? null
         );
+        // 새 활동은 버전 1로 시작하고, 활동 아래에 만든 블록은 그 활동의 버전을 올린다.
+        const activityIds = await this.blockService.resolveActivityIds(userId, [body.parentId]);
+        await this.experienceMetaService.bumpActivityVersions(activityIds);
         await this.experienceMapService.bumpVersion(experienceMap);
         await this.aiCommitLogService.discardByUserId(userId);
         return BlockResDTO.fromEntity(block);
@@ -79,9 +95,12 @@ export class ExperienceMapFacade {
         blockId: string,
         body: UpdateBlockContentReqDTO
     ): Promise<BlockResDTO> {
-        const experienceMap = await this.experienceMapService.getOrCreate(userId);
+        const experienceMap = await this.experienceMapService.getOrCreateForUpdate(userId);
         this.experienceMapService.assertVersion(experienceMap, body.expectedMapVersion);
         const block = await this.blockService.updateContent(blockId, userId, body.content ?? null);
+        // 활동명 변경도 활동 버전을 올린다. 그룹명 변경은 해당 활동이 없다.
+        const activityIds = await this.blockService.resolveActivityIds(userId, [blockId]);
+        await this.experienceMetaService.bumpActivityVersions(activityIds);
         await this.experienceMapService.bumpVersion(experienceMap);
         await this.aiCommitLogService.discardByUserId(userId);
         return BlockResDTO.fromEntity(block);
@@ -89,23 +108,32 @@ export class ExperienceMapFacade {
 
     @Transactional()
     async deleteBlock(userId: number, blockId: string, expectedMapVersion: string): Promise<void> {
-        const experienceMap = await this.experienceMapService.getOrCreate(userId);
+        const experienceMap = await this.experienceMapService.getOrCreateForUpdate(userId);
         this.experienceMapService.assertVersion(experienceMap, expectedMapVersion);
+        // 삭제 전에 찾는다. 활동 자체를 지우면 meta도 CASCADE로 사라져 버전 갱신은 매칭되지 않는다.
+        const activityIds = await this.blockService.resolveActivityIds(userId, [blockId]);
         await this.blockService.deleteBlock(blockId, userId);
+        await this.experienceMetaService.bumpActivityVersions(activityIds);
         await this.experienceMapService.bumpVersion(experienceMap);
         await this.aiCommitLogService.discardByUserId(userId);
     }
 
     @Transactional()
     async moveBlock(userId: number, blockId: string, body: MoveBlockReqDTO): Promise<BlockResDTO> {
-        const experienceMap = await this.experienceMapService.getOrCreate(userId);
+        const experienceMap = await this.experienceMapService.getOrCreateForUpdate(userId);
         this.experienceMapService.assertVersion(experienceMap, body.expectedMapVersion);
+        const activityIds = await this.blockService.resolveActivityIdsForMove(
+            blockId,
+            userId,
+            body.parentId
+        );
         const block = await this.blockService.moveBlock(
             blockId,
             userId,
             body.parentId,
             body.position
         );
+        await this.experienceMetaService.bumpActivityVersions(activityIds);
         await this.experienceMapService.bumpVersion(experienceMap);
         await this.aiCommitLogService.discardByUserId(userId);
         return BlockResDTO.fromEntity(block);
@@ -135,8 +163,14 @@ export class ExperienceMapFacade {
         }
 
         const allBlocks = await this.blockService.getTreeByUserId(userId);
-        const { applied, createdBlockIds, updatedBlocksPreviousContent, deletedBlocks } =
-            await this.blockCommitService.execute(userId, dto.items, allBlocks);
+        const {
+            applied,
+            createdBlockIds,
+            updatedBlocksPreviousContent,
+            deletedBlocks,
+            experienceId,
+        } = await this.blockCommitService.execute(userId, dto.items, allBlocks);
+        await this.experienceMetaService.bumpActivityVersions(experienceId ? [experienceId] : []);
 
         const previousVersion = experienceMap.mapVersion;
         const updatedMap = await this.experienceMapService.bumpVersion(experienceMap);
@@ -177,6 +211,13 @@ export class ExperienceMapFacade {
             });
         }
 
+        // 복원 전에 찾는다(생성분은 곧 지워지고, 삭제분의 부모는 지금 남아 있다).
+        const activityIds = await this.blockService.resolveActivityIds(userId, [
+            ...log.createdBlockIds,
+            ...Object.keys(log.updatedBlocks ?? {}),
+            ...(log.deletedBlocks?.blocks.map((block) => block.parentId) ?? []),
+        ]);
+
         // 순서: 생성분 삭제 → 삭제분 복원 → 내용 복원 (삭제 전에 수정된 블록도 원래 내용으로 돌아가도록)
         await this.blockService.deleteByIds(log.createdBlockIds);
         if (log.deletedBlocks) {
@@ -189,6 +230,7 @@ export class ExperienceMapFacade {
             );
         }
 
+        await this.experienceMetaService.bumpActivityVersions(activityIds);
         const updatedMap = await this.experienceMapService.bumpVersion(experienceMap);
         await this.aiCommitLogService.discardByUserId(userId);
 

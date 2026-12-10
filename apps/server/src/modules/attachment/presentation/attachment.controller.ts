@@ -49,7 +49,7 @@ export class AttachmentController {
         description:
             '파일 형식·크기를 확인하고 PENDING으로 저장한 뒤 GCS PUT 서명 URL을 발급합니다. ' +
             '응답의 headers를 그대로 붙여 upload_url로 PUT한 다음 complete를 호출하세요. ' +
-            'PDF, PNG, JPG/JPEG, DOCX, PPTX, TXT만 5MB 이하로 올릴 수 있습니다. ' +
+            'PDF, PNG, JPG/JPEG, DOCX, PPTX, TXT, MD를 올릴 수 있으며 용량 제한은 없습니다. ' +
             '활동 id를 받지 않으며 AI 사용 횟수도 차감하지 않습니다. ' +
             '업로드 남용을 막기 위해 최근 1시간 발급 횟수와 업로드 대기 파일 수를 제한합니다.',
     })
@@ -58,7 +58,6 @@ export class AttachmentController {
         ErrorCode.UNAUTHORIZED,
         ErrorCode.DEACTIVATED_USER,
         ErrorCode.ATTACHMENT_UNSUPPORTED_TYPE,
-        ErrorCode.ATTACHMENT_SIZE_EXCEEDED,
         ErrorCode.ATTACHMENT_UPLOAD_RATE_LIMITED,
         ErrorCode.ATTACHMENT_UPLOAD_DISABLED,
         ErrorCode.ATTACHMENT_STORAGE_FAILED

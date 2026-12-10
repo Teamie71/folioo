@@ -17,10 +17,7 @@ import { KakaoSkillFacade } from '../src/modules/kakao-channel/application/facad
 import { KakaoTurnService } from '../src/modules/kakao-channel/application/services/kakao-turn.service';
 import { AiAgentUsage } from '../src/modules/block/domain/ai-agent-usage.entity';
 import { AiAgentUsageRepository } from '../src/modules/block/infrastructure/repositories/ai-agent-usage.repository';
-import {
-    AiAgentUsageService,
-    AI_AGENT_DAILY_LIMIT,
-} from '../src/modules/block/application/services/ai-agent-usage.service';
+import { AiAgentUsageService } from '../src/modules/block/application/services/ai-agent-usage.service';
 import { AiExperienceSessionService } from '../src/modules/block/application/services/ai-experience-session.service';
 import { AiExperienceSession } from '../src/modules/block/domain/ai-experience-session.entity';
 import { AiExperienceSessionRepository } from '../src/modules/block/infrastructure/repositories/ai-experience-session.repository';
@@ -161,20 +158,18 @@ describeDatabase('Kakao turn PostgreSQL transactions', () => {
         expect((await usage.getSummary(1)).used).toBe(1);
     });
 
-    it('웹·카톡의 마지막 한도 동시 예약은 합산 한도를 넘지 않는다', async () => {
-        await seedUsed(AI_AGENT_DAILY_LIMIT - 1);
+    it('웹·카톡 동시 예약은 일일 제한 없이 둘 다 기록된다', async () => {
+        await seedUsed(40);
         const results = await Promise.allSettled([
             usage.consume(1, randomUUID()),
             facade.reserve(1, '12', randomUUID(), 1000),
         ]);
-        expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
-        expect((await usage.getSummary(1)).used).toBe(AI_AGENT_DAILY_LIMIT);
-        if (results[1].status === 'rejected')
-            expect((await links.findByUserId(1))?.turnRequestId).toBeNull();
+        expect(results.every((r) => r.status === 'fulfilled')).toBe(true);
+        expect((await usage.getSummary(1)).used).toBe(42);
     });
 
     it('consume 실패는 잠금 UPDATE도 롤백하고 AI 호출을 막는다', async () => {
-        await seedUsed(AI_AGENT_DAILY_LIMIT);
+        jest.spyOn(usage, 'consume').mockRejectedValueOnce(new Error('usage write failed'));
         const result = await facade.submit(1, '12', payload, Date.now());
         expect(result).toHaveProperty('template');
         expect((await links.findByUserId(1))?.turnRequestId).toBeNull();
@@ -354,8 +349,8 @@ describeDatabase('Kakao turn PostgreSQL transactions', () => {
             } as unknown as ExperienceMapTicketService,
             usage,
             {
-                prepareTicketAttachment: () => Promise.resolve(null),
-                saveTicketLink: () => Promise.resolve(),
+                prepareTicketAttachments: () => Promise.resolve([]),
+                saveTicketLinks: () => Promise.resolve(),
             } as unknown as AttachmentLinkService
         );
         await expect(tickets.issueTicket(1, '12')).rejects.toThrow('signing failed');

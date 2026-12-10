@@ -26,6 +26,10 @@ export class ExperienceMeta {
     ])
     block: Block;
 
+    // 활동명·내용·블록 구조·순서가 바뀔 때마다 +1 (bigint라 문자열). 그룹 편집·활동의 그룹 이동은 올리지 않는다.
+    @Column({ name: 'activity_version', type: 'bigint', default: 1 })
+    activityVersion: string;
+
     @Column({ name: 'contribution_rate', type: 'int', nullable: true })
     contributionRate: number | null;
 

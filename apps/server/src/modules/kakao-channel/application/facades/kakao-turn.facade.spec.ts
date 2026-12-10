@@ -1,8 +1,6 @@
 jest.mock('typeorm-transactional', () => ({ Transactional: () => () => undefined }));
 import { ConfigService } from '@nestjs/config';
 import { Logger } from '@nestjs/common';
-import { BusinessException } from 'src/common/exceptions/business.exception';
-import { ErrorCode } from 'src/common/exceptions/error-code.enum';
 import { BlockService } from 'src/modules/block/application/services/block.service';
 import { AiAgentUsageService } from 'src/modules/block/application/services/ai-agent-usage.service';
 import { AiExperienceSessionService } from 'src/modules/block/application/services/ai-experience-session.service';
@@ -195,13 +193,9 @@ describe('Kakao turn contract', () => {
         expect(relay.postJson).not.toHaveBeenCalled();
     });
 
-    it('한도 초과 및 예약 실패는 AI를 호출하지 않는다', async () => {
-        usage.consume.mockRejectedValue(
-            new BusinessException(ErrorCode.EXPERIENCE_MAP_DAILY_LIMIT_EXCEEDED)
-        );
-        expect(await facade.submit(1, '12', payload, Date.now())).toEqual(
-            textResponse(KAKAO_MESSAGES.DAILY_LIMIT)
-        );
+    it('사용량 기록에 실패하면 AI를 호출하지 않는다', async () => {
+        usage.consume.mockRejectedValue(new Error('usage write failed'));
+        expect(await facade.submit(1, '12', payload, Date.now())).toEqual(facade.failureResponse());
         expect(relay.postJson).not.toHaveBeenCalled();
     });
 

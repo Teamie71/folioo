@@ -1,7 +1,5 @@
 jest.mock('typeorm-transactional', () => ({ Transactional: () => () => undefined }));
-import { BusinessException } from 'src/common/exceptions/business.exception';
-import { ErrorCode } from 'src/common/exceptions/error-code.enum';
-import { AiAgentUsageService, AI_AGENT_DAILY_LIMIT } from './ai-agent-usage.service';
+import { AiAgentUsageService } from './ai-agent-usage.service';
 import { AiAgentUsageRepository } from '../../infrastructure/repositories/ai-agent-usage.repository';
 import { AiAgentUsage } from '../../domain/ai-agent-usage.entity';
 
@@ -37,6 +35,7 @@ describe('AiAgentUsageService', () => {
     const lateNight = new Date('2026-09-18T14:30:00.000Z');
     let service: AiAgentUsageService;
 
+    const USED = 45;
     const useUp = async (count: number, now: Date) => {
         for (let i = 0; i < count; i++) {
             await service.consume(userId, `r${i}`, now);
@@ -47,31 +46,29 @@ describe('AiAgentUsageService', () => {
         service = new AiAgentUsageService(makeInMemoryRepository());
     });
 
-    it('40번째까지 허용하고 41번째는 거부한다', async () => {
-        await useUp(40, lateNight);
-        expect(await service.getSummary(userId, lateNight)).toMatchObject({ used: 40, limit: 40 });
-        await expect(service.consume(userId, 'over', lateNight)).rejects.toEqual(
-            new BusinessException(ErrorCode.EXPERIENCE_MAP_DAILY_LIMIT_EXCEEDED)
-        );
+    it('일일 사용 제한 없이 기록한다', async () => {
+        await useUp(USED, lateNight);
+        await expect(service.consume(userId, 'more', lateNight)).resolves.toBeUndefined();
+        expect((await service.getSummary(userId, lateNight)).used).toBe(USED + 1);
     });
 
     it('실패 처리된 턴은 세지 않고, 같은 request_id 재시도 시 다시 차감한다', async () => {
-        await useUp(AI_AGENT_DAILY_LIMIT, lateNight);
+        await useUp(USED, lateNight);
         await service.markFailed(userId, 'r0');
-        expect((await service.getSummary(userId, lateNight)).used).toBe(39);
+        expect((await service.getSummary(userId, lateNight)).used).toBe(USED - 1);
 
         await service.consume(userId, 'r0', lateNight);
-        expect((await service.getSummary(userId, lateNight)).used).toBe(40);
+        expect((await service.getSummary(userId, lateNight)).used).toBe(USED);
     });
 
     it('이미 차감된 request_id 재시도는 다시 차감하지 않는다', async () => {
-        await useUp(AI_AGENT_DAILY_LIMIT, lateNight);
+        await useUp(USED, lateNight);
         await expect(service.consume(userId, 'r3', lateNight)).resolves.toBeUndefined();
-        expect((await service.getSummary(userId, lateNight)).used).toBe(40);
+        expect((await service.getSummary(userId, lateNight)).used).toBe(USED);
     });
 
     it('KST 자정이 지나면 초기화된다', async () => {
-        await useUp(AI_AGENT_DAILY_LIMIT, lateNight);
+        await useUp(USED, lateNight);
         // 2026-09-19 00:10 KST
         const afterMidnight = new Date('2026-09-18T15:10:00.000Z');
 

@@ -6,8 +6,13 @@ export class UsageResDTO {
     @ApiProperty({ example: 7, description: '오늘(KST) 사용한 횟수. 실패한 턴은 제외된다.' })
     used: number;
 
-    @ApiProperty({ example: 10, description: '모든 에이전트 합산 일일 한도' })
-    limit: number;
+    @ApiProperty({
+        type: Number,
+        nullable: true,
+        example: null,
+        description: '일일 한도. 제한이 없어 항상 null이다.',
+    })
+    limit: number | null;
 
     @ApiProperty({
         example: '2026-09-18T15:00:00.000Z',
@@ -18,7 +23,7 @@ export class UsageResDTO {
     static from(summary: AiAgentUsageSummary): UsageResDTO {
         const dto = new UsageResDTO();
         dto.used = summary.used;
-        dto.limit = summary.limit;
+        dto.limit = null;
         dto.reset_at = summary.resetAt.toISOString();
         return dto;
     }

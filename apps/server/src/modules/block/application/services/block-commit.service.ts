@@ -25,6 +25,8 @@ export interface BlockCommitResult {
     createdBlockIds: string[];
     updatedBlocksPreviousContent: Record<string, string | null>;
     deletedBlocks: DeletedBlocksSnapshot | null;
+    // 이번 commit이 바꾼 활동. 작업은 모두 한 활동 안에서만 허용한다.
+    experienceId: string | null;
 }
 
 const ADD_LEVEL_SECTION = 3;
@@ -96,6 +98,7 @@ export class BlockCommitService {
             createdBlockIds,
             updatedBlocksPreviousContent,
             deletedBlocks: deleted.blocks.length > 0 ? deleted : null,
+            experienceId: sharedExperienceId,
         };
     }
 

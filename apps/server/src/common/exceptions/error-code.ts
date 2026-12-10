@@ -220,20 +220,12 @@ export const ErrorMap: Record<ErrorCode, ErrorDetail> = {
         message: '템플릿 카탈로그에 존재하지 않는 slotId입니다.',
         statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
     },
-    [ErrorCode.EXPERIENCE_MAP_DAILY_LIMIT_EXCEEDED]: {
-        message: '오늘 AI 에이전트 사용 횟수를 모두 사용했습니다.',
-        statusCode: HttpStatus.TOO_MANY_REQUESTS,
-    },
     [ErrorCode.ATTACHMENT_NOT_FOUND]: {
         message: '첨부파일을 찾을 수 없습니다.',
         statusCode: HttpStatus.NOT_FOUND,
     },
     [ErrorCode.ATTACHMENT_UNSUPPORTED_TYPE]: {
-        message: 'PDF, PNG, JPG, DOCX, PPTX, TXT 파일만 첨부할 수 있습니다.',
-        statusCode: HttpStatus.BAD_REQUEST,
-    },
-    [ErrorCode.ATTACHMENT_SIZE_EXCEEDED]: {
-        message: '5MB 이하의 파일만 첨부할 수 있습니다.',
+        message: 'PDF, PNG, JPG, DOCX, PPTX, TXT, MD 파일만 첨부할 수 있습니다.',
         statusCode: HttpStatus.BAD_REQUEST,
     },
     [ErrorCode.ATTACHMENT_INVALID_FILE]: {

@@ -11,6 +11,7 @@ describe('matchesSignature', () => {
         [DOCX, Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14])],
         [PPTX, Buffer.from([0x50, 0x4b, 0x05, 0x06])],
         ['text/plain', Buffer.from('안녕하세요 hello', 'utf8')],
+        ['text/markdown', Buffer.from('# 회고\n- 결제 개선', 'utf8')],
     ])('%s 형식이 맞으면 통과한다', (contentType, head) => {
         expect(matchesSignature(contentType, head)).toBe(true);
     });
@@ -21,6 +22,7 @@ describe('matchesSignature', () => {
         ['image/jpeg', Buffer.from([0xff, 0xd8])],
         [DOCX, Buffer.from('%PDF-1.4')],
         ['text/plain', Buffer.from([0xff, 0xfe, 0x00, 0x41])],
+        ['text/markdown', Buffer.from([0xff, 0xfe, 0x00, 0x41])],
         ['image/gif', Buffer.from('GIF89a')],
     ])('%s 형식이 다르면 거절한다', (contentType, head) => {
         expect(matchesSignature(contentType, head)).toBe(false);

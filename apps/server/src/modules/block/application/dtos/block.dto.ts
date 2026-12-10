@@ -4,6 +4,7 @@ import { Block, BLOCK_CONTENT_MAX_LENGTH } from '../../domain/block.entity';
 import { BlockKind } from '../../domain/enums/block-kind.enum';
 import { ExperienceMeta } from '../../domain/experience-meta.entity';
 import { ExperienceMap } from '../../domain/experience-map.entity';
+import { IsBigintId } from 'src/common/decorators/is-bigint-id.decorator';
 import { SourceType } from 'src/modules/portfolio/domain/enums/source-type.enum';
 import { PortfolioStatus } from 'src/modules/portfolio/domain/enums/portfolio-status.enum';
 
@@ -13,7 +14,7 @@ export class CreateBlockReqDTO {
     kind: BlockKind;
 
     @IsOptional()
-    @IsString()
+    @IsBigintId()
     @ApiProperty({
         type: 'string',
         required: false,
@@ -69,7 +70,7 @@ export class DeleteBlockQueryDTO {
 
 export class MoveBlockReqDTO {
     @IsOptional()
-    @IsString()
+    @IsBigintId()
     @ApiProperty({
         type: 'string',
         required: false,
@@ -97,6 +98,15 @@ export class MoveBlockReqDTO {
 }
 
 export class ExperienceMetaResDTO {
+    @ApiProperty({
+        type: 'string',
+        example: '1',
+        description:
+            '활동 버전 (bigint라 문자열). 활동명·내용·블록 구조·순서가 바뀔 때마다 1 오른다. ' +
+            '그룹 편집과 활동의 그룹 이동은 올리지 않는다.',
+    })
+    activityVersion: string;
+
     @ApiProperty({ type: Number, required: false, nullable: true })
     contributionRate: number | null;
 
@@ -111,6 +121,7 @@ export class ExperienceMetaResDTO {
 
     static from(experienceMeta: ExperienceMeta): ExperienceMetaResDTO {
         const dto = new ExperienceMetaResDTO();
+        dto.activityVersion = experienceMeta.activityVersion;
         dto.contributionRate = experienceMeta.contributionRate;
         dto.sourceType = experienceMeta.sourceType;
         dto.status = experienceMeta.status;

@@ -32,6 +32,12 @@ export class ExperienceMapService {
         return this.experienceMapRepository.save(experienceMap);
     }
 
+    // 수동 편집도 AI commit·revert와 같은 행을 먼저 잠가, 맵 버전과 활동 버전 갱신을 직렬화한다.
+    async getOrCreateForUpdate(userId: number): Promise<ExperienceMap> {
+        await this.experienceMapRepository.insertIfAbsent(userId);
+        return this.findForUpdateOrThrow(userId);
+    }
+
     assertVersion(experienceMap: ExperienceMap, expectedMapVersion: string): void {
         if (experienceMap.mapVersion !== expectedMapVersion) {
             throw new BusinessException(ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT, {
