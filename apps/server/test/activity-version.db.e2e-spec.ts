@@ -111,6 +111,44 @@ describeDatabase('Activity version PostgreSQL queries', () => {
         expect(await versionOf(22)).toBe('1');
     });
 
+    // 맵 조회(readMap)는 트리와 meta를 따로 읽는다. 조회 사이에 다른 쓰기가 커밋될 때 격리 수준별로 무엇이 보이는지 확인한다.
+    const readTreeThenMeta = async (isolation: 'READ COMMITTED' | 'REPEATABLE READ') => {
+        const runner = db.createQueryRunner();
+        await runner.connect();
+        await runner.startTransaction(isolation);
+        try {
+            const tree = (await runner.query(
+                'SELECT id::text AS id FROM block WHERE user_id = 1'
+            )) as { id: string }[];
+            // 다른 요청: 활동 20 아래에 블록을 추가하고 버전을 올린 뒤 커밋
+            await db.query(
+                `INSERT INTO block (id, user_id, parent_id, level, kind) VALUES (60, 1, 30, 4, 'CONTENT')`
+            );
+            await metas.incrementActivityVersions(['20']);
+            const meta = (await runner.query(
+                'SELECT activity_version::text AS v FROM experience_meta WHERE block_id = 20'
+            )) as { v: string }[];
+            await runner.commitTransaction();
+            return { treeHasNewBlock: tree.some((row) => row.id === '60'), version: meta[0].v };
+        } finally {
+            await runner.release();
+        }
+    };
+
+    it('READ COMMITTED에서는 이전 트리와 새 활동 버전이 섞인다', async () => {
+        await expect(readTreeThenMeta('READ COMMITTED')).resolves.toEqual({
+            treeHasNewBlock: false,
+            version: '2',
+        });
+    });
+
+    it('REPEATABLE READ에서는 트리와 활동 버전이 같은 시점이다', async () => {
+        await expect(readTreeThenMeta('REPEATABLE READ')).resolves.toEqual({
+            treeHasNewBlock: false,
+            version: '1',
+        });
+    });
+
     it('이미 삭제된 활동은 무시한다', async () => {
         await db.query('DELETE FROM block WHERE id = 21');
         await expect(metas.incrementActivityVersions(['21', '20'])).resolves.toBeUndefined();

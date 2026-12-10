@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { Transactional } from 'typeorm-transactional';
+import { IsolationLevel, Transactional } from 'typeorm-transactional';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { ErrorCode } from 'src/common/exceptions/error-code.enum';
 import { BlockService } from '../services/block.service';
@@ -35,9 +35,22 @@ export class ExperienceMapFacade {
         private readonly aiCommitRequestRepository: AiCommitRequestRepository
     ) {}
 
-    @Transactional()
     async getMap(userId: number): Promise<ExperienceMapResDTO> {
+        await this.prepareMap(userId);
+        return this.readMap(userId);
+    }
+
+    // 처음 조회하는 사용자의 초기 블록과 맵 행을 만든다. 쓰기는 읽기 스냅샷과 분리해 기본 격리 수준으로 커밋한다.
+    @Transactional()
+    private async prepareMap(userId: number): Promise<void> {
         await this.ensureInitialData(userId);
+        await this.experienceMapService.getOrCreate(userId);
+    }
+
+    // 트리·활동 버전·mapVersion·되돌리기 가능 요청을 같은 시점으로 읽는다. READ COMMITTED에서는 쿼리마다
+    // 커밋된 최신 상태를 보므로, 조회 사이에 다른 쓰기가 커밋되면 이전 트리와 새 활동 버전이 섞일 수 있다.
+    @Transactional({ isolationLevel: IsolationLevel.REPEATABLE_READ })
+    private async readMap(userId: number): Promise<ExperienceMapResDTO> {
         const experienceMap = await this.experienceMapService.getOrCreate(userId);
         const blocks = await this.blockService.getTreeByUserId(userId);
         const experienceBlockIds = blocks

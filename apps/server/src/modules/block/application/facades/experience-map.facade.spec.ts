@@ -1,4 +1,11 @@
-jest.mock('typeorm-transactional', () => ({ Transactional: () => () => undefined }));
+const transactionalOptions: unknown[] = [];
+jest.mock('typeorm-transactional', () => ({
+    IsolationLevel: { REPEATABLE_READ: 'REPEATABLE READ' },
+    Transactional: (options?: unknown) => {
+        transactionalOptions.push(options);
+        return () => undefined;
+    },
+}));
 import { ExperienceMapFacade } from './experience-map.facade';
 import { BlockService } from '../services/block.service';
 import { ExperienceMapService } from '../services/experience-map.service';
@@ -114,6 +121,24 @@ describe('ExperienceMapFacade activity version', () => {
                 save: jest.fn(),
             } as unknown as AiCommitRequestRepository
         );
+    });
+
+    it('맵 조회의 읽기는 REPEATABLE READ 트랜잭션에서 한다', () => {
+        expect(transactionalOptions).toContainEqual({ isolationLevel: 'REPEATABLE READ' });
+    });
+
+    it('맵 조회는 초기 데이터를 먼저 만든 뒤 트리·메타·버전을 읽는다', async () => {
+        const getOrCreate = jest.fn().mockResolvedValue({ ...experienceMap });
+        mapService.getOrCreate = getOrCreate;
+        mapService.tryFind = jest.fn().mockResolvedValue({ ...experienceMap });
+        metaService.findAllByBlockIds = jest.fn().mockResolvedValue([]);
+        commitLogService.findRevertibleRequestId = jest.fn().mockResolvedValue(null);
+
+        const res = await facade.getMap(1);
+
+        expect(res.mapVersion).toBe('7');
+        expect(blockService.getOrCreateRootBlock).toHaveBeenCalled();
+        expect(getOrCreate).toHaveBeenCalledTimes(2);
     });
 
     it('블록 생성은 맵을 잠근 뒤 부모가 속한 활동의 버전을 올린다', async () => {
