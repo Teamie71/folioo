@@ -33,7 +33,13 @@ class InMemoryAttachments {
         return this.copy(id, userId);
     }
 
+    /** 잠금 대기 시간 초과를 흉내 낼 첨부 ID */
+    lockTimeouts = new Set<string>();
+
     findByIdAndUserIdForUpdate(id: string, userId: number) {
+        if (this.lockTimeouts.has(id)) {
+            return Promise.reject(new Error('canceling statement due to lock timeout'));
+        }
         return this.copy(id, userId);
     }
 
@@ -353,6 +359,35 @@ describe('AttachmentLinkService', () => {
             ]);
             expect(res.files[0].message).toBe(ErrorMap[ErrorCode.ATTACHMENT_GONE].message);
             expect(attachments.rows.get(FILE)!.expiresAt).toBeNull();
+        });
+
+        it('한 파일의 보관 트랜잭션이 실패해도 그 파일만 502/retry이고 앞뒤 파일은 계속 처리한다', async () => {
+            const third = '3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f';
+            attachments.rows.set(OTHER_FILE, attachment({ id: OTHER_FILE }));
+            attachments.rows.set(third, attachment({ id: third }));
+            await link([FILE, OTHER_FILE, third]);
+            attachments.lockTimeouts.add(OTHER_FILE);
+
+            const res = await service.resolve(1, REQ, now);
+
+            expect(res.files).toEqual([
+                ok(FILE),
+                fileError(OTHER_FILE, ErrorCode.ATTACHMENT_STORAGE_FAILED, 'retry'),
+                ok(third),
+            ]);
+            expect(attachments.rows.get(FILE)!.expiresAt).toBeNull();
+            expect(attachments.rows.get(OTHER_FILE)!.expiresAt).toEqual(originalExpiry);
+            expect(attachments.rows.get(third)!.expiresAt).toBeNull();
+        });
+
+        it('파일 조회 자체가 실패해도 그 파일만 502/retry다', async () => {
+            await link();
+            jest.spyOn(attachments, 'findByIdAndUserId').mockRejectedValueOnce(
+                new Error('connection reset')
+            );
+            await expect(service.resolve(1, REQ, now)).resolves.toEqual({
+                files: [fileError(FILE, ErrorCode.ATTACHMENT_STORAGE_FAILED, 'retry')],
+            });
         });
 
         it('여러 번 호출해도 같은 결과를 주고, 보관 기한이 지난 READY 첨부도 읽을 수 있다', async () => {

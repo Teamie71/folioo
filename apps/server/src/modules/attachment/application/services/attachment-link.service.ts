@@ -144,9 +144,30 @@ export class AttachmentLinkService {
         }
         const files: ResolvedAttachmentResDTO[] = [];
         for (const link of links) {
-            files.push(await this.resolveOne(userId, requestId, link.attachmentId, now));
+            files.push(await this.resolveIsolated(userId, requestId, link.attachmentId, now));
         }
         return ResolveAttachmentResDTO.of(files);
+    }
+
+    /**
+     * 한 파일의 조회·보관 중 예외(DB 오류, 잠금 대기 3초 초과 등)가 나도 요청 전체를 실패시키지 않는다.
+     * 보관 트랜잭션은 파일마다 따로라 실패한 파일만 롤백되고, 그 자리에 재시도 가능한 오류를 담는다.
+     */
+    private async resolveIsolated(
+        userId: number,
+        requestId: string,
+        attachmentId: string,
+        now: Date
+    ): Promise<ResolvedAttachmentResDTO> {
+        try {
+            return await this.resolveOne(userId, requestId, attachmentId, now);
+        } catch (error) {
+            this.logger.error(
+                `첨부 resolve 실패 (attachmentId=${attachmentId})`,
+                error instanceof Error ? error.stack : undefined
+            );
+            return errorResult(attachmentId, ErrorCode.ATTACHMENT_STORAGE_FAILED);
+        }
     }
 
     private async resolveOne(
