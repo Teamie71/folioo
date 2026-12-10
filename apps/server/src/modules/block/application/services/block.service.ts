@@ -50,11 +50,13 @@ export class BlockService {
     }
 
     // 블록이 속한 활동 id. 활동 버전을 올릴 대상을 고를 때 쓴다(1단계 그룹은 제외된다).
+    // 요청에서 온 id는 검증 전일 수 있다. bigint로 읽을 수 없는 값은 조회에서 빼고,
+    // 없는 블록·부모 오류(404)는 이어지는 쓰기 처리에 맡긴다.
     async resolveActivityIds(
         userId: number,
         blockIds: (string | null | undefined)[]
     ): Promise<string[]> {
-        const ids = blockIds.filter((id): id is string => Boolean(id));
+        const ids = blockIds.filter((id): id is string => isBigintId(id));
         return this.blockRepository.findActivityIdsByBlockIds(userId, ids);
     }
 
@@ -515,4 +517,11 @@ export class BlockService {
         }
         return blockKind;
     }
+}
+
+const BIGINT_MAX = 9223372036854775807n;
+
+/** PostgreSQL bigint 양수로 읽을 수 있는 id인지 */
+function isBigintId(id: string | null | undefined): id is string {
+    return typeof id === 'string' && /^\d{1,19}$/.test(id) && BigInt(id) <= BIGINT_MAX;
 }

@@ -167,3 +167,46 @@ describe('BlockService.findExperienceOrThrow', () => {
         );
     });
 });
+
+describe('BlockService.resolveActivityIds', () => {
+    const findActivityIdsByBlockIds = jest.fn((_userId: number, ids: string[]) =>
+        Promise.resolve(ids.length > 0 ? ['20'] : [])
+    );
+    const findByIdAndUserId = jest.fn();
+    const service = new BlockService(
+        { findActivityIdsByBlockIds, findByIdAndUserId } as unknown as BlockRepository,
+        {} as BlockKindRepository,
+        {} as ExperienceMetaRepository
+    );
+
+    beforeEach(() => {
+        findActivityIdsByBlockIds.mockClear();
+        findByIdAndUserId.mockReset();
+    });
+
+    it('bigint로 읽을 수 없는 id는 조회에서 뺀다', async () => {
+        await service.resolveActivityIds(1, [
+            '30',
+            'not-an-id',
+            '-1',
+            '1.5',
+            '9223372036854775808',
+            '9223372036854775807',
+            null,
+            undefined,
+            '',
+        ]);
+
+        expect(findActivityIdsByBlockIds).toHaveBeenCalledWith(1, ['30', '9223372036854775807']);
+    });
+
+    it('이동 대상 부모 id가 잘못되면 원래 활동만 찾고, 이어지는 이동이 404를 낸다', async () => {
+        const content = makeBlock({ id: '30', level: 3, kind: BlockKind.CONTENT, parentId: '20' });
+        findByIdAndUserId.mockResolvedValue(content);
+
+        await expect(service.resolveActivityIdsForMove('30', 1, 'not-an-id')).resolves.toEqual([
+            '20',
+        ]);
+        expect(findActivityIdsByBlockIds).toHaveBeenCalledWith(1, ['30']);
+    });
+});
