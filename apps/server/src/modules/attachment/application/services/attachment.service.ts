@@ -21,7 +21,6 @@ import {
     ATTACHMENT_LIST_DEFAULT_LIMIT,
     ATTACHMENT_LIST_MAX_LIMIT,
     ATTACHMENT_MAX_ACTIVE_PENDING,
-    ATTACHMENT_MAX_SIZE_BYTES,
     ATTACHMENT_PENDING_TTL_MS,
     ATTACHMENT_UNSENT_TTL_MS,
     ATTACHMENT_UPLOAD_URL_TTL_MS,
@@ -67,10 +66,6 @@ export class AttachmentService {
         ) {
             throw new BusinessException(ErrorCode.ATTACHMENT_UNSUPPORTED_TYPE);
         }
-        if (params.sizeBytes > ATTACHMENT_MAX_SIZE_BYTES) {
-            throw new BusinessException(ErrorCode.ATTACHMENT_SIZE_EXCEEDED);
-        }
-
         const attachment = await this.reservePending(
             userId,
             filename,

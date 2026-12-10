@@ -1,8 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsInt, IsNotEmpty, IsString, MaxLength, Min } from 'class-validator';
+import { IsInt, IsNotEmpty, IsString, Max, MaxLength, Min } from 'class-validator';
 import { Attachment } from '../../domain/attachment.entity';
 import { AttachmentStatus } from '../../domain/enums/attachment-status.enum';
-import { ATTACHMENT_FILENAME_MAX_LENGTH } from '../../domain/attachment-policy';
+import {
+    ATTACHMENT_FILENAME_MAX_LENGTH,
+    ATTACHMENT_SIZE_BYTES_COLUMN_MAX,
+} from '../../domain/attachment-policy';
 import { SignedUpload } from 'src/common/ports/object-storage.port';
 
 export class CreateAttachmentUploadReqDTO {
@@ -20,17 +23,19 @@ export class CreateAttachmentUploadReqDTO {
         description:
             'MIME 타입. application/pdf, image/png, image/jpeg, ' +
             'application/vnd.openxmlformats-officedocument.wordprocessingml.document, ' +
-            'application/vnd.openxmlformats-officedocument.presentationml.presentation, text/plain만 허용하며 ' +
-            '파일 확장자와 맞아야 합니다.',
+            'application/vnd.openxmlformats-officedocument.presentationml.presentation, text/plain, ' +
+            'text/markdown만 허용하며 파일 확장자와 맞아야 합니다. ' +
+            '브라우저가 .md 파일의 타입을 비워 주면 text/markdown으로 채워 보내 주세요.',
     })
     content_type: string;
 
     @IsInt()
     @Min(1)
+    @Max(ATTACHMENT_SIZE_BYTES_COLUMN_MAX)
     @ApiProperty({
         example: 1048576,
         description:
-            '파일 크기(바이트). 5MB(5242880) 이하. 실제 업로드 크기와 정확히 같아야 합니다.',
+            '파일 크기(바이트). 용량 제한은 없으며(저장 한계 약 2GB), 실제 업로드 크기와 정확히 같아야 합니다.',
     })
     size_bytes: number;
 }

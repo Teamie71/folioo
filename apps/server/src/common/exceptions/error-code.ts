@@ -228,10 +228,6 @@ export const ErrorMap: Record<ErrorCode, ErrorDetail> = {
         message: 'PDF, PNG, JPG, DOCX, PPTX, TXT 파일만 첨부할 수 있습니다.',
         statusCode: HttpStatus.BAD_REQUEST,
     },
-    [ErrorCode.ATTACHMENT_SIZE_EXCEEDED]: {
-        message: '5MB 이하의 파일만 첨부할 수 있습니다.',
-        statusCode: HttpStatus.BAD_REQUEST,
-    },
     [ErrorCode.ATTACHMENT_INVALID_FILE]: {
         message: '업로드한 파일이 신청한 파일 정보와 다릅니다. 파일을 다시 올려 주세요.',
         statusCode: HttpStatus.BAD_REQUEST,

@@ -14,7 +14,6 @@ import { AttachmentStatus } from '../../domain/enums/attachment-status.enum';
 import {
     ATTACHMENT_ISSUE_LIMIT_PER_HOUR,
     ATTACHMENT_MAX_ACTIVE_PENDING,
-    ATTACHMENT_MAX_SIZE_BYTES,
 } from '../../domain/attachment-policy';
 
 const PDF_HEAD = Buffer.from('%PDF-1.7\n', 'ascii');
@@ -269,17 +268,19 @@ describe('AttachmentService', () => {
             await expect(service.issueUpload(userId, longest, now)).resolves.toBeDefined();
         });
 
-        it('정확히 5MB는 허용하고 1바이트라도 넘으면 거절한다', async () => {
+        it('용량 제한 없이 큰 파일도 발급한다', async () => {
             await expect(
-                service.issueUpload(userId, { ...pdf, sizeBytes: ATTACHMENT_MAX_SIZE_BYTES }, now)
+                service.issueUpload(userId, { ...pdf, sizeBytes: 500 * 1024 * 1024 }, now)
             ).resolves.toBeDefined();
-            await expect(
-                service.issueUpload(
-                    userId,
-                    { ...pdf, sizeBytes: ATTACHMENT_MAX_SIZE_BYTES + 1 },
-                    now
-                )
-            ).rejects.toEqual(new BusinessException(ErrorCode.ATTACHMENT_SIZE_EXCEEDED));
+        });
+
+        it('md 파일을 text/markdown으로 발급한다', async () => {
+            const result = await service.issueUpload(
+                userId,
+                { filename: '회고.md', contentType: 'text/markdown', sizeBytes: 3 },
+                now
+            );
+            expect(repository.rows.get(result.attachment_id)!.contentType).toBe('text/markdown');
         });
 
         it('업로드를 끈 환경에서는 발급하지 않는다', async () => {

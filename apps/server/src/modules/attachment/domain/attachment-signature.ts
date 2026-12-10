@@ -20,15 +20,17 @@ const FILE_SIGNATURES: Readonly<Record<string, readonly Buffer[]>> = {
     'application/vnd.openxmlformats-officedocument.presentationml.presentation': ZIP_SIGNATURES,
 };
 
+const TEXT_TYPES: readonly string[] = ['text/plain', 'text/markdown'];
+
 export function matchesSignature(contentType: string, head: Buffer): boolean {
     const signatures = Object.prototype.hasOwnProperty.call(FILE_SIGNATURES, contentType)
         ? FILE_SIGNATURES[contentType]
         : undefined;
     if (!signatures) {
-        // text/plain은 signature가 없다. 앞부분이 UTF-8로 읽히는지로 판정한다.
+        // text/plain·text/markdown은 signature가 없다. 앞부분이 UTF-8로 읽히는지로 판정한다.
         // 한글은 3바이트라 고정 길이로 자르면 문자 중간에서 끊기므로 stream 모드로
         // 디코딩해 끝의 잘린 문자는 오류로 보지 않는다.
-        return contentType === 'text/plain' && isUtf8Prefix(head);
+        return TEXT_TYPES.includes(contentType) && isUtf8Prefix(head);
     }
     return signatures.some(
         (signature) =>
