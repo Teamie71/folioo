@@ -1,17 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { Transactional } from 'typeorm-transactional';
-import { BusinessException } from 'src/common/exceptions/business.exception';
-import { ErrorCode } from 'src/common/exceptions/error-code.enum';
 import { getSeoulDateString } from 'src/common/utils/seoul-date.util';
 import { AiAgentUsageRepository } from '../../infrastructure/repositories/ai-agent-usage.repository';
 import { AiAgentUsage } from '../../domain/ai-agent-usage.entity';
 
-export const AI_AGENT_DAILY_LIMIT = 40;
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface AiAgentUsageSummary {
     used: number;
-    limit: number;
     resetAt: Date;
 }
 
@@ -19,8 +15,8 @@ export interface AiAgentUsageSummary {
 export class AiAgentUsageService {
     constructor(private readonly aiAgentUsageRepository: AiAgentUsageRepository) {}
 
-    // 턴(request_id) 1회를 차감한다. 이미 차감된 request_id의 재시도는 다시 세지 않고,
-    // 실패 처리된 request_id를 재시도하면 오늘 날짜로 다시 차감한다.
+    // 턴(request_id) 1회를 기록한다. 일일 사용 제한은 없고(FO-219), 사용량 집계용으로만 남긴다.
+    // 이미 기록된 request_id의 재시도는 다시 세지 않고, 실패 처리된 request_id를 재시도하면 오늘 날짜로 다시 기록한다.
     @Transactional()
     async consume(
         userId: number,
@@ -44,12 +40,6 @@ export class AiAgentUsageService {
         }
 
         const today = getSeoulDateString(now);
-        await refreshBudget();
-        const used = await this.aiAgentUsageRepository.countUsed(userId, today);
-        if (used >= AI_AGENT_DAILY_LIMIT) {
-            throw new BusinessException(ErrorCode.EXPERIENCE_MAP_DAILY_LIMIT_EXCEEDED);
-        }
-
         const usage = existing ?? new AiAgentUsage();
         usage.userId = userId;
         usage.requestId = requestId;
@@ -82,6 +72,6 @@ export class AiAgentUsageService {
         const today = getSeoulDateString(now);
         const used = await this.aiAgentUsageRepository.countUsed(userId, today);
         const resetAt = new Date(new Date(`${today}T00:00:00+09:00`).getTime() + ONE_DAY_MS);
-        return { used, limit: AI_AGENT_DAILY_LIMIT, resetAt };
+        return { used, resetAt };
     }
 }

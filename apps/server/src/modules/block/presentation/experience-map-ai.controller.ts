@@ -52,7 +52,6 @@ export class ExperienceMapAiController {
         ErrorCode.BAD_REQUEST,
         ErrorCode.UNAUTHORIZED,
         ErrorCode.BLOCK_NOT_FOUND,
-        ErrorCode.EXPERIENCE_MAP_DAILY_LIMIT_EXCEEDED,
         ErrorCode.ATTACHMENT_NOT_FOUND,
         ErrorCode.ATTACHMENT_INVALID_STATUS,
         ErrorCode.ATTACHMENT_GONE,
@@ -111,7 +110,8 @@ export class ExperienceMapAiController {
     @ApiOperation({
         summary: 'AI 에이전트 일일 사용 횟수 조회',
         description:
-            '모든 에이전트 합산, KST 자정 기준으로 초기화된다. 실패한 턴은 사용 횟수에서 제외된다.',
+            '모든 에이전트 합산, KST 자정 기준으로 초기화된다. 실패한 턴은 사용 횟수에서 제외된다. ' +
+            '일일 사용 제한은 없으며 limit은 항상 null이다.',
     })
     @ApiCommonResponse(UsageResDTO)
     @ApiCommonErrorResponse(ErrorCode.UNAUTHORIZED)
