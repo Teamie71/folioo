@@ -37,7 +37,7 @@ export class ExperienceMapTicketFacade {
     }
 
     /**
-     * 사용 횟수 차감과 첨부 연결(FO-188)을 한 트랜잭션으로 처리한다. 첨부를 연결할 수 없으면 차감도 롤백된다.
+     * 사용량 기록과 첨부 연결(FO-188, FO-233)을 한 트랜잭션으로 처리한다. 첨부를 연결할 수 없으면 기록도 롤백된다.
      * 잠금 순서: 사용자(advisory) → 첨부 → 연결. 같은 사용자의 발급은 사용자 잠금으로 직렬화된다.
      */
     @Transactional()
@@ -50,14 +50,14 @@ export class ExperienceMapTicketFacade {
     ): Promise<IssueTicketResDTO> {
         await this.aiAgentUsageService.lockUser(userId);
         const alreadyIssued = await this.aiAgentUsageService.hasReservation(userId, requestId);
-        const attachmentId = await this.attachmentLinkService.prepareTicketAttachment(
+        // 사용자가 첨부한 순서. 티켓 aids와 저장하는 position이 이 순서를 따른다.
+        const linkedIds = await this.attachmentLinkService.prepareTicketAttachments(
             userId,
             requestId,
             blockId,
             attachmentIds,
             alreadyIssued
         );
-        const linkedIds = attachmentId ? [attachmentId] : [];
 
         await this.aiAgentUsageService.consume(userId, requestId);
         const { ticket, expiresIn, expiresAt } = this.experienceMapTicketService.issueTicket(
@@ -68,15 +68,13 @@ export class ExperienceMapTicketFacade {
             requestId,
             linkedIds
         );
-        if (attachmentId) {
-            await this.attachmentLinkService.saveTicketLink({
-                userId,
-                requestId,
-                attachmentId,
-                blockId,
-                ticketExpiresAt: expiresAt,
-            });
-        }
+        await this.attachmentLinkService.saveTicketLinks({
+            userId,
+            requestId,
+            attachmentIds: linkedIds,
+            blockId,
+            ticketExpiresAt: expiresAt,
+        });
         return IssueTicketResDTO.from(ticket, sessionId, requestId, expiresIn, linkedIds);
     }
 

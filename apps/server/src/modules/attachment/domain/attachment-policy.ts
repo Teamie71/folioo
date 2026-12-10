@@ -27,8 +27,8 @@ export const ATTACHMENT_UPLOAD_URL_TTL_MS = 5 * 60 * 1000;
 /** AI 서버용 GET URL 유효 시간. AI는 파일을 읽기 직전에 resolve로 새 URL을 받는다 */
 export const ATTACHMENT_DOWNLOAD_URL_TTL_MS = 5 * 60 * 1000;
 
-/** 한 턴(request_id)에 연결할 수 있는 첨부 수 */
-export const ATTACHMENT_MAX_PER_REQUEST = 1;
+/** 한 턴(request_id)에 연결할 수 있는 첨부 수 (FO-233) */
+export const ATTACHMENT_MAX_PER_REQUEST = 5;
 
 /** PENDING 업로드 기한. 이 시각이 지나면 complete를 거절하고 정리 작업이 지운다 */
 export const ATTACHMENT_PENDING_TTL_MS = 15 * 60 * 1000;

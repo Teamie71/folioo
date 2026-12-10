@@ -349,8 +349,8 @@ describeDatabase('Kakao turn PostgreSQL transactions', () => {
             } as unknown as ExperienceMapTicketService,
             usage,
             {
-                prepareTicketAttachment: () => Promise.resolve(null),
-                saveTicketLink: () => Promise.resolve(),
+                prepareTicketAttachments: () => Promise.resolve([]),
+                saveTicketLinks: () => Promise.resolve(),
             } as unknown as AttachmentLinkService
         );
         await expect(tickets.issueTicket(1, '12')).rejects.toThrow('signing failed');

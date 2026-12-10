@@ -41,10 +41,12 @@ export class ExperienceMapAiController {
             'AI 에이전트 세션은 활동(EXPERIENCE 블록)마다 하나이며, ' +
             '해당 활동의 세션이 없으면 AI 서버 POST /sessions를 호출해 생성합니다. ' +
             'request_id를 body로 전달하면 새로 만들지 않고 그대로 재사용합니다(재시도 턴 유지). ' +
-            '새 request_id면 일일 사용 한도(모든 에이전트 합산 40회)에서 1회 차감하고, 한도를 넘으면 429. ' +
-            '이미 차감된 request_id의 재시도는 다시 차감하지 않으며, 실패 처리된 request_id를 재시도하면 다시 차감한다. ' +
-            'attachment_ids(턴당 최대 1개, READY 파일)를 주면 요청에 연결하고 티켓의 aids에 담는다. 2개 이상이면 400. ' +
-            '연결과 차감은 함께 처리되어 연결에 실패하면 차감하지 않는다. 같은 request_id로 다른 첨부를 보내면 409. ' +
+            '새 request_id면 사용량을 1회 기록한다(일일 사용 제한 없음). ' +
+            '이미 기록된 request_id의 재시도는 다시 세지 않으며, 실패 처리된 request_id를 재시도하면 다시 기록한다. ' +
+            'attachment_ids(턴당 최대 5개, READY 파일, 사용자가 첨부한 순서)를 주면 그 순서대로 요청에 연결하고 ' +
+            '티켓의 aids에 담는다. 6개 이상이거나 중복이면 400. ' +
+            '연결과 사용량 기록은 함께 처리되어 연결에 실패하면 기록하지 않는다. ' +
+            '같은 request_id로 다른 첨부나 다른 순서를 보내면 409. ' +
             'ATTACHMENT_TICKET_ENABLED가 꺼져 있으면 첨부가 있는 요청은 503.',
     })
     @ApiCommonResponse(IssueTicketResDTO)

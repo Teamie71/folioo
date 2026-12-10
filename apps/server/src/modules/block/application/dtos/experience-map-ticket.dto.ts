@@ -1,5 +1,13 @@
+import { ATTACHMENT_MAX_PER_REQUEST } from 'src/modules/attachment/domain/attachment-policy';
 import { ApiProperty, PickType } from '@nestjs/swagger';
-import { ArrayMaxSize, IsArray, IsNumberString, IsOptional, IsUUID } from 'class-validator';
+import {
+    ArrayMaxSize,
+    ArrayUnique,
+    IsArray,
+    IsNumberString,
+    IsOptional,
+    IsUUID,
+} from 'class-validator';
 
 export class IssueTicketReqDTO {
     @IsNumberString({ no_symbols: true })
@@ -22,15 +30,18 @@ export class IssueTicketReqDTO {
 
     @IsOptional()
     @IsArray()
-    @ArrayMaxSize(1)
+    @ArrayMaxSize(ATTACHMENT_MAX_PER_REQUEST)
+    @ArrayUnique()
     @IsUUID('all', { each: true })
     @ApiProperty({
         required: false,
         type: [String],
         description:
             '이번 턴에 첨부할 파일 ID(POST /attachments로 올리고 complete까지 마친 READY 파일). ' +
-            '턴당 최대 1개. 재시도할 때는 처음과 같은 값을 보내야 한다.',
-        example: ['8f1c2d3e-4b5a-4c6d-8e7f-90a1b2c3d4e5'],
+            `턴당 최대 ${ATTACHMENT_MAX_PER_REQUEST}개, 중복 불가. **사용자가 첨부한 순서대로** 보낸다. ` +
+            '이 순서가 티켓 aids와 AI 서버의 파일 조회 결과에 그대로 쓰여 "첫 번째 문서"처럼 순서로 파일을 가리킬 수 있다. ' +
+            '재시도할 때는 처음과 같은 값과 순서를 보내야 한다.',
+        example: ['8f1c2d3e-4b5a-4c6d-8e7f-90a1b2c3d4e5', '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d'],
     })
     attachment_ids?: string[];
 }
@@ -52,7 +63,10 @@ export class IssueTicketResDTO {
     @ApiProperty({ description: '티켓 만료까지 남은 초' })
     expires_in: number;
 
-    @ApiProperty({ type: [String], description: '티켓에 담은 첨부 ID. 첨부가 없으면 빈 배열' })
+    @ApiProperty({
+        type: [String],
+        description: '티켓에 담은 첨부 ID. 첨부한 순서이며, 첨부가 없으면 빈 배열',
+    })
     attachment_ids: string[];
 
     static from(
