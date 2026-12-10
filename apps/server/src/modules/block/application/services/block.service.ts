@@ -50,8 +50,10 @@ export class BlockService {
     }
 
     // 블록이 속한 활동 id. 활동 버전을 올릴 대상을 고를 때 쓴다(1단계 그룹은 제외된다).
-    // 요청에서 온 id는 검증 전일 수 있다. PostgreSQL이 bigint로 읽는 표기('020', ' 20', '+20')는
-    // 같은 값으로 정규화해 조회하고, 읽을 수 없는 값은 빼서 없는 블록·부모 오류(404)를 쓰기 처리에 맡긴다.
+    // API 요청의 블록 id는 입력 단계(ParseBigintIdPipe, @IsBigintId)에서 표준 숫자 문자열이 아니면 400으로 거절된다.
+    // 여기서의 정규화는 그 검증을 거치지 않은 내부 호출(되돌리기 기록의 id 등)을 위한 안전장치다.
+    // PostgreSQL이 같은 bigint로 읽는 표기('020', ' 20', '+20')는 같은 값으로 조회하고, 읽을 수 없는 값은
+    // 조회에서 빼 bigint 변환 오류를 막는다. 쓰기 입력 검증을 대신하지는 않는다.
     async resolveActivityIds(
         userId: number,
         blockIds: (string | null | undefined)[]
