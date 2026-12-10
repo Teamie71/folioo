@@ -184,6 +184,12 @@ describe('BlockService.resolveActivityIds', () => {
         findByIdAndUserId.mockReset();
     });
 
+    it('PostgreSQL이 같은 bigint로 읽는 표기는 정규화해서 조회한다', async () => {
+        await service.resolveActivityIds(1, ['00000000000000000020', ' 21 ', '+22', '0', '0007']);
+
+        expect(findActivityIdsByBlockIds).toHaveBeenCalledWith(1, ['20', '21', '22', '0', '7']);
+    });
+
     it('bigint로 읽을 수 없는 id는 조회에서 뺀다', async () => {
         await service.resolveActivityIds(1, [
             '30',

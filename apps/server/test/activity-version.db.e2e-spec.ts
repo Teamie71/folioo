@@ -1,6 +1,8 @@
 import { DataSource, Repository } from 'typeorm';
 import { BlockRepository } from '../src/modules/block/infrastructure/repositories/block.repository';
 import { ExperienceMetaRepository } from '../src/modules/block/infrastructure/repositories/experience-meta.repository';
+import { BlockKindRepository } from '../src/modules/block/infrastructure/repositories/block-kind.repository';
+import { BlockService } from '../src/modules/block/application/services/block.service';
 import { Block } from '../src/modules/block/domain/block.entity';
 import { ExperienceMeta } from '../src/modules/block/domain/experience-meta.entity';
 
@@ -79,6 +81,21 @@ describeDatabase('Activity version PostgreSQL queries', () => {
     it('활동 블록은 자기 자신, 그룹 블록은 결과에 없다', async () => {
         await expect(blocks.findActivityIdsByBlockIds(1, ['21'])).resolves.toEqual(['21']);
         await expect(blocks.findActivityIdsByBlockIds(1, ['10'])).resolves.toEqual([]);
+    });
+
+    it('앞자리 0·공백·부호가 붙은 id도 서비스에서 정규화하면 같은 활동을 찾는다', async () => {
+        const service = new BlockService(
+            blocks,
+            {} as BlockKindRepository,
+            {} as ExperienceMetaRepository
+        );
+        await expect(
+            service.resolveActivityIds(1, ['00000000000000000040', ' 31 ', '+30'])
+        ).resolves.toEqual(expect.arrayContaining(['20', '21']));
+        const rows = await db.query<{ id: string }[]>(
+            `SELECT id::text AS id FROM block WHERE id = '00000000000000000040'::bigint`
+        );
+        expect(rows).toEqual([{ id: '40' }]);
     });
 
     it('다른 사용자의 블록은 찾지 않는다', async () => {

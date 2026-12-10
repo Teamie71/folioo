@@ -50,13 +50,15 @@ export class BlockService {
     }
 
     // 블록이 속한 활동 id. 활동 버전을 올릴 대상을 고를 때 쓴다(1단계 그룹은 제외된다).
-    // 요청에서 온 id는 검증 전일 수 있다. bigint로 읽을 수 없는 값은 조회에서 빼고,
-    // 없는 블록·부모 오류(404)는 이어지는 쓰기 처리에 맡긴다.
+    // 요청에서 온 id는 검증 전일 수 있다. PostgreSQL이 bigint로 읽는 표기('020', ' 20', '+20')는
+    // 같은 값으로 정규화해 조회하고, 읽을 수 없는 값은 빼서 없는 블록·부모 오류(404)를 쓰기 처리에 맡긴다.
     async resolveActivityIds(
         userId: number,
         blockIds: (string | null | undefined)[]
     ): Promise<string[]> {
-        const ids = blockIds.filter((id): id is string => isBigintId(id));
+        const ids = blockIds
+            .map((id) => normalizeBigintId(id))
+            .filter((id): id is string => id !== null);
         return this.blockRepository.findActivityIdsByBlockIds(userId, ids);
     }
 
@@ -521,7 +523,20 @@ export class BlockService {
 
 const BIGINT_MAX = 9223372036854775807n;
 
-/** PostgreSQL bigint 양수로 읽을 수 있는 id인지 */
-function isBigintId(id: string | null | undefined): id is string {
-    return typeof id === 'string' && /^\d{1,19}$/.test(id) && BigInt(id) <= BIGINT_MAX;
+/**
+ * PostgreSQL이 bigint를 읽는 규칙(앞뒤 공백, 앞의 '+', 앞자리 0 허용)대로 음이 아닌 id를 정규화한다.
+ * 쓰기에서 같은 블록으로 읽히는 표기는 활동 조회에서도 같은 값이 되게 한다. 읽을 수 없으면 null.
+ */
+function normalizeBigintId(id: string | null | undefined): string | null {
+    if (typeof id !== 'string') {
+        return null;
+    }
+    const digits = id
+        .trim()
+        .replace(/^\+/, '')
+        .replace(/^0+(?=\d)/, '');
+    if (!/^\d{1,19}$/.test(digits) || BigInt(digits) > BIGINT_MAX) {
+        return null;
+    }
+    return digits;
 }
