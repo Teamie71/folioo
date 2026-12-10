@@ -225,7 +225,7 @@ export const ErrorMap: Record<ErrorCode, ErrorDetail> = {
         statusCode: HttpStatus.NOT_FOUND,
     },
     [ErrorCode.ATTACHMENT_UNSUPPORTED_TYPE]: {
-        message: 'PDF, PNG, JPG, DOCX, PPTX, TXT 파일만 첨부할 수 있습니다.',
+        message: 'PDF, PNG, JPG, DOCX, PPTX, TXT, MD 파일만 첨부할 수 있습니다.',
         statusCode: HttpStatus.BAD_REQUEST,
     },
     [ErrorCode.ATTACHMENT_INVALID_FILE]: {
