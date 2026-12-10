@@ -66,6 +66,28 @@ export class BlockRepository {
         );
     }
 
+    // 주어진 블록이 속한 활동(2단계 EXPERIENCE) id. 2단계 블록은 자기 자신, 1단계 블록은 결과에 없다.
+    async findActivityIdsByBlockIds(userId: number, blockIds: string[]): Promise<string[]> {
+        if (blockIds.length === 0) {
+            return [];
+        }
+        const rows = await this.blockRepository.query<{ id: string }[]>(
+            `WITH RECURSIVE up AS (
+                SELECT id, parent_id, level, kind
+                  FROM block
+                 WHERE user_id = $1 AND id = ANY($2::bigint[])
+                UNION
+                SELECT b.id, b.parent_id, b.level, b.kind
+                  FROM block b
+                  JOIN up ON b.id = up.parent_id
+                 WHERE up.level > 2
+            )
+            SELECT DISTINCT id::text AS id FROM up WHERE level = 2 AND kind = $3`,
+            [userId, blockIds, BlockKind.EXPERIENCE]
+        );
+        return rows.map((row) => row.id);
+    }
+
     async findRootByUserId(userId: number): Promise<Block | null> {
         return this.blockRepository.findOne({
             where: { userId, kind: BlockKind.GROUP_UNCATEGORIZED, parentId: IsNull() },

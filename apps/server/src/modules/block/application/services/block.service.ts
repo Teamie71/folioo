@@ -49,6 +49,29 @@ export class BlockService {
         return block?.kind === BlockKind.EXPERIENCE ? block : null;
     }
 
+    // 블록이 속한 활동 id. 활동 버전을 올릴 대상을 고를 때 쓴다(1단계 그룹은 제외된다).
+    async resolveActivityIds(
+        userId: number,
+        blockIds: (string | null | undefined)[]
+    ): Promise<string[]> {
+        const ids = blockIds.filter((id): id is string => Boolean(id));
+        return this.blockRepository.findActivityIdsByBlockIds(userId, ids);
+    }
+
+    // 이동으로 버전이 바뀌는 활동: 3단계 이하 블록이면 원래 활동과 도착 활동.
+    // 활동(2단계)의 그룹 이동·순서 변경과 그룹 순서 변경은 활동 내용이 그대로라 올리지 않는다.
+    async resolveActivityIdsForMove(
+        blockId: string,
+        userId: number,
+        targetParentId: string | null | undefined
+    ): Promise<string[]> {
+        const block = await this.findByIdOrThrow(blockId, userId);
+        if (block.level <= 2) {
+            return [];
+        }
+        return this.resolveActivityIds(userId, [blockId, targetParentId]);
+    }
+
     // 되돌리기: AI 커밋이 새로 만든 블록을 삭제한다. parent_id CASCADE 덕분에
     // 목록에 조상 id만 있어도 하위 트리가 함께 지워진다.
     async deleteByIds(blockIds: string[]): Promise<void> {
