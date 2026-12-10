@@ -4,6 +4,7 @@ import { Block, BLOCK_CONTENT_MAX_LENGTH } from '../../domain/block.entity';
 import { BlockKind } from '../../domain/enums/block-kind.enum';
 import { ExperienceMeta } from '../../domain/experience-meta.entity';
 import { ExperienceMap } from '../../domain/experience-map.entity';
+import { IsBigintId } from 'src/common/decorators/is-bigint-id.decorator';
 import { SourceType } from 'src/modules/portfolio/domain/enums/source-type.enum';
 import { PortfolioStatus } from 'src/modules/portfolio/domain/enums/portfolio-status.enum';
 
@@ -13,7 +14,7 @@ export class CreateBlockReqDTO {
     kind: BlockKind;
 
     @IsOptional()
-    @IsString()
+    @IsBigintId()
     @ApiProperty({
         type: 'string',
         required: false,
@@ -69,7 +70,7 @@ export class DeleteBlockQueryDTO {
 
 export class MoveBlockReqDTO {
     @IsOptional()
-    @IsString()
+    @IsBigintId()
     @ApiProperty({
         type: 'string',
         required: false,

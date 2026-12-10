@@ -7,8 +7,8 @@ import {
     ApiCommonResponseArray,
 } from 'src/common/decorators/swagger.decorator';
 import { ErrorCode } from 'src/common/exceptions/error-code.enum';
-import { BusinessException } from 'src/common/exceptions/business.exception';
 import { User } from 'src/common/decorators/user.decorator';
+import { ParseBigintIdPipe } from 'src/common/pipes/parse-bigint-id.pipe';
 import { ExperienceMapTicketFacade } from '../application/facades/experience-map-ticket.facade';
 import { ExperienceMapFacade } from '../application/facades/experience-map.facade';
 import {
@@ -153,11 +153,8 @@ export class ExperienceMapAiController {
     @ApiCommonErrorResponse(ErrorCode.BAD_REQUEST, ErrorCode.UNAUTHORIZED)
     async markSeen(
         @User('sub') userId: number,
-        @Param('blockId') blockId: string
+        @Param('blockId', ParseBigintIdPipe) blockId: string
     ): Promise<string> {
-        if (!/^[1-9]\d{0,18}$/.test(blockId) || BigInt(blockId) > 9223372036854775807n) {
-            throw new BusinessException(ErrorCode.BAD_REQUEST);
-        }
         await this.aiExperienceSessionService.markSeen(userId, blockId);
         return '확인 처리되었습니다.';
     }

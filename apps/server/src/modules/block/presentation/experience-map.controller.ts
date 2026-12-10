@@ -5,6 +5,7 @@ import {
     ApiCommonMessageResponse,
     ApiCommonResponse,
 } from 'src/common/decorators/swagger.decorator';
+import { ParseBigintIdPipe } from 'src/common/pipes/parse-bigint-id.pipe';
 import { User } from 'src/common/decorators/user.decorator';
 import { ErrorCode } from 'src/common/exceptions/error-code.enum';
 import { ExperienceMapFacade } from '../application/facades/experience-map.facade';
@@ -117,6 +118,7 @@ export class ExperienceMapController {
         },
     })
     @ApiCommonErrorResponse(
+        ErrorCode.BAD_REQUEST,
         ErrorCode.UNAUTHORIZED,
         ErrorCode.BLOCK_PARENT_NOT_FOUND,
         ErrorCode.BLOCK_INVALID_PLACEMENT,
@@ -139,6 +141,7 @@ export class ExperienceMapController {
     })
     @ApiCommonResponse(BlockResDTO)
     @ApiCommonErrorResponse(
+        ErrorCode.BAD_REQUEST,
         ErrorCode.UNAUTHORIZED,
         ErrorCode.BLOCK_NOT_FOUND,
         ErrorCode.BLOCK_NOT_EDITABLE,
@@ -147,7 +150,7 @@ export class ExperienceMapController {
     )
     async updateBlockContent(
         @User('sub') userId: number,
-        @Param('blockId') blockId: string,
+        @Param('blockId', ParseBigintIdPipe) blockId: string,
         @Body() body: UpdateBlockContentReqDTO
     ): Promise<BlockResDTO> {
         return this.experienceMapFacade.updateBlockContent(userId, blockId, body);
@@ -161,6 +164,7 @@ export class ExperienceMapController {
     })
     @ApiCommonMessageResponse('블록이 성공적으로 삭제되었습니다.')
     @ApiCommonErrorResponse(
+        ErrorCode.BAD_REQUEST,
         ErrorCode.UNAUTHORIZED,
         ErrorCode.BLOCK_NOT_FOUND,
         ErrorCode.BLOCK_NOT_DELETABLE,
@@ -168,7 +172,7 @@ export class ExperienceMapController {
     )
     async deleteBlock(
         @User('sub') userId: number,
-        @Param('blockId') blockId: string,
+        @Param('blockId', ParseBigintIdPipe) blockId: string,
         @Query() query: DeleteBlockQueryDTO
     ): Promise<string> {
         await this.experienceMapFacade.deleteBlock(userId, blockId, query.expectedMapVersion);
@@ -186,6 +190,7 @@ export class ExperienceMapController {
     })
     @ApiCommonResponse(BlockResDTO)
     @ApiCommonErrorResponse(
+        ErrorCode.BAD_REQUEST,
         ErrorCode.UNAUTHORIZED,
         ErrorCode.BLOCK_NOT_FOUND,
         ErrorCode.BLOCK_PARENT_NOT_FOUND,
@@ -196,7 +201,7 @@ export class ExperienceMapController {
     )
     async moveBlock(
         @User('sub') userId: number,
-        @Param('blockId') blockId: string,
+        @Param('blockId', ParseBigintIdPipe) blockId: string,
         @Body() body: MoveBlockReqDTO
     ): Promise<BlockResDTO> {
         return this.experienceMapFacade.moveBlock(userId, blockId, body);
