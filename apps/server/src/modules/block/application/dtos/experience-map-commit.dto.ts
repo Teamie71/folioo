@@ -232,14 +232,28 @@ export class CommitResDTO {
     @ApiProperty({ example: 43 })
     map_version: number;
 
-    @ApiProperty({ example: '200', description: '변경한 활동 ID' })
-    activity_id: string;
+    // 아래 세 필드는 새 응답에 항상 있다. 다만 FO-234 배포 전에 저장된 응답(같은 request_id 재요청·결과 조회)에는
+    // 없다. 당시 활동 버전은 기록된 적이 없어 현재 값으로 채우지 않는다.
+    @ApiProperty({
+        required: false,
+        example: '200',
+        description: '변경한 활동 ID. FO-234 배포 전에 저장된 응답에는 없다.',
+    })
+    activity_id?: string;
 
-    @ApiProperty({ example: 7 })
-    previous_activity_version: number;
+    @ApiProperty({
+        required: false,
+        example: 7,
+        description: '변경 전 활동 버전. FO-234 배포 전에 저장된 응답에는 없다.',
+    })
+    previous_activity_version?: number;
 
-    @ApiProperty({ example: 8 })
-    activity_version: number;
+    @ApiProperty({
+        required: false,
+        example: 8,
+        description: '변경 후 활동 버전. FO-234 배포 전에 저장된 응답에는 없다.',
+    })
+    activity_version?: number;
 
     @ApiProperty({ type: () => [CommitAppliedItemResDTO] })
     applied: CommitAppliedItemResDTO[];

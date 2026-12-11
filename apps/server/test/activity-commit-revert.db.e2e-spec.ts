@@ -260,7 +260,7 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
         );
 
         expect(result.previous_version).toBe(staleMapVersion + 1);
-        expect(result.activity_version).toBe(result.previous_activity_version + 1);
+        expect(result.activity_version).toBe(result.previous_activity_version! + 1);
     });
 
     it('같은 활동이 바뀌었으면 ACTIVITY_VERSION_CONFLICT', async () => {
@@ -372,7 +372,7 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
         const reverted = await facade.revert(userId, requestId, activityA);
 
         expect(await treeOf(activityA)).toEqual(before);
-        expect(reverted.activity_version).toBe(result.activity_version + 1);
+        expect(reverted.activity_version).toBe(result.activity_version! + 1);
         const after = await facade.getMap(userId);
         const group = after.roots.find((node) => node.kind === BlockKind.GROUP)!;
         expect(
