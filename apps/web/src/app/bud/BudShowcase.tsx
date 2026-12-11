@@ -690,7 +690,9 @@ function SpinnerLabel() {
   );
 }
 
+// Figma 카테고리 페이지 순서. 아직 만들지 않은 카테고리는 비활성으로 표시한다.
 const nav = [
+  { category: 'Alert', items: [{ id: 'spinner', label: 'Spinner' }] },
   {
     category: 'Button',
     items: [
@@ -700,10 +702,13 @@ const nav = [
       { id: 'social-login-button', label: 'SocialLoginButton' },
     ],
   },
-  { category: 'Select', items: [] },
-  { category: 'Alert', items: [{ id: 'spinner', label: 'Spinner' }] },
+  { category: 'Card', items: [] },
   { category: 'Content', items: [] },
+  { category: 'Files', items: [] },
+  { category: 'Modal', items: [] },
   { category: 'Navigation', items: [] },
+  { category: 'Select', items: [] },
+  { category: 'TextField', items: [] },
 ];
 
 export function BudShowcase() {
@@ -747,6 +752,44 @@ export function BudShowcase() {
             마우스로, Focus visible은 Tab 키로 확인한다. 개발 서버에서만 열린다.
           </p>
         </header>
+
+        <article
+          id='spinner'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>Spinner</h2>
+            <a
+              href={FIGMA_SPINNER}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Spinner
+            </a>
+          </div>
+
+          <Section
+            id='spinner-sizes'
+            title='Size × Tone'
+            description='Rive 원본(.riv)에서 생성한 SVG·CSS라 런타임 없이 첫 화면부터 바로 돈다. Inline·Button은 트랙 없는 단색, Page는 트랙과 그라데이션. 모션 줄이기를 켜면 회전 없이 고리만 천천히 옅어졌다 진해진다.'
+          >
+            <SpinnerTable />
+          </Section>
+
+          <Section
+            id='spinner-label'
+            title='Label'
+            description='caption1/regular, 간격 spacing-xs'
+          >
+            <SpinnerLabel />
+          </Section>
+        </article>
 
         <article
           id='action-button'
@@ -879,44 +922,6 @@ export function BudShowcase() {
           </Section>
           <Section id='social-login-button-examples' title='사용 조합'>
             <SocialLoginButtonExamples />
-          </Section>
-        </article>
-
-        <article
-          id='spinner'
-          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
-        >
-          <div className='flex flex-col gap-[0.25rem]'>
-            <span
-              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
-            >
-              Alert
-            </span>
-            <h2 className={text.header.h3}>Spinner</h2>
-            <a
-              href={FIGMA_SPINNER}
-              target='_blank'
-              rel='noreferrer'
-              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
-            >
-              Figma Spinner
-            </a>
-          </div>
-
-          <Section
-            id='spinner-sizes'
-            title='Size × Tone'
-            description='Rive 원본(.riv)에서 생성한 SVG·CSS라 런타임 없이 첫 화면부터 바로 돈다. Inline·Button은 트랙 없는 단색, Page는 트랙과 그라데이션. 모션 줄이기를 켜면 회전 없이 고리만 천천히 옅어졌다 진해진다.'
-          >
-            <SpinnerTable />
-          </Section>
-
-          <Section
-            id='spinner-label'
-            title='Label'
-            description='caption1/regular, 간격 spacing-xs'
-          >
-            <SpinnerLabel />
           </Section>
         </article>
       </main>
