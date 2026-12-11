@@ -15,3 +15,13 @@ export type {
   IconButtonSize,
   IconButtonSurface,
 } from './IconButton/IconButton';
+export { TextButton } from './TextButton/TextButton';
+export type {
+  TextButtonAsButtonProps,
+  TextButtonAsLinkProps,
+  TextButtonColor,
+  TextButtonIconPosition,
+  TextButtonPreset,
+  TextButtonProps,
+  TextButtonSize,
+} from './TextButton/TextButton';
