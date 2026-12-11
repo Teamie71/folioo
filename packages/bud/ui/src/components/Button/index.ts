@@ -25,3 +25,10 @@ export type {
   TextButtonProps,
   TextButtonSize,
 } from './TextButton/TextButton';
+export { SocialLoginButton } from './SocialLoginButton/SocialLoginButton';
+export type {
+  SocialLoginButtonAsButtonProps,
+  SocialLoginButtonAsLinkProps,
+  SocialLoginButtonProps,
+  SocialLoginButtonSocialType,
+} from './SocialLoginButton/SocialLoginButton';
