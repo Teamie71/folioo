@@ -118,8 +118,10 @@ export class BlockCommitService {
             createdBlockIds: [...state.createdBlockIds],
             updatedBlocksPreviousContent: state.updatedBlocksPreviousContent,
             deletedBlocks: state.deleted.blocks.length > 0 ? state.deleted : null,
+            // 이동이 없어도 추가로 형제가 밀린 부모의 순서를 남긴다. 되돌리기가 생성분만 지우면 빈 위치가 남아
+            // 다음 추가가 기존 형제와 같은 position을 받는다.
             movedBlocks:
-                state.moves.length > 0
+                state.moves.length > 0 || Object.keys(state.originalOrderByParentId).length > 0
                     ? {
                           moves: state.moves,
                           siblingOrderByParentId: state.originalOrderByParentId,
@@ -352,6 +354,9 @@ export class BlockCommitService {
                 createdAt: block.createdAt.toISOString(),
             });
             state.blockById.delete(block.id);
+            // 앞선 수정·추가로 저장 대기 중이었어도 지울 블록은 저장하지 않는다. 뒤이은 이동의 중간 저장이
+            // 옛 단계 그대로 저장하면, 이동한 부모의 새 단계와 맞지 않아 단계 트리거가 거절한다.
+            state.dirtyBlocks.delete(block);
         }
     }
 
@@ -652,12 +657,24 @@ export class BlockCommitService {
             .map((block) => block.id);
     }
 
+    // 부모별 자식 목록을 한 번만 만들어 하위 블록만 따라간다. 블록마다 전체 맵을 다시 훑으면 자식이 많을 때
+    // 비용이 제곱으로 늘고, 그동안 맵 잠금을 잡고 있다.
     private collectDescendants(blockId: string, blockById: Map<string, Block>): Block[] {
-        const children = this.getSiblings(blockId, blockById);
-        return children.flatMap((child) => [
-            child,
-            ...this.collectDescendants(child.id, blockById),
-        ]);
+        const childrenByParentId = new Map<string, Block[]>();
+        for (const block of blockById.values()) {
+            if (!block.parentId) continue;
+            const children = childrenByParentId.get(block.parentId) ?? [];
+            children.push(block);
+            childrenByParentId.set(block.parentId, children);
+        }
+        const result: Block[] = [];
+        const stack = [...(childrenByParentId.get(blockId) ?? [])];
+        while (stack.length > 0) {
+            const current = stack.pop() as Block;
+            result.push(current);
+            stack.push(...(childrenByParentId.get(current.id) ?? []));
+        }
+        return result;
     }
 
     private collectAncestors(block: Block, blockById: Map<string, Block>): Block[] {

@@ -490,4 +490,101 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
         await facade.revert(userId, requestId);
         expect((await treeOf(activityA)).some((row) => row.content === '예전 형식')).toBe(false);
     });
+    // 사용자 요청 근거가 필요한 작업을 담아, 요청을 활동 채팅에 연결한 뒤 새 형식으로 commit한다.
+    const commitLinked = async (activityId: string, items: CommitItemReqDTO[]) => {
+        const requestId = randomUUID();
+        await linkRequestToActivity(activityId, requestId);
+        return facade.commit({
+            user_id: String(userId),
+            request_id: requestId,
+            activity_id: activityId,
+            base_activity_version: await versionOf(activityId),
+            base_map_version: await mapVersion(),
+            items,
+        } as CommitReqDTO);
+    };
+
+    it('위로 옮긴 블록 아래에 새 블록을 만든 커밋도 되돌린다 (생성분은 단계를 내리지 않는다)', async () => {
+        const task = await childOf(activityA, BlockKind.SECTION_TASK);
+        const prepared = await commit(activityA, [
+            {
+                item_id: 'x',
+                action: CommitItemAction.ADD,
+                parent_id: await childOf(task, BlockKind.CONTENT),
+                content: '5단계 내용',
+            },
+        ]);
+        const fifthLevel = prepared.applied[0].block_id;
+        const before = await treeOf(activityA);
+
+        // 5단계 블록을 3단계로 올리고, 그 아래에 4단계 블록을 새로 만든다.
+        const result = await commitLinked(activityA, [
+            {
+                item_id: 'm1',
+                action: CommitItemAction.MOVE,
+                target_id: fifthLevel,
+                parent_id: activityA,
+                explicit_request: explicit,
+            },
+            {
+                item_id: 'a1',
+                action: CommitItemAction.ADD,
+                parent_id: fifthLevel,
+                content: '새 하위 내용',
+            },
+        ]);
+
+        await facade.revert(userId, result.request_id, activityA);
+        expect(await treeOf(activityA)).toEqual(before);
+    });
+
+    it('추가만 한 커밋을 되돌려도 형제 순서가 원래 번호로 돌아온다', async () => {
+        const before = await treeOf(activityA);
+        const result = await commit(activityA, [
+            {
+                item_id: 'c1',
+                action: CommitItemAction.ADD,
+                parent_id: activityA,
+                content: '맨 앞 카테고리',
+                placement: CommitPlacement.FIRST,
+            },
+        ]);
+
+        await facade.revert(userId, result.request_id, activityA);
+        expect(await treeOf(activityA)).toEqual(before);
+    });
+
+    it('같은 요청에서 수정·삭제한 블록의 부모를 옮겨도 저장한다', async () => {
+        // 4단계 부모와 5단계 자식. 부모를 3단계로 올리면 지운 자식이 옛 단계로 저장될 때 단계 트리거에 걸린다.
+        const task = await childOf(activityA, BlockKind.SECTION_TASK);
+        const prepared = await commit(activityA, [
+            { item_id: 'p', action: CommitItemAction.ADD, parent_id: task, content: '부모' },
+            { item_id: 'c', action: CommitItemAction.ADD, parent_item_id: 'p', content: '자식' },
+        ]);
+        const [parent, child] = prepared.applied.map((item) => item.block_id);
+
+        await commitLinked(activityA, [
+            { item_id: 'u1', action: CommitItemAction.UPDATE, target_id: child, content: '수정' },
+            {
+                item_id: 'd1',
+                action: CommitItemAction.DELETE,
+                target_id: child,
+                explicit_request: explicit,
+            },
+            {
+                item_id: 'm1',
+                action: CommitItemAction.MOVE,
+                target_id: parent,
+                parent_id: activityA,
+                explicit_request: explicit,
+            },
+        ]);
+
+        const rows = await treeOf(activityA);
+        expect(rows.find((row) => row.id === child)).toBeUndefined();
+        expect(rows.find((row) => row.id === parent)).toMatchObject({
+            parent_id: activityA,
+            level: 3,
+        });
+    });
 });

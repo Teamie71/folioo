@@ -327,7 +327,7 @@ export class ExperienceMapFacade {
         // 순서: 이동 되돌리기 → 생성분 삭제 → 삭제분 복원 → 내용 복원 → 형제 순서.
         // 이동을 먼저 돌려야 새로 만든 블록 아래로 옮긴 블록이 생성분과 함께 지워지지 않는다.
         if (log.movedBlocks) {
-            await this.blockService.restoreMoves(userId, log.movedBlocks);
+            await this.blockService.restoreMoves(userId, log.movedBlocks, log.createdBlockIds);
         }
         await this.blockService.deleteByIds(log.createdBlockIds);
         if (log.deletedBlocks) {

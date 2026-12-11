@@ -6,6 +6,7 @@ import {
     IsEnum,
     IsInt,
     IsNotEmpty,
+    IsObject,
     IsOptional,
     IsString,
     IsUUID,
@@ -112,6 +113,8 @@ export class CommitItemReqDTO {
     after_id?: string | null;
 
     @IsOptional()
+    // ValidateNested는 배열이면 원소만 검사하므로, 단일 객체인지 먼저 확인한다(빈 배열이 근거로 통과하지 않게).
+    @IsObject()
     @ValidateNested()
     @Type(() => ExplicitRequestReqDTO)
     @ApiProperty({

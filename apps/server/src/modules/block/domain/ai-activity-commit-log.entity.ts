@@ -35,7 +35,7 @@ export interface MovedBlockSnapshot {
     fromLevel: number;
 }
 
-// moves는 실행 순서대로 저장하고, 되돌리기는 역순으로 돌린다.
+// moves는 실행 순서대로 저장하고, 되돌리기는 역순으로 돌린다. 이동 없이 추가·삭제만 한 커밋은 빈 배열이다.
 // siblingOrderByParentId는 이번 커밋이 자식을 바꾼 기존 부모(추가·이동·삭제)의 커밋 전 자식 순서다.
 export interface MovedBlocksSnapshot {
     moves: MovedBlockSnapshot[];

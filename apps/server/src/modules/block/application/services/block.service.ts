@@ -122,7 +122,17 @@ export class BlockService {
 
     // 되돌리기: AI 커밋이 옮긴 블록을 역순으로 원래 부모·단계로 돌려놓는다. 하위 블록의 단계도 같은 차이만큼 돌린다.
     // 순서는 뒤이은 restoreSiblingOrder가 맞춘다.
-    async restoreMoves(userId: number, snapshot: MovedBlocksSnapshot): Promise<void> {
+    // 같은 커밋에서 만든 블록(createdBlockIds)은 곧 지우므로 단계를 바꾸지도 저장하지도 않는다. 위로 옮긴 블록
+    // 아래에 새로 만든 블록까지 함께 내리면 5단계를 넘어 저장이 실패하고, 기록이 남아 되돌리기를 다시 해도 실패한다.
+    async restoreMoves(
+        userId: number,
+        snapshot: MovedBlocksSnapshot,
+        createdBlockIds: string[] = []
+    ): Promise<void> {
+        if (snapshot.moves.length === 0) {
+            return;
+        }
+        const createdIds = new Set(createdBlockIds);
         const allBlocks = await this.blockRepository.findAllByUserId(userId);
         const blockById = new Map(allBlocks.map((block) => [block.id, block]));
         const changed = new Set<Block>();
@@ -134,6 +144,9 @@ export class BlockService {
             }
             const levelDelta = move.fromLevel - block.level;
             for (const descendant of this.collectDescendants(block.id, allBlocks)) {
+                if (createdIds.has(descendant.id)) {
+                    continue;
+                }
                 descendant.level += levelDelta;
                 changed.add(descendant);
             }
