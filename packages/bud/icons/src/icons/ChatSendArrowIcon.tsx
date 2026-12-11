@@ -1,3 +1,4 @@
+// 이 파일은 scripts/generate-icons.mjs가 svg/에서 생성했습니다. 직접 수정하지 마세요.
 import type { SVGProps } from 'react';
 
 export function ChatSendArrowIcon(props: SVGProps<SVGSVGElement>) {
@@ -9,7 +10,9 @@ export function ChatSendArrowIcon(props: SVGProps<SVGSVGElement>) {
       fill="none"
       overflow="visible"
       preserveAspectRatio="none"
-      style={{ display: 'block' }}
+      style={{
+        display: 'block',
+      }}
       viewBox="0 0 13.667 17"
       {...props}
     >

@@ -1,7 +1,8 @@
+// 이 파일은 scripts/generate-icons.mjs가 svg/에서 생성했습니다. 직접 수정하지 마세요.
 import { type SVGProps, useId } from 'react';
 
 export function LoadingSpinnerIcon(props: SVGProps<SVGSVGElement>) {
-  const gradientId = useId();
+  const svgId = useId();
 
   return (
     <svg
@@ -20,14 +21,14 @@ export function LoadingSpinnerIcon(props: SVGProps<SVGSVGElement>) {
         opacity={0.1}
       />
       <path
-        fill={`url(#${gradientId})`}
+        fill={`url(#${svgId})`}
         fillRule="evenodd"
         d="M32 12a19.9 19.9 0 0 0-13.831 5.555 4 4 0 0 1-5.534-5.776A27.9 27.9 0 0 1 32.001 4a4 4 0 0 1 0 8"
         clipRule="evenodd"
       />
       <defs>
         <linearGradient
-          id={gradientId}
+          id={svgId}
           x1={23.727}
           x2={23.727}
           y1={4}

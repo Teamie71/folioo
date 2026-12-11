@@ -16,6 +16,19 @@ pnpm exec bud-design add Icons
 pnpm exec bud-design add Icons --overwrite
 ```
 
+## 아이콘 추가·수정 워크플로우
+
+1. `svg/` 디렉토리에 PascalCase 파일명(예: `SearchIcon.svg`)으로 원본 SVG를 추가·수정합니다.
+   - 단색 아이콘은 `currentColor`를 사용합니다.
+   - 토큰 CSS 변수와 연결할 다색·그라데이션 색상은 `scripts/generate-icons.mjs`의 `TOKEN_COLOR_MAP`에 등록합니다.
+2. 아래 명령으로 `src/icons/*.tsx`, `src/index.ts`, `examples/Icons/index.ts`를 자동 생성·동기화합니다.
+
+```sh
+pnpm --filter @bud-design/icons generate:icons
+```
+
+3. 필요 시 `examples/Icons/index.ts`에 새로 추가된 아이콘의 용도 주석을 보강한 뒤, 웹 앱에서 `pnpm bud add Icons --overwrite`로 반영합니다.
+
 ## 사용
 
 ```tsx
@@ -23,6 +36,3 @@ import { CloseIcon, ErrorIcon } from '@/components/bud/Icons';
 
 <CloseIcon aria-hidden="true" focusable={false} />;
 ```
-
-- 단색 아이콘은 `currentColor`를 사용하므로 부모 요소의 `color`를 상속합니다.
-- 원본 SVG는 `svg/` 디렉토리에서, 설치용 re-export 템플릿은 `examples/Icons/index.ts`에서 관리합니다.

@@ -1,7 +1,8 @@
+// 이 파일은 scripts/generate-icons.mjs가 svg/에서 생성했습니다. 직접 수정하지 마세요.
 import { type SVGProps, useId } from 'react';
 
 export function KakaoIcon(props: SVGProps<SVGSVGElement>) {
-  const clipPathId = useId();
+  const svgId = useId();
 
   return (
     <svg
@@ -12,7 +13,7 @@ export function KakaoIcon(props: SVGProps<SVGSVGElement>) {
       viewBox="0 0 20 20"
       {...props}
     >
-      <g clipPath={`url(#${clipPathId})`}>
+      <g clipPath={`url(#${svgId})`}>
         <path
           fill="currentColor"
           fillRule="evenodd"
@@ -21,7 +22,7 @@ export function KakaoIcon(props: SVGProps<SVGSVGElement>) {
         />
       </g>
       <defs>
-        <clipPath id={clipPathId}>
+        <clipPath id={svgId}>
           <path fill="#fff" d="M0 0h20v20H0z" />
         </clipPath>
       </defs>
