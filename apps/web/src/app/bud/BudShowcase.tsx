@@ -12,6 +12,10 @@ import { color, text } from '@bud-design/tokens';
 import { PlusIcon } from '@bud-design/icons';
 import { IconButtonExamples } from './IconButtonExamples';
 import { TextButtonExamples, TextButtonStateTable } from './TextButtonExamples';
+import {
+  SocialLoginButtonExamples,
+  SocialLoginButtonStateTable,
+} from './SocialLoginButtonExamples';
 
 const FIGMA_ACTION_BUTTON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14655-1213';
@@ -19,6 +23,8 @@ const FIGMA_ICON_BUTTON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14669-1197';
 const FIGMA_TEXT_BUTTON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14868-609';
+const FIGMA_SOCIAL_LOGIN_BUTTON =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14868-763';
 
 const sizes: ActionButtonSize[] = ['s', 'm', 'l', 'xl', 'modal'];
 const variants: ActionButtonVariant[] = [
@@ -691,6 +697,7 @@ const nav = [
       { id: 'action-button', label: 'ActionButton' },
       { id: 'icon-button', label: 'IconButton' },
       { id: 'text-button', label: 'TextButton' },
+      { id: 'social-login-button', label: 'SocialLoginButton' },
     ],
   },
   { category: 'Select', items: [] },
@@ -845,6 +852,33 @@ export function BudShowcase() {
           </Section>
           <Section id='text-button-examples' title='사용 조합'>
             <TextButtonExamples />
+          </Section>
+        </article>
+
+        <article
+          id='social-login-button'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <h2 className={text.header.h3}>SocialLoginButton</h2>
+            <a
+              href={FIGMA_SOCIAL_LOGIN_BUTTON}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Social Login Button
+            </a>
+          </div>
+          <Section
+            id='social-login-button-states'
+            title='Service × State'
+            description='Hover에서도 브랜드 배경을 유지하고 눌림은 0.95 모션만 쓴다. Disabled는 ActionButton Primary 비활성 외형을 따른다.'
+          >
+            <SocialLoginButtonStateTable />
+          </Section>
+          <Section id='social-login-button-examples' title='사용 조합'>
+            <SocialLoginButtonExamples />
           </Section>
         </article>
 
