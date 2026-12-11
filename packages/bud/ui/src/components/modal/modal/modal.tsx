@@ -28,6 +28,7 @@ export function Modal({
   const hasDescription = showDescription && Boolean(description);
   const latestOnOpenChange = useRef(onOpenChange);
   const previousFocus = useRef<HTMLElement | null>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     latestOnOpenChange.current = onOpenChange;
@@ -46,11 +47,16 @@ export function Modal({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className={styles.overlay}>
+        <Dialog.Overlay ref={overlayRef} className={styles.overlay}>
           <Dialog.Content
             className={styles.panel}
             {...(!hasDescription && { 'aria-describedby': undefined })}
-            onInteractOutside={(event) => event.preventDefault()}
+            onPointerDownOutside={(event) => {
+              const isBackdrop = event.detail.originalEvent.target === overlayRef.current;
+              if (isAuto || !isBackdrop || !window.matchMedia(styles.mobile).matches) {
+                event.preventDefault();
+              }
+            }}
             onEscapeKeyDown={(event) => {
               if (isAuto) event.preventDefault();
             }}

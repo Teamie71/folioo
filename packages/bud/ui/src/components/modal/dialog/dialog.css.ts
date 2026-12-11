@@ -20,6 +20,12 @@ export const panel = style({
       width: '100%',
       maxHeight: panelHeight,
       overflow: 'hidden',
+      selectors: {
+        '&[data-scroll-panel]': {
+          overflowY: 'auto',
+          overscrollBehaviorY: 'contain',
+        },
+      },
       borderRadius: vars.radius['2xl'],
       backgroundColor: vars.color.bg.default,
       color: vars.color.text.default,
@@ -150,10 +156,40 @@ const traitsTitle = style({
   },
 });
 
+const profileTitle = style([
+  text.header.h4,
+  {
+    '@layer': {
+      [componentLayer]: {
+        '@media': {
+          [mobile]: {
+            paddingInlineEnd: vars.spacing['2xl'],
+          },
+        },
+      },
+    },
+  },
+]);
+
+const feedbackTitle = style([
+  text.header.h3,
+  {
+    '@layer': {
+      [componentLayer]: {
+        '@media': {
+          [mobile]: {
+            paddingInline: vars.spacing.xl,
+          },
+        },
+      },
+    },
+  },
+]);
+
 export const titles = {
-  profile: text.header.h4,
+  profile: profileTitle,
   'type-traits': traitsTitle,
-  'feedback-submitted': text.header.h3,
+  'feedback-submitted': feedbackTitle,
   'kakao-connect': text.header.h5,
 };
 
@@ -181,6 +217,10 @@ export const body = style({
       overscrollBehaviorY: 'contain',
       overflowWrap: 'anywhere',
       selectors: {
+        [`${panel}[data-scroll-panel] > &`]: {
+          flex: '0 0 auto',
+          overflowY: 'visible',
+        },
         '&:focus-visible': {
           outline: `2px solid ${vars.color.border.focus}`,
           outlineOffset: -2,

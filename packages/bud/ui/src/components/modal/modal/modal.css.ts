@@ -3,7 +3,7 @@ import { text, vars } from '@bud-design/tokens';
 import { componentLayer } from '../../../layers.css';
 
 const desktop = 'screen and (min-width: 48rem)';
-const mobile = 'screen and (width < 48rem)';
+export const mobile = 'screen and (width < 48rem)';
 const mobileTitle = vars.typography.body.body2.semibold;
 
 export const overlay = style({

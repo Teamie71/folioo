@@ -75,7 +75,24 @@ export function ActivityPreview({
           }
         }}
         onKeyDown={(event) => {
-          if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+          if (
+            event.defaultPrevented ||
+            event.nativeEvent.isComposing ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.shiftKey
+          ) {
+            return;
+          }
+
+          const target = event.target;
+          if (
+            target instanceof HTMLElement &&
+            (target.isContentEditable || target.closest('input, textarea, select'))
+          ) {
+            return;
+          }
 
           const action =
             event.key === 'ArrowLeft'

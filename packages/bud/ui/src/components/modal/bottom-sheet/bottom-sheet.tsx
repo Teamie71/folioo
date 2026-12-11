@@ -215,16 +215,18 @@ function SheetPanel(props: BottomSheetProps) {
             <p className={styles.preparingTitle}>
               {'경험 정리를 도와주는\nAI 에이전트를 준비 중이에요.'}
             </p>
-            <p className={styles.preparingDescription}>
-              경험 정리 과정에서 어렵거나 불편한 점이 있다면
-              <br />
-              <a className={styles.feedbackLink} href={props.feedbackHref ?? '/feedback'}>
-                피드백
-              </a>
-              을 통해 알려주세요.
-              <br />
-              보내주신 의견을 바탕으로 더 나은 서비스를 만들겠습니다.
-            </p>
+            {props.feedbackHref && (
+              <p className={styles.preparingDescription}>
+                경험 정리 과정에서 어렵거나 불편한 점이 있다면
+                <br />
+                <a className={styles.feedbackLink} href={props.feedbackHref}>
+                  피드백
+                </a>
+                을 통해 알려주세요.
+                <br />
+                보내주신 의견을 바탕으로 더 나은 서비스를 만들겠습니다.
+              </p>
+            )}
           </div>
         </div>
       )}
