@@ -97,10 +97,12 @@ function sliceArtboard(file, defs, name) {
       if (object.type !== 'KeyFrameDouble') fail(`${object.type} 키프레임은 아직 지원하지 않는다`);
       current.keyed.at(-1).properties.at(-1).frames.push(withDefaults(defs, object));
     } else if (object.type === 'DataBindContext') {
-      // 바로 앞 객체의 속성을 뷰 모델 속성에 묶는다.
+      const { flags, propertyKey, sourcePathIds } = withDefaults(defs, object);
+      // SVG 색 Props는 뷰 모델에서 도형으로 전달되는 기본 단방향 바인딩을 표현한다.
+      if (flags !== 0) fail(`${name}의 색 바인딩은 flags=0만 지원한다 (flags=${flags})`);
       bindings.set(components.length - 1, {
-        propertyKey: object.props.propertyKey,
-        path: [...object.props.sourcePathIds],
+        propertyKey,
+        path: [...sourcePathIds],
       });
     } else if (object.type.startsWith('DataBind') || object.type.startsWith('Bindable')) {
       fail(`${object.type} 데이터 바인딩은 아직 지원하지 않는다`);
@@ -427,6 +429,13 @@ function generate(target, defs) {
     if (specA.type !== INTERPOLATION.cubic) return true;
     return specA.points.every((value, i) => value === specB.points[i]);
   };
+  const checkBoundedEasing = (frame, what) => {
+    const spec = easingSpec(frame);
+    if (spec.type !== INTERPOLATION.cubic) return;
+    const [, y1, , y2] = spec.points;
+    if (![y1, y2].every((value) => value >= 0 && value <= 1))
+      fail(`${what} easing은 0~1 범위를 벗어나는 보간을 지원하지 않는다`);
+  };
   const percent = (animation, frame) => `${round((frame / animation.duration) * 100, 4)}%`;
   const checkFrames = (frames, what, animation) => {
     if (frames[0].frame !== 0 || frames.at(-1).frame !== animation.duration) {
@@ -610,7 +619,8 @@ function generate(target, defs) {
       const startFrames = movingTrack(spinKeys, trimIndex, TRIM_START_KEY);
       const endFrames = movingTrack(spinKeys, trimIndex, TRIM_END_KEY);
       const dash = (start, end) => {
-        if (end < start) fail('트림 end가 start보다 작은 경우는 아직 지원하지 않는다');
+        if (!(start >= 0 && start <= end && end <= 1))
+          fail(`트림은 0 ≤ start ≤ end ≤ 1이어야 한다 (start=${start}, end=${end})`);
         // 보이는 구간: start ~ end. 간격을 전체 길이보다 길게 둬서 한 번만 그린다.
         return `strokeDasharray: '${round((end - start) * PATH_LENGTH, 5)} ${PATH_LENGTH * 2}', strokeDashoffset: '${round(-start * PATH_LENGTH, 5)}'`;
       };
@@ -630,6 +640,8 @@ function generate(target, defs) {
           // 대시 길이(end - start)와 위치(start)를 한 easing으로 옮기려면 두 값의 키프레임 시점과 easing이 같아야 한다.
           fail('트림 start와 end의 키프레임 시점·easing이 같아야 CSS 대시로 그대로 옮길 수 있다');
         }
+        // 같은 0~1 진행률로 보간하면 구간 전체에서 start와 end의 범위와 순서가 유지된다.
+        for (const frame of startFrames.slice(0, -1)) checkBoundedEasing(frame, '트림');
         addAnimatedStyle(className, pose, {
           spin: [{ frames: startFrames, decl: (f, i) => dash(f.value, endFrames[i].value) }],
         });
@@ -730,11 +742,7 @@ function generate(target, defs) {
       )
         fail('그라데이션 키프레임 시점은 CSS에서 중복 없이 증가해야 한다');
       if (frame.interpolationType === INTERPOLATION.hold) continue;
-      if (frame.interpolationType === INTERPOLATION.cubic) {
-        const { y1, y2 } = components[frame.interpolatorId].props;
-        if (![y1, y2].every((value) => value >= 0 && value <= 1))
-          fail('그라데이션 easing은 0~1 범위를 벗어나는 보간을 지원하지 않는다');
-      }
+      checkBoundedEasing(frame, '그라데이션');
       // 시작점이 함께 움직여도 (끝점 - 시작점)은 같은 비율로 두 벡터 사이를 움직인다.
       minLength = Math.min(minLength, distanceToSegment(samples[i].vector, samples[i + 1].vector));
     }
