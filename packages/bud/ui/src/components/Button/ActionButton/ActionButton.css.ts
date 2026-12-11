@@ -93,9 +93,11 @@ export const size = styleVariants({
   s: {
     '@layer': {
       [componentLayer]: {
-        padding: insetPadding(vars.spacing['2xs'], vars.spacing.sm),
+        // Figma: 좌우 sm (12) · 상하 xs (8)
+        padding: insetPadding(vars.spacing.xs, vars.spacing.sm),
         borderRadius: vars.radius.full,
-        gap: vars.spacing['2xs'],
+        // Figma 컴포넌트: 아이콘·라벨 간격 spacing-xs (8)
+        gap: vars.spacing.xs,
         ...typography(vars.typography.caption.caption1.regular),
       },
     },
@@ -105,7 +107,8 @@ export const size = styleVariants({
       [componentLayer]: {
         padding: insetPadding(vars.spacing.xs, vars.spacing.sm),
         borderRadius: vars.radius.sm,
-        gap: vars.spacing.xs,
+        // Figma: 아이콘 spacing-lg (20) · 간격 spacing-2xs (4)
+        gap: vars.spacing['2xs'],
         ...typography(vars.typography.body.body2.regular),
       },
     },
@@ -134,7 +137,8 @@ export const size = styleVariants({
   modal: {
     '@layer': {
       [componentLayer]: {
-        padding: insetPadding(vars.spacing.xs, vars.spacing.sm),
+        // Figma: 좌우 md (16) · 상하 xs (8)
+        padding: insetPadding(vars.spacing.xs, vars.spacing.md),
         borderRadius: vars.radius.md,
         gap: vars.spacing.xs,
         ...typography(vars.typography.body.body2.regular),
@@ -284,7 +288,7 @@ export const icon = style({
 export const iconSize = styleVariants({
   // S의 방향 아이콘은 기존 SVG 크기를 그대로 쓴다.
   s: {},
-  m: { '@layer': { [componentLayer]: { width: vars.spacing.xl, height: vars.spacing.xl } } },
+  m: { '@layer': { [componentLayer]: { width: vars.spacing.lg, height: vars.spacing.lg } } },
   l: { '@layer': { [componentLayer]: { width: vars.spacing.xl, height: vars.spacing.xl } } },
   xl: { '@layer': { [componentLayer]: { width: vars.spacing.xl, height: vars.spacing.xl } } },
   modal: { '@layer': { [componentLayer]: { width: vars.spacing.xl, height: vars.spacing.xl } } },
