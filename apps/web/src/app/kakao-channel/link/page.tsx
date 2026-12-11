@@ -1,4 +1,4 @@
-import { KakaoIcon } from '@/components/icons';
+import { KakaoIcon } from '@/components/bud/Icons';
 import { Icon } from '@/components/ui/icon';
 import { color, text, vars } from '@bud-design/tokens';
 

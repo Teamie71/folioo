@@ -2,7 +2,6 @@
   "name": "@folioo/web",
   "private": true,
   "scripts": {
-    "generate:icons": "node scripts/generate-icons.mjs",
     "dev": "next dev --webpack",
     "build": "next build --webpack",
     "start": "next start",
@@ -10,6 +9,7 @@
     "check-types": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@bud-design/icons": "workspace:*",
     "@bud-design/tokens": "workspace:*",
     "@bud-design/ui": "workspace:*",
     "@hookform/resolvers": "6.0.0",
@@ -24,7 +24,6 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@svgr/cli": "8.1.0",
     "@tailwindcss/postcss": "4.3.3",
     "@types/node": "24.19.2",
     "@types/react": "^19.3.0",

@@ -1,6 +1,6 @@
 import { color, text, vars } from '@bud-design/tokens';
 
-import { MainLogoSymbolIcon } from '@/components/icons';
+import { MainLogoSymbolIcon } from '@/components/bud/Icons';
 import { Icon } from '@/components/ui/icon';
 
 export default function NotFoundClient() {

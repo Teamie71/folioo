@@ -1,4 +1,4 @@
-import { LoadingSpinnerIcon } from '@/components/icons';
+import { LoadingSpinnerIcon } from '@/components/bud/Icons';
 import { Icon } from '@/components/ui/icon';
 import { text, vars } from '@bud-design/tokens';
 import * as motion from 'framer-motion/client';
