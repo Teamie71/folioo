@@ -63,10 +63,13 @@ function transformSvgComponent(rawCode, componentName) {
     idDecls.push(`  const ${varName} = useId();`);
 
     const idAttrPattern = new RegExp(`id=(["'])${escapeRegExp(svgId)}\\1`, 'g');
-    const urlRefPattern = new RegExp(`(["'])url\\(#${escapeRegExp(svgId)}\\)\\1`, 'g');
+    // JSX 속성(fill="url(#id)")은 중괄호 포함, style 객체 값(fill: "url(#id)")은 템플릿 리터럴만 치환
+    const jsxUrlRefPattern = new RegExp(`=(["'])url\\(#${escapeRegExp(svgId)}\\)\\1`, 'g');
+    const exprUrlRefPattern = new RegExp(`(["'])url\\(#${escapeRegExp(svgId)}\\)\\1`, 'g');
     code = code
       .replace(idAttrPattern, `id={${varName}}`)
-      .replace(urlRefPattern, `{\`url(#\${${varName}})\`}`);
+      .replace(jsxUrlRefPattern, `={\`url(#\${${varName}})\`}`)
+      .replace(exprUrlRefPattern, `\`url(#\${${varName}})\``);
   });
 
   // SVGR의 default export 화살표 함수를 PascalCase named function export로 변환
@@ -156,23 +159,30 @@ try {
     iconNames.push(componentName);
   }
 
+  // 임시 아이콘 파일을 먼저 포맷·검증해 실패 시 기존 src/icons·index.ts가 깨지지 않도록 보장
+  execFileSync(process.execPath, [prettierPath, '--config', prettierConfig, '--write', tempDir], {
+    cwd: repoRoot,
+    stdio: 'inherit',
+  });
+
   const indexContent = [
     GENERATED_HEADER.trimEnd(),
     ...iconNames.map((name) => `export { ${name} } from './icons/${name}';`),
     '',
   ].join('\n');
 
+  rmSync(iconsDir, { recursive: true, force: true });
+  renameSync(tempDir, iconsDir);
+
   writeFileSync(indexFile, indexContent);
   syncExamplesFile(iconNames);
 
   execFileSync(
     process.execPath,
-    [prettierPath, '--config', prettierConfig, '--write', tempDir, indexFile, exampleFile],
+    [prettierPath, '--config', prettierConfig, '--write', indexFile, exampleFile],
     { cwd: repoRoot, stdio: 'inherit' },
   );
 
-  rmSync(iconsDir, { recursive: true, force: true });
-  renameSync(tempDir, iconsDir);
   console.log(`Generated ${iconNames.length} icons in @bud-design/icons.`);
 } finally {
   rmSync(tempDir, { recursive: true, force: true });

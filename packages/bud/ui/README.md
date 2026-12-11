@@ -37,7 +37,7 @@ pnpm bud add Icons
 pnpm bud add Icons --overwrite
 ```
 
-외부 프로젝트는 공개된 `@bud-design/tokens`와 `@bud-design/ui` 패키지를 설치한 뒤 각각의 `style.css`를 앱 진입점에서 순서대로 불러온다. 프로젝트 루트에서 `pnpm exec bud-design add Modal`을 실행하면 `src/` 디렉토리 유무에 따라 `src/components/bud/Modal/Modal.tsx` 또는 `components/bud/Modal/Modal.tsx`에 추가한다.
+외부 프로젝트는 공개된 `@bud-design/tokens`와 `@bud-design/ui` 패키지를 설치한 뒤 각각의 `style.css`를 앱 진입점에서 순서대로 불러온다. 프로젝트 루트에서 `pnpm exec bud-design add Modal`을 실행하면 `src/` 디렉토리 유무에 따라 `src/components/bud/Modal/Modal.tsx` 또는 `components/bud/Modal/Modal.tsx`에 추가한다. `bud-design add Icons`로 아이콘 진입점을 설치할 때는 소비 프로젝트에서 `@bud-design/icons`를 직접 import하므로 `pnpm add @bud-design/icons`도 함께 설치해야 한다.
 
 UI를 릴리스할 때는 대응하는 토큰 버전의 배포를 확인하고 `pnpm publish`를 사용한다. pnpm은 workspace 의존성을 배포 버전 범위로 변환한다. 패키지에는 실행 코드, 예제 목록, 원본 TSX가 함께 포함된다.
 

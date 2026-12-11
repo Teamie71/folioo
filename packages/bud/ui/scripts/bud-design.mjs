@@ -28,6 +28,21 @@ function readTemplate(file) {
   return readFileSync(new URL(`../examples/${file}`, import.meta.url));
 }
 
+function hasDirectDependency(pkgName) {
+  if (!existsSync('package.json')) return true;
+  try {
+    const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+    if (pkg.name === pkgName) return true;
+    return Boolean(
+      pkg.dependencies?.[pkgName] ||
+      pkg.devDependencies?.[pkgName] ||
+      pkg.peerDependencies?.[pkgName],
+    );
+  } catch {
+    return true;
+  }
+}
+
 function addExample(exampleName, { overwrite = false } = {}) {
   const registry = JSON.parse(readFileSync(new URL('../registry.json', import.meta.url), 'utf8'));
 
@@ -78,6 +93,12 @@ function addExample(exampleName, { overwrite = false } = {}) {
       if (error.code !== 'EEXIST') throw error;
       console.log(`Kept existing file ${file.path} (pass --overwrite to replace)`);
     }
+  }
+
+  if (exampleName === 'Icons' && !hasDirectDependency('@bud-design/icons')) {
+    console.warn(
+      'Note: "@bud-design/icons" is not declared in package.json. Run "pnpm add @bud-design/icons" so imports in Icons/index.ts resolve.',
+    );
   }
 }
 
