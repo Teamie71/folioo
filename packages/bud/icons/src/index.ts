@@ -2,7 +2,9 @@
 export { ActivityPreviewArrowIcon } from './icons/ActivityPreviewArrowIcon';
 export { ChatAttachmentIcon } from './icons/ChatAttachmentIcon';
 export { ChatSendArrowIcon } from './icons/ChatSendArrowIcon';
+export { CheckIcon } from './icons/CheckIcon';
 export { ChevronLeftIcon } from './icons/ChevronLeftIcon';
+export { ChevronRightIcon } from './icons/ChevronRightIcon';
 export { CloseIcon } from './icons/CloseIcon';
 export { CorrectionPortfolioIcon } from './icons/CorrectionPortfolioIcon';
 export { ErrorIcon } from './icons/ErrorIcon';
@@ -14,6 +16,7 @@ export { MainLogoSymbolIcon } from './icons/MainLogoSymbolIcon';
 export { NaverIcon } from './icons/NaverIcon';
 export { PlusIcon } from './icons/PlusIcon';
 export { RedoIcon } from './icons/RedoIcon';
+export { ReplayIcon } from './icons/ReplayIcon';
 export { RewardCheckIcon } from './icons/RewardCheckIcon';
 export { ShareIcon } from './icons/ShareIcon';
 export { SidebarPanelIcon } from './icons/SidebarPanelIcon';
