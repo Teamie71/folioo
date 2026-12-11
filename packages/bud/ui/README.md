@@ -10,14 +10,15 @@ BUD는 Folioo에서 시작한 독립 디자인 시스템이다. UI 패키지는 
 
 스타일과 캡처 대조 기준은 [웹 UI 구현 가이드](../../../apps/web/docs/ui-implementation.md)를, 토큰 사용은 [BUD 토큰 README](../tokens/README.md)를 따른다.
 
-## 상황별 사용 예제
+## 컴포넌트 설치 파일 (`bud add`)
 
-컴포넌트 제작자는 실제 화면에서 반복되는 사용 방식과 같은 카테고리의 조합을 실행 가능한 TSX 예제로 제공한다. 예를 들어 PDF 텍스트 추출 예제는 파일 선택, 추출 확인, 진행 안내, 실패 후 재시도를 연결하고, 제품 화면이 실제 추출 요청을 전달할 위치를 코드에 보여준다.
+`@bud-design/ui`는 공용 컴포넌트의 실제 구현과 스타일(vanilla-extract)을 패키지 내부에서 단일 소스로 관리한다. 사용하는 프로젝트에서는 필요한 컴포넌트만 CLI로 설치해 `src/components/bud/<카테고리>/<컴포넌트>.tsx`(루트에 `src/`가 없는 프로젝트는 `components/bud/...`) 경로로 import해 사용한다.
 
-- 예제는 `@bud-design/ui`에서 공개 컴포넌트를 import한다. 어떤 Props와 자식 요소를 선택하는지, 상태와 콜백을 어떻게 연결하는지 코드로 보여준다.
-- 파일 머리말에 적용 상황, Figma 링크, 호환되는 패키지 버전을 적는다. 화면의 데이터나 API 요청은 호출부에서 전달할 수 있게 한다.
-- 원본 TSX는 패키지의 `examples/<카테고리>/`에 두고, [`registry.json`](./registry.json)에 예제 이름과 원본 경로 목록을 등록한다. 조합 예제는 여러 TSX 경로를 같은 항목에 적으면 각 파일이 해당 카테고리에 설치된다.
-- 카테고리 디렉토리는 `Alert`, `Button`, `Card`, `Content`, `Files`, `Modal`, `Navigation`, `Select`, `TextField`를 사용한다.
+- 설치 파일은 `@bud-design/ui`의 컴포넌트와 공개 Props 타입을 그대로 re-export하며, 파일 상단 JSDoc에 사용 가능한 Props 값과 대표 사용 조합(`@example`)을 정리한다.
+- 스타일·토큰·공통 동작 수정은 사용 프로젝트에서 설치 파일을 직접 고치지 않고 BUD 패키지에서 수정·배포해 반영한다.
+- 원본 TSX는 패키지의 `examples/<카테고리>/`에 두고, [`registry.json`](./registry.json)에 컴포넌트 이름과 원본 경로 목록을 모두 PascalCase로 등록한다.
+- 카테고리 디렉토리는 `Alert`, `Button`, `Card`, `Content`, `Files`, `Icons`, `Modal`, `Navigation`, `Select`, `TextField`를 사용한다.
+- 아이콘은 개별 설치 대신 `bud add Icons` 한 번으로 `@bud-design/icons` 전체를 용도 주석과 함께 `src/components/bud/Icons/index.ts`에 설치한다. 아이콘 목록이 갱신되면 `--overwrite` 옵션으로 동기화한다.
 
 ## 빌드 및 사용
 
@@ -27,13 +28,16 @@ BUD는 Folioo에서 시작한 독립 디자인 시스템이다. UI 패키지는 
 mise exec -- pnpm --filter @bud-design/ui... build
 ```
 
-Folioo 웹에는 패키지가 workspace로 연결되며 토큰과 UI의 스타일시트는 [전역 CSS](../../../apps/web/src/styles/globals.css)에서 불러온다. 예를 들어 `registry.json`에 `"file-picker": ["Files/file-picker.tsx"]`를 등록하면 저장소 루트에서 아래 명령으로 `apps/web/components/bud/Files/file-picker.tsx`를 추가할 수 있다. 이미 그 경로에 파일이 있으면 기존 파일을 유지한다.
+Folioo 웹에는 패키지가 workspace로 연결되며 토큰과 UI의 스타일시트는 [전역 CSS](../../../apps/web/src/styles/globals.css)에서 불러온다. 예를 들어 `registry.json`에 `"Modal": ["Modal/Modal.tsx"]`를 등록하면 저장소 루트에서 아래 명령으로 `apps/web/src/components/bud/Modal/Modal.tsx`를 추가할 수 있다. 이미 그 경로에 파일이 있으면 기존 파일을 유지한다.
 
 ```sh
-pnpm bud add file-picker
+pnpm bud add Modal
+pnpm bud add Icons
+# 이미 설치된 파일을 최신 템플릿으로 덮어쓸 때
+pnpm bud add Icons --overwrite
 ```
 
-외부 프로젝트는 공개된 `@bud-design/tokens`와 `@bud-design/ui` 패키지를 설치한 뒤 각각의 `style.css`를 앱 진입점에서 순서대로 불러온다. 프로젝트 루트에서 `pnpm exec bud-design add file-picker`를 실행하면 설치한 패키지 버전에 포함된 TSX를 `components/bud/Files/`에 추가한다.
+외부 프로젝트는 공개된 `@bud-design/tokens`와 `@bud-design/ui` 패키지를 설치한 뒤 각각의 `style.css`를 앱 진입점에서 순서대로 불러온다. 프로젝트 루트에서 `pnpm exec bud-design add Modal`을 실행하면 `src/` 디렉토리 유무에 따라 `src/components/bud/Modal/Modal.tsx` 또는 `components/bud/Modal/Modal.tsx`에 추가한다.
 
 UI를 릴리스할 때는 대응하는 토큰 버전의 배포를 확인하고 `pnpm publish`를 사용한다. pnpm은 workspace 의존성을 배포 버전 범위로 변환한다. 패키지에는 실행 코드, 예제 목록, 원본 TSX가 함께 포함된다.
 

@@ -1,1 +1,8 @@
-{}
+{
+  "ActivityPreview": ["Modal/ActivityPreview.tsx"],
+  "BottomSheet": ["Modal/BottomSheet.tsx"],
+  "ConfirmModal": ["Modal/ConfirmModal.tsx"],
+  "Dialog": ["Modal/Dialog.tsx"],
+  "Icons": ["Icons/index.ts"],
+  "Modal": ["Modal/Modal.tsx"]
+}
