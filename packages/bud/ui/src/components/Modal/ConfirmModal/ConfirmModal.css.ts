@@ -110,65 +110,16 @@ export const actions = style({
   },
 });
 
-export const button = style({
+export const actionButton = style({
   '@layer': {
     [componentLayer]: {
-      boxSizing: 'border-box',
       minWidth: 'min(100%, 6.75rem)',
       maxWidth: '100%',
-      paddingBlock: `calc(${vars.spacing.xs} - 1px)`,
-      paddingInline: vars.spacing.sm,
-      border: `1px solid ${vars.color.border.placeholder}`,
-      borderRadius: vars.radius.md,
-      backgroundColor: vars.color.bg.default,
-      color: vars.color.text.default,
-      fontFamily: 'inherit',
-      fontSize: vars.typography.body.body2.regular.size,
-      fontWeight: vars.typography.body.body2.regular.weight,
-      lineHeight: vars.typography.body.body2.regular.lineHeight,
-      letterSpacing: vars.typography.body.body2.regular.letterSpacing,
+      whiteSpace: 'normal',
       overflowWrap: 'anywhere',
-      cursor: 'pointer',
-      selectors: {
-        '&:hover:not(:disabled)': {
-          backgroundColor: vars.color.bg.hover,
-        },
-        '&:focus-visible': {
-          outline: `2px solid ${vars.color.border.focus}`,
-          outlineOffset: 2,
-        },
-        '&:disabled': {
-          backgroundColor: vars.color.bg.unactive,
-          borderColor: 'transparent',
-          color: vars.color.text.inverse,
-          cursor: 'not-allowed',
-        },
-        '&[data-pending="true"]': {
-          fontWeight: vars.typography.body.body2.semibold.weight,
-        },
-      },
     },
   },
 });
-
-export const primaryButton = style([
-  button,
-  {
-    '@layer': {
-      [componentLayer]: {
-        borderColor: vars.color.border.primary,
-        backgroundColor: vars.color.bg.primary,
-        color: vars.color.text.inverse,
-        fontWeight: vars.typography.body.body2.semibold.weight,
-        selectors: {
-          '&:hover:not(:disabled)': {
-            backgroundColor: vars.color.bg.primaryHover,
-          },
-        },
-      },
-    },
-  },
-]);
 
 export const closeButton = style({
   '@layer': {

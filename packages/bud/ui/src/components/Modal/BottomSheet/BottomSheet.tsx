@@ -7,6 +7,7 @@ import {
 import * as Dialog from '@radix-ui/react-dialog';
 import { type CSSProperties, type PointerEvent, useRef, useState } from 'react';
 
+import { ActionButton } from '../../Button';
 import * as styles from './BottomSheet.css';
 
 export type BottomSheetHeight = 'initial' | 'expanded';
@@ -256,8 +257,16 @@ function RewardContent({
       </div>
 
       <div className={styles.rewardFooter}>
-        <Dialog.Close type="button" className={styles.rewardAction} onClick={onAction}>
-          {label}
+        <Dialog.Close asChild>
+          <ActionButton
+            size="l"
+            variant="primary"
+            width="fill"
+            className={styles.rewardAction}
+            onClick={onAction}
+          >
+            {label}
+          </ActionButton>
         </Dialog.Close>
       </div>
     </>

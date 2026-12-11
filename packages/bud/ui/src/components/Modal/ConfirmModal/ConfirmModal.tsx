@@ -2,6 +2,7 @@ import { CloseIcon, ErrorIcon } from '@bud-design/icons';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useRef, useState } from 'react';
 
+import { ActionButton } from '../../Button';
 import {
   close as closeStyle,
   description as descriptionStyle,
@@ -120,25 +121,27 @@ export function ConfirmModal({
                 </p>
               )}
               <div className={styles.actions}>
-                <Dialog.Close
-                  type="button"
-                  className={styles.button}
-                  disabled={isDismissLocked}
-                  onClick={onCancel}
-                >
-                  {cancelLabel}
+                <Dialog.Close asChild>
+                  <ActionButton
+                    size="modal"
+                    variant="neutralOutline"
+                    className={styles.actionButton}
+                    disabled={isDismissLocked}
+                    onClick={onCancel}
+                  >
+                    {cancelLabel}
+                  </ActionButton>
                 </Dialog.Close>
-                <button
-                  type="button"
-                  className={
-                    confirmButtonColor === 'primary' ? styles.primaryButton : styles.button
-                  }
+                <ActionButton
+                  size="modal"
+                  variant={confirmButtonColor === 'primary' ? 'primary' : 'neutralOutline'}
+                  className={styles.actionButton}
                   data-pending={isPending || undefined}
-                  disabled={isPending}
+                  loading={isPending}
                   onClick={handleConfirm}
                 >
                   {confirmLabel}
-                </button>
+                </ActionButton>
               </div>
             </div>
 
