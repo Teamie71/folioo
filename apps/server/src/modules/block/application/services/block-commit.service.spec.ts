@@ -341,7 +341,7 @@ describe('BlockCommitService 활동 단위 작업 (FO-234)', () => {
 
         expect(fake.childrenOf('1')).toEqual(['2:결제 개선', '5:다른 활동']);
         expect(result.updatedBlocksPreviousContent).toEqual({ '2': '커머스 리뉴얼' });
-        expect(result.applied[0]).toMatchObject({ block_id: '2', path: '결제 개선' });
+        expect(result.applied[0]).toMatchObject({ block_id: '2', path: '프로젝트 > 결제 개선' });
         expect(result.experienceId).toBe('2');
     });
 
@@ -420,7 +420,7 @@ describe('BlockCommitService 활동 단위 작업 (FO-234)', () => {
             level: 3,
             kind: BlockKind.CONTENT,
         });
-        expect(result.applied[0].path).toBe('커머스 리뉴얼');
+        expect(result.applied[0].path).toBe('프로젝트 > 커머스 리뉴얼 > 리더십');
     });
 
     it('1.2 사용자 카테고리 이름이 비어 있으면 repair', async () => {
@@ -529,6 +529,42 @@ describe('BlockCommitService 활동 단위 작업 (FO-234)', () => {
                 recovery: 'repair',
             })
         );
+    });
+
+    it('applied.path: 새 형식은 그룹부터 대상 자신까지(삭제는 삭제 전 경로), 예전 형식은 활동부터 부모까지', async () => {
+        const items = [
+            {
+                item_id: 'it_1',
+                action: CommitItemAction.ADD,
+                parent_id: '40',
+                content: '새 내용',
+            },
+            {
+                item_id: 'it_2',
+                action: CommitItemAction.DELETE,
+                target_id: '42',
+                explicit_request: explicit,
+            },
+        ];
+
+        const modern = setup();
+        const modernResult = await modern.commitService.execute(
+            1,
+            items,
+            modern.fake.snapshot(),
+            NEW
+        );
+        expect(modernResult.applied.map((item) => item.path)).toEqual([
+            '프로젝트 > 커머스 리뉴얼 > 협업 경험 > 새 내용',
+            '프로젝트 > 커머스 리뉴얼 > 협업 경험 > 회의 정리 > 회의록',
+        ]);
+
+        const legacy = setup();
+        const legacyResult = await legacy.commitService.execute(1, items, legacy.fake.snapshot());
+        expect(legacyResult.applied.map((item) => item.path)).toEqual([
+            '커머스 리뉴얼 > 협업 경험',
+            '커머스 리뉴얼 > 협업 경험 > 회의 정리',
+        ]);
     });
 
     it('1.3 사용자 카테고리 이름은 바꾸고, 기본 카테고리 이름 변경은 stop', async () => {
@@ -669,7 +705,7 @@ describe('BlockCommitService 활동 단위 작업 (FO-234)', () => {
 
         expect(fake.childrenOf('3')).toEqual(['10:A', '41:회의 정리', '11:B', '12:C']);
         expect(levels()).toMatchObject({ '41': '3/4', '42': '41/5' });
-        expect(result.applied[0].path).toBe('커머스 리뉴얼 > 담당업무');
+        expect(result.applied[0].path).toBe('프로젝트 > 커머스 리뉴얼 > 담당업무 > 회의 정리');
         expect(result.movedBlocks).toEqual({
             moves: [{ id: '41', fromParentId: '40', fromLevel: 4 }],
             siblingOrderByParentId: { '40': ['41'], '3': ['10', '11', '12'] },

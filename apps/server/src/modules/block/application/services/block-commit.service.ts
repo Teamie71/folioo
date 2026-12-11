@@ -147,8 +147,8 @@ export class BlockCommitService {
             }
             case CommitItemAction.DELETE: {
                 const target = this.resolveTarget(state, item);
-                // 삭제하면 blockById에서 빠지므로 경로는 먼저 만든다.
-                const path = this.buildPath(target, state.blockById);
+                // 삭제하면 blockById에서 빠지므로 경로(삭제 전 경로)는 먼저 만든다.
+                const path = this.appliedPath(state, target);
                 this.applyDelete(state, item, target);
                 state.applied.push(
                     CommitAppliedItemResDTO.of(item.item_id, item.action, target.id, path)
@@ -170,9 +170,18 @@ export class BlockCommitService {
                 item.item_id,
                 item.action,
                 block.id,
-                this.buildPath(block, state.blockById)
+                this.appliedPath(state, block)
             )
         );
+    }
+
+    // applied[].path. 새 형식 요청(활동 버전 포함)은 스펙 1.1~1.5대로 그룹부터 대상 블록 자신까지,
+    // 예전 형식은 지금 AI가 쓰는 형식(활동부터 부모까지)을 유지한다.
+    // 모든 AI 요청이 새 형식으로 바뀌면 이 분기와 buildLegacyPath를 지운다.
+    private appliedPath(state: CommitState, block: Block): string {
+        return state.options.activityId !== null
+            ? this.buildPath(block, state.blockById)
+            : this.buildLegacyPath(block, state.blockById);
     }
 
     private assertTopologicalOrder(items: CommitItemReqDTO[]): void {
@@ -743,7 +752,22 @@ export class BlockCommitService {
     }
 
     // 블록이 놓인 위치(활동부터 부모까지). 활동 자체는 활동명을 돌려준다.
+    // 그룹부터 대상 블록 자신까지. 이름이 없는 단계(미분류 루트 등)는 건너뛴다.
     private buildPath(block: Block, blockById: Map<string, Block>): string {
+        const segments: string[] = [];
+        let current: Block | undefined = block;
+        while (current) {
+            const label = this.labelOf(current);
+            if (label) {
+                segments.unshift(label);
+            }
+            current = current.parentId ? blockById.get(current.parentId) : undefined;
+        }
+        return segments.join(' > ');
+    }
+
+    // 예전 형식 요청의 경로: 활동부터 부모까지(활동 자신이면 활동 이름).
+    private buildLegacyPath(block: Block, blockById: Map<string, Block>): string {
         if (block.level === EXPERIENCE_LEVEL) {
             return this.labelOf(block);
         }

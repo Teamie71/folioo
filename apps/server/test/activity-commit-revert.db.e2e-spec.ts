@@ -259,6 +259,7 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
             staleMapVersion
         );
 
+        expect(result.applied[0].path).toBe('새로운 그룹 1 > 활동 A > A 카테고리');
         expect(result.previous_version).toBe(staleMapVersion + 1);
         expect(result.activity_version).toBe(result.previous_activity_version! + 1);
     });
