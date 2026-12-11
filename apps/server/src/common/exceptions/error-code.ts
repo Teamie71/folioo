@@ -204,6 +204,14 @@ export const ErrorMap: Record<ErrorCode, ErrorDetail> = {
         message: '이미 사용된 요청 ID이며 내용이 일치하지 않습니다.',
         statusCode: HttpStatus.CONFLICT,
     },
+    [ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT]: {
+        message: '작업을 시작한 뒤 해당 활동이 변경되었습니다. 최신 상태를 다시 불러와 주세요.',
+        statusCode: HttpStatus.CONFLICT,
+    },
+    [ErrorCode.EXPERIENCE_MAP_ACTIVITY_NOT_FOUND]: {
+        message: '대상 활동이 없습니다. 삭제되었거나 다른 사용자의 활동입니다.',
+        statusCode: HttpStatus.NOT_FOUND,
+    },
     [ErrorCode.EXPERIENCE_MAP_REVERT_EXPIRED]: {
         message: '되돌릴 수 없는 요청입니다. 최신 기록이 아니거나 유효 시간이 지났습니다.',
         statusCode: HttpStatus.GONE,
@@ -218,6 +226,14 @@ export const ErrorMap: Record<ErrorCode, ErrorDetail> = {
     },
     [ErrorCode.EXPERIENCE_MAP_UNKNOWN_SLOT_ID]: {
         message: '템플릿 카탈로그에 존재하지 않는 slotId입니다.',
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+    },
+    [ErrorCode.EXPERIENCE_MAP_PROTECTED_CATEGORY]: {
+        message: '기본 카테고리는 이름을 바꾸거나 삭제할 수 없습니다.',
+        statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
+    },
+    [ErrorCode.EXPERIENCE_MAP_EXPLICIT_REQUEST_REQUIRED]: {
+        message: '사용자의 명시적 요청을 확인할 수 없습니다.',
         statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
     },
     [ErrorCode.ATTACHMENT_NOT_FOUND]: {

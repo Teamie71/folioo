@@ -119,8 +119,22 @@ export class ExperienceMetaResDTO {
     @ApiProperty({ type: Number, required: false, nullable: true })
     experienceId: number | null;
 
-    static from(experienceMeta: ExperienceMeta): ExperienceMetaResDTO {
+    @ApiProperty({
+        type: String,
+        nullable: true,
+        example: '550e8400-e29b-41d4-a716-446655440000',
+        description:
+            '이 활동에서 지금 되돌릴 수 있는 AI 작업의 request_id. 활동의 최신 AI 작업이 아니거나, ' +
+            '24시간이 지났거나, 이후 이 활동이 바뀌었으면 null. 다른 활동의 변경과는 무관하다.',
+    })
+    revertibleRequestId: string | null;
+
+    static from(
+        experienceMeta: ExperienceMeta,
+        revertibleRequestId: string | null = null
+    ): ExperienceMetaResDTO {
         const dto = new ExperienceMetaResDTO();
+        dto.revertibleRequestId = revertibleRequestId;
         dto.activityVersion = experienceMeta.activityVersion;
         dto.contributionRate = experienceMeta.contributionRate;
         dto.sourceType = experienceMeta.sourceType;
@@ -159,7 +173,11 @@ export class BlockResDTO {
     @ApiProperty({ type: () => [BlockResDTO] })
     children: BlockResDTO[];
 
-    static fromEntity(block: Block, experienceMeta?: ExperienceMeta): BlockResDTO {
+    static fromEntity(
+        block: Block,
+        experienceMeta?: ExperienceMeta,
+        revertibleRequestId: string | null = null
+    ): BlockResDTO {
         const dto = new BlockResDTO();
         dto.id = block.id;
         dto.parentId = block.parentId;
@@ -170,7 +188,9 @@ export class BlockResDTO {
         dto.placeholder = block.placeholder;
         dto.createdAt = block.createdAt.toISOString();
         dto.updatedAt = block.updatedAt.toISOString();
-        dto.experienceMeta = experienceMeta ? ExperienceMetaResDTO.from(experienceMeta) : undefined;
+        dto.experienceMeta = experienceMeta
+            ? ExperienceMetaResDTO.from(experienceMeta, revertibleRequestId)
+            : undefined;
         dto.children = [];
         return dto;
     }
@@ -190,8 +210,7 @@ export class ExperienceMapResDTO {
         nullable: true,
         example: '550e8400-e29b-41d4-a716-446655440000',
         description:
-            '지금 되돌릴 수 있는 AI 작업의 request_id. 채팅의 request_id와 같을 때만 되돌리기 버튼을 노출한다. ' +
-            '최신 AI 작업이 아니거나, 24시간이 지났거나, 이후 맵 변경이 있으면 null.',
+            '[호환용] 활동별 되돌리기 가능 요청 중 가장 최근 것. 활동별 값은 experienceMeta.revertibleRequestId를 쓴다.',
     })
     revertibleRequestId: string | null;
 
@@ -199,7 +218,8 @@ export class ExperienceMapResDTO {
         experienceMap: ExperienceMap,
         blocks: Block[],
         experienceMetas: ExperienceMeta[],
-        revertibleRequestId: string | null
+        revertibleRequestIdByActivityId: Map<string, string>,
+        latestRevertibleRequestId: string | null
     ): ExperienceMapResDTO {
         const experienceMetaByBlockId = new Map(
             experienceMetas.map((meta) => [meta.blockId, meta])
@@ -209,7 +229,11 @@ export class ExperienceMapResDTO {
         const childrenByParentId = new Map<string | null, BlockResDTO[]>();
 
         for (const block of blocks) {
-            const node = BlockResDTO.fromEntity(block, experienceMetaByBlockId.get(block.id));
+            const node = BlockResDTO.fromEntity(
+                block,
+                experienceMetaByBlockId.get(block.id),
+                revertibleRequestIdByActivityId.get(block.id) ?? null
+            );
             nodeById.set(block.id, node);
             const siblings = childrenByParentId.get(block.parentId) ?? [];
             siblings.push(node);
@@ -223,7 +247,7 @@ export class ExperienceMapResDTO {
         const dto = new ExperienceMapResDTO();
         dto.mapVersion = experienceMap.mapVersion;
         dto.roots = childrenByParentId.get(null) ?? [];
-        dto.revertibleRequestId = revertibleRequestId;
+        dto.revertibleRequestId = latestRevertibleRequestId;
         return dto;
     }
 }

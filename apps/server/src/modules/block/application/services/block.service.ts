@@ -12,7 +12,10 @@ import {
 } from '../../domain/block.entity';
 import { BlockKindEntity } from '../../domain/block-kind.entity';
 import { ExperienceMeta } from '../../domain/experience-meta.entity';
-import { DeletedBlocksSnapshot } from '../../domain/ai-commit-log.entity';
+import {
+    DeletedBlocksSnapshot,
+    MovedBlocksSnapshot,
+} from '../../domain/ai-activity-commit-log.entity';
 import { BlockKind, EXPERIENCE_SECTION_KINDS } from '../../domain/enums/block-kind.enum';
 import { BLOCK_KIND_TO_SECTION_KIND, SectionKind } from '../../domain/enums/section-kind.enum';
 import {
@@ -114,15 +117,45 @@ export class BlockService {
                 );
             await this.blockRepository.insertAll(blocks);
         }
+        await this.restoreSiblingOrder(snapshot.siblingOrderByParentId);
+    }
 
-        const orderByParentId = snapshot.siblingOrderByParentId;
-        const children = await this.blockRepository.findAllByParentIds(
-            Object.keys(orderByParentId)
-        );
+    // 되돌리기: AI 커밋이 옮긴 블록을 역순으로 원래 부모·단계로 돌려놓는다. 하위 블록의 단계도 같은 차이만큼 돌린다.
+    // 순서는 뒤이은 restoreSiblingOrder가 맞춘다.
+    async restoreMoves(userId: number, snapshot: MovedBlocksSnapshot): Promise<void> {
+        const allBlocks = await this.blockRepository.findAllByUserId(userId);
+        const blockById = new Map(allBlocks.map((block) => [block.id, block]));
+        const changed = new Set<Block>();
+        for (const move of [...snapshot.moves].reverse()) {
+            const block = blockById.get(move.id);
+            const fromParent = blockById.get(move.fromParentId);
+            if (!block || !fromParent) {
+                continue;
+            }
+            const levelDelta = move.fromLevel - block.level;
+            for (const descendant of this.collectDescendants(block.id, allBlocks)) {
+                descendant.level += levelDelta;
+                changed.add(descendant);
+            }
+            block.parent = fromParent;
+            block.parentId = fromParent.id;
+            block.level = move.fromLevel;
+            changed.add(block);
+        }
+        // 단계 트리거가 부모의 현재 단계를 보므로 부모부터 저장한다.
+        await this.blockRepository.saveAll([...changed].sort((a, b) => a.level - b.level));
+    }
+
+    // 되돌리기: 부모별 자식 순서를 커밋 전 순서로 맞춘다. 기록에 없는 자식(기록 뒤 생긴 블록)은 뒤로 보낸다.
+    async restoreSiblingOrder(orderByParentId: Record<string, string[]>): Promise<void> {
+        const parentIds = Object.keys(orderByParentId);
+        if (parentIds.length === 0) {
+            return;
+        }
+        const children = await this.blockRepository.findAllByParentIds(parentIds);
         for (const child of children) {
             const order = orderByParentId[child.parentId as string];
             const index = order.indexOf(child.id);
-            // 스냅샷 이후 생긴 자식은 없어야 하지만(버전 검사), 있으면 맨 뒤로 보낸다.
             child.position = index === -1 ? order.length + child.position : index;
         }
         await this.blockRepository.saveAll(children);

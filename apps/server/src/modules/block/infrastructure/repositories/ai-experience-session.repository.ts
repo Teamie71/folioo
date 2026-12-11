@@ -39,6 +39,22 @@ export class AiExperienceSessionRepository {
         );
     }
 
+    // AI 요청이 속한 세션의 활동 id. 요청이 없으면 null.
+    async findRequestActivityId(userId: number, requestId: string): Promise<string | null> {
+        const row = await this.aiExperienceSessionRepository
+            .createQueryBuilder('s')
+            .innerJoin(
+                AiExperienceRequest,
+                'r',
+                'r.user_id = s.user_id AND r.session_id = s.session_id'
+            )
+            .select('s.block_id', 'blockId')
+            .where('r.user_id = :userId', { userId })
+            .andWhere('r.request_id = :requestId', { requestId })
+            .getRawOne<{ blockId: string }>();
+        return row ? String(row.blockId) : null;
+    }
+
     // 활동(세션)별 최신 요청 1건. 요청이 한 번도 없는 활동은 포함되지 않는다.
     findLatestRequests(userId: number, blockId?: string): Promise<LatestAiRequestRow[]> {
         const query = this.aiExperienceSessionRepository
