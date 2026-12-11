@@ -37,6 +37,7 @@
   "scripts": {
     "build": "tsup",
     "check-types": "tsc --noEmit",
+    "gen:spinner": "node scripts/rive/gen-spinner.mjs",
     "prepack": "pnpm --filter @bud-design/ui... run build"
   },
   "dependencies": {
