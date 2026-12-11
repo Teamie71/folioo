@@ -7,7 +7,7 @@ import {
 import * as Dialog from '@radix-ui/react-dialog';
 import { type CSSProperties, type PointerEvent, useRef, useState } from 'react';
 
-import { ActionButton } from '../../Button';
+import { ActionButton, IconButton } from '../../Button';
 import * as styles from './BottomSheet.css';
 
 export type BottomSheetHeight = 'initial' | 'expanded';
@@ -319,14 +319,13 @@ function AgentChat({ messages, onSendMessage, onAttach }: ChatSheetProps) {
           >
             <ChatAttachmentIcon aria-hidden="true" focusable={false} />
           </button>
-          <button
+          <IconButton
+            preset="send"
             type="submit"
-            className={styles.send}
             aria-label="보내기"
+            icon={<ChatSendArrowIcon />}
             disabled={!draft.trim()}
-          >
-            <ChatSendArrowIcon aria-hidden="true" focusable={false} />
-          </button>
+          />
         </form>
       </div>
     </>

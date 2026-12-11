@@ -2,13 +2,8 @@ import { CloseIcon, ErrorIcon } from '@bud-design/icons';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useRef, useState } from 'react';
 
-import { ActionButton } from '../../Button';
-import {
-  close as closeStyle,
-  description as descriptionStyle,
-  overlay,
-  title as titleStyle,
-} from '../Modal/Modal.css';
+import { ActionButton, IconButton } from '../../Button';
+import { description as descriptionStyle, overlay, title as titleStyle } from '../Modal/Modal.css';
 import * as styles from './ConfirmModal.css';
 
 export interface ConfirmModalProps {
@@ -146,13 +141,15 @@ export function ConfirmModal({
             </div>
 
             {showCloseButton && (
-              <Dialog.Close
-                className={`${closeStyle} ${styles.closeButton}`}
-                aria-label="닫기"
-                disabled={isDismissLocked}
-                onClick={onCancel}
-              >
-                <CloseIcon aria-hidden="true" focusable={false} />
+              <Dialog.Close asChild>
+                <IconButton
+                  size="s"
+                  className={styles.closeButton}
+                  aria-label="닫기"
+                  disabled={isDismissLocked}
+                  icon={<CloseIcon />}
+                  onClick={onCancel}
+                />
               </Dialog.Close>
             )}
           </Dialog.Content>

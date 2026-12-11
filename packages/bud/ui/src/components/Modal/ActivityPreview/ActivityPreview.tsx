@@ -2,6 +2,7 @@ import { ActivityPreviewArrowIcon, CloseIcon } from '@bud-design/icons';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Children, type ReactNode, useRef } from 'react';
 
+import { IconButton } from '../../Button';
 import * as styles from './ActivityPreview.css';
 
 export interface ActivityPreviewProps {
@@ -134,14 +135,17 @@ function NavButton({
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <IconButton
+      size="hug"
       className={`${styles.navButton} ${styles.navDirections[direction]}`}
       aria-label={direction === 'previous' ? '이전 활동' : '다음 활동'}
+      icon={
+        <span className={styles.navIcon}>
+          <ActivityPreviewArrowIcon />
+        </span>
+      }
       onClick={onClick}
-    >
-      <ActivityPreviewArrowIcon aria-hidden="true" focusable={false} />
-    </button>
+    />
   );
 }
 

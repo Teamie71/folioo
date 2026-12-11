@@ -380,17 +380,3 @@ export const attach = style([
     },
   },
 ]);
-
-export const send = style([
-  chatButton,
-  {
-    '@layer': {
-      [componentLayer]: {
-        width: vars.spacing['2xl'],
-        height: vars.spacing['2xl'],
-        backgroundColor: vars.color.bg.primary,
-        color: vars.color.icon.inverse,
-      },
-    },
-  },
-]);

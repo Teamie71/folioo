@@ -124,12 +124,9 @@ export const actionButton = style({
 export const closeButton = style({
   '@layer': {
     [componentLayer]: {
-      selectors: {
-        '&:disabled': {
-          opacity: 0.6,
-          cursor: 'not-allowed',
-        },
-      },
+      position: 'absolute',
+      top: vars.spacing.sm,
+      right: vars.spacing.sm,
     },
   },
 });
