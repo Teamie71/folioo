@@ -436,49 +436,6 @@ describe('BlockCommitService 활동 단위 작업 (FO-234)', () => {
         ).rejects.toMatchObject(failure(ErrorCode.BLOCK_CONTENT_TOO_LONG, { recovery: 'repair' }));
     });
 
-    it('1.2 스펙의 category_name으로 사용자 카테고리를 만든다', async () => {
-        const { fake, commitService } = setup();
-
-        await commitService.execute(
-            1,
-            [
-                {
-                    item_id: 'it_1',
-                    action: CommitItemAction.ADD,
-                    parent_id: '2',
-                    category_name: '리더십',
-                    placement: CommitPlacement.LAST,
-                },
-            ],
-            fake.snapshot(),
-            NEW
-        );
-
-        expect(fake.childrenOf('2')).toEqual(['3:null', '40:협업 경험', '100:리더십']);
-    });
-
-    it.each([
-        ['content와 다르면', { parent_id: '2', category_name: '리더십', content: '협업' }],
-        ['카테고리가 아닌 위치면', { parent_id: '40', category_name: '리더십' }],
-    ])('1.2 category_name은 %s repair', async (_case, fields) => {
-        const { fake, commitService } = setup();
-
-        await expect(
-            commitService.execute(
-                1,
-                [{ item_id: 'it_1', action: CommitItemAction.ADD, ...fields }],
-                fake.snapshot(),
-                NEW
-            )
-        ).rejects.toMatchObject(
-            failure(ErrorCode.EXPERIENCE_MAP_INVALID_HIERARCHY, {
-                item_id: 'it_1',
-                code: 'INVALID_CATEGORY_NAME',
-                recovery: 'repair',
-            })
-        );
-    });
-
     it.each([
         ['대상', { action: CommitItemAction.UPDATE, target_id: '999', content: '수정' }],
         ['부모', { action: CommitItemAction.ADD, parent_id: '999', content: '새 내용' }],

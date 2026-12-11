@@ -215,12 +215,10 @@ export class BlockCommitService {
         }
         this.assertInActivity(state, parent);
         const { level, kind } = this.resolveAddLevelAndKind(parent, item, state.blockById);
-        const isUserCategory = level === CATEGORY_LEVEL && kind === BlockKind.CONTENT;
-        const content = this.resolveAddContent(item, isUserCategory);
-        if (isUserCategory) {
-            this.assertNameValid(content, BLOCK_CONTENT_MAX_LENGTH, 'repair');
+        if (level === CATEGORY_LEVEL && kind === BlockKind.CONTENT) {
+            this.assertNameValid(item.content, BLOCK_CONTENT_MAX_LENGTH, 'repair');
         } else {
-            this.assertContentValid(content);
+            this.assertContentValid(item.content);
         }
         const placeholder = this.resolvePlaceholder(item.slot_id);
         const isSectionKind = EXPERIENCE_SECTION_KINDS.includes(kind);
@@ -233,7 +231,7 @@ export class BlockCommitService {
         block.parentId = parent.id;
         block.level = level;
         block.kind = kind;
-        block.content = isSectionKind ? null : (content ?? null);
+        block.content = isSectionKind ? null : (item.content ?? null);
         block.placeholder = placeholder;
 
         const targetPosition = this.resolvePlacement(siblings, item);
@@ -556,32 +554,6 @@ export class BlockCommitService {
                 recovery: 'ask_user',
             });
         }
-    }
-
-    // 사용자 카테고리 이름은 스펙(1.2)의 category_name으로 받는다. 먼저 배포된 요청과 호환하려고 content도 받는다.
-    private resolveAddContent(
-        item: CommitItemReqDTO,
-        isUserCategory: boolean
-    ): string | null | undefined {
-        const categoryName = item.category_name;
-        if (categoryName == null) {
-            return item.content;
-        }
-        const invalid = (reason: string) =>
-            commitFailure(ErrorCode.EXPERIENCE_MAP_INVALID_HIERARCHY, {
-                code: 'INVALID_CATEGORY_NAME',
-                reason,
-                requiredCondition:
-                    'category_name은 사용자 카테고리(3단계) 생성에만 보내고, content와 함께 보낼 때는 같은 값이어야 합니다.',
-                recovery: 'repair',
-            });
-        if (!isUserCategory) {
-            throw invalid('category_name은 사용자 카테고리를 만들 때만 보낼 수 있습니다.');
-        }
-        if (item.content != null && item.content !== categoryName) {
-            throw invalid('category_name과 content가 서로 다릅니다.');
-        }
-        return categoryName;
     }
 
     private assertNameValid(
