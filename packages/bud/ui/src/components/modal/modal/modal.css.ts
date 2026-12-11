@@ -39,13 +39,6 @@ export const panel = style({
       boxShadow: vars.shadow.modal,
       textAlign: 'center',
       '@media': {
-        [mobile]: {
-          selectors: {
-            '&[data-dismiss="default"]': {
-              paddingBlockStart: vars.spacing['3xl'],
-            },
-          },
-        },
         [desktop]: {
           maxWidth: '32.625rem',
           gap: vars.spacing.lg,
@@ -123,3 +116,18 @@ export const close = style({
     },
   },
 });
+
+export const desktopClose = style([
+  close,
+  {
+    '@layer': {
+      [componentLayer]: {
+        '@media': {
+          [mobile]: {
+            display: 'none',
+          },
+        },
+      },
+    },
+  },
+]);

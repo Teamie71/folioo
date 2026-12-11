@@ -9,9 +9,9 @@ export interface ModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  showDescription?: boolean;
   description?: string;
   dismiss?: 'default' | 'auto';
-  closeLabel?: string;
 }
 
 const AUTO_DISMISS_MS = 1000;
@@ -20,11 +20,12 @@ export function Modal({
   open,
   onOpenChange,
   title,
+  showDescription = false,
   description,
   dismiss = 'default',
-  closeLabel = '닫기',
 }: ModalProps) {
   const isAuto = dismiss === 'auto';
+  const hasDescription = showDescription && Boolean(description);
   const latestOnOpenChange = useRef(onOpenChange);
   const previousFocus = useRef<HTMLElement | null>(null);
 
@@ -48,8 +49,7 @@ export function Modal({
         <Dialog.Overlay className={styles.overlay}>
           <Dialog.Content
             className={styles.panel}
-            data-dismiss={dismiss}
-            {...(!description && { 'aria-describedby': undefined })}
+            {...(!hasDescription && { 'aria-describedby': undefined })}
             onInteractOutside={(event) => event.preventDefault()}
             onEscapeKeyDown={(event) => {
               if (isAuto) event.preventDefault();
@@ -68,11 +68,11 @@ export function Modal({
             }}
           >
             <Dialog.Title className={styles.title}>{title}</Dialog.Title>
-            {description && (
+            {hasDescription && (
               <Dialog.Description className={styles.description}>{description}</Dialog.Description>
             )}
             {!isAuto && (
-              <Dialog.Close className={styles.close} aria-label={closeLabel}>
+              <Dialog.Close className={styles.desktopClose} aria-label="닫기">
                 <CloseIcon aria-hidden="true" focusable={false} />
               </Dialog.Close>
             )}
