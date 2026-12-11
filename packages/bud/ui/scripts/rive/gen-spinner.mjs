@@ -112,6 +112,26 @@ function sliceArtboard(file, defs, name) {
   return { artboard: components[0], components, animations, bindings, stateMachine };
 }
 
+/** DataBindContext.sourcePathIds 바이트 열을 varuint ID 목록으로 푼다. */
+function decodePathIds(bytes) {
+  if (!bytes?.length) return null;
+  const ids = [];
+  let p = 0;
+  while (p < bytes.length) {
+    let result = 0;
+    let shift = 0;
+    for (;;) {
+      if (p >= bytes.length) return null;
+      const byte = bytes[p++];
+      result += (byte & 0x7f) * 2 ** shift;
+      shift += 7;
+      if (!(byte & 0x80)) break;
+    }
+    ids.push(result);
+  }
+  return ids;
+}
+
 function getViewModels(file) {
   const viewModels = [];
   for (const o of file.objects) {
@@ -172,13 +192,12 @@ function checkStateMachine(defs, artboard, objects, animations, viewModels) {
       allow: ['sourcePathIds'],
       require: { propertyKey: BOOLEAN_PROPERTY_VALUE_KEY },
     });
-    // 별도 변환기 없이 아트보드의 뷰 모델에서 직접 참조하는 1바이트 ID 두 개만 지원한다.
-    const [viewModelId, propertyId] = sourcePathIds ?? [];
+    // 별도 변환기 없이 아트보드의 뷰 모델에서 직접 참조하는 경로([viewModelId, propertyId])만 지원한다.
+    const pathIds = decodePathIds(sourcePathIds);
+    const [viewModelId, propertyId] = pathIds ?? [];
     const property = viewModels[viewModelId]?.properties[propertyId];
     if (
-      sourcePathIds?.length !== 2 ||
-      viewModelId >= 128 ||
-      propertyId >= 128 ||
+      pathIds?.length !== 2 ||
       viewModelId !== artboard.viewModelId ||
       property?.type !== 'ViewModelPropertyBoolean' ||
       property.props.name !== 'reducedMotion'
@@ -273,13 +292,22 @@ function generate(target, defs) {
   };
   const spin = byName('Spin');
   const reduced = byName('Reduced');
+  const seconds = (animation) => round(animation.duration / animation.fps, 6);
   for (const animation of [spin, reduced]) {
     if (animation.loopValue !== 1) fail(`${animation.name} 애니메이션은 반복(loop)이어야 한다`);
     if (animation.speed !== 1) fail(`${animation.name} 애니메이션 속도는 1이어야 한다`);
     if (animation.enableWorkArea || animation.quantize)
       fail(`${animation.name}의 작업 영역과 프레임 단위 재생은 지원하지 않는다`);
+    if (
+      !Number.isFinite(animation.fps) ||
+      animation.fps <= 0 ||
+      !Number.isFinite(animation.duration) ||
+      animation.duration <= 0 ||
+      !Number.isFinite(seconds(animation)) ||
+      seconds(animation) <= 0
+    )
+      fail(`${animation.name} 애니메이션의 fps와 duration은 유한한 양수여야 한다`);
   }
-  const seconds = (animation) => round(animation.duration / animation.fps, 6);
 
   /** objectId → { propertyKey → frames } */
   const keyedOf = (animation) => {
@@ -316,6 +344,14 @@ function generate(target, defs) {
     TrimPath: ['start', 'end'],
     LinearGradient: Object.keys(GRADIENT_KEYS),
   };
+  /** 렌더러가 멈춘 자세(poseValue)에 반영하는 속성 */
+  const poseSupported = {
+    Node: ['rotation', 'opacity'],
+    Shape: ['rotation', 'opacity'],
+    TrimPath: ['start', 'end'],
+    LinearGradient: Object.keys(GRADIENT_KEYS),
+  };
+  const supportsPose = (type, name) => (poseSupported[type] ?? []).includes(name);
   const describe = (key) => {
     const [objectId, propertyKey] = key.split(':').map(Number);
     const type = components[objectId].type;
@@ -325,6 +361,8 @@ function generate(target, defs) {
   for (const [key, frames] of spinKeys) {
     const { objectId, propertyKey, type, name, what } = describe(key);
     if (isConstant(frames)) {
+      if (!supportsPose(type, name) && !same(frames[0].value, baseValue(objectId, propertyKey)))
+        fail(`렌더러가 반영하지 않는 ${what} 고정 키는 기본값과 같아야 한다`);
       // Reduced에서 돌아올 때 값을 되돌리는 키. 기본 자세와 같아야 CSS가 따로 할 일이 없다.
       if (!same(frames[0].value, poseValue(objectId, propertyKey)))
         fail(`Spin이 고정한 ${what} 값이 멈춘 자세와 다르다`);
@@ -337,8 +375,10 @@ function generate(target, defs) {
     }
   }
   for (const [key, frames] of reducedKeys) {
-    const { objectId, propertyKey, what } = describe(key);
+    const { objectId, propertyKey, type, name, what } = describe(key);
     if (isConstant(frames)) {
+      if (!supportsPose(type, name) && !same(frames[0].value, baseValue(objectId, propertyKey)))
+        fail(`렌더러가 반영하지 않는 ${what} 고정 키는 기본값과 같아야 한다`);
       const spinFrames = spinKeys.get(key);
       if (!spinFrames && !same(frames[0].value, baseValue(objectId, propertyKey)))
         fail(`Reduced가 ${what}을(를) 바꾸지만 Spin은 그 값을 되돌리지 않는다`);
@@ -356,12 +396,11 @@ function generate(target, defs) {
     return round(value, 5);
   };
 
-  const easing = (frame) => {
+  const easingSpec = (frame) => {
     switch (frame.interpolationType) {
       case INTERPOLATION.linear:
-        return 'linear';
       case INTERPOLATION.hold:
-        return 'steps(1, end)';
+        return { type: frame.interpolationType };
       case INTERPOLATION.cubic: {
         const interpolator = components[frame.interpolatorId];
         if (interpolator?.type !== 'CubicEaseInterpolator')
@@ -369,11 +408,24 @@ function generate(target, defs) {
         const { x1, y1, x2, y2 } = interpolator.props;
         if ([x1, x2].some((v) => v < 0 || v > 1))
           fail('cubic easing의 x 값은 0~1이어야 CSS로 옮길 수 있다');
-        return `cubic-bezier(${[x1, y1, x2, y2].map((v) => round(v, 5)).join(', ')})`;
+        return { type: INTERPOLATION.cubic, points: [x1, y1, x2, y2] };
       }
       default:
         return fail(`보간 방식 ${frame.interpolationType}은(는) 아직 지원하지 않는다`);
     }
+  };
+  const easing = (frame) => {
+    const spec = easingSpec(frame);
+    if (spec.type === INTERPOLATION.linear) return 'linear';
+    if (spec.type === INTERPOLATION.hold) return 'steps(1, end)';
+    return `cubic-bezier(${spec.points.map((v) => round(v, 5)).join(', ')})`;
+  };
+  const sameEasing = (a, b) => {
+    const specA = easingSpec(a);
+    const specB = easingSpec(b);
+    if (specA.type !== specB.type) return false;
+    if (specA.type !== INTERPOLATION.cubic) return true;
+    return specA.points.every((value, i) => value === specB.points[i]);
   };
   const percent = (animation, frame) => `${round((frame / animation.duration) * 100, 4)}%`;
   const checkFrames = (frames, what, animation) => {
@@ -446,10 +498,12 @@ function generate(target, defs) {
     const binding = bindings.get(paintIndex);
     if (!binding) return `'${argbToCss(fallback)}'`;
     if (binding.propertyKey !== propertyKey) fail('색 값 외 속성 바인딩은 지원하지 않는다');
-    const [viewModelId, propertyId] = binding.path;
+    const pathIds = decodePathIds(binding.path);
+    if (pathIds?.length !== 2) fail(`색 바인딩 경로 ${binding.path}는 직접 참조만 지원한다`);
+    const [viewModelId, propertyId] = pathIds;
     const property = viewModels[viewModelId]?.properties[propertyId];
-    if (property?.type !== 'ViewModelPropertyColor')
-      fail(`색 바인딩 경로 ${binding.path}가 색 속성이 아니다`);
+    if (viewModelId !== artboard.props.viewModelId || property?.type !== 'ViewModelPropertyColor')
+      fail(`색 바인딩 경로 ${binding.path}가 아트보드 뷰 모델의 색 속성이 아니다`);
     const { name } = property.props;
     usedColors.add(name);
     return `colors.${name}`;
@@ -570,7 +624,7 @@ function generate(target, defs) {
           startFrames.some(
             (f, i) =>
               f.frame !== endFrames[i].frame ||
-              (i < startFrames.length - 1 && easing(f) !== easing(endFrames[i])),
+              (i < startFrames.length - 1 && !sameEasing(f, endFrames[i])),
           )
         ) {
           // 대시 길이(end - start)와 위치(start)를 한 easing으로 옮기려면 두 값의 키프레임 시점과 easing이 같아야 한다.
@@ -649,7 +703,7 @@ function generate(target, defs) {
         frames.some(
           (frame, i) =>
             frame.frame !== reference[i].frame ||
-            (i < frames.length - 1 && easing(frame) !== easing(reference[i])),
+            (i < frames.length - 1 && !sameEasing(frame, reference[i])),
         )
       )
         fail('그라데이션 좌표의 키프레임 시점·easing이 같아야 한다');
