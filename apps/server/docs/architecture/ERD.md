@@ -1,7 +1,7 @@
 # Folioo ERD
 
 > 포트폴리오 관리 플랫폼 데이터베이스 설계서
-> v2.13.0 | 2026-12-10
+> v2.14.0 | 2026-12-11
 
 ---
 
@@ -595,30 +595,31 @@ PayType: 'CARD' |
 | updated_blocks    | jsonb (null) | 이전 content 복원용                            |
 | created_at        | timestamptz  | 24시간 TTL (배치로 정리, DB 네이티브 TTL 아님) |
 
-> **Note**: 활동별 되돌리기(`ai_activity_commit_log`)로 옮긴 뒤 FO-237에서 삭제한다. 마이그레이션과 서버 배포 사이에
-> 구버전 서버가 쓰므로 그때까지 남긴다.
+> **Note**: FO-234부터 서버가 읽거나 쓰지 않는다(`ai_activity_commit_log`로 대체). 마이그레이션과 서버 배포 사이에
+> 구버전 서버가 쓰므로 FO-237에서 엔티티와 함께 삭제한다.
 
 ### ai_activity_commit_log (활동별 커밋 롤백용 스냅샷)
 
 활동마다 마지막 AI 반영 1건을 되돌리기 위해 보관한다(FO-219). 다른 활동을 편집·삭제해도 이 활동의 되돌리기는 남는다.
 
-| 컬럼                       | 타입         | 설명                                                                 |
-| -------------------------- | ------------ | -------------------------------------------------------------------- |
-| block_id                   | bigint (PK)  | 활동. `(block_id, block_kind)` → block(id, kind), CASCADE            |
-| block_kind                 | ENUM         | 복합FK용, `EXPERIENCE` 고정 CHECK                                    |
-| user_id                    | integer      | FK → users.id, CASCADE. 인덱스                                       |
-| request_id                 | uuid         | 커밋한 요청                                                          |
-| previous_version           | bigint       | 당시 `map_version` 전 값 (이력용)                                    |
-| committed_version          | bigint       | 당시 `map_version` 후 값 (이력용)                                    |
-| previous_activity_version  | bigint       | 되돌릴 목표 활동 버전                                                |
-| committed_activity_version | bigint       | 되돌리기 가능 여부 대조 기준 (현재 활동 버전과 비교)                 |
-| created_block_ids          | bigint[]     | AI가 만든 블록 (되돌리기 시 삭제)                                    |
-| updated_blocks             | jsonb (null) | AI가 수정한 블록의 이전 content                                      |
-| deleted_blocks             | jsonb (null) | AI가 삭제한 하위 트리와 직전 형제 순서                               |
-| moved_blocks               | jsonb (null) | AI가 옮긴 블록·자손의 이전 `(parentId, level, position)`과 형제 순서 |
-| created_at                 | timestamptz  | 24시간 TTL. 인덱스                                                   |
+| 컬럼                       | 타입         | 설명                                                                                                                     |
+| -------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| block_id                   | bigint (PK)  | 활동. `(block_id, block_kind)` → block(id, kind), CASCADE                                                                |
+| block_kind                 | ENUM         | 복합FK용, `EXPERIENCE` 고정 CHECK                                                                                        |
+| user_id                    | integer      | FK → users.id, CASCADE. 인덱스                                                                                           |
+| request_id                 | uuid         | 커밋한 요청                                                                                                              |
+| previous_version           | bigint       | 당시 `map_version` 전 값 (이력용)                                                                                        |
+| committed_version          | bigint       | 당시 `map_version` 후 값 (이력용)                                                                                        |
+| previous_activity_version  | bigint       | 되돌릴 목표 활동 버전                                                                                                    |
+| committed_activity_version | bigint       | 되돌리기 가능 여부 대조 기준 (현재 활동 버전과 비교)                                                                     |
+| created_block_ids          | bigint[]     | AI가 만든 블록 (되돌리기 시 삭제)                                                                                        |
+| updated_blocks             | jsonb (null) | AI가 수정한 블록의 이전 content                                                                                          |
+| deleted_blocks             | jsonb (null) | AI가 삭제한 하위 트리와 직전 형제 순서                                                                                   |
+| moved_blocks               | jsonb (null) | `moves`: 옮긴 블록의 이전 부모·단계(실행 순), `siblingOrderByParentId`: 커밋이 자식을 바꾼 기존 부모의 커밋 전 자식 순서 |
+| created_at                 | timestamptz  | 24시간 TTL. 인덱스                                                                                                       |
 
-> **Note**: RLS를 켠다. commit·revert가 이 테이블을 쓰도록 바꾸는 작업은 FO-234에서 한다.
+> **Note**: RLS를 켠다. FO-234부터 commit이 활동별로 교체하고, revert는 `committed_activity_version`과 현재 활동 버전이 같을 때만
+> 이동 되돌리기 → 생성분 삭제 → 삭제분 복원 → 내용 복원 → 형제 순서 순으로 복원한다. 사용자가 그 활동을 직접 편집하면 그 활동의 행만 지운다.
 
 ### ai_request_cancel_event (AI 요청 중단 통지 outbox)
 
@@ -737,6 +738,7 @@ PayType: 'CARD' |
 
 | 버전   | 날짜       | 변경 내용                                                                                                                                                                                                                                                                                                                                                             |
 | ------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.14.0 | 2026-12-11 | 스키마 변경 없음. commit·revert를 활동 단위로 전환 (FO-234): `ai_activity_commit_log` 사용 시작(`moved_blocks` 구조 기록), `ai_commit_log` 사용 중단, `ai_commit_request.block_id` 기록 시작                                                                                                                                                                          |
 | 2.13.0 | 2026-12-10 | 활동 단위 스키마 (FO-219): `experience_meta.activity_version`, `ai_activity_commit_log`(활동별 되돌리기), `ai_request_cancel_event`(중단 통지 outbox), `ai_experience_request` 활동 버전 2컬럼, `ai_commit_request.block_id`, `ai_experience_session(block_id)` 인덱스. 첨부 턴당 최대 5개와 `position` (FO-233), 용량 제한 제거·MD 추가                              |
 | 2.12.0 | 2026-12-07 | 첨부 목록용 READY 부분 인덱스 추가, 첨부 만료·GCS 삭제 정리 흐름 기록 (FO-190)                                                                                                                                                                                                                                                                                        |
 | 2.11.0 | 2026-12-05 | AI 요청-첨부 연결 `experience_request_attachment` 추가 (FO-188). 턴당 1개, 활동 삭제 시 연결만 삭제                                                                                                                                                                                                                                                                   |
