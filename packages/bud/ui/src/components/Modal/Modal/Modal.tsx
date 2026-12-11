@@ -1,9 +1,8 @@
+import { CloseIcon } from '@bud-design/icons';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useRef } from 'react';
 
-import CloseIcon from '../../../../../../../apps/web/src/components/icons/CloseIcon';
-
-import * as styles from './modal.css';
+import * as styles from './Modal.css';
 
 export interface ModalProps {
   open: boolean;

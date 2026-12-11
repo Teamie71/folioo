@@ -1,16 +1,14 @@
+import { CloseIcon, ErrorIcon } from '@bud-design/icons';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useRef, useState } from 'react';
-
-import CloseIcon from '../../../../../../../apps/web/src/components/icons/CloseIcon';
-import ErrorIcon from '../../../../../../../apps/web/src/components/icons/ErrorIcon';
 
 import {
   close as closeStyle,
   description as descriptionStyle,
   overlay,
   title as titleStyle,
-} from '../modal/modal.css';
-import * as styles from './confirm-modal.css';
+} from '../Modal/Modal.css';
+import * as styles from './ConfirmModal.css';
 
 export interface ConfirmModalProps {
   title: string;

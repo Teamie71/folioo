@@ -1,10 +1,8 @@
+import { ActivityPreviewArrowIcon, CloseIcon } from '@bud-design/icons';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Children, type ReactNode, useRef } from 'react';
 
-import ActivityPreviewArrowIcon from '../../../../../../../apps/web/src/components/icons/ActivityPreviewArrowIcon';
-import CloseIcon from '../../../../../../../apps/web/src/components/icons/CloseIcon';
-
-import * as styles from './activity-preview.css';
+import * as styles from './ActivityPreview.css';
 
 export interface ActivityPreviewProps {
   open: boolean;

@@ -1,10 +1,9 @@
+import { CloseIcon } from '@bud-design/icons';
 import * as RadixDialog from '@radix-ui/react-dialog';
 import { type ReactNode, useCallback, useRef } from 'react';
 
-import CloseIcon from '../../../../../../../apps/web/src/components/icons/CloseIcon';
-
-import { close as closeStyle, overlay } from '../modal/modal.css';
-import * as styles from './dialog.css';
+import { close as closeStyle, overlay } from '../Modal/Modal.css';
+import * as styles from './Dialog.css';
 
 export type DialogLayout = keyof typeof styles.layouts;
 

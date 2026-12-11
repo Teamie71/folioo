@@ -1,12 +1,13 @@
+import {
+  ChatAttachmentIcon,
+  ChatSendArrowIcon,
+  CloseIcon,
+  RewardCheckIcon,
+} from '@bud-design/icons';
 import * as Dialog from '@radix-ui/react-dialog';
 import { type CSSProperties, type PointerEvent, useRef, useState } from 'react';
 
-import ChatAttachmentIcon from '../../../../../../../apps/web/src/components/icons/ChatAttachmentIcon';
-import ChatSendArrowIcon from '../../../../../../../apps/web/src/components/icons/ChatSendArrowIcon';
-import CloseIcon from '../../../../../../../apps/web/src/components/icons/CloseIcon';
-import RewardCheckIcon from '../../../../../../../apps/web/src/components/icons/RewardCheckIcon';
-
-import * as styles from './bottom-sheet.css';
+import * as styles from './BottomSheet.css';
 
 export type BottomSheetHeight = 'initial' | 'expanded';
 

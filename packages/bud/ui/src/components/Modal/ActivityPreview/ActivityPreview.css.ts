@@ -2,7 +2,7 @@ import { text, vars } from '@bud-design/tokens';
 import { globalStyle, style, styleVariants } from '@vanilla-extract/css';
 
 import { componentLayer } from '../../../layers.css';
-import { close } from '../modal/modal.css';
+import { close } from '../Modal/Modal.css';
 
 const navSize = '44px';
 const overlayPosition = { position: 'absolute', inset: 0, zIndex: 20 } as const;
