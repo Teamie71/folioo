@@ -9,6 +9,7 @@ import {
 } from '../../infrastructure/repositories/ai-experience-session.repository';
 import { AiExperienceSession } from '../../domain/ai-experience-session.entity';
 import { AiExperienceRequestStatus } from '../../domain/enums/ai-experience-request-status.enum';
+import { commitFailure } from '../utils/commit-failure';
 
 interface CreateSessionAiResponse {
     session_id: string;
@@ -117,5 +118,27 @@ export class AiExperienceSessionService {
             blockId,
             latest.requestId
         );
+    }
+
+    // AI commit의 explicit_request: 이 AI 요청이 할당된 활동의 채팅에서 나왔는지 확인한다.
+    // 메시지 실존·원문 일치는 AI 서버가 검사한다.
+    async assertRequestBelongsToActivity(
+        userId: number,
+        requestId: string,
+        activityId: string
+    ): Promise<void> {
+        const requestActivityId = await this.aiExperienceSessionRepository.findRequestActivityId(
+            userId,
+            requestId
+        );
+        if (requestActivityId !== activityId) {
+            throw commitFailure(ErrorCode.EXPERIENCE_MAP_EXPLICIT_REQUEST_REQUIRED, {
+                code: 'EXPLICIT_REQUEST_UNVERIFIED',
+                requiredCondition:
+                    'explicit_request는 할당된 활동의 채팅 요청에서 나온 것이어야 합니다.',
+                recovery: 'ask_user',
+                extra: { activity_id: activityId },
+            });
+        }
     }
 }

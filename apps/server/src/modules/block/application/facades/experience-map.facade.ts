@@ -8,11 +8,9 @@ import { ExperienceMapService } from '../services/experience-map.service';
 import { ExperienceMetaService } from '../services/experience-meta.service';
 import { AiActivityCommitLogService } from '../services/ai-activity-commit-log.service';
 import { BlockCommitService } from '../services/block-commit.service';
+import { AiExperienceSessionService } from '../services/ai-experience-session.service';
 import { AiCommitRequestRepository } from '../../infrastructure/repositories/ai-commit-request.repository';
-import { AiExperienceSessionRepository } from '../../infrastructure/repositories/ai-experience-session.repository';
 import { AiCommitRequest } from '../../domain/ai-commit-request.entity';
-import { ExperienceMap } from '../../domain/experience-map.entity';
-import { commitFailure } from '../utils/commit-failure';
 import {
     BlockResDTO,
     CreateBlockReqDTO,
@@ -36,7 +34,7 @@ export class ExperienceMapFacade {
         private readonly aiActivityCommitLogService: AiActivityCommitLogService,
         private readonly blockCommitService: BlockCommitService,
         private readonly aiCommitRequestRepository: AiCommitRequestRepository,
-        private readonly aiExperienceSessionRepository: AiExperienceSessionRepository
+        private readonly aiExperienceSessionService: AiExperienceSessionService
     ) {}
 
     async getMap(userId: number): Promise<ExperienceMapResDTO> {
@@ -175,10 +173,21 @@ export class ExperienceMapFacade {
         // 같은 사용자의 모든 쓰기는 이 행을 먼저 잠가 직렬화된다. 아래 활동 버전 비교도 이 잠금 안에서 한다.
         const experienceMap = await this.experienceMapService.findForUpdateOrThrow(userId);
         if (activityId === null) {
-            this.assertLegacyMapVersion(experienceMap, dto.base_map_version);
+            this.experienceMapService.assertCommitMapVersion(experienceMap, dto.base_map_version);
         } else {
-            await this.assertActivityVersion(experienceMap, activityId, dto.base_activity_version!);
-            await this.assertRequestBelongsToActivity(dto, userId, activityId);
+            await this.experienceMetaService.assertCommitActivityVersion(
+                userId,
+                activityId,
+                dto.base_activity_version!,
+                experienceMap.mapVersion
+            );
+            if (dto.items.some((item) => item.explicit_request)) {
+                await this.aiExperienceSessionService.assertRequestBelongsToActivity(
+                    userId,
+                    dto.request_id,
+                    activityId
+                );
+            }
         }
 
         const allBlocks = await this.blockService.getTreeByUserId(userId);
@@ -188,11 +197,10 @@ export class ExperienceMapFacade {
         });
         const { experienceId } = commitResult;
 
-        const [meta] = await this.experienceMetaService.findAllByBlockIds([experienceId]);
-        if (!meta) {
-            throw this.activityNotFound(experienceId);
-        }
-        const previousActivityVersion = meta.activityVersion;
+        const previousActivityVersion = await this.experienceMetaService.getActivityVersionOrThrow(
+            userId,
+            experienceId
+        );
         const committedActivityVersion = String(BigInt(previousActivityVersion) + 1n);
         await this.experienceMetaService.bumpActivityVersions([experienceId]);
         const previousVersion = experienceMap.mapVersion;
@@ -231,81 +239,6 @@ export class ExperienceMapFacade {
         return result;
     }
 
-    // 예전 형식 요청: 활동 버전이 없으므로 기존처럼 전체 맵 버전으로 검사한다.
-    private assertLegacyMapVersion(experienceMap: ExperienceMap, baseMapVersion: number): void {
-        if (experienceMap.mapVersion !== String(baseMapVersion)) {
-            throw commitFailure(ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT, {
-                code: 'MAP_VERSION_CONFLICT',
-                requiredCondition: '최신 맵과 두 버전을 다시 조회해 변경안을 다시 검증해야 합니다.',
-                recovery: 'refresh',
-                extra: { currentMapVersion: experienceMap.mapVersion },
-            });
-        }
-    }
-
-    // 새 형식 요청: 할당된 활동의 버전만 비교한다. 다른 활동의 변경으로 맵 버전만 달라졌으면 저장한다.
-    private async assertActivityVersion(
-        experienceMap: ExperienceMap,
-        activityId: string,
-        baseActivityVersion: number
-    ): Promise<void> {
-        const activity = await this.blockService.findExperience(activityId, experienceMap.userId);
-        const [meta] = activity
-            ? await this.experienceMetaService.findAllByBlockIds([activityId])
-            : [];
-        if (!meta) {
-            throw this.activityNotFound(activityId);
-        }
-        if (meta.activityVersion !== String(baseActivityVersion)) {
-            throw commitFailure(ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT, {
-                code: 'ACTIVITY_VERSION_CONFLICT',
-                requiredCondition:
-                    '최신 활동 내용과 두 버전을 다시 조회해 변경안을 다시 검증해야 합니다.',
-                recovery: 'refresh',
-                extra: {
-                    activity_id: activityId,
-                    currentActivityVersion: Number(meta.activityVersion),
-                    currentMapVersion: Number(experienceMap.mapVersion),
-                },
-            });
-        }
-    }
-
-    // explicit_request를 보냈으면, 이 AI 요청이 할당된 활동의 채팅에서 나왔는지 확인한다.
-    // 메시지 실존·원문 일치는 AI 서버가 검사한다.
-    private async assertRequestBelongsToActivity(
-        dto: CommitReqDTO,
-        userId: number,
-        activityId: string
-    ): Promise<void> {
-        if (!dto.items.some((item) => item.explicit_request)) {
-            return;
-        }
-        const requestActivityId = await this.aiExperienceSessionRepository.findRequestActivityId(
-            userId,
-            dto.request_id
-        );
-        if (requestActivityId !== activityId) {
-            throw commitFailure(ErrorCode.EXPERIENCE_MAP_EXPLICIT_REQUEST_REQUIRED, {
-                code: 'EXPLICIT_REQUEST_UNVERIFIED',
-                requiredCondition:
-                    'explicit_request는 할당된 활동의 채팅 요청에서 나온 것이어야 합니다.',
-                recovery: 'ask_user',
-                extra: { activity_id: activityId },
-            });
-        }
-    }
-
-    private activityNotFound(activityId: string): BusinessException {
-        return commitFailure(ErrorCode.EXPERIENCE_MAP_ACTIVITY_NOT_FOUND, {
-            code: 'ACTIVITY_NOT_FOUND',
-            requiredCondition:
-                '할당된 활동이 있어야 합니다. 활동이 삭제되었으면 이 요청을 끝내야 합니다.',
-            recovery: 'stop',
-            extra: { activity_id: activityId },
-        });
-    }
-
     @Transactional()
     async revert(userId: number, requestId: string, activityId?: string): Promise<RevertResDTO> {
         const experienceMap = await this.experienceMapService.findForUpdateOrThrow(userId);
@@ -315,14 +248,10 @@ export class ExperienceMapFacade {
             activityId
         );
 
-        // 이 활동이 AI 반영 직후 그대로일 때만 되돌린다. 다른 활동의 변경(맵 버전)은 보지 않는다.
-        const [meta] = await this.experienceMetaService.findAllByBlockIds([log.blockId]);
-        if (!meta || meta.activityVersion !== log.committedActivityVersion) {
-            throw new BusinessException(ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT, {
-                activity_id: log.blockId,
-                currentActivityVersion: meta ? Number(meta.activityVersion) : null,
-            });
-        }
+        const currentActivityVersion = await this.experienceMetaService.assertRevertActivityVersion(
+            log.blockId,
+            log.committedActivityVersion
+        );
 
         // 순서: 이동 되돌리기 → 생성분 삭제 → 삭제분 복원 → 내용 복원 → 형제 순서.
         // 이동을 먼저 돌려야 새로 만든 블록 아래로 옮긴 블록이 생성분과 함께 지워지지 않는다.
@@ -346,7 +275,7 @@ export class ExperienceMapFacade {
 
         return RevertResDTO.of(
             log.blockId,
-            String(BigInt(meta.activityVersion) + 1n),
+            String(BigInt(currentActivityVersion) + 1n),
             updatedMap.mapVersion,
             requestId
         );

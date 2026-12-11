@@ -4,7 +4,7 @@ import {
     Entity,
     Index,
     JoinColumn,
-    OneToOne,
+    ManyToOne,
     PrimaryColumn,
 } from 'typeorm';
 import { Block } from './block.entity';
@@ -60,7 +60,8 @@ export class AiActivityCommitLog {
     })
     blockKind: BlockKind;
 
-    @OneToOne(() => Block, { onDelete: 'CASCADE' })
+    // 단방향 ManyToOne(팀 규칙). 활동당 1건은 PK(block_id)가 보장한다.
+    @ManyToOne(() => Block, { onDelete: 'CASCADE' })
     @JoinColumn([
         { name: 'block_id', referencedColumnName: 'id' },
         { name: 'block_kind', referencedColumnName: 'kind' },

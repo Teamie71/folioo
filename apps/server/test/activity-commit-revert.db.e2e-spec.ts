@@ -20,6 +20,8 @@ import { ExperienceMetaRepository } from '../src/modules/block/infrastructure/re
 import { ExperienceMapRepository } from '../src/modules/block/infrastructure/repositories/experience-map.repository';
 import { AiActivityCommitLogRepository } from '../src/modules/block/infrastructure/repositories/ai-activity-commit-log.repository';
 import { AiCommitRequestRepository } from '../src/modules/block/infrastructure/repositories/ai-commit-request.repository';
+import { AiExperienceSessionService } from '../src/modules/block/application/services/ai-experience-session.service';
+import { AiRelayPort } from '../src/common/ports/ai-relay.port';
 import { AiExperienceSessionRepository } from '../src/modules/block/infrastructure/repositories/ai-experience-session.repository';
 import { BlockService } from '../src/modules/block/application/services/block.service';
 import { BlockCommitService } from '../src/modules/block/application/services/block-commit.service';
@@ -113,7 +115,7 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
         facade = new ExperienceMapFacade(
             blockService,
             new ExperienceMapService(new ExperienceMapRepository(db.getRepository(ExperienceMap))),
-            new ExperienceMetaService(metaRepository),
+            new ExperienceMetaService(metaRepository, blockRepository),
             new AiActivityCommitLogService(
                 new AiActivityCommitLogRepository(db.getRepository(AiActivityCommitLog))
             ),
@@ -123,7 +125,10 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
                 new BlockKindRepository(db.getRepository(BlockKindEntity))
             ),
             new AiCommitRequestRepository(db.getRepository(AiCommitRequest)),
-            new AiExperienceSessionRepository(db.getRepository(AiExperienceSession))
+            new AiExperienceSessionService(
+                new AiExperienceSessionRepository(db.getRepository(AiExperienceSession)),
+                {} as AiRelayPort
+            )
         );
     });
 

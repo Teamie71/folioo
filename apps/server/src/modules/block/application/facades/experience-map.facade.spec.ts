@@ -13,7 +13,12 @@ import { ExperienceMetaService } from '../services/experience-meta.service';
 import { AiActivityCommitLogService } from '../services/ai-activity-commit-log.service';
 import { BlockCommitService } from '../services/block-commit.service';
 import { AiCommitRequestRepository } from '../../infrastructure/repositories/ai-commit-request.repository';
+import { AiExperienceSessionService } from '../services/ai-experience-session.service';
 import { AiExperienceSessionRepository } from '../../infrastructure/repositories/ai-experience-session.repository';
+import { ExperienceMapRepository } from '../../infrastructure/repositories/experience-map.repository';
+import { ExperienceMetaRepository } from '../../infrastructure/repositories/experience-meta.repository';
+import { BlockRepository } from '../../infrastructure/repositories/block.repository';
+import { AiRelayPort } from 'src/common/ports/ai-relay.port';
 import { BusinessException } from 'src/common/exceptions/business.exception';
 import { ErrorCode } from 'src/common/exceptions/error-code.enum';
 import { BlockKind } from '../../domain/enums/block-kind.enum';
@@ -26,8 +31,11 @@ import { CommitItemAction, CommitReqDTO } from '../dtos/experience-map-commit.dt
 describe('ExperienceMapFacade activity version', () => {
     let calls: string[];
     let blockService: Record<string, jest.Mock>;
-    let mapService: Record<string, jest.Mock>;
-    let metaService: Record<string, jest.Mock>;
+    let mapRepository: Record<string, jest.Mock>;
+    let mapService: ExperienceMapService;
+    let metaRepository: Record<string, jest.Mock>;
+    let metaBlockRepository: Record<string, jest.Mock>;
+    let metaService: ExperienceMetaService;
     let commitLogService: Record<string, jest.Mock>;
     let blockCommitService: Record<string, jest.Mock>;
     let commitRequestRepository: Record<string, jest.Mock>;
@@ -69,29 +77,25 @@ describe('ExperienceMapFacade activity version', () => {
                 return Promise.resolve(['20', '40']);
             }),
             getTreeByUserId: jest.fn().mockResolvedValue([]),
-            findExperience: jest.fn().mockResolvedValue({ id: '20', kind: BlockKind.EXPERIENCE }),
             deleteByIds: jest.fn(() => calls.push('deleteCreated')),
             restoreDeleted: jest.fn(() => calls.push('restoreDeleted')),
             restoreContent: jest.fn(() => calls.push('restoreContent')),
             restoreMoves: jest.fn(() => calls.push('restoreMoves')),
             restoreSiblingOrder: jest.fn(() => calls.push('restoreSiblingOrder')),
         };
-        mapService = {
-            getOrCreateForUpdate: jest.fn(() => {
+        // 버전 검사는 서비스에 있으므로 실제 서비스에 가짜 저장소를 붙여 검사까지 확인한다.
+        mapRepository = {
+            insertIfAbsent: jest.fn(),
+            findByUserIdForUpdate: jest.fn(() => {
                 calls.push('lockMap');
                 return Promise.resolve({ ...experienceMap });
             }),
-            findForUpdateOrThrow: jest.fn(() => {
-                calls.push('lockMap');
-                return Promise.resolve({ ...experienceMap });
-            }),
-            assertVersion: jest.fn(),
-            bumpVersion: jest.fn((map: { mapVersion: string }) =>
-                Promise.resolve({ ...map, mapVersion: String(Number(map.mapVersion) + 1) })
-            ),
+            findByUserId: jest.fn(() => Promise.resolve({ ...experienceMap })),
+            save: jest.fn((map: unknown) => Promise.resolve(map)),
         };
-        metaService = {
-            bumpActivityVersions: jest.fn((ids: string[]) => {
+        mapService = new ExperienceMapService(mapRepository as unknown as ExperienceMapRepository);
+        metaRepository = {
+            incrementActivityVersions: jest.fn((ids: string[]) => {
                 calls.push(`bump:${ids.join(',')}`);
                 return Promise.resolve();
             }),
@@ -99,6 +103,15 @@ describe('ExperienceMapFacade activity version', () => {
                 .fn()
                 .mockResolvedValue([{ blockId: '20', activityVersion: '3' }]),
         };
+        metaBlockRepository = {
+            findByIdAndUserId: jest
+                .fn()
+                .mockResolvedValue({ id: '20', kind: BlockKind.EXPERIENCE }),
+        };
+        metaService = new ExperienceMetaService(
+            metaRepository as unknown as ExperienceMetaRepository,
+            metaBlockRepository as unknown as BlockRepository
+        );
         commitLogService = {
             discardByActivityIds: jest.fn(),
             record: jest.fn(),
@@ -136,12 +149,15 @@ describe('ExperienceMapFacade activity version', () => {
         sessionRepository = { findRequestActivityId: jest.fn().mockResolvedValue('20') };
         facade = new ExperienceMapFacade(
             blockService as unknown as BlockService,
-            mapService as unknown as ExperienceMapService,
-            metaService as unknown as ExperienceMetaService,
+            mapService,
+            metaService,
             commitLogService as unknown as AiActivityCommitLogService,
             blockCommitService as unknown as BlockCommitService,
             commitRequestRepository as unknown as AiCommitRequestRepository,
-            sessionRepository as unknown as AiExperienceSessionRepository
+            new AiExperienceSessionService(
+                sessionRepository as unknown as AiExperienceSessionRepository,
+                {} as AiRelayPort
+            )
         );
     });
 
@@ -150,10 +166,8 @@ describe('ExperienceMapFacade activity version', () => {
     });
 
     it('맵 조회는 초기 데이터를 먼저 만든 뒤 트리·메타·버전을 읽는다', async () => {
-        const getOrCreate = jest.fn().mockResolvedValue({ ...experienceMap });
-        mapService.getOrCreate = getOrCreate;
-        mapService.tryFind = jest.fn().mockResolvedValue({ ...experienceMap });
-        metaService.findAllByBlockIds = jest.fn().mockResolvedValue([]);
+        const getOrCreate = jest.spyOn(mapService, 'getOrCreate');
+        metaRepository.findAllByBlockIds.mockResolvedValue([]);
         commitLogService.findRevertibleByActivityId = jest.fn().mockResolvedValue(new Map());
 
         const res = await facade.getMap(1);
@@ -172,14 +186,14 @@ describe('ExperienceMapFacade activity version', () => {
 
         expect(calls).toEqual(['lockMap', 'createBlock', 'resolveActivityIds', 'bump:20']);
         expect(blockService.resolveActivityIds).toHaveBeenCalledWith(1, ['25']);
-        expect(mapService.bumpVersion).toHaveBeenCalledTimes(1);
+        expect(mapRepository.save).toHaveBeenCalledTimes(1);
     });
 
     it('내용 수정은 수정한 블록이 속한 활동의 버전을 올린다', async () => {
         await facade.updateBlockContent(1, '30', { content: '새 내용', expectedMapVersion: '7' });
 
         expect(blockService.resolveActivityIds).toHaveBeenCalledWith(1, ['30']);
-        expect(metaService.bumpActivityVersions).toHaveBeenCalledWith(['20']);
+        expect(metaRepository.incrementActivityVersions).toHaveBeenCalledWith(['20']);
         expect(calls[0]).toBe('lockMap');
     });
 
@@ -214,7 +228,7 @@ describe('ExperienceMapFacade activity version', () => {
     it('예전 형식 commit은 맵 버전으로 검사하고 두 버전을 올린다', async () => {
         const result = await facade.commit(commitDto());
 
-        expect(metaService.bumpActivityVersions).toHaveBeenCalledWith(['20']);
+        expect(metaRepository.incrementActivityVersions).toHaveBeenCalledWith(['20']);
         expect(blockCommitService.execute).toHaveBeenCalledWith(1, expect.any(Array), [], {
             activityId: null,
             requireExplicitRequestForDelete: false,
@@ -285,7 +299,7 @@ describe('ExperienceMapFacade activity version', () => {
     });
 
     it('새 형식 commit은 활동이 없으면 stop', async () => {
-        blockService.findExperience.mockResolvedValue(null);
+        metaBlockRepository.findByIdAndUserId.mockResolvedValue(null);
 
         await expect(
             facade.commit(commitDto({ activity_id: '20', base_activity_version: 3 }))
@@ -353,7 +367,9 @@ describe('ExperienceMapFacade activity version', () => {
     });
 
     it('AI 반영 뒤 그 활동이 바뀌었으면 되돌리지 않는다', async () => {
-        metaService.findAllByBlockIds.mockResolvedValue([{ blockId: '20', activityVersion: '4' }]);
+        metaRepository.findAllByBlockIds.mockResolvedValue([
+            { blockId: '20', activityVersion: '4' },
+        ]);
 
         await expect(facade.revert(1, 'r1', '20')).rejects.toMatchObject({
             response: { errorCode: ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT },
