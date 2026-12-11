@@ -489,7 +489,7 @@ export class BlockCommitService {
         // blockById는 이미 userId로 스코프된 트리라 조회 성공 자체가 소유권 검증이다.
         const target = state.blockById.get(item.target_id);
         if (!target) {
-            throw new BusinessException(ErrorCode.EXPERIENCE_MAP_INVALID_TARGET);
+            throw this.blockNotInMap();
         }
         this.assertInActivity(state, target);
         return target;
@@ -506,11 +506,21 @@ export class BlockCommitService {
         if (item.parent_id) {
             const parent = state.blockById.get(item.parent_id);
             if (!parent) {
-                throw new BusinessException(ErrorCode.EXPERIENCE_MAP_INVALID_TARGET);
+                throw this.blockNotInMap();
             }
             return parent;
         }
         throw new BusinessException(ErrorCode.EXPERIENCE_MAP_INVALID_HIERARCHY);
+    }
+
+    // 스펙 3번: 다른 사용자의 대상이면 stop. 다른 사용자의 블록과 없는(삭제된) 블록은 구분할 수 없으므로
+    // 이 사용자의 맵에 없는 대상은 모두 stop으로 알린다.
+    private blockNotInMap(): BusinessException {
+        return commitFailure(ErrorCode.EXPERIENCE_MAP_INVALID_TARGET, {
+            code: 'INVALID_TARGET',
+            requiredCondition: '대상·부모 블록은 이 사용자의 현재 맵에 있어야 합니다.',
+            recovery: 'stop',
+        });
     }
 
     // 모든 작업은 한 활동 안에서만 한다. 새 형식 요청이면 그 활동이 할당된 활동이어야 한다.

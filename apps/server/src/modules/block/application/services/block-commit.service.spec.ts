@@ -479,6 +479,23 @@ describe('BlockCommitService 활동 단위 작업 (FO-234)', () => {
         );
     });
 
+    it.each([
+        ['대상', { action: CommitItemAction.UPDATE, target_id: '999', content: '수정' }],
+        ['부모', { action: CommitItemAction.ADD, parent_id: '999', content: '새 내용' }],
+    ])('%s 블록이 이 사용자의 맵에 없으면(다른 사용자·삭제) stop', async (_case, fields) => {
+        const { fake, commitService } = setup();
+
+        await expect(
+            commitService.execute(1, [{ item_id: 'it_1', ...fields }], fake.snapshot(), NEW)
+        ).rejects.toMatchObject(
+            failure(ErrorCode.EXPERIENCE_MAP_INVALID_TARGET, {
+                item_id: 'it_1',
+                code: 'INVALID_TARGET',
+                recovery: 'stop',
+            })
+        );
+    });
+
     it('공백뿐인 내용은 길이 초과와 구분해 CONTENT_EMPTY로 알린다', async () => {
         const { fake, commitService } = setup();
 
