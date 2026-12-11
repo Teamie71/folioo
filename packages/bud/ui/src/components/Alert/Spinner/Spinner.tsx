@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from 'react';
+import { type HTMLAttributes, type ReactNode, useId } from 'react';
 import { cx } from '../../../utils/cx';
 import * as styles from './Spinner.css';
 import { SpinnerButtonMotion } from './Interaction/generated/SpinnerButtonMotion';
@@ -13,7 +13,7 @@ export type SpinnerTone = 'brand' | 'inverse';
 
 type SpinnerBaseProps = Omit<
   HTMLAttributes<HTMLSpanElement>,
-  'children' | 'aria-label' | 'aria-hidden' | 'aria-labelledby'
+  'children' | 'role' | 'aria-label' | 'aria-hidden' | 'aria-labelledby'
 > & {
   /** @default 'brand' */
   tone?: SpinnerTone;
@@ -80,6 +80,8 @@ export function Spinner({
   ...rest
 }: SpinnerProps) {
   const decorative = ariaHidden === true;
+  const labelId = useId();
+  const hasLabel = label != null;
 
   return (
     <span
@@ -87,10 +89,16 @@ export function Spinner({
       aria-hidden={decorative || undefined}
       role={decorative ? undefined : 'status'}
       aria-label={ariaLabel}
+      // status는 자식 텍스트로 이름이 정해지지 않으므로 보이는 라벨을 이름으로 연결한다.
+      aria-labelledby={hasLabel ? labelId : undefined}
       className={cx(styles.root, styles.tone[tone], className)}
     >
       <SpinnerArt size={size} className={cx(styles.canvasBox, styles.size[size])} />
-      {label && <span className={styles.label}>{label}</span>}
+      {hasLabel && (
+        <span id={labelId} className={styles.label}>
+          {label}
+        </span>
+      )}
     </span>
   );
 }

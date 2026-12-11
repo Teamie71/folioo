@@ -38,6 +38,7 @@ const TRIM_START_KEY = 114;
 const TRIM_END_KEY = 115;
 const COLOR_VALUE_KEY = 37;
 const STOP_COLOR_KEY = 38;
+const BOOLEAN_PROPERTY_VALUE_KEY = 634;
 /** 그라데이션 양 끝점. CSS @property 숫자 변수로 옮겨 Rive처럼 좌표를 직접 보간한다. */
 const GRADIENT_KEYS = { startX: 42, startY: 33, endX: 34, endY: 35 };
 
@@ -81,9 +82,10 @@ function sliceArtboard(file, defs, name) {
   const components = [];
   const animations = [];
   const bindings = new Map();
-  let stateMachines = 0;
+  const machineStart = raw.findIndex((o) => o.type === 'StateMachine');
+  const stateMachine = machineStart < 0 ? [] : raw.slice(machineStart);
   let current = null;
-  for (const object of raw) {
+  for (const object of machineStart < 0 ? raw : raw.slice(0, machineStart)) {
     if (object.type === 'LinearAnimation') {
       current = { ...withDefaults(defs, object), keyed: [] };
       animations.push(current);
@@ -94,11 +96,6 @@ function sliceArtboard(file, defs, name) {
     } else if (object.type.startsWith('KeyFrame')) {
       if (object.type !== 'KeyFrameDouble') fail(`${object.type} 키프레임은 아직 지원하지 않는다`);
       current.keyed.at(-1).properties.at(-1).frames.push(withDefaults(defs, object));
-    } else if (object.type === 'StateMachine') {
-      stateMachines++;
-      current = null;
-    } else if (stateMachines > 0) {
-      // 상태 머신 내부. 재생 규칙(reducedMotion → Reduced)은 아래 checkStateMachine에서 따로 본다.
     } else if (object.type === 'DataBindContext') {
       // 바로 앞 객체의 속성을 뷰 모델 속성에 묶는다.
       bindings.set(components.length - 1, {
@@ -112,40 +109,124 @@ function sliceArtboard(file, defs, name) {
       components.push({ ...object, props: withDefaults(defs, object) });
     }
   }
-  return { artboard: components[0], components, animations, bindings };
+  return { artboard: components[0], components, animations, bindings, stateMachine };
 }
 
-function viewModelColorName(file, path) {
-  const [viewModelIndex, propertyIndex] = path;
+function getViewModels(file) {
   const viewModels = [];
   for (const o of file.objects) {
     if (o.type === 'ViewModel') viewModels.push({ name: o.props.name, properties: [] });
     else if (o.type.startsWith('ViewModelProperty')) viewModels.at(-1).properties.push(o);
   }
-  const property = viewModels[viewModelIndex]?.properties[propertyIndex];
-  if (!property || property.type !== 'ViewModelPropertyColor')
-    fail(`색 바인딩 경로 ${path}가 색 속성이 아니다`);
-  return property.props.name;
+  return viewModels;
 }
 
-function checkStateMachine(file, name) {
-  const animationNames = file.objects
-    .slice(file.objects.findIndex((o) => o.type === 'Artboard' && o.props.name === name))
-    .filter((o) => o.type === 'LinearAnimation')
-    .map((o) => o.props.name);
-  for (const required of ['Spin', 'Reduced']) {
-    if (!animationNames.includes(required)) fail(`${name}에 ${required} 애니메이션이 없다`);
+/** CSS가 표현하는 한 레이어의 즉시 전환만 허용한다. 상태 ID와 애니메이션 ID는 각각 파일 내 순서다. */
+function checkStateMachine(defs, artboard, objects, animations, viewModels) {
+  const invalid = (message) => fail(`${artboard.name} 상태 머신: ${message}`);
+  let index = 0;
+  const peek = () => objects[index]?.type;
+  const take = (type, { allow = [], require = {} } = {}) => {
+    if (peek() !== type) invalid(`${type}이(가) 필요하다 (${peek() ?? '없음'})`);
+    const object = objects[index++];
+    const defaults = withDefaults(defs, { type, props: {} });
+    for (const [key, value] of Object.entries(object.props)) {
+      if (!allow.includes(key) && value !== (require[key] ?? defaults[key]))
+        invalid(`${type}.${key} 값은 지원하지 않는다`);
+    }
+    const props = { ...defaults, ...object.props };
+    for (const [key, value] of Object.entries(require)) {
+      if (props[key] !== value) invalid(`${type}.${key}은(는) ${value}이어야 한다`);
+    }
+    return props;
+  };
+
+  if (artboard.defaultStateMachineId !== null && artboard.defaultStateMachineId !== 0)
+    invalid('기본 상태 머신은 첫 번째여야 한다');
+  take('StateMachine', { allow: ['name'] });
+  take('StateMachineLayer', { allow: ['name'] });
+  const states = [];
+  while (index < objects.length) {
+    const type = peek();
+    if (!['AnyState', 'EntryState', 'ExitState', 'AnimationState'].includes(type))
+      invalid(`${type}은(는) 지원하지 않는다`);
+    const state = take(type, { allow: type === 'AnimationState' ? ['animationId'] : [] });
+    const name = type === 'AnimationState' ? animations[state.animationId]?.name : type;
+    if (!['AnyState', 'EntryState', 'ExitState', 'Spin', 'Reduced'].includes(name))
+      invalid(`지원하지 않는 재생 대상: ${name ?? state.animationId}`);
+    if (states.some((item) => item.name === name)) invalid(`${name} 상태가 중복된다`);
+
+    if (type === 'AnyState' || type === 'ExitState') {
+      states.push({ name });
+      continue;
+    }
+    const { stateToId } = take('StateTransition', { allow: ['stateToId'] });
+    if (type === 'EntryState') {
+      states.push({ name, stateToId });
+      continue;
+    }
+
+    take('TransitionViewModelCondition');
+    take('BindablePropertyBoolean');
+    const { sourcePathIds } = take('DataBindContext', {
+      allow: ['sourcePathIds'],
+      require: { propertyKey: BOOLEAN_PROPERTY_VALUE_KEY },
+    });
+    // 별도 변환기 없이 아트보드의 뷰 모델에서 직접 참조하는 1바이트 ID 두 개만 지원한다.
+    const [viewModelId, propertyId] = sourcePathIds ?? [];
+    const property = viewModels[viewModelId]?.properties[propertyId];
+    if (
+      sourcePathIds?.length !== 2 ||
+      viewModelId >= 128 ||
+      propertyId >= 128 ||
+      viewModelId !== artboard.viewModelId ||
+      property?.type !== 'ViewModelPropertyBoolean' ||
+      property.props.name !== 'reducedMotion'
+    )
+      invalid('전환 조건은 아트보드 뷰 모델의 reducedMotion이어야 한다');
+
+    take('TransitionPropertyViewModelComparator');
+    const { value } = take('TransitionValueBooleanComparator', { allow: ['value'] });
+    states.push({ name, stateToId, value });
   }
+
+  const transitions = [
+    ['EntryState', 'Spin', undefined],
+    ['Spin', 'Reduced', true],
+    ['Reduced', 'Spin', false],
+  ];
+  for (const [from, to, value] of transitions) {
+    const state = states.find((item) => item.name === from);
+    if (states[state?.stateToId]?.name !== to || state?.value !== value)
+      invalid(
+        `${from} → ${to} 전환${value === undefined ? '' : ` (reducedMotion: ${value})`}이 필요하다`,
+      );
+  }
+  if (states.length !== 5) invalid('AnyState와 ExitState가 필요하다');
 }
 
 const round = (value, digits = 6) => Number(value.toFixed(digits));
 const toDeg = (rad) => round((rad * 180) / Math.PI, 5);
 
-function ellipsePath({ width, height, originX, originY, x = 0, y = 0 }) {
+function ellipseCenter({ width, height, originX, originY, x = 0, y = 0 }) {
+  return [x - originX * width + width / 2, y - originY * height + height / 2];
+}
+
+/** 원점과 선분 사이의 최단 거리. 투영점이 선분 밖에 있으면 가까운 끝점을 쓴다. */
+function distanceToSegment([x, y], [endX, endY]) {
+  const dx = endX - x;
+  const dy = endY - y;
+  const lengthSquared = dx * dx + dy * dy;
+  if (lengthSquared === 0) return Math.hypot(x, y);
+  const t = Math.max(0, Math.min(1, -(x * dx + y * dy) / lengthSquared));
+  return Math.hypot(x + t * dx, y + t * dy);
+}
+
+function ellipsePath(ellipse) {
+  const { width, height } = ellipse;
   const rx = width / 2;
   const ry = height / 2;
-  const ox = x - originX * width + rx;
-  const oy = y - originY * height + ry;
+  const [ox, oy] = ellipseCenter(ellipse);
   const k = CIRCLE_CONSTANT;
   const p = (px, py) => `${round(px, 4)} ${round(py, 4)}`;
   // Rive Ellipse::update와 같은 순서: 위 → 오른쪽 → 아래 → 왼쪽 (시계 방향)
@@ -170,8 +251,13 @@ function argbToCss(argb) {
 function generate(target, defs) {
   const rivPath = join(rivDir, target.riv);
   const file = readRiv(rivPath);
-  const { artboard, components, animations, bindings } = sliceArtboard(file, defs, target.artboard);
-  checkStateMachine(file, target.artboard);
+  const { artboard, components, animations, bindings, stateMachine } = sliceArtboard(
+    file,
+    defs,
+    target.artboard,
+  );
+  const viewModels = getViewModels(file);
+  checkStateMachine(defs, artboard.props, stateMachine, animations, viewModels);
 
   for (const [i, c] of components.entries()) {
     if (i === 0) continue;
@@ -180,14 +266,18 @@ function generate(target, defs) {
   }
   const childrenOf = (index) =>
     components.flatMap((c, i) => (i > 0 && c.props.parentId === index ? [i] : []));
-  const byName = (name) =>
-    animations.find((a) => a.name === name) ??
-    fail(`${target.artboard}에 ${name} 애니메이션이 없다`);
+  const byName = (name) => {
+    const matches = animations.filter((animation) => animation.name === name);
+    if (matches.length !== 1) fail(`${target.artboard}에 ${name} 애니메이션이 하나 있어야 한다`);
+    return matches[0];
+  };
   const spin = byName('Spin');
   const reduced = byName('Reduced');
   for (const animation of [spin, reduced]) {
     if (animation.loopValue !== 1) fail(`${animation.name} 애니메이션은 반복(loop)이어야 한다`);
     if (animation.speed !== 1) fail(`${animation.name} 애니메이션 속도는 1이어야 한다`);
+    if (animation.enableWorkArea || animation.quantize)
+      fail(`${animation.name}의 작업 영역과 프레임 단위 재생은 지원하지 않는다`);
   }
   const seconds = (animation) => round(animation.duration / animation.fps, 6);
 
@@ -356,7 +446,11 @@ function generate(target, defs) {
     const binding = bindings.get(paintIndex);
     if (!binding) return `'${argbToCss(fallback)}'`;
     if (binding.propertyKey !== propertyKey) fail('색 값 외 속성 바인딩은 지원하지 않는다');
-    const name = viewModelColorName(file, binding.path);
+    const [viewModelId, propertyId] = binding.path;
+    const property = viewModels[viewModelId]?.properties[propertyId];
+    if (property?.type !== 'ViewModelPropertyColor')
+      fail(`색 바인딩 경로 ${binding.path}가 색 속성이 아니다`);
+    const { name } = property.props;
     usedColors.add(name);
     return `colors.${name}`;
   };
@@ -508,7 +602,7 @@ function generate(target, defs) {
    * 1) 선은 마스크로만 쓰고(흰 선 = 보이는 영역),
    * 2) 그 위에 (0,0)→(1,0) 고정 그라데이션을 칠한 사각형을 깔고,
    * 3) 사각형 좌표계를 matrix(dx, dy, -dy, dx, x1, y1)로 옮겨 (0,0)을 시작점, (1,0)을 끝점에 맞춘다.
-   * 끝점 좌표는 @property 숫자 변수라서 키프레임 사이를 Rive와 같이 좌표 그대로 선형 보간한다.
+   * 끝점 좌표는 @property 숫자 변수로 보간한다. 움직이는 좌표는 키프레임 시점과 easing을 공유해야 한다.
    */
   const renderGradientStroke = (shapeIndex, gradientIndex, ellipse, stroke, pathMarkup, pad) => {
     const gradient = components[gradientIndex].props;
@@ -540,37 +634,60 @@ function generate(target, defs) {
       `vars: { ${Object.entries(vars)
         .map(([name, v]) => `[${v}]: '${round(valueOf(name), 5)}'`)
         .join(', ')} }`;
-    const tracks = [];
-    const lengths = [];
-    for (const [name, key] of Object.entries(GRADIENT_KEYS)) {
+    const moving = Object.entries(GRADIENT_KEYS).flatMap(([name, key]) => {
       const frames = movingTrack(spinKeys, gradientIndex, key);
-      if (frames)
-        tracks.push({ frames, decl: (f) => `vars: { [${vars[name]}]: '${round(f.value, 5)}' }` });
+      return frames ? [[name, frames]] : [];
+    });
+    const tracks = moving.map(([name, frames]) => ({
+      frames,
+      decl: (f) => `vars: { [${vars[name]}]: '${round(f.value, 5)}' }`,
+    }));
+    const reference = tracks[0]?.frames ?? [];
+    for (const { frames } of tracks) {
+      if (
+        frames.length !== reference.length ||
+        frames.some(
+          (frame, i) =>
+            frame.frame !== reference[i].frame ||
+            (i < frames.length - 1 && easing(frame) !== easing(reference[i])),
+        )
+      )
+        fail('그라데이션 좌표의 키프레임 시점·easing이 같아야 한다');
     }
+
     const stillOf = (name) => poseValue(gradientIndex, GRADIENT_KEYS[name]);
-    // 사각형이 덮어야 할 범위를 정하려고 모든 키프레임에서 끝점 거리(그라데이션 좌표 1의 실제 길이)를 본다.
-    const frameAt = (name, frame) => {
-      const frames = movingTrack(spinKeys, gradientIndex, GRADIENT_KEYS[name]);
-      return frames ? frames.find((f) => f.frame === frame)?.value : gradient[name];
+    const [centerX, centerY] = ellipseCenter(ellipse);
+    const sample = (valueOf) => {
+      const [sx, sy, ex, ey] = Object.keys(GRADIENT_KEYS).map((name) => round(valueOf(name), 5));
+      if (![sx, sy, ex, ey].every(Number.isFinite)) fail('그라데이션 좌표는 유한한 수여야 한다');
+      return { vector: [ex - sx, ey - sy], startDistance: Math.hypot(sx - centerX, sy - centerY) };
     };
-    const sampleFrames = new Set([0]);
-    for (const t of tracks) for (const f of t.frames) sampleFrames.add(f.frame);
-    for (const frame of sampleFrames) {
-      const sx = frameAt('startX', frame),
-        sy = frameAt('startY', frame),
-        ex = frameAt('endX', frame),
-        ey = frameAt('endY', frame);
-      if ([sx, sy, ex, ey].some((v) => v === undefined))
-        fail('그라데이션 끝점 네 값의 키프레임 시점이 같아야 한다');
-      lengths.push(Math.hypot(ex - sx, ey - sy));
-    }
-    lengths.push(
-      Math.hypot(stillOf('endX') - stillOf('startX'), stillOf('endY') - stillOf('startY')),
+    const framesByName = new Map(moving);
+    const pose = sample(stillOf);
+    const samples = reference.map((_, i) =>
+      sample((name) => framesByName.get(name)?.[i].value ?? stillOf(name)),
     );
-    const minLength = Math.min(...lengths);
+    let minLength = Math.min(...[pose, ...samples].map(({ vector }) => Math.hypot(...vector)));
+    for (let i = 0; i < reference.length - 1; i++) {
+      const frame = reference[i];
+      if (
+        Number.parseFloat(percent(spin, frame.frame)) >=
+        Number.parseFloat(percent(spin, reference[i + 1].frame))
+      )
+        fail('그라데이션 키프레임 시점은 CSS에서 중복 없이 증가해야 한다');
+      if (frame.interpolationType === INTERPOLATION.hold) continue;
+      if (frame.interpolationType === INTERPOLATION.cubic) {
+        const { y1, y2 } = components[frame.interpolatorId].props;
+        if (![y1, y2].every((value) => value >= 0 && value <= 1))
+          fail('그라데이션 easing은 0~1 범위를 벗어나는 보간을 지원하지 않는다');
+      }
+      // 시작점이 함께 움직여도 (끝점 - 시작점)은 같은 비율로 두 벡터 사이를 움직인다.
+      minLength = Math.min(minLength, distanceToSegment(samples[i].vector, samples[i + 1].vector));
+    }
     if (minLength < 1) fail('그라데이션 끝점이 너무 가까워 사각형 범위를 정할 수 없다');
     const extent = Math.max(ellipse.width, ellipse.height) / 2 + stroke.thickness / 2 + 1;
-    const reach = Math.max(ellipse.width, ellipse.height) / 2 + extent; // 끝점에서 도형 끝까지
+    const reach =
+      Math.max(...[pose, ...samples].map(({ startDistance }) => startDistance)) + extent;
     const span = Math.ceil(reach / minLength) + 1;
     // createVar 값은 이미 var(--…) 꼴이다.
     const v = (name) => `\${${vars[name]}}`;
@@ -591,9 +708,10 @@ function generate(target, defs) {
       .join('\n');
     const id = (suffix) => `{\`\${uid}-${base}-${suffix}\`}`;
     const url = (suffix) => `{\`url(#\${uid}-${base}-${suffix})\`}`;
-    const ox = round(-extent + (ellipse.x ?? 0), 4);
+    const ox = round(centerX - extent, 4);
+    const oy = round(centerY - extent, 4);
     return [
-      `${pad}<mask id=${id('mask')} maskUnits="userSpaceOnUse" x={${ox}} y={${ox}} width={${round(extent * 2, 4)}} height={${round(extent * 2, 4)}} style={{ maskType: 'alpha' }}>`,
+      `${pad}<mask id=${id('mask')} maskUnits="userSpaceOnUse" x={${ox}} y={${oy}} width={${round(extent * 2, 4)}} height={${round(extent * 2, 4)}} style={{ maskType: 'alpha' }}>`,
       pathMarkup(`${pad}  `),
       `${pad}</mask>`,
       `${pad}<linearGradient id=${id('paint')} gradientUnits="userSpaceOnUse" x1={0} y1={0} x2={1} y2={0}>`,

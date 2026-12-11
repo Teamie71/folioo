@@ -5,39 +5,57 @@ import { readFileSync } from 'node:fs';
 const defs = JSON.parse(readFileSync(new URL('./rive-core-defs.json', import.meta.url), 'utf8'));
 
 class Reader {
-  constructor(bytes) {
+  constructor(bytes, path) {
     this.b = bytes;
     this.p = 0;
+    this.path = path;
     this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   }
   done() {
     return this.p >= this.b.length;
   }
+  requireBytes(length) {
+    const remaining = this.b.length - this.p;
+    if (length > remaining) {
+      throw new Error(
+        `${this.path}: 오프셋 ${this.p}에서 .riv 데이터가 잘렸다 (${length}바이트 필요, ${remaining}바이트 남음)`,
+      );
+    }
+  }
   varuint() {
     let result = 0;
     let shift = 0;
     for (;;) {
-      const byte = this.b[this.p++];
+      const byte = this.byte();
       result += (byte & 0x7f) * 2 ** shift;
-      shift += 7;
+      if (!Number.isSafeInteger(result) || (shift >= 49 && byte & 0x80)) {
+        throw new Error(
+          `${this.path}: 오프셋 ${this.p - 1}에서 varuint가 안전한 정수 범위를 넘었다`,
+        );
+      }
       if (!(byte & 0x80)) return result;
+      shift += 7;
     }
   }
   byte() {
+    this.requireBytes(1);
     return this.b[this.p++];
   }
   uint32() {
+    this.requireBytes(4);
     const v = this.view.getUint32(this.p, true);
     this.p += 4;
     return v;
   }
   float32() {
+    this.requireBytes(4);
     const v = this.view.getFloat32(this.p, true);
     this.p += 4;
     return v;
   }
   bytes() {
     const n = this.varuint();
+    this.requireBytes(n);
     const out = this.b.subarray(this.p, this.p + n);
     this.p += n;
     return out;
@@ -78,7 +96,8 @@ function readValue(reader, type) {
  * @returns {{ version: [number, number], objects: Array<{ type: string, typeKey: number, props: Record<string, unknown> }> }}
  */
 export function readRiv(path) {
-  const reader = new Reader(new Uint8Array(readFileSync(path)));
+  const reader = new Reader(new Uint8Array(readFileSync(path)), path);
+  reader.requireBytes(4);
   const magic = String.fromCharCode(...reader.b.subarray(0, 4));
   if (magic !== 'RIVE') throw new Error(`${path}: .riv 파일이 아니다`);
   reader.p = 4;
