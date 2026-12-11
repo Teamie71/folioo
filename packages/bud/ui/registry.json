@@ -4,6 +4,7 @@
   "BottomSheet": ["Modal/BottomSheet.tsx"],
   "ConfirmModal": ["Modal/ConfirmModal.tsx"],
   "Dialog": ["Modal/Dialog.tsx"],
+  "IconButton": ["Button/IconButton.tsx"],
   "Icons": ["Icons/index.ts"],
   "Modal": ["Modal/Modal.tsx"],
   "Spinner": ["Alert/Spinner.tsx"]
