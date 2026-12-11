@@ -1,0 +1,930 @@
+'use client';
+
+import { useState, type ReactNode } from 'react';
+import {
+  ActionButton,
+  type ActionButtonSize,
+  type ActionButtonVariant,
+  type ActionButtonWidth,
+} from '@/components/bud/Button/ActionButton';
+import { Spinner, type SpinnerSize } from '@/components/bud/Alert/Spinner';
+import { color, text } from '@bud-design/tokens';
+import { PlusIcon } from '@bud-design/icons';
+import { IconButtonExamples } from './IconButtonExamples';
+import { TextButtonExamples, TextButtonStateTable } from './TextButtonExamples';
+import {
+  SocialLoginButtonExamples,
+  SocialLoginButtonStateTable,
+} from './SocialLoginButtonExamples';
+
+const FIGMA_ACTION_BUTTON =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14655-1213';
+const FIGMA_ICON_BUTTON =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14669-1197';
+const FIGMA_TEXT_BUTTON =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14868-609';
+const FIGMA_SOCIAL_LOGIN_BUTTON =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14868-763';
+
+const sizes: ActionButtonSize[] = ['s', 'm', 'l', 'xl', 'modal'];
+const variants: ActionButtonVariant[] = [
+  'primary',
+  'brandOutline',
+  'neutralOutline',
+  'ghost',
+  'elevated',
+  'gradient',
+  'criticalSubtle',
+];
+
+const sizeLabel: Record<ActionButtonSize, string> = {
+  s: 'S',
+  m: 'M',
+  l: 'L',
+  xl: 'XL',
+  modal: 'Modal',
+};
+
+const variantLabel: Record<ActionButtonVariant, string> = {
+  primary: 'Primary',
+  brandOutline: 'Brand outline',
+  neutralOutline: 'Neutral outline',
+  ghost: 'Ghost',
+  elevated: 'Elevated',
+  gradient: 'Gradient',
+  criticalSubtle: 'Critical subtle',
+};
+
+const wait = (ms = 2000) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Figma M 시안의 삭제 아이콘(material-symbols:delete-outline, 20px) */
+function TrashIcon() {
+  return (
+    <svg width='20' height='20' viewBox='0 0 20 20' fill='none'>
+      <path
+        d='M5.3125 18.4375C4.79688 18.4375 4.35562 18.2541 3.98875 17.8872C3.62187 17.5203 3.43813 17.0788 3.4375 16.5625V4.84375C3.4375 4.58487 3.22763 4.375 2.96875 4.375C2.70987 4.375 2.5 4.16513 2.5 3.90625V3.4375C2.5 2.91973 2.91973 2.5 3.4375 2.5H6.71875C6.97763 2.5 7.1875 2.29013 7.1875 2.03125C7.1875 1.77237 7.39737 1.5625 7.65625 1.5625H12.3438C12.6026 1.5625 12.8125 1.77237 12.8125 2.03125C12.8125 2.29013 13.0224 2.5 13.2812 2.5H16.5625C17.0803 2.5 17.5 2.91973 17.5 3.4375V3.90625C17.5 4.16513 17.2901 4.375 17.0312 4.375C16.7724 4.375 16.5625 4.58487 16.5625 4.84375V16.5625C16.5625 17.0781 16.3791 17.5197 16.0122 17.8872C15.6453 18.2547 15.2037 18.4381 14.6875 18.4375H5.3125ZM14.6875 5.375C14.6875 4.82272 14.2398 4.375 13.6875 4.375H6.3125C5.76022 4.375 5.3125 4.82272 5.3125 5.375V15.5625C5.3125 16.1148 5.76022 16.5625 6.3125 16.5625H13.6875C14.2398 16.5625 14.6875 16.1148 14.6875 15.5625V5.375ZM7.1875 13.75C7.1875 14.2678 7.60723 14.6875 8.125 14.6875C8.64277 14.6875 9.0625 14.2678 9.0625 13.75V7.1875C9.0625 6.66973 8.64277 6.25 8.125 6.25C7.60723 6.25 7.1875 6.66973 7.1875 7.1875V13.75ZM10.9375 13.75C10.9375 14.2678 11.3572 14.6875 11.875 14.6875C12.3928 14.6875 12.8125 14.2678 12.8125 13.75V7.1875C12.8125 6.66973 12.3928 6.25 11.875 6.25C11.3572 6.25 10.9375 6.66973 10.9375 7.1875V13.75Z'
+        fill='currentColor'
+      />
+    </svg>
+  );
+}
+
+/** Figma의 Size × State 표와 같은 크기·외형 짝 */
+const sizeStateRows: {
+  size: ActionButtonSize;
+  variant: ActionButtonVariant;
+  icon?: ReactNode;
+  label: string;
+  height: number;
+}[] = [
+  { size: 's', variant: 'brandOutline', label: '버튼 텍스트', height: 37 },
+  {
+    size: 'm',
+    variant: 'neutralOutline',
+    icon: <TrashIcon />,
+    label: '활동 삭제',
+    height: 40,
+  },
+  { size: 'l', variant: 'primary', label: '버튼 텍스트', height: 48 },
+  {
+    size: 'xl',
+    variant: 'elevated',
+    icon: <PlusIcon />,
+    label: '버튼 텍스트',
+    height: 64,
+  },
+];
+
+function Section({
+  id,
+  title,
+  description,
+  children,
+}: {
+  id: string;
+  title: string;
+  description?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section id={id} className='flex scroll-mt-[2rem] flex-col gap-[1rem]'>
+      <div className='flex flex-col gap-[0.25rem]'>
+        <h3 className={text.header.h4}>{title}</h3>
+        {description && (
+          <p
+            className={`${text.caption.caption1.regular} ${color.text.secondary}`}
+          >
+            {description}
+          </p>
+        )}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Panel({
+  children,
+  className = '',
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`overflow-x-auto rounded-[0.75rem] border ${color.border.divider} ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+function HeaderCell({ children }: { children: ReactNode }) {
+  return (
+    <th
+      className={`${text.caption.caption1.semibold} ${color.text.secondary} px-[1rem] py-[0.75rem] text-left whitespace-nowrap`}
+    >
+      {children}
+    </th>
+  );
+}
+
+function RowHeader({ title, meta }: { title: string; meta?: string }) {
+  return (
+    <th className='px-[1rem] py-[1rem] text-left align-middle whitespace-nowrap'>
+      <div className={text.body.body2.semibold}>{title}</div>
+      {meta && (
+        <div
+          className={`${text.caption.caption1.regular} ${color.text.secondary}`}
+        >
+          {meta}
+        </div>
+      )}
+    </th>
+  );
+}
+
+function measured(height: number) {
+  return (node: HTMLElement | null) => {
+    if (!node) return;
+    const actual = Math.round(node.getBoundingClientRect().height * 10) / 10;
+    node.dataset.measuredHeight = String(actual);
+    node.title = `실측 높이 ${actual}px · Figma ${height}px`;
+  };
+}
+
+function SizeStateTable() {
+  return (
+    <Panel>
+      <table className='w-full border-collapse'>
+        <thead className={color.bg.subtle}>
+          <tr>
+            <HeaderCell>Size · 외형</HeaderCell>
+            <HeaderCell>Default · Hover · Pressed · Focus visible</HeaderCell>
+            <HeaderCell>Disabled</HeaderCell>
+            <HeaderCell>Loading</HeaderCell>
+          </tr>
+        </thead>
+        <tbody>
+          {sizeStateRows.map((row) => (
+            <tr key={row.size} className={`border-t ${color.border.divider}`}>
+              <RowHeader
+                title={sizeLabel[row.size]}
+                meta={`${variantLabel[row.variant]} · Figma 높이 ${row.height}`}
+              />
+              <td className='px-[1rem] py-[1rem]'>
+                <ActionButton
+                  ref={measured(row.height)}
+                  size={row.size}
+                  variant={row.variant}
+                  icon={row.icon}
+                >
+                  {row.label}
+                </ActionButton>
+              </td>
+              <td className='px-[1rem] py-[1rem]'>
+                <ActionButton
+                  size={row.size}
+                  variant={row.variant}
+                  icon={row.icon}
+                  disabled
+                >
+                  {row.label}
+                </ActionButton>
+              </td>
+              <td className='px-[1rem] py-[1rem]'>
+                <ActionButton
+                  size={row.size}
+                  variant={row.variant}
+                  icon={row.icon}
+                  loading
+                >
+                  {row.label}
+                </ActionButton>
+              </td>
+            </tr>
+          ))}
+          <tr className={`border-t ${color.border.divider}`}>
+            <RowHeader
+              title='Modal'
+              meta='Neutral outline + Primary · Figma 높이 40'
+            />
+            <td className='px-[1rem] py-[1rem]'>
+              <div className='grid w-[15rem] grid-cols-2 gap-[0.5rem]'>
+                <ActionButton
+                  ref={measured(40)}
+                  size='modal'
+                  variant='neutralOutline'
+                  width='fill'
+                >
+                  삭제
+                </ActionButton>
+                <ActionButton size='modal' variant='primary' width='fill'>
+                  진행
+                </ActionButton>
+              </div>
+            </td>
+            <td className='px-[1rem] py-[1rem]'>
+              <div className='grid w-[15rem] grid-cols-2 gap-[0.5rem]'>
+                <ActionButton
+                  size='modal'
+                  variant='neutralOutline'
+                  width='fill'
+                  disabled
+                >
+                  삭제
+                </ActionButton>
+                <ActionButton
+                  size='modal'
+                  variant='primary'
+                  width='fill'
+                  disabled
+                >
+                  진행
+                </ActionButton>
+              </div>
+            </td>
+            <td className='px-[1rem] py-[1rem]'>
+              <div className='grid w-[15rem] grid-cols-2 gap-[0.5rem]'>
+                <ActionButton
+                  size='modal'
+                  variant='neutralOutline'
+                  width='fill'
+                  loading
+                >
+                  삭제
+                </ActionButton>
+                <ActionButton
+                  size='modal'
+                  variant='primary'
+                  width='fill'
+                  loading
+                >
+                  진행
+                </ActionButton>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </Panel>
+  );
+}
+
+function VariantSizeTable() {
+  return (
+    <Panel>
+      <table className='w-full border-collapse'>
+        <thead className={color.bg.subtle}>
+          <tr>
+            <HeaderCell>Variant</HeaderCell>
+            {sizes.map((size) => (
+              <HeaderCell key={size}>{sizeLabel[size]}</HeaderCell>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {variants.map((variant) => (
+            <tr key={variant} className={`border-t ${color.border.divider}`}>
+              <RowHeader title={variantLabel[variant]} />
+              {sizes.map((size) => (
+                <td key={size} className='px-[1rem] py-[1rem]'>
+                  <ActionButton size={size} variant={variant}>
+                    버튼 텍스트
+                  </ActionButton>
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Panel>
+  );
+}
+
+type IconChoice = 'none' | 'leading' | 'trailing';
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className='flex flex-col gap-[0.25rem]'>
+      <span
+        className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+      >
+        {label}
+      </span>
+      {children}
+    </label>
+  );
+}
+
+const controlClass = `${text.body.body2.regular} h-[2.5rem] rounded-[0.5rem] border px-[0.75rem] ${color.border.button} ${color.bg.default}`;
+
+function Playground() {
+  const [label, setLabel] = useState('버튼 텍스트');
+  const [size, setSize] = useState<ActionButtonSize>('l');
+  const [variant, setVariant] = useState<ActionButtonVariant>('primary');
+  const [iconChoice, setIconChoice] = useState<IconChoice>('none');
+  const [width, setWidth] = useState<ActionButtonWidth>('hug');
+  const [disabled, setDisabled] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [asLink, setAsLink] = useState(false);
+  const [clicks, setClicks] = useState(0);
+
+  const icon = iconChoice === 'none' ? undefined : <PlusIcon />;
+  const props = [
+    size !== 'l' && `size="${size}"`,
+    variant !== 'primary' && `variant="${variant}"`,
+    icon && 'icon={<PlusIcon />}',
+    iconChoice === 'trailing' && 'iconPosition="trailing"',
+    width !== 'hug' && `width="${width}"`,
+    disabled && 'disabled',
+    loading && 'loading',
+    asLink && 'href="#playground"',
+  ].filter(Boolean);
+  const code = `<ActionButton${props.length ? ` ${props.join(' ')}` : ''}>\n  ${label}\n</ActionButton>`;
+
+  const shared = {
+    size,
+    variant,
+    icon,
+    iconPosition:
+      iconChoice === 'trailing' ? ('trailing' as const) : ('leading' as const),
+    width,
+    disabled,
+    loading,
+  };
+
+  return (
+    <Panel className='grid gap-[1.5rem] p-[1.5rem] lg:grid-cols-[18rem_1fr]'>
+      <div className='flex flex-col gap-[0.75rem]'>
+        <Field label='Label'>
+          <input
+            className={controlClass}
+            value={label}
+            onChange={(event) => setLabel(event.target.value)}
+          />
+        </Field>
+        <Field label='Size'>
+          <select
+            className={controlClass}
+            value={size}
+            onChange={(event) =>
+              setSize(event.target.value as ActionButtonSize)
+            }
+          >
+            {sizes.map((value) => (
+              <option key={value} value={value}>
+                {sizeLabel[value]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label='Variant'>
+          <select
+            className={controlClass}
+            value={variant}
+            onChange={(event) =>
+              setVariant(event.target.value as ActionButtonVariant)
+            }
+          >
+            {variants.map((value) => (
+              <option key={value} value={value}>
+                {variantLabel[value]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label='Icon position'>
+          <select
+            className={controlClass}
+            value={iconChoice}
+            onChange={(event) =>
+              setIconChoice(event.target.value as IconChoice)
+            }
+          >
+            <option value='none'>None</option>
+            <option value='leading'>Leading</option>
+            <option value='trailing'>Trailing</option>
+          </select>
+        </Field>
+        <Field label='Width'>
+          <select
+            className={controlClass}
+            value={width}
+            onChange={(event) =>
+              setWidth(event.target.value as ActionButtonWidth)
+            }
+          >
+            <option value='hug'>Hug</option>
+            <option value='fill'>Fill container</option>
+          </select>
+        </Field>
+        <div
+          className={`${text.body.body2.regular} flex flex-wrap gap-x-[1rem] gap-y-[0.5rem]`}
+        >
+          {(
+            [
+              ['Disabled', disabled, setDisabled],
+              ['Loading', loading, setLoading],
+              ['링크(href)', asLink, setAsLink],
+            ] as const
+          ).map(([name, checked, setChecked]) => (
+            <label key={name} className='flex items-center gap-[0.375rem]'>
+              <input
+                type='checkbox'
+                checked={checked}
+                onChange={(event) => setChecked(event.target.checked)}
+              />
+              {name}
+            </label>
+          ))}
+        </div>
+      </div>
+
+      <div className='flex min-w-0 flex-col gap-[1rem]'>
+        <div
+          className={`flex min-h-[10rem] items-center justify-center rounded-[0.5rem] p-[2rem] ${color.bg.subtle}`}
+        >
+          <div className={width === 'fill' ? 'w-full max-w-[24rem]' : ''}>
+            {asLink ? (
+              <ActionButton
+                {...shared}
+                href='#playground'
+                onClick={() => setClicks((n) => n + 1)}
+              >
+                {label}
+              </ActionButton>
+            ) : (
+              <ActionButton {...shared} onClick={() => setClicks((n) => n + 1)}>
+                {label}
+              </ActionButton>
+            )}
+          </div>
+        </div>
+        <p
+          className={`${text.caption.caption1.regular} ${color.text.secondary}`}
+        >
+          onClick 실행 {clicks}회 · Disabled와 Loading에서는 늘어나지 않아야
+          한다.
+        </p>
+        <pre
+          className={`${text.caption.caption1.regular} overflow-x-auto rounded-[0.5rem] p-[1rem] ${color.bg.inverse} ${color.text.inverse}`}
+        >
+          {code}
+        </pre>
+      </div>
+    </Panel>
+  );
+}
+
+function SparkleIcon() {
+  return (
+    <svg width='24' height='24' viewBox='0 0 24 24' fill='none' aria-hidden>
+      <path
+        d='M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z'
+        fill='currentColor'
+      />
+    </svg>
+  );
+}
+
+function ExampleCard({
+  command,
+  title,
+  children,
+}: {
+  command: string;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <Panel className='flex flex-col gap-[1rem] p-[1.5rem]'>
+      <div className='flex flex-col gap-[0.25rem]'>
+        <span className={text.body.body2.semibold}>{title}</span>
+        <code
+          className={`${text.caption.caption1.regular} ${color.text.secondary}`}
+        >
+          {command}
+        </code>
+      </div>
+      <div>{children}</div>
+    </Panel>
+  );
+}
+
+function CtaDemo() {
+  const [loading, setLoading] = useState(false);
+
+  async function handleStart() {
+    setLoading(true);
+    try {
+      await wait();
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <ActionButton
+      size='l'
+      variant='primary'
+      icon={<SparkleIcon />}
+      loading={loading}
+      onClick={handleStart}
+    >
+      정리 시작
+    </ActionButton>
+  );
+}
+
+function ModalFooterDemo() {
+  const [loading, setLoading] = useState(false);
+
+  async function handleConfirm() {
+    setLoading(true);
+    try {
+      await wait();
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className='grid max-w-[20rem] grid-cols-2 gap-3'>
+      <ActionButton
+        size='modal'
+        variant='neutralOutline'
+        width='fill'
+        disabled={loading}
+        onClick={() => {}}
+      >
+        취소
+      </ActionButton>
+      <ActionButton
+        size='modal'
+        variant='primary'
+        width='fill'
+        loading={loading}
+        onClick={handleConfirm}
+      >
+        삭제
+      </ActionButton>
+    </div>
+  );
+}
+
+function Examples() {
+  return (
+    <div className='grid gap-[1rem] xl:grid-cols-2'>
+      <ExampleCard
+        command='pnpm bud add ActionButton · size="l" variant="primary" loading'
+        title='실행 CTA'
+      >
+        <CtaDemo />
+      </ExampleCard>
+      <ExampleCard
+        command='pnpm bud add ActionButton · href="..."'
+        title='이동 링크'
+      >
+        <div className='flex flex-wrap items-center gap-4'>
+          <ActionButton
+            href='#examples'
+            size='xl'
+            variant='elevated'
+            icon={<PlusIcon />}
+          >
+            경험 추가하기
+          </ActionButton>
+          <ActionButton href='#examples' size='s' variant='brandOutline'>
+            전체 보기
+          </ActionButton>
+        </div>
+      </ExampleCard>
+      <ExampleCard
+        command='pnpm bud add ActionButton · size="modal" width="fill"'
+        title='모달 하단'
+      >
+        <ModalFooterDemo />
+      </ExampleCard>
+    </div>
+  );
+}
+
+const FIGMA_SPINNER =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14889-692';
+
+const spinnerSizes: { size: SpinnerSize; meta: string }[] = [
+  { size: 'inline', meta: '12' },
+  { size: 'button', meta: '20' },
+  { size: 'page', meta: '60' },
+];
+
+function SpinnerTable() {
+  return (
+    <Panel>
+      <table className='w-full border-collapse'>
+        <thead>
+          <tr>
+            <HeaderCell>Size</HeaderCell>
+            <HeaderCell>Brand</HeaderCell>
+            <HeaderCell>Inverse</HeaderCell>
+          </tr>
+        </thead>
+        <tbody>
+          {spinnerSizes.map(({ size, meta }) => (
+            <tr key={size}>
+              <RowHeader title={size} meta={meta} />
+              <td className='px-[1rem] py-[1rem]'>
+                <Spinner size={size} aria-label={`${size} 로딩 중`} />
+              </td>
+              <td className='px-[1rem] py-[1rem]'>
+                <span className='inline-flex rounded-[0.5rem] bg-[#5060C5] p-[0.75rem]'>
+                  <Spinner
+                    size={size}
+                    tone='inverse'
+                    aria-label={`${size} inverse 로딩 중`}
+                  />
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Panel>
+  );
+}
+
+function SpinnerLabel() {
+  return (
+    <div className='flex flex-wrap items-end gap-[2rem]'>
+      <Spinner size='page' label='맞춤 직무를 분석 중이에요.' />
+      <span className='inline-flex rounded-[0.75rem] bg-[#5060C5] p-[1.5rem]'>
+        <Spinner
+          size='page'
+          tone='inverse'
+          label='맞춤 직무를 분석 중이에요.'
+        />
+      </span>
+    </div>
+  );
+}
+
+// Figma 카테고리 페이지 순서. 아직 만들지 않은 카테고리는 비활성으로 표시한다.
+const nav = [
+  { category: 'Alert', items: [{ id: 'spinner', label: 'Spinner' }] },
+  {
+    category: 'Button',
+    items: [
+      { id: 'action-button', label: 'ActionButton' },
+      { id: 'icon-button', label: 'IconButton' },
+      { id: 'text-button', label: 'TextButton' },
+      { id: 'social-login-button', label: 'SocialLoginButton' },
+    ],
+  },
+  { category: 'Card', items: [] },
+  { category: 'Content', items: [] },
+  { category: 'Files', items: [] },
+  { category: 'Modal', items: [] },
+  { category: 'Navigation', items: [] },
+  { category: 'Select', items: [] },
+  { category: 'TextField', items: [] },
+];
+
+export function BudShowcase() {
+  return (
+    <div className='mx-auto flex w-full max-w-[90rem] gap-[3rem] px-[2rem] py-[3rem]'>
+      <nav className='sticky top-[3rem] hidden h-fit w-[12rem] shrink-0 flex-col gap-[1.25rem] lg:flex'>
+        <span className={text.header.h5}>BUD</span>
+        {nav.map(({ category, items }) => (
+          <div key={category} className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              {category}
+            </span>
+            {items.length ? (
+              items.map((item) => (
+                <a
+                  key={item.id}
+                  href={`#${item.id}`}
+                  className={text.body.body2.regular}
+                >
+                  {item.label}
+                </a>
+              ))
+            ) : (
+              <span
+                className={`${text.body.body2.regular} ${color.text.unactive}`}
+              >
+                예정
+              </span>
+            )}
+          </div>
+        ))}
+      </nav>
+
+      <main className='flex min-w-0 flex-1 flex-col gap-[3rem]'>
+        <header className='flex flex-col gap-[0.5rem]'>
+          <h1 className={text.header.h2}>BUD 컴포넌트 확인</h1>
+          <p className={`${text.body.body2.regular} ${color.text.secondary}`}>
+            <code>@bud-design/ui</code>의 공개 API로 렌더링한다. Hover·Pressed는
+            마우스로, Focus visible은 Tab 키로 확인한다. 개발 서버에서만 열린다.
+          </p>
+        </header>
+
+        <article
+          id='spinner'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>Spinner</h2>
+            <a
+              href={FIGMA_SPINNER}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Spinner
+            </a>
+          </div>
+
+          <Section
+            id='spinner-sizes'
+            title='Size × Tone'
+            description='Rive 원본(.riv)에서 생성한 SVG·CSS라 런타임 없이 첫 화면부터 바로 돈다. Inline·Button은 트랙 없는 단색, Page는 트랙과 그라데이션. 모션 줄이기를 켜면 회전 없이 고리만 천천히 옅어졌다 진해진다.'
+          >
+            <SpinnerTable />
+          </Section>
+
+          <Section
+            id='spinner-label'
+            title='Label'
+            description='caption1/regular, 간격 spacing-xs'
+          >
+            <SpinnerLabel />
+          </Section>
+        </article>
+
+        <article
+          id='action-button'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Button
+            </span>
+            <h2 className={text.header.h3}>ActionButton</h2>
+            <a
+              href={FIGMA_ACTION_BUTTON}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Action Button
+            </a>
+          </div>
+
+          <Section
+            id='action-button-states'
+            title='Size × State'
+            description='Figma 표와 같은 크기·외형 짝. 첫 열 버튼에 마우스를 올리면 실측 높이가 보인다.'
+          >
+            <SizeStateTable />
+          </Section>
+
+          <Section
+            id='action-button-variants'
+            title='Variant × Size'
+            description='기본 상태'
+          >
+            <VariantSizeTable />
+          </Section>
+
+          <Section
+            id='playground'
+            title='Playground'
+            description='Props를 바꿔 조합을 확인한다. 아래 코드는 선택한 Props를 그대로 보여준다.'
+          >
+            <Playground />
+          </Section>
+
+          <Section
+            id='examples'
+            title='사용 조합'
+            description={
+              <>
+                <code>pnpm bud add ActionButton</code>으로 설치한{' '}
+                <code>src/components/bud/Button/ActionButton.tsx</code> 하나로
+                Props를 조합해 사용한다.
+              </>
+            }
+          >
+            <Examples />
+          </Section>
+        </article>
+
+        <article
+          id='icon-button'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <h2 className={text.header.h3}>IconButton</h2>
+            <a
+              href={FIGMA_ICON_BUTTON}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Icon Button
+            </a>
+          </div>
+          <Section id='icon-button-examples' title='사용 조합'>
+            <IconButtonExamples />
+          </Section>
+        </article>
+
+        <article
+          id='text-button'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <h2 className={text.header.h3}>TextButton</h2>
+            <a
+              href={FIGMA_TEXT_BUTTON}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Text Button
+            </a>
+          </div>
+          <Section
+            id='text-button-states'
+            title='사용처 × State'
+            description='Primary는 Hover에서 밑줄, Secondary는 Hover에서 text/default. Disabled·Loading은 text/unactive로 바뀌고 Hover·눌림이 없다.'
+          >
+            <TextButtonStateTable />
+          </Section>
+          <Section id='text-button-examples' title='사용 조합'>
+            <TextButtonExamples />
+          </Section>
+        </article>
+
+        <article
+          id='social-login-button'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <h2 className={text.header.h3}>SocialLoginButton</h2>
+            <a
+              href={FIGMA_SOCIAL_LOGIN_BUTTON}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Social Login Button
+            </a>
+          </div>
+          <Section
+            id='social-login-button-states'
+            title='Service × State'
+            description='Hover에서도 브랜드 배경을 유지하고 눌림은 0.95 모션만 쓴다. Disabled는 ActionButton Primary 비활성 외형을 따른다.'
+          >
+            <SocialLoginButtonStateTable />
+          </Section>
+          <Section id='social-login-button-examples' title='사용 조합'>
+            <SocialLoginButtonExamples />
+          </Section>
+        </article>
+      </main>
+    </div>
+  );
+}

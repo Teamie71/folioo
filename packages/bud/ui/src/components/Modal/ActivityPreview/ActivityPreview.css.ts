@@ -127,25 +127,25 @@ export const navButton = style({
   '@layer': {
     [componentLayer]: {
       gridRow: 1,
+      borderRadius: vars.radius.full,
+      pointerEvents: 'auto',
+    },
+  },
+});
+
+export const navIcon = style({
+  '@layer': {
+    [componentLayer]: {
       display: 'grid',
       placeItems: 'center',
       boxSizing: 'border-box',
       width: navSize,
       height: navSize,
-      padding: 0,
       border: `1px solid ${vars.color.icon.inverse}`,
       borderRadius: vars.radius.full,
       backgroundColor: `color-mix(in srgb, ${vars.color.bg.default} 60%, transparent)`,
       boxShadow: '0 2px 4px rgba(0, 0, 0, 0.15)',
       color: vars.color.icon.inverse,
-      cursor: 'pointer',
-      pointerEvents: 'auto',
-      selectors: {
-        '&:focus-visible': {
-          outline: `2px solid ${vars.color.border.focus}`,
-          outlineOffset: 2,
-        },
-      },
     },
   },
 });
@@ -155,7 +155,7 @@ export const navDirections = styleVariants({
   next: { '@layer': { [componentLayer]: { gridColumn: 3 } } },
 });
 
-globalStyle(`${navDirections.previous} > svg`, {
+globalStyle(`${navDirections.previous} ${navIcon} > svg`, {
   '@layer': { [componentLayer]: { transform: 'scaleX(-1)' } },
 });
 

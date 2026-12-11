@@ -6,14 +6,20 @@ export { ActivityPreviewArrowIcon } from '@bud-design/icons';
 export { ChatAttachmentIcon } from '@bud-design/icons';
 /** 채팅 메시지 전송 화살표 아이콘 */
 export { ChatSendArrowIcon } from '@bud-design/icons';
+/** 완료 상태를 표시하는 체크 아이콘 */
+export { CheckIcon } from '@bud-design/icons';
 /** 이전 화면 이동(뒤로가기) 화살표 아이콘 */
 export { ChevronLeftIcon } from '@bud-design/icons';
+/** 피드백 남기기 등에 쓰는 오른쪽 꺾쇠 아이콘 */
+export { ChevronRightIcon } from '@bud-design/icons';
 /** 모달·시트 닫기(X) 아이콘 */
 export { CloseIcon } from '@bud-design/icons';
 /** 포트폴리오 첨삭 메뉴/카드 아이콘 */
 export { CorrectionPortfolioIcon } from '@bud-design/icons';
 /** 오류·경고 상태 표시 아이콘 */
 export { ErrorIcon } from '@bud-design/icons';
+/** 경험 정리 워크스페이스의 나의 경험 목록 열기·닫기 아이콘 */
+export { ExperienceListIcon } from '@bud-design/icons';
 /** 카카오 소셜 로그인·채널 아이콘 */
 export { KakaoIcon } from '@bud-design/icons';
 /** 로딩 스피너 아이콘 */
@@ -26,7 +32,15 @@ export { MainLogoSymbolIcon } from '@bud-design/icons';
 export { NaverIcon } from '@bud-design/icons';
 /** 항목 추가(+) 아이콘 */
 export { PlusIcon } from '@bud-design/icons';
+/** 다시 실행 아이콘 */
+export { RedoIcon } from '@bud-design/icons';
+/** 에이전트 작업을 이전 상태로 되돌리는 원형 화살표 아이콘 */
+export { ReplayIcon } from '@bud-design/icons';
 /** 보상·완료 체크 배지 아이콘 */
 export { RewardCheckIcon } from '@bud-design/icons';
 /** 공유하기 아이콘 */
 export { ShareIcon } from '@bud-design/icons';
+/** 앱 사이드바 열기·닫기 아이콘 */
+export { SidebarPanelIcon } from '@bud-design/icons';
+/** 실행 취소 아이콘 */
+export { UndoIcon } from '@bud-design/icons';

@@ -216,27 +216,16 @@ export const rewardFooter = style([
   },
 ]);
 
-export const rewardAction = style([
-  text.body.body2.bold,
-  {
-    '@layer': {
-      [componentLayer]: {
-        width: '100%',
-        padding: `${vars.spacing.sm} ${vars.spacing.md}`,
-        border: 0,
-        borderRadius: vars.radius.lg,
-        backgroundColor: vars.color.bg.primary,
-        color: vars.color.text.inverse,
-        overflowWrap: 'anywhere',
-        cursor: 'pointer',
-        selectors: {
-          '&:hover': { backgroundColor: vars.color.bg.primaryHover },
-          '&:focus-visible': focus,
-        },
-      },
+export const rewardAction = style({
+  '@layer': {
+    [componentLayer]: {
+      paddingInline: vars.spacing.md,
+      borderRadius: vars.radius.lg,
+      whiteSpace: 'normal',
+      overflowWrap: 'anywhere',
     },
   },
-]);
+});
 
 export const preparingBody = style([
   scrollArea,
@@ -387,20 +376,6 @@ export const attach = style([
         width: '1.75rem',
         height: '1.75rem',
         color: vars.color.icon.default,
-      },
-    },
-  },
-]);
-
-export const send = style([
-  chatButton,
-  {
-    '@layer': {
-      [componentLayer]: {
-        width: vars.spacing['2xl'],
-        height: vars.spacing['2xl'],
-        backgroundColor: vars.color.bg.primary,
-        color: vars.color.icon.inverse,
       },
     },
   },

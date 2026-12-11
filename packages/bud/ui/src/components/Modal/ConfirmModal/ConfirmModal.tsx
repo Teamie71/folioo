@@ -2,12 +2,8 @@ import { CloseIcon, ErrorIcon } from '@bud-design/icons';
 import * as Dialog from '@radix-ui/react-dialog';
 import { useRef, useState } from 'react';
 
-import {
-  close as closeStyle,
-  description as descriptionStyle,
-  overlay,
-  title as titleStyle,
-} from '../Modal/Modal.css';
+import { ActionButton, IconButton } from '../../Button';
+import { description as descriptionStyle, overlay, title as titleStyle } from '../Modal/Modal.css';
 import * as styles from './ConfirmModal.css';
 
 export interface ConfirmModalProps {
@@ -120,36 +116,40 @@ export function ConfirmModal({
                 </p>
               )}
               <div className={styles.actions}>
-                <Dialog.Close
-                  type="button"
-                  className={styles.button}
-                  disabled={isDismissLocked}
-                  onClick={onCancel}
-                >
-                  {cancelLabel}
+                <Dialog.Close asChild>
+                  <ActionButton
+                    size="modal"
+                    variant="neutralOutline"
+                    className={styles.actionButton}
+                    disabled={isDismissLocked}
+                    onClick={onCancel}
+                  >
+                    {cancelLabel}
+                  </ActionButton>
                 </Dialog.Close>
-                <button
-                  type="button"
-                  className={
-                    confirmButtonColor === 'primary' ? styles.primaryButton : styles.button
-                  }
+                <ActionButton
+                  size="modal"
+                  variant={confirmButtonColor === 'primary' ? 'primary' : 'neutralOutline'}
+                  className={styles.actionButton}
                   data-pending={isPending || undefined}
-                  disabled={isPending}
+                  loading={isPending}
                   onClick={handleConfirm}
                 >
                   {confirmLabel}
-                </button>
+                </ActionButton>
               </div>
             </div>
 
             {showCloseButton && (
-              <Dialog.Close
-                className={`${closeStyle} ${styles.closeButton}`}
-                aria-label="닫기"
-                disabled={isDismissLocked}
-                onClick={onCancel}
-              >
-                <CloseIcon aria-hidden="true" focusable={false} />
+              <Dialog.Close asChild>
+                <IconButton
+                  size="s"
+                  className={styles.closeButton}
+                  aria-label="닫기"
+                  disabled={isDismissLocked}
+                  icon={<CloseIcon />}
+                  onClick={onCancel}
+                />
               </Dialog.Close>
             )}
           </Dialog.Content>

@@ -1,8 +1,13 @@
 {
+  "ActionButton": ["Button/ActionButton.tsx"],
   "ActivityPreview": ["Modal/ActivityPreview.tsx"],
   "BottomSheet": ["Modal/BottomSheet.tsx"],
   "ConfirmModal": ["Modal/ConfirmModal.tsx"],
   "Dialog": ["Modal/Dialog.tsx"],
+  "IconButton": ["Button/IconButton.tsx"],
   "Icons": ["Icons/index.ts"],
-  "Modal": ["Modal/Modal.tsx"]
+  "Modal": ["Modal/Modal.tsx"],
+  "SocialLoginButton": ["Button/SocialLoginButton.tsx"],
+  "Spinner": ["Alert/Spinner.tsx"],
+  "TextButton": ["Button/TextButton.tsx"]
 }
