@@ -1,3 +1,4 @@
+export { default as ActivityPreviewArrowIcon } from './ActivityPreviewArrowIcon';
 export { default as ChatAttachmentIcon } from './ChatAttachmentIcon';
 export { default as ChatSendArrowIcon } from './ChatSendArrowIcon';
 export { default as ChevronLeftIcon } from './ChevronLeftIcon';

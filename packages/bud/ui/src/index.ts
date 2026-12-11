@@ -1,6 +1,14 @@
 import './layers.css';
 
 export {
+  ActivityPreview,
+  ActivityPreviewSection,
+  type ActivityPreviewItem,
+  type ActivityPreviewProps,
+  type ActivityPreviewSectionProps,
+} from './components/modal/activity-preview/activity-preview';
+
+export {
   BottomSheet,
   type BottomSheetHeight,
   type BottomSheetMessage,
