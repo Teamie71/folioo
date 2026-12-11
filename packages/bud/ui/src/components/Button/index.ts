@@ -8,3 +8,10 @@ export type {
   ActionButtonVariant,
   ActionButtonWidth,
 } from './ActionButton/ActionButton';
+export { IconButton } from './IconButton/IconButton';
+export type {
+  IconButtonPreset,
+  IconButtonProps,
+  IconButtonSize,
+  IconButtonSurface,
+} from './IconButton/IconButton';
