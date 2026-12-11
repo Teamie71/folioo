@@ -24,12 +24,30 @@ export class BlockRepository {
         return this.blockRepository.save(blocks);
     }
 
-    // 되돌리기 복원용. save()와 달리 존재 여부 조회 없이 지정한 id 그대로 INSERT한다.
+    // 되돌리기 복원용. 지정한 id 그대로 INSERT한다. id가 생성 컬럼이라 Repository.insert()는 id를 빼고
+    // 새 id를 받으므로 SQL로 넣는다. 원래 id는 시퀀스에서 받은 값이라 시퀀스와 겹치지 않는다.
     async insertAll(blocks: Block[]): Promise<void> {
         if (blocks.length === 0) {
             return;
         }
-        await this.blockRepository.insert(blocks);
+        await this.blockRepository.query(
+            `INSERT INTO block (id, user_id, parent_id, level, kind, position, content, placeholder, created_at)
+             SELECT * FROM unnest(
+                 $1::bigint[], $2::int[], $3::bigint[], $4::smallint[], $5::block_kind_enum[],
+                 $6::int[], $7::varchar[], $8::text[], $9::timestamptz[]
+             )`,
+            [
+                blocks.map((block) => block.id),
+                blocks.map((block) => block.userId),
+                blocks.map((block) => block.parentId),
+                blocks.map((block) => block.level),
+                blocks.map((block) => block.kind),
+                blocks.map((block) => block.position),
+                blocks.map((block) => block.content),
+                blocks.map((block) => block.placeholder),
+                blocks.map((block) => block.createdAt),
+            ]
+        );
     }
 
     async findAllByParentIds(parentIds: string[]): Promise<Block[]> {
