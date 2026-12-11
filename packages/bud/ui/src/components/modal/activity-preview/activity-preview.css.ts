@@ -1,4 +1,4 @@
-import { primitive, text, vars } from '@bud-design/tokens';
+import { text, vars } from '@bud-design/tokens';
 import { globalStyle, style, styleVariants } from '@vanilla-extract/css';
 
 import { componentLayer } from '../../../layers.css';
@@ -11,7 +11,7 @@ export const backdrop = style({
   '@layer': {
     [componentLayer]: {
       ...overlayPosition,
-      backgroundColor: primitive.color.opacity['40'],
+      backgroundColor: 'rgb(0 0 0 / 40%)',
     },
   },
 });

@@ -1,4 +1,4 @@
-import { primitive, text, vars } from '@bud-design/tokens';
+import { text, vars } from '@bud-design/tokens';
 import { style } from '@vanilla-extract/css';
 
 import { componentLayer } from '../../../layers.css';
@@ -118,7 +118,7 @@ export const button = style({
       maxWidth: '100%',
       paddingBlock: `calc(${vars.spacing.xs} - 1px)`,
       paddingInline: vars.spacing.sm,
-      border: `1px solid ${primitive.color.gray['500']}`,
+      border: `1px solid ${vars.color.border.placeholder}`,
       borderRadius: vars.radius.md,
       backgroundColor: vars.color.bg.default,
       color: vars.color.text.default,

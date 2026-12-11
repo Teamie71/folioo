@@ -1,4 +1,4 @@
-import { primitive, text, vars } from '@bud-design/tokens';
+import { text, vars } from '@bud-design/tokens';
 import { style, styleVariants } from '@vanilla-extract/css';
 
 import { componentLayer } from '../../../layers.css';
@@ -55,7 +55,7 @@ export const layouts = styleVariants({
         height: '28.25rem',
         padding: vars.spacing.lg,
         gap: vars.spacing.md,
-        borderRadius: primitive.number['24'],
+        borderRadius: '1.5rem',
         '@media': {
           [desktop]: {
             maxWidth: '43.125rem',
@@ -87,9 +87,9 @@ export const layouts = styleVariants({
         width: 'max-content',
         minWidth: 'min(100%, 30.125rem)',
         maxWidth: 'min(100%, 31.5rem)',
-        paddingInline: primitive.number['28'],
+        paddingInline: '1.75rem',
         paddingBlock: `min(${vars.spacing['4xl']}, 12dvh)`,
-        borderRadius: primitive.number['28'],
+        borderRadius: '1.75rem',
         textAlign: 'center',
       },
     },
@@ -276,8 +276,8 @@ export const closeButtons = styleVariants({
       [componentLayer]: {
         top: vars.spacing.md,
         right: vars.spacing.md,
-        width: primitive.number['28'],
-        height: primitive.number['28'],
+        width: '1.75rem',
+        height: '1.75rem',
       },
     },
   },

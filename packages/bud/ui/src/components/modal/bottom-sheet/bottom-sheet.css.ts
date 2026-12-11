@@ -1,4 +1,4 @@
-import { primitive, text, vars } from '@bud-design/tokens';
+import { text, vars } from '@bud-design/tokens';
 import { style, styleVariants } from '@vanilla-extract/css';
 
 import { componentLayer } from '../../../layers.css';
@@ -330,7 +330,7 @@ export const composer = style({
       alignItems: 'center',
       gap: vars.spacing['2xs'],
       boxSizing: 'border-box',
-      minHeight: primitive.number['48'],
+      minHeight: '3rem',
       padding: `${vars.spacing.xs} ${vars.spacing.xs} ${vars.spacing.xs} ${vars.spacing.xl}`,
       borderRadius: vars.radius.full,
       backgroundColor: vars.color.bg.default,
@@ -384,8 +384,8 @@ export const attach = style([
   {
     '@layer': {
       [componentLayer]: {
-        width: primitive.number['28'],
-        height: primitive.number['28'],
+        width: '1.75rem',
+        height: '1.75rem',
         color: vars.color.icon.default,
       },
     },
