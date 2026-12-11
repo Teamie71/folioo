@@ -90,9 +90,21 @@ export class CommitItemReqDTO {
         maxLength: 500,
         description:
             '블록 내용 또는 이름. 활동명은 20자, 사용자 카테고리·내용 블록은 500자 이내. ' +
-            '3단계에 section_kind 없이 add하면 이 값을 이름으로 사용자 카테고리를 만든다.',
+            '3단계에 section_kind 없이 add하면 category_name이 없을 때 이 값을 이름으로 사용자 카테고리를 만든다.',
     })
     content?: string | null;
+
+    @IsOptional()
+    @IsString()
+    @ApiProperty({
+        required: false,
+        nullable: true,
+        maxLength: 500,
+        description:
+            '사용자 카테고리 이름(스펙 1.2). 3단계에 section_kind 없이 add할 때만 보낸다. ' +
+            '없으면 content를 이름으로 쓰고, 둘 다 보내면 같은 값이어야 한다.',
+    })
+    category_name?: string | null;
 
     @IsOptional()
     @IsEnum(CommitPlacement)

@@ -206,10 +206,12 @@ export class BlockCommitService {
         }
         this.assertInActivity(state, parent);
         const { level, kind } = this.resolveAddLevelAndKind(parent, item, state.blockById);
-        if (level === CATEGORY_LEVEL && kind === BlockKind.CONTENT) {
-            this.assertNameValid(item.content, BLOCK_CONTENT_MAX_LENGTH, 'repair');
+        const isUserCategory = level === CATEGORY_LEVEL && kind === BlockKind.CONTENT;
+        const content = this.resolveAddContent(item, isUserCategory);
+        if (isUserCategory) {
+            this.assertNameValid(content, BLOCK_CONTENT_MAX_LENGTH, 'repair');
         } else {
-            this.assertContentValid(item.content);
+            this.assertContentValid(content);
         }
         const placeholder = this.resolvePlaceholder(item.slot_id);
         const isSectionKind = EXPERIENCE_SECTION_KINDS.includes(kind);
@@ -222,7 +224,7 @@ export class BlockCommitService {
         block.parentId = parent.id;
         block.level = level;
         block.kind = kind;
-        block.content = isSectionKind ? null : (item.content ?? null);
+        block.content = isSectionKind ? null : (content ?? null);
         block.placeholder = placeholder;
 
         const targetPosition = this.resolvePlacement(siblings, item);
@@ -537,6 +539,32 @@ export class BlockCommitService {
         }
     }
 
+    // 사용자 카테고리 이름은 스펙(1.2)의 category_name으로 받는다. 먼저 배포된 요청과 호환하려고 content도 받는다.
+    private resolveAddContent(
+        item: CommitItemReqDTO,
+        isUserCategory: boolean
+    ): string | null | undefined {
+        const categoryName = item.category_name;
+        if (categoryName == null) {
+            return item.content;
+        }
+        const invalid = (reason: string) =>
+            commitFailure(ErrorCode.EXPERIENCE_MAP_INVALID_HIERARCHY, {
+                code: 'INVALID_CATEGORY_NAME',
+                reason,
+                requiredCondition:
+                    'category_name은 사용자 카테고리(3단계) 생성에만 보내고, content와 함께 보낼 때는 같은 값이어야 합니다.',
+                recovery: 'repair',
+            });
+        if (!isUserCategory) {
+            throw invalid('category_name은 사용자 카테고리를 만들 때만 보낼 수 있습니다.');
+        }
+        if (item.content != null && item.content !== categoryName) {
+            throw invalid('category_name과 content가 서로 다릅니다.');
+        }
+        return categoryName;
+    }
+
     private assertNameValid(
         content: string | null | undefined,
         maxLength: number,
@@ -556,7 +584,17 @@ export class BlockCommitService {
         if (content == null) {
             return;
         }
-        if (content.trim().length === 0 || content.length > BLOCK_CONTENT_MAX_LENGTH) {
+        if (content.trim().length === 0) {
+            // HTTP 오류 코드는 기존과 같게 두고, AI가 길이를 줄이려 하지 않도록 details.code만 구분한다.
+            throw commitFailure(ErrorCode.BLOCK_CONTENT_TOO_LONG, {
+                code: 'CONTENT_EMPTY',
+                reason: '내용이 비어 있습니다.',
+                requiredCondition: '내용은 비어 있지 않고 500자 이내여야 합니다.',
+                recovery: 'repair',
+                extra: { maxLength: BLOCK_CONTENT_MAX_LENGTH },
+            });
+        }
+        if (content.length > BLOCK_CONTENT_MAX_LENGTH) {
             throw new BusinessException(ErrorCode.BLOCK_CONTENT_TOO_LONG, {
                 maxLength: BLOCK_CONTENT_MAX_LENGTH,
             });
@@ -608,9 +646,11 @@ export class BlockCommitService {
     // ---------- 위치·트리 ----------
 
     // placement 생략: after_id가 있으면 그 뒤, 없으면 맨 끝 (예전 형식 요청과 같은 동작)
+    // 기준이 없는 것은 null·생략뿐이다. 빈 문자열은 예전처럼 없는 기준 블록으로 보고 거절한다.
     private resolvePlacement(siblings: Block[], item: CommitItemReqDTO): number {
+        const hasAfterId = item.after_id != null;
         const placement =
-            item.placement ?? (item.after_id ? CommitPlacement.AFTER : CommitPlacement.LAST);
+            item.placement ?? (hasAfterId ? CommitPlacement.AFTER : CommitPlacement.LAST);
         const invalid = (requiredCondition: string) =>
             commitFailure(ErrorCode.EXPERIENCE_MAP_INVALID_TARGET, {
                 code: 'INVALID_PLACEMENT',
@@ -619,7 +659,7 @@ export class BlockCommitService {
             });
 
         if (placement !== CommitPlacement.AFTER) {
-            if (item.after_id) {
+            if (hasAfterId) {
                 throw invalid('after_id는 placement=after일 때만 보낼 수 있습니다.');
             }
             return placement === CommitPlacement.FIRST ? 0 : siblings.length;

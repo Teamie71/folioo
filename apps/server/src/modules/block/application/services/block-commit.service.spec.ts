@@ -436,6 +436,101 @@ describe('BlockCommitService 활동 단위 작업 (FO-234)', () => {
         ).rejects.toMatchObject(failure(ErrorCode.BLOCK_CONTENT_TOO_LONG, { recovery: 'repair' }));
     });
 
+    it('1.2 스펙의 category_name으로 사용자 카테고리를 만든다', async () => {
+        const { fake, commitService } = setup();
+
+        await commitService.execute(
+            1,
+            [
+                {
+                    item_id: 'it_1',
+                    action: CommitItemAction.ADD,
+                    parent_id: '2',
+                    category_name: '리더십',
+                    placement: CommitPlacement.LAST,
+                },
+            ],
+            fake.snapshot(),
+            NEW
+        );
+
+        expect(fake.childrenOf('2')).toEqual(['3:null', '40:협업 경험', '100:리더십']);
+    });
+
+    it.each([
+        ['content와 다르면', { parent_id: '2', category_name: '리더십', content: '협업' }],
+        ['카테고리가 아닌 위치면', { parent_id: '40', category_name: '리더십' }],
+    ])('1.2 category_name은 %s repair', async (_case, fields) => {
+        const { fake, commitService } = setup();
+
+        await expect(
+            commitService.execute(
+                1,
+                [{ item_id: 'it_1', action: CommitItemAction.ADD, ...fields }],
+                fake.snapshot(),
+                NEW
+            )
+        ).rejects.toMatchObject(
+            failure(ErrorCode.EXPERIENCE_MAP_INVALID_HIERARCHY, {
+                item_id: 'it_1',
+                code: 'INVALID_CATEGORY_NAME',
+                recovery: 'repair',
+            })
+        );
+    });
+
+    it('공백뿐인 내용은 길이 초과와 구분해 CONTENT_EMPTY로 알린다', async () => {
+        const { fake, commitService } = setup();
+
+        await expect(
+            commitService.execute(
+                1,
+                [
+                    {
+                        item_id: 'it_1',
+                        action: CommitItemAction.ADD,
+                        parent_id: '40',
+                        content: '   ',
+                    },
+                ],
+                fake.snapshot(),
+                NEW
+            )
+        ).rejects.toMatchObject(
+            failure(ErrorCode.BLOCK_CONTENT_TOO_LONG, {
+                item_id: 'it_1',
+                code: 'CONTENT_EMPTY',
+                recovery: 'repair',
+            })
+        );
+    });
+
+    it('빈 after_id는 생략으로 보지 않고 INVALID_PLACEMENT로 거절한다', async () => {
+        const { fake, commitService } = setup();
+
+        await expect(
+            commitService.execute(
+                1,
+                [
+                    {
+                        item_id: 'it_1',
+                        action: CommitItemAction.ADD,
+                        parent_id: '40',
+                        content: '새 내용',
+                        after_id: '',
+                    },
+                ],
+                fake.snapshot(),
+                NEW
+            )
+        ).rejects.toMatchObject(
+            failure(ErrorCode.EXPERIENCE_MAP_INVALID_TARGET, {
+                code: 'INVALID_PLACEMENT',
+                recovery: 'repair',
+            })
+        );
+    });
+
     it('1.3 사용자 카테고리 이름은 바꾸고, 기본 카테고리 이름 변경은 stop', async () => {
         const { fake, commitService } = setup();
 
