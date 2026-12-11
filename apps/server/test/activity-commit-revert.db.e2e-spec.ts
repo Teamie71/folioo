@@ -1,0 +1,493 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { DataSource } from 'typeorm';
+import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
+import { addTransactionalDataSource, initializeTransactionalContext } from 'typeorm-transactional';
+import { User } from '../src/modules/user/domain/user.entity';
+import { Experience } from '../src/modules/experience/domain/experience.entity';
+import { Block } from '../src/modules/block/domain/block.entity';
+import { BlockKindEntity } from '../src/modules/block/domain/block-kind.entity';
+import { ExperienceMeta } from '../src/modules/block/domain/experience-meta.entity';
+import { ExperienceMap } from '../src/modules/block/domain/experience-map.entity';
+import { AiActivityCommitLog } from '../src/modules/block/domain/ai-activity-commit-log.entity';
+import { AiCommitRequest } from '../src/modules/block/domain/ai-commit-request.entity';
+import { AiExperienceSession } from '../src/modules/block/domain/ai-experience-session.entity';
+import { AiExperienceRequest } from '../src/modules/block/domain/ai-experience-request.entity';
+import { BlockRepository } from '../src/modules/block/infrastructure/repositories/block.repository';
+import { BlockKindRepository } from '../src/modules/block/infrastructure/repositories/block-kind.repository';
+import { ExperienceMetaRepository } from '../src/modules/block/infrastructure/repositories/experience-meta.repository';
+import { ExperienceMapRepository } from '../src/modules/block/infrastructure/repositories/experience-map.repository';
+import { AiActivityCommitLogRepository } from '../src/modules/block/infrastructure/repositories/ai-activity-commit-log.repository';
+import { AiCommitRequestRepository } from '../src/modules/block/infrastructure/repositories/ai-commit-request.repository';
+import { AiExperienceSessionRepository } from '../src/modules/block/infrastructure/repositories/ai-experience-session.repository';
+import { BlockService } from '../src/modules/block/application/services/block.service';
+import { BlockCommitService } from '../src/modules/block/application/services/block-commit.service';
+import { ExperienceMapService } from '../src/modules/block/application/services/experience-map.service';
+import { ExperienceMetaService } from '../src/modules/block/application/services/experience-meta.service';
+import { AiActivityCommitLogService } from '../src/modules/block/application/services/ai-activity-commit-log.service';
+import { ExperienceMapFacade } from '../src/modules/block/application/facades/experience-map.facade';
+import {
+    CommitItemAction,
+    CommitItemReqDTO,
+    CommitPlacement,
+    CommitReqDTO,
+} from '../src/modules/block/application/dtos/experience-map-commit.dto';
+import { BlockKind } from '../src/modules/block/domain/enums/block-kind.enum';
+import { ErrorCode } from '../src/common/exceptions/error-code.enum';
+
+const databaseUrl = process.env.ACTIVITY_COMMIT_TEST_DATABASE_URL;
+const describeDatabase = databaseUrl ? describe : describe.skip;
+
+const MIGRATIONS = [
+    '20260807220000_create_block_tree_schema.sql',
+    '20260820120000_create_ai_commit_request_log.sql',
+    '20260821090000_add_ai_commit_request_id_index.sql',
+    '20260901130000_add_block_section_unique_index.sql',
+    '20260918120000_scope_ai_experience_session_per_block.sql',
+    '20260918130000_add_ai_commit_log_deleted_blocks.sql',
+    '20260928120000_add_ai_experience_session_last_seen_request_id.sql',
+    '20260930140000_cascade_ai_experience_requests_on_session_delete.sql',
+    '20261210120000_add_activity_version_schema.sql',
+];
+
+/**
+ * 활동 단위 AI commit·revert를 실제 PostgreSQL 스키마(블록 단계 트리거 포함)에서 확인한다 (FO-234).
+ * 격리된 로컬 activity_commit_test DB에서만 돈다.
+ */
+describeDatabase('Activity commit·revert on PostgreSQL', () => {
+    let db: DataSource;
+    let facade: ExperienceMapFacade;
+    let blockService: BlockService;
+    const userId = 1;
+
+    beforeAll(async () => {
+        const url = new URL(databaseUrl!);
+        if (
+            !['localhost', '127.0.0.1'].includes(url.hostname) ||
+            url.pathname !== '/activity_commit_test'
+        ) {
+            throw new Error('Only an isolated local activity_commit_test database is allowed');
+        }
+        initializeTransactionalContext();
+        db = addTransactionalDataSource(
+            new DataSource({
+                type: 'postgres',
+                url: databaseUrl,
+                entities: [
+                    User,
+                    Experience,
+                    Block,
+                    BlockKindEntity,
+                    ExperienceMeta,
+                    ExperienceMap,
+                    AiActivityCommitLog,
+                    AiCommitRequest,
+                    AiExperienceSession,
+                    AiExperienceRequest,
+                ],
+                synchronize: false,
+                namingStrategy: new SnakeNamingStrategy(),
+            })
+        );
+        await db.initialize();
+        await db.query('DROP SCHEMA public CASCADE');
+        await db.query('CREATE SCHEMA public');
+        await db.query('CREATE TABLE users (id INT PRIMARY KEY)');
+        await db.query('CREATE TABLE experience (id INT PRIMARY KEY)');
+        await db.query(`CREATE TYPE portfolio_source_type_enum AS ENUM ('INTERNAL', 'EXTERNAL')`);
+        await db.query(
+            `CREATE TYPE portfolio_status_enum AS ENUM ('not_started', 'generating', 'completed', 'failed')`
+        );
+        for (const file of MIGRATIONS) {
+            await db.query(readFileSync(join(__dirname, '../supabase/migrations', file), 'utf8'));
+        }
+
+        const blockRepository = new BlockRepository(db.getRepository(Block));
+        const metaRepository = new ExperienceMetaRepository(db.getRepository(ExperienceMeta));
+        blockService = new BlockService(
+            blockRepository,
+            new BlockKindRepository(db.getRepository(BlockKindEntity)),
+            metaRepository
+        );
+        facade = new ExperienceMapFacade(
+            blockService,
+            new ExperienceMapService(new ExperienceMapRepository(db.getRepository(ExperienceMap))),
+            new ExperienceMetaService(metaRepository),
+            new AiActivityCommitLogService(
+                new AiActivityCommitLogRepository(db.getRepository(AiActivityCommitLog))
+            ),
+            new BlockCommitService(
+                blockService,
+                blockRepository,
+                new BlockKindRepository(db.getRepository(BlockKindEntity))
+            ),
+            new AiCommitRequestRepository(db.getRepository(AiCommitRequest)),
+            new AiExperienceSessionRepository(db.getRepository(AiExperienceSession))
+        );
+    });
+
+    afterAll(async () => {
+        await db?.destroy();
+    });
+
+    // 활동 A·B: 각각 기본 카테고리 5종과 기본 슬롯을 갖는다.
+    let activityA: string;
+    let activityB: string;
+
+    beforeEach(async () => {
+        await db.query('TRUNCATE users CASCADE');
+        await db.query(`INSERT INTO users (id) VALUES (${userId})`);
+        const map = await facade.getMap(userId);
+        const group = map.roots.find((node) => node.kind === BlockKind.GROUP)!;
+        activityA = group.children[0].id;
+        await facade.updateBlockContent(userId, activityA, {
+            content: '활동 A',
+            expectedMapVersion: (await facade.getMap(userId)).mapVersion,
+        });
+        const created = await facade.createBlock(userId, {
+            kind: BlockKind.EXPERIENCE,
+            parentId: group.id,
+            content: '활동 B',
+            expectedMapVersion: (await facade.getMap(userId)).mapVersion,
+        });
+        activityB = created.id;
+    });
+
+    type Row = {
+        id: string;
+        parent_id: string | null;
+        level: number;
+        position: number;
+        content: string | null;
+    };
+    const treeOf = async (activityId: string): Promise<Row[]> =>
+        db.query(
+            `WITH RECURSIVE t AS (
+                SELECT id, parent_id, level, position, content FROM block WHERE id = $1
+                UNION ALL
+                SELECT b.id, b.parent_id, b.level, b.position, b.content FROM block b JOIN t ON b.parent_id = t.id
+            )
+            SELECT id::text, parent_id::text, level, position, content FROM t ORDER BY id`,
+            [activityId]
+        );
+    const versionOf = async (activityId: string): Promise<number> => {
+        const [row] = await db.query<{ v: string }[]>(
+            'SELECT activity_version::text AS v FROM experience_meta WHERE block_id = $1',
+            [activityId]
+        );
+        return Number(row.v);
+    };
+    const childOf = async (parentId: string, kind: BlockKind) => {
+        const [row] = await db.query<{ id: string }[]>(
+            'SELECT id::text FROM block WHERE parent_id = $1 AND kind = $2 ORDER BY position LIMIT 1',
+            [parentId, kind]
+        );
+        return row.id;
+    };
+    // 하위 블록이 없는 첫 자식 (5단계 아래로 옮겨도 깊이 제한에 걸리지 않는다)
+    const leafChildOf = async (parentId: string) => {
+        const [row] = await db.query<{ id: string }[]>(
+            `SELECT b.id::text FROM block b
+              WHERE b.parent_id = $1 AND NOT EXISTS (SELECT 1 FROM block c WHERE c.parent_id = b.id)
+              ORDER BY b.position LIMIT 1`,
+            [parentId]
+        );
+        return row.id;
+    };
+    const mapVersion = async () => Number((await facade.getMap(userId)).mapVersion);
+    const explicit = { message_id: '1', quote: '사용자 요청' };
+    const commit = async (
+        activityId: string,
+        items: CommitItemReqDTO[],
+        baseMapVersion?: number
+    ) => {
+        const requestId = randomUUID();
+        return facade.commit({
+            user_id: String(userId),
+            request_id: requestId,
+            activity_id: activityId,
+            base_activity_version: await versionOf(activityId),
+            base_map_version: baseMapVersion ?? (await mapVersion()),
+            items,
+        } as CommitReqDTO);
+    };
+    const linkRequestToActivity = async (activityId: string, requestId: string) => {
+        const sessionId = randomUUID();
+        await db.query(
+            `INSERT INTO ai_experience_session (user_id, block_id, session_id) VALUES ($1, $2, $3)
+             ON CONFLICT (user_id, block_id) DO NOTHING`,
+            [userId, activityId, sessionId]
+        );
+        const [session] = await db.query<{ session_id: string }[]>(
+            'SELECT session_id FROM ai_experience_session WHERE user_id = $1 AND block_id = $2',
+            [userId, activityId]
+        );
+        await db.query(
+            `INSERT INTO ai_experience_request (user_id, session_id, request_id, request_hash, status)
+             VALUES ($1, $2, $3, repeat('0', 64), 'running')`,
+            [userId, session.session_id, requestId]
+        );
+    };
+
+    it('다른 활동이 바뀌어 맵 버전만 달라도 활동 버전이 같으면 저장한다', async () => {
+        const staleMapVersion = await mapVersion();
+        await commit(activityB, [
+            {
+                item_id: 'b1',
+                action: CommitItemAction.ADD,
+                parent_id: activityB,
+                content: 'B 카테고리',
+            },
+        ]);
+
+        const result = await commit(
+            activityA,
+            [
+                {
+                    item_id: 'a1',
+                    action: CommitItemAction.ADD,
+                    parent_id: activityA,
+                    content: 'A 카테고리',
+                },
+            ],
+            staleMapVersion
+        );
+
+        expect(result.previous_version).toBe(staleMapVersion + 1);
+        expect(result.activity_version).toBe(result.previous_activity_version + 1);
+    });
+
+    it('같은 활동이 바뀌었으면 ACTIVITY_VERSION_CONFLICT', async () => {
+        const base = await versionOf(activityA);
+        await commit(activityA, [
+            {
+                item_id: 'a1',
+                action: CommitItemAction.ADD,
+                parent_id: activityA,
+                content: 'A 카테고리',
+            },
+        ]);
+
+        await expect(
+            facade.commit({
+                user_id: String(userId),
+                request_id: randomUUID(),
+                activity_id: activityA,
+                base_activity_version: base,
+                base_map_version: await mapVersion(),
+                items: [
+                    {
+                        item_id: 'x',
+                        action: CommitItemAction.ADD,
+                        parent_id: activityA,
+                        content: 'X',
+                    },
+                ],
+            } as CommitReqDTO)
+        ).rejects.toMatchObject({
+            response: {
+                errorCode: ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT,
+                details: { currentActivityVersion: base + 1, recovery: 'refresh' },
+            },
+        });
+    });
+
+    it('생성·이동·이름 변경을 섞은 커밋을 되돌리면 단계·순서·이름이 원래대로 돌아오고, 다른 활동의 기록은 남는다', async () => {
+        const before = await treeOf(activityA);
+        const task = await childOf(activityA, BlockKind.SECTION_TASK);
+        const learning = await childOf(activityA, BlockKind.SECTION_LEARNING);
+        const taskSlot = await childOf(task, BlockKind.CONTENT);
+        const requestId = randomUUID();
+        await linkRequestToActivity(activityA, requestId);
+
+        const result = await facade.commit({
+            user_id: String(userId),
+            request_id: requestId,
+            activity_id: activityA,
+            base_activity_version: await versionOf(activityA),
+            base_map_version: await mapVersion(),
+            items: [
+                {
+                    item_id: 'c1',
+                    action: CommitItemAction.ADD,
+                    parent_id: activityA,
+                    content: '협업 경험',
+                    placement: CommitPlacement.FIRST,
+                },
+                // 4단계 슬롯을 하위 블록과 함께 새 카테고리 아래로(단계 유지), 배운 점 슬롯은 업무 슬롯 아래로(5단계)
+                {
+                    item_id: 'm1',
+                    action: CommitItemAction.MOVE,
+                    target_id: taskSlot,
+                    parent_item_id: 'c1',
+                    explicit_request: explicit,
+                },
+                {
+                    item_id: 'm2',
+                    action: CommitItemAction.MOVE,
+                    target_id: await leafChildOf(learning),
+                    parent_id: await childOf(task, BlockKind.CONTENT),
+                    placement: CommitPlacement.FIRST,
+                    explicit_request: explicit,
+                },
+                {
+                    item_id: 'r1',
+                    action: CommitItemAction.UPDATE,
+                    target_id: activityA,
+                    content: '새 활동명',
+                    explicit_request: explicit,
+                },
+            ],
+        } as CommitReqDTO);
+        expect(result.applied.map((item) => item.action)).toEqual([
+            'add',
+            'move',
+            'move',
+            'update',
+        ]);
+
+        // 다른 활동에 AI가 반영해도 A의 되돌리기는 남는다.
+        await commit(activityB, [
+            {
+                item_id: 'b1',
+                action: CommitItemAction.ADD,
+                parent_id: activityB,
+                content: 'B 카테고리',
+            },
+        ]);
+        const map = await facade.getMap(userId);
+        const metaOf = (id: string) => {
+            const group = map.roots.find((node) => node.kind === BlockKind.GROUP)!;
+            return group.children.find((node) => node.id === id)!.experienceMeta!;
+        };
+        expect(metaOf(activityA).revertibleRequestId).toBe(requestId);
+        expect(metaOf(activityB).revertibleRequestId).not.toBeNull();
+
+        const reverted = await facade.revert(userId, requestId, activityA);
+
+        expect(await treeOf(activityA)).toEqual(before);
+        expect(reverted.activity_version).toBe(result.activity_version + 1);
+        const after = await facade.getMap(userId);
+        const group = after.roots.find((node) => node.kind === BlockKind.GROUP)!;
+        expect(
+            group.children.find((n) => n.id === activityA)!.experienceMeta!.revertibleRequestId
+        ).toBeNull();
+        expect(
+            group.children.find((n) => n.id === activityB)!.experienceMeta!.revertibleRequestId
+        ).not.toBeNull();
+    });
+
+    it('카테고리 삭제를 되돌리면 하위 블록까지 같은 id로 복원한다', async () => {
+        const created = await commit(activityA, [
+            {
+                item_id: 'c1',
+                action: CommitItemAction.ADD,
+                parent_id: activityA,
+                content: '협업 경험',
+            },
+            {
+                item_id: 'c2',
+                action: CommitItemAction.ADD,
+                parent_item_id: 'c1',
+                content: '회의 정리',
+            },
+        ]);
+        const before = await treeOf(activityA);
+        const requestId = randomUUID();
+        await linkRequestToActivity(activityA, requestId);
+
+        await facade.commit({
+            user_id: String(userId),
+            request_id: requestId,
+            activity_id: activityA,
+            base_activity_version: await versionOf(activityA),
+            base_map_version: await mapVersion(),
+            items: [
+                {
+                    item_id: 'd1',
+                    action: CommitItemAction.DELETE,
+                    target_id: created.applied[0].block_id,
+                    explicit_request: explicit,
+                },
+            ],
+        } as CommitReqDTO);
+        expect(await treeOf(activityA)).not.toEqual(before);
+
+        await facade.revert(userId, requestId, activityA);
+        expect(await treeOf(activityA)).toEqual(before);
+    });
+
+    it('사용자가 그 활동을 직접 고치면 그 활동만 되돌릴 수 없다', async () => {
+        const a = await commit(activityA, [
+            {
+                item_id: 'a1',
+                action: CommitItemAction.ADD,
+                parent_id: activityA,
+                content: 'A 카테고리',
+            },
+        ]);
+        await commit(activityB, [
+            {
+                item_id: 'b1',
+                action: CommitItemAction.ADD,
+                parent_id: activityB,
+                content: 'B 카테고리',
+            },
+        ]);
+        await facade.updateBlockContent(userId, a.applied[0].block_id, {
+            content: '직접 수정',
+            expectedMapVersion: String(await mapVersion()),
+        });
+
+        await expect(facade.revert(userId, a.request_id, activityA)).rejects.toMatchObject({
+            response: { errorCode: ErrorCode.EXPERIENCE_MAP_REVERT_EXPIRED },
+        });
+        const map = await facade.getMap(userId);
+        const group = map.roots.find((node) => node.kind === BlockKind.GROUP)!;
+        expect(
+            group.children.find((n) => n.id === activityB)!.experienceMeta!.revertibleRequestId
+        ).not.toBeNull();
+    });
+
+    it('예전 형식 요청은 맵 버전으로 검사하고 활동별 기록을 남긴다', async () => {
+        const task = await childOf(activityA, BlockKind.SECTION_TASK);
+        const requestId = randomUUID();
+
+        const result = await facade.commit({
+            user_id: String(userId),
+            request_id: requestId,
+            base_map_version: await mapVersion(),
+            items: [
+                {
+                    item_id: 'it_1',
+                    action: CommitItemAction.ADD,
+                    parent_id: task,
+                    content: '예전 형식',
+                },
+            ],
+        } as CommitReqDTO);
+        expect(result.activity_id).toBe(activityA);
+
+        await expect(
+            facade.commit({
+                user_id: String(userId),
+                request_id: randomUUID(),
+                base_map_version: result.previous_version,
+                items: [
+                    {
+                        item_id: 'it_1',
+                        action: CommitItemAction.ADD,
+                        parent_id: task,
+                        content: '늦은 요청',
+                    },
+                ],
+            } as CommitReqDTO)
+        ).rejects.toMatchObject({
+            response: { errorCode: ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT },
+        });
+
+        await facade.revert(userId, requestId);
+        expect((await treeOf(activityA)).some((row) => row.content === '예전 형식')).toBe(false);
+    });
+});
