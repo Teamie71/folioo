@@ -1,0 +1,160 @@
+import { CloseIcon, ErrorIcon } from '@bud-design/icons';
+import * as Dialog from '@radix-ui/react-dialog';
+import { useRef, useState } from 'react';
+
+import {
+  close as closeStyle,
+  description as descriptionStyle,
+  overlay,
+  title as titleStyle,
+} from '../Modal/Modal.css';
+import * as styles from './ConfirmModal.css';
+
+export interface ConfirmModalProps {
+  title: string;
+  showDescription?: boolean;
+  description?: string;
+  showCloseButton?: boolean;
+  confirmLabel: string;
+  confirmButtonColor?: 'primary' | 'default';
+  cancelLabel?: string;
+
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onConfirm: () => boolean | void | Promise<boolean | void>;
+  onCancel?: () => void;
+  errorMessage?: string;
+  lockWhilePending?: boolean;
+}
+
+export function ConfirmModal({
+  open,
+  onOpenChange,
+  title,
+  showDescription = false,
+  description,
+  showCloseButton = true,
+  confirmLabel,
+  confirmButtonColor = 'primary',
+  cancelLabel = '취소',
+  errorMessage,
+  lockWhilePending = false,
+  onConfirm,
+  onCancel,
+}: ConfirmModalProps) {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
+  const confirming = useRef(false);
+  const [isPending, setIsPending] = useState(false);
+
+  const hasDescription = showDescription && Boolean(description);
+  const isDismissLocked = isPending && lockWhilePending;
+  const showError = Boolean(errorMessage) && !isPending;
+
+  async function handleConfirm() {
+    const confirmedPanel = contentRef.current;
+    if (!confirmedPanel || confirming.current) return;
+
+    confirming.current = true;
+    setIsPending(true);
+
+    try {
+      const result = await onConfirm();
+      if (result !== false && contentRef.current === confirmedPanel) onOpenChange(false);
+    } catch {
+    } finally {
+      confirming.current = false;
+      setIsPending(false);
+    }
+  }
+
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className={overlay}>
+          <Dialog.Content
+            ref={contentRef}
+            className={styles.panel}
+            aria-busy={isPending || undefined}
+            {...(!hasDescription && { 'aria-describedby': undefined })}
+            onInteractOutside={(event) => event.preventDefault()}
+            onOpenAutoFocus={() => {
+              const active = document.activeElement;
+              previousFocus.current = active instanceof HTMLElement ? active : null;
+            }}
+            onCloseAutoFocus={(event) => {
+              const previous = previousFocus.current;
+              previousFocus.current = null;
+              if (!previous?.isConnected) return;
+
+              event.preventDefault();
+              previous.focus({ preventScroll: true });
+            }}
+            onEscapeKeyDown={(event) => {
+              if (confirming.current && lockWhilePending) {
+                event.preventDefault();
+                return;
+              }
+
+              onCancel?.();
+            }}
+          >
+            <div className={styles.header}>
+              {showError && (
+                <ErrorIcon className={styles.errorIcon} aria-hidden="true" focusable={false} />
+              )}
+              <div className={styles.message}>
+                <Dialog.Title className={titleStyle}>{title}</Dialog.Title>
+                {hasDescription && (
+                  <Dialog.Description className={descriptionStyle}>
+                    {description}
+                  </Dialog.Description>
+                )}
+              </div>
+            </div>
+
+            <div className={styles.footer}>
+              {showError && (
+                <p className={styles.error} role="alert">
+                  {errorMessage}
+                </p>
+              )}
+              <div className={styles.actions}>
+                <Dialog.Close
+                  type="button"
+                  className={styles.button}
+                  disabled={isDismissLocked}
+                  onClick={onCancel}
+                >
+                  {cancelLabel}
+                </Dialog.Close>
+                <button
+                  type="button"
+                  className={
+                    confirmButtonColor === 'primary' ? styles.primaryButton : styles.button
+                  }
+                  data-pending={isPending || undefined}
+                  disabled={isPending}
+                  onClick={handleConfirm}
+                >
+                  {confirmLabel}
+                </button>
+              </div>
+            </div>
+
+            {showCloseButton && (
+              <Dialog.Close
+                className={`${closeStyle} ${styles.closeButton}`}
+                aria-label="닫기"
+                disabled={isDismissLocked}
+                onClick={onCancel}
+              >
+                <CloseIcon aria-hidden="true" focusable={false} />
+              </Dialog.Close>
+            )}
+          </Dialog.Content>
+        </Dialog.Overlay>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

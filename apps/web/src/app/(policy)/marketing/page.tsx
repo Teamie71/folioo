@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronLeftIcon, MainLogoIcon } from '@/components/icons';
+import { ChevronLeftIcon, MainLogoIcon } from '@/components/bud/Icons';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { color, text, vars } from '@bud-design/tokens';

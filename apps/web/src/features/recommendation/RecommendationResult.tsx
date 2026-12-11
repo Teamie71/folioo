@@ -1,4 +1,4 @@
-import { ShareIcon } from '@/components/icons';
+import { ShareIcon } from '@/components/bud/Icons';
 import { Icon } from '@/components/ui/icon';
 import { color, radius, text, vars } from '@bud-design/tokens';
 import { RecommendationShareBanner } from './RecommendationShareBanner';

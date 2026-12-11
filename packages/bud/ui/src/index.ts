@@ -1,3 +1,3 @@
 import './layers.css';
 
-export {};
+export * from './components/Modal';
