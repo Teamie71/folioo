@@ -8,6 +8,16 @@ BUD는 Folioo에서 시작한 독립 디자인 시스템이다. UI 패키지는 
 - 공용 컴포넌트에는 BUD 시맨틱 토큰과 공통 동작을 적용한다. 제품의 API 호출, 이동 경로, 화면별 정책은 사용 화면에서 연결한다.
 - 컴포넌트, 공개 Props 타입, 필요한 CSS를 패키지의 공개 경로에서 제공한다. 호출부와 예제는 해당 경로에서 import한다.
 
+### 버튼 공통 눌림 모션
+
+누를 수 있는 버튼은 배경·테두리 유무와 관계없이 모두 같은 눌림 모션을 쓴다. ActionButton(Ghost 포함), IconButton, TextButton, SocialLoginButton이 해당한다.
+
+- 눌리면 `0.95`로 줄어든다. 눌러 들어갈 때 60ms, 손을 뗄 때 180ms `cubic-bezier(0.22, 1, 0.36, 1)`로 움직인다.
+- 마우스는 `:active`, 터치는 pointer 이벤트로 처리한다. 스크롤로 터치가 취소되면 원래 크기로 돌아온다.
+- Disabled·Loading 상태와 `prefers-reduced-motion: reduce` 환경에서는 움직이지 않는다.
+- 새 버튼 컴포넌트는 [`Press.css.ts`](./src/interactions/Press/Press.css.ts)의 `pressable`을 스타일에 합치고 `pressTransition`을 transition 목록에 넣는다. 요소에는 [`PressEvents.ts`](./src/interactions/Press/PressEvents.ts)의 `pressEvents`로 사용처의 pointer 핸들러를 감싸서 넘긴다.
+- 값은 `--bud-press-scale`, `--bud-press-in-duration`, `--bud-press-out-duration`으로 상위 요소에서 바꾼다.
+
 스타일과 캡처 대조 기준은 [웹 UI 구현 가이드](../../../apps/web/docs/ui-implementation.md)를, 토큰 사용은 [BUD 토큰 README](../tokens/README.md)를 따른다.
 
 ## 컴포넌트 설치 파일 (`bud add`)
@@ -28,16 +38,17 @@ BUD는 Folioo에서 시작한 독립 디자인 시스템이다. UI 패키지는 
 mise exec -- pnpm --filter @bud-design/ui... build
 ```
 
-Folioo 웹에는 패키지가 workspace로 연결되며 토큰과 UI의 스타일시트는 [전역 CSS](../../../apps/web/src/styles/globals.css)에서 불러온다. 예를 들어 `registry.json`에 `"Modal": ["Modal/Modal.tsx"]`를 등록하면 저장소 루트에서 아래 명령으로 `apps/web/src/components/bud/Modal/Modal.tsx`를 추가할 수 있다. 이미 그 경로에 파일이 있으면 기존 파일을 유지한다.
+Folioo 웹에는 패키지가 workspace로 연결되며 토큰과 UI의 스타일시트는 [전역 CSS](../../../apps/web/src/styles/globals.css)에서 불러온다. 예를 들어 `registry.json`에 `"ActionButton": ["Button/ActionButton.tsx"]`를 등록하면 저장소 루트에서 아래 명령으로 `apps/web/src/components/bud/Button/ActionButton.tsx`를 추가할 수 있다. 이미 그 경로에 파일이 있으면 기존 파일을 유지한다.
 
 ```sh
+pnpm bud add ActionButton
 pnpm bud add Modal
 pnpm bud add Icons
 # 이미 설치된 파일을 최신 템플릿으로 덮어쓸 때
 pnpm bud add Icons --overwrite
 ```
 
-외부 프로젝트는 공개된 `@bud-design/tokens`와 `@bud-design/ui` 패키지를 설치한 뒤 각각의 `style.css`를 앱 진입점에서 순서대로 불러온다. 프로젝트 루트에서 `pnpm exec bud-design add Modal`을 실행하면 `src/` 디렉토리 유무에 따라 `src/components/bud/Modal/Modal.tsx` 또는 `components/bud/Modal/Modal.tsx`에 추가한다. `bud-design add Icons`로 아이콘 진입점을 설치할 때는 소비 프로젝트에서 `@bud-design/icons`를 직접 import하므로 `pnpm add @bud-design/icons`도 함께 설치해야 한다.
+외부 프로젝트는 공개된 `@bud-design/tokens`와 `@bud-design/ui` 패키지를 설치한 뒤 각각의 `style.css`를 앱 진입점에서 순서대로 불러온다. 프로젝트 루트에서 `pnpm exec bud-design add ActionButton`을 실행하면 `src/` 디렉토리 유무에 따라 `src/components/bud/Button/ActionButton.tsx` 또는 `components/bud/Button/ActionButton.tsx`에 추가한다. `bud-design add Icons`로 아이콘 진입점을 설치할 때는 소비 프로젝트에서 `@bud-design/icons`를 직접 import하므로 `pnpm add @bud-design/icons`도 함께 설치해야 한다.
 
 UI를 릴리스할 때는 대응하는 토큰 버전의 배포를 확인하고 `pnpm publish`를 사용한다. pnpm은 workspace 의존성을 배포 버전 범위로 변환한다. 패키지에는 실행 코드, 예제 목록, 원본 TSX가 함께 포함된다.
 
