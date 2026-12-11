@@ -7,5 +7,6 @@
   "IconButton": ["Button/IconButton.tsx"],
   "Icons": ["Icons/index.ts"],
   "Modal": ["Modal/Modal.tsx"],
-  "Spinner": ["Alert/Spinner.tsx"]
+  "Spinner": ["Alert/Spinner.tsx"],
+  "TextButton": ["Button/TextButton.tsx"]
 }
