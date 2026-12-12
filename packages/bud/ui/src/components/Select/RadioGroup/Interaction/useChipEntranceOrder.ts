@@ -20,7 +20,7 @@ export function useChipEntranceOrder(count: number, enabled: boolean) {
   }, [count, enabled]);
 
   return (index: number): CSSProperties | undefined => {
-    if (!enabled || !order) return undefined;
+    if (!enabled || order?.length !== count) return undefined;
     return { [staggerProperty]: `${order[index] * staggerStep}ms` } as CSSProperties;
   };
 }
