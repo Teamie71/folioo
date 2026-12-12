@@ -47,8 +47,14 @@ export const panel = style({
       selectors: {
         '&[data-side="bottom"]': { transformOrigin: 'top center' },
         '&[data-side="top"]': { transformOrigin: 'bottom center' },
-        '&[data-state="open"]': { animationDuration: enterDuration, animationTimingFunction: easeOut },
-        '&[data-state="closed"]': { animationDuration: exitDuration, animationTimingFunction: easeIn },
+        '&[data-state="open"]': {
+          animationDuration: enterDuration,
+          animationTimingFunction: easeOut,
+        },
+        '&[data-state="closed"]': {
+          animationDuration: exitDuration,
+          animationTimingFunction: easeIn,
+        },
       },
       '@media': {
         '(prefers-reduced-motion: no-preference)': {

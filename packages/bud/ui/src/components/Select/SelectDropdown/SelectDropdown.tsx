@@ -186,7 +186,9 @@ export function SelectDropdown<V extends string = string>(props: SelectDropdownP
     if (!isOpen) {
       if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Enter' || key === ' ') {
         event.preventDefault();
-        openWith(selectedIndex >= 0 ? selectedIndex : key === 'ArrowUp' ? lastEnabled() : firstEnabled());
+        openWith(
+          selectedIndex >= 0 ? selectedIndex : key === 'ArrowUp' ? lastEnabled() : firstEnabled(),
+        );
       } else if (key === 'Home' || key === 'End') {
         event.preventDefault();
         openWith(key === 'Home' ? firstEnabled() : lastEnabled());
@@ -278,7 +280,8 @@ export function SelectDropdown<V extends string = string>(props: SelectDropdownP
     const top = node.offsetTop;
     const bottom = top + node.offsetHeight;
     if (top < list.scrollTop) list.scrollTop = top;
-    else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+    else if (bottom > list.scrollTop + list.clientHeight)
+      list.scrollTop = bottom - list.clientHeight;
   }, [isOpen, highlighted, selectedIndex, maxHeight]);
 
   // 바깥을 누르면 닫는다(포커스가 옮겨 가지 않는 곳 포함).
@@ -347,7 +350,11 @@ export function SelectDropdown<V extends string = string>(props: SelectDropdownP
           onKeyDown={onKeyDown}
           onBlur={() => setOpen(false)}
         >
-          <span id={valueId} className={styles.value} data-placeholder={showPlaceholder || undefined}>
+          <span
+            id={valueId}
+            className={styles.value}
+            data-placeholder={showPlaceholder || undefined}
+          >
             {selected ? selected.label : placeholder}
           </span>
           <ChevronDownIcon aria-hidden className={cx(styles.arrow, motion.arrow)} />
@@ -357,7 +364,11 @@ export function SelectDropdown<V extends string = string>(props: SelectDropdownP
             className={cx(styles.panel, motion.panel)}
             data-side={side}
             data-state={isOpen ? 'open' : 'closed'}
-            style={{ '--bud-dropdown-max-height': maxHeight == null ? undefined : `${maxHeight}px` } as CSSProperties}
+            style={
+              {
+                '--bud-dropdown-max-height': maxHeight == null ? undefined : `${maxHeight}px`,
+              } as CSSProperties
+            }
             // 옵션 · 스크롤바를 눌러도 포커스가 트리거에 남게 한다.
             onMouseDown={(event) => event.preventDefault()}
             onAnimationEnd={(event) => {
