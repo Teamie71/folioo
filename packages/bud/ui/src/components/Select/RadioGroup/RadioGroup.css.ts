@@ -148,7 +148,7 @@ export const error = style({
   },
 });
 
-/** 화면에는 감추고 스크린 리더에만 읽힌다(Scale 단계 이름). */
+/** Scale 단계 이름과 빈 오류 알림 영역을 화면 배치에서 숨긴다. */
 export const srOnly = style({
   '@layer': {
     [componentLayer]: {

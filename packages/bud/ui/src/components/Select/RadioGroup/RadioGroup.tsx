@@ -289,11 +289,14 @@ export function RadioGroup<V extends string = string>(props: RadioGroupProps<V>)
           <span>{scaleLabels.end}</span>
         </div>
       )}
-      {errorMessage != null && (
-        <p id={errorId} className={styles.error}>
-          {errorMessage}
-        </p>
-      )}
+      <p
+        id={errorId}
+        role="alert"
+        aria-atomic="true"
+        className={cx(styles.error, errorMessage == null && styles.srOnly)}
+      >
+        {errorMessage}
+      </p>
     </fieldset>
   );
 }
