@@ -18,6 +18,7 @@ import {
   SocialLoginButtonStateTable,
 } from './SocialLoginButtonExamples';
 import { CheckboxExamples, CheckboxStateTable } from './CheckboxExamples';
+import { ToggleExamples } from './ToggleExamples';
 
 const FIGMA_ACTION_BUTTON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14655-1213';
@@ -29,6 +30,8 @@ const FIGMA_SOCIAL_LOGIN_BUTTON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14868-763';
 const FIGMA_CHECKBOX =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14871-427';
+const FIGMA_TOGGLE =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14872-254';
 
 const sizes: ActionButtonSize[] = ['s', 'm', 'l', 'xl', 'modal'];
 const variants: ActionButtonVariant[] = [
@@ -711,7 +714,13 @@ const nav = [
   { category: 'Files', items: [] },
   { category: 'Modal', items: modalShowcaseItems },
   { category: 'Navigation', items: [] },
-  { category: 'Select', items: [{ id: 'checkbox', label: 'Checkbox' }] },
+  {
+    category: 'Select',
+    items: [
+      { id: 'checkbox', label: 'Checkbox' },
+      { id: 'toggle', label: 'Toggle' },
+    ],
+  },
   { category: 'TextField', items: [] },
 ];
 
@@ -990,6 +999,26 @@ export function BudShowcase() {
           </Section>
           <Section id='checkbox-examples' title='사용 조합'>
             <CheckboxExamples />
+          </Section>
+        </article>
+
+        <article
+          id='toggle'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <h2 className={text.header.h3}>Toggle</h2>
+            <a
+              href={FIGMA_TOGGLE}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Toggle
+            </a>
+          </div>
+          <Section id='toggle-examples' title='사용 조합'>
+            <ToggleExamples />
           </Section>
         </article>
       </main>
