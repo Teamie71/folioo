@@ -841,6 +841,40 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
         }
     });
 
+    it('가져간 통지는 선점 시간 동안 다른 작업이 다시 가져가지 못한다', async () => {
+        relayStatus = 503;
+        await linkRequestToActivity(activityA, randomUUID());
+        await deleteActivity(activityA);
+        await waitFor(async () => (await cancelEvents())[0]?.attempts === 1);
+        await db.query('UPDATE ai_request_cancel_event SET next_attempt_at = now()');
+
+        const repository = new AiRequestCancelEventRepository(
+            db.getRepository(AiRequestCancelEvent)
+        );
+        const first = await repository.claimDue(1, 60_000);
+        const second = await repository.claimDue(1, 60_000);
+
+        expect(first).toHaveLength(1);
+        expect(second).toHaveLength(0);
+    });
+
+    it('24시간이 지난 통지는 보내지 않고 GAVE_UP으로 둔다', async () => {
+        relayStatus = 503;
+        await linkRequestToActivity(activityA, randomUUID());
+        await deleteActivity(activityA);
+        await waitFor(async () => (await cancelEvents())[0]?.attempts === 1);
+        await db.query(
+            `UPDATE ai_request_cancel_event
+                SET created_at = now() - interval '25 hours', next_attempt_at = now()`
+        );
+        relayCalls.length = 0;
+
+        expect(await cancelDelivery.deliver()).toMatchObject({ GAVE_UP: 1 });
+
+        expect(relayCalls).toHaveLength(0);
+        expect((await cancelEvents())[0]).toMatchObject({ delivery_status: 'GAVE_UP' });
+    });
+
     it('보관 기간(7일)이 지난 중단 통지는 지운다', async () => {
         await linkRequestToActivity(activityA, randomUUID());
         await deleteActivity(activityA);

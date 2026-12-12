@@ -29,10 +29,12 @@ const RETRYABLE_STATUSES = new Set([404, 408, 425, 429]);
  * - 활동 삭제가 커밋되면 바로 보내고, 실패한 통지는 10초마다 도는 작업이 다시 보낸다.
  * - 202(2xx)면 전달 완료. 종료 폴링은 하지 않는다.
  * - 404·408·425·429·5xx·시간 초과·연결 실패는 같은 event_id와 같은 본문으로 다시 보낸다.
- *   처음 기록하고 24시간이 지나면 포기한다.
+ *   처음 기록하고 24시간이 지나면 보내지 않고 포기한다. 재전송 시각도 24시간을 넘기지 않는다.
  * - 그 외 4xx(401 인증, 409 같은 event_id에 다른 본문, 422 형식 오류)는 다시 보내도 같으므로 포기하고 error 로그를 남긴다.
  *
  * 서버가 여러 대여도 FOR UPDATE SKIP LOCKED와 next_attempt_at 선점으로 같은 통지를 동시에 보내지 않는다.
+ * 통지는 한 번에 하나씩 가져가 바로 보낸다. 여러 개를 한꺼번에 선점하면 앞선 전송이 늦어지는 동안 뒤 통지의
+ * 선점(1분)이 끝나 다른 서버가 다시 가져갈 수 있다. 한 건은 전송 제한 시간(5초) 안에 끝나므로 선점이 유지된다.
  * AI 서버를 호출하는 동안에는 DB 트랜잭션을 열어 두지 않는다.
  */
 @Injectable()
@@ -96,19 +98,21 @@ export class AiRequestCancelDeliveryService {
         }
     }
 
-    /** 보낼 차례인 통지(eventIds가 있으면 그 통지만)를 보낸다. 결과별 개수를 돌려준다. */
+    /**
+     * 보낼 차례인 통지(eventIds가 있으면 그 통지만)를 한 번에 하나씩 가져가 보낸다. 한 번에 최대 50건.
+     * 결과별 개수를 돌려준다.
+     */
     async deliver(eventIds?: string[]): Promise<Record<CancelDeliveryOutcome, number>> {
-        const claimed = await this.cancelEventRepository.claimDue(
-            CANCEL_DELIVERY_BATCH_SIZE,
-            CANCEL_CLAIM_MS,
-            eventIds
-        );
         const result: Record<CancelDeliveryOutcome, number> = {
             DELIVERED: 0,
             RETRY: 0,
             GAVE_UP: 0,
         };
-        for (const event of claimed) {
+        for (let i = 0; i < CANCEL_DELIVERY_BATCH_SIZE; i += 1) {
+            const [event] = await this.cancelEventRepository.claimDue(1, CANCEL_CLAIM_MS, eventIds);
+            if (!event) {
+                break;
+            }
             try {
                 result[await this.deliverOne(event)] += 1;
             } catch (error) {
@@ -123,6 +127,12 @@ export class AiRequestCancelDeliveryService {
     }
 
     private async deliverOne(event: ClaimedCancelEvent): Promise<CancelDeliveryOutcome> {
+        // 24시간이 지났으면 보내지 않는다. 작업이 오래 멈췄다가 다시 돈 경우도 여기서 걸러진다.
+        const remainingMs = event.createdAt.getTime() + CANCEL_GIVE_UP_MS - Date.now();
+        if (remainingMs <= 0) {
+            return this.giveUp(event, 'expired after 24h');
+        }
+
         let status: number | null = null;
         try {
             const response = await this.aiRelayPort.postJson({
@@ -149,24 +159,26 @@ export class AiRequestCancelDeliveryService {
         }
         const error = status === null ? 'request failed (timeout or network)' : `HTTP ${status}`;
         const retryable = status === null || status >= 500 || RETRYABLE_STATUSES.has(status);
-        const expired = Date.now() - event.createdAt.getTime() >= CANCEL_GIVE_UP_MS;
 
-        if (retryable && !expired) {
-            await this.cancelEventRepository.markRetry(
-                event.eventId,
+        if (retryable) {
+            // 다음 시도는 24시간이 되는 시각을 넘기지 않는다. 그 시각에 다시 가져가면 보내지 않고 포기한다.
+            const delayMs = Math.min(
                 cancelRetryDelayMs(event.attempts + 1),
-                error
+                Math.max(remainingMs, 0)
             );
+            await this.cancelEventRepository.markRetry(event.eventId, delayMs, error);
             this.logger.warn(
                 `AI 요청 중단 통지 재전송 예정 (eventId=${event.eventId}, attempts=${event.attempts + 1}, ${error})`
             );
             return 'RETRY';
         }
+        return this.giveUp(event, error);
+    }
+
+    private async giveUp(event: ClaimedCancelEvent, error: string): Promise<CancelDeliveryOutcome> {
         await this.cancelEventRepository.markGaveUp(event.eventId, error);
         this.logger.error(
-            `AI 요청 중단 통지 포기 (eventId=${event.eventId}, requestId=${event.requestId}, ${error}${
-                expired ? ', 24시간 경과' : ''
-            })`
+            `AI 요청 중단 통지 포기 (eventId=${event.eventId}, requestId=${event.requestId}, ${error})`
         );
         return 'GAVE_UP';
     }

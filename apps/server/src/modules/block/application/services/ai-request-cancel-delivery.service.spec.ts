@@ -32,8 +32,10 @@ describe('AiRequestCancelDeliveryService', () => {
     });
 
     function setup(claimed: ClaimedCancelEvent[], respond: () => Promise<{ status: number }>) {
+        // 한 번에 하나씩 가져간다.
+        const queue = [...claimed];
         const repository = {
-            claimDue: jest.fn().mockResolvedValue(claimed),
+            claimDue: jest.fn(() => Promise.resolve(queue.length > 0 ? [queue.shift()] : [])),
             markDelivered: jest.fn(),
             markRetry: jest.fn(),
             markGaveUp: jest.fn(),
@@ -110,15 +112,49 @@ describe('AiRequestCancelDeliveryService', () => {
         expect(result.GAVE_UP).toBe(1);
     });
 
-    it('처음 기록하고 24시간이 지나면 재전송 대상이어도 포기한다', async () => {
-        const { service, repository } = setup(
+    it('처음 기록하고 24시간이 지났으면 보내지 않고 포기한다', async () => {
+        const { service, repository, relay } = setup(
             [event({ createdAt: new Date(Date.now() - 24 * 60 * 60_000 - 1) })],
+            () => Promise.resolve({ status: 202 })
+        );
+
+        await service.deliver();
+
+        expect(relay.postJson).not.toHaveBeenCalled();
+        expect(repository.markGaveUp).toHaveBeenCalledWith('e1', 'expired after 24h');
+    });
+
+    it('재전송 시각은 24시간이 되는 시각을 넘기지 않는다', async () => {
+        const remainingMs = 60_000;
+        const { service, repository } = setup(
+            [
+                event({
+                    attempts: 20,
+                    createdAt: new Date(Date.now() - 24 * 60 * 60_000 + remainingMs),
+                }),
+            ],
             () => Promise.resolve({ status: 503 })
         );
 
         await service.deliver();
 
-        expect(repository.markGaveUp).toHaveBeenCalledWith('e1', 'HTTP 503');
+        const [, delayMs] = repository.markRetry.mock.calls[0] as [string, number];
+        expect(delayMs).toBeLessThanOrEqual(remainingMs);
+        expect(delayMs).toBeGreaterThan(0);
+    });
+
+    it('통지는 하나씩 가져가 보내고, 한 번 실행에 최대 50건', async () => {
+        const many = Array.from({ length: 60 }, (_, i) => event({ eventId: `e${i}` }));
+        const { service, repository, relay } = setup(many, () => Promise.resolve({ status: 202 }));
+
+        const result = await service.deliver();
+
+        expect(result.DELIVERED).toBe(50);
+        expect(relay.postJson).toHaveBeenCalledTimes(50);
+        expect(repository.claimDue).toHaveBeenCalledTimes(50);
+        for (const [limit] of repository.claimDue.mock.calls as unknown as [number][]) {
+            expect(limit).toBe(1);
+        }
     });
 
     it('재전송 간격은 10초부터 2배씩, 최대 1시간', () => {
@@ -138,10 +174,7 @@ describe('AiRequestCancelDeliveryService', () => {
         commitHooks[0]();
         await Promise.resolve();
 
-        expect(repository.claimDue).toHaveBeenCalledWith(expect.any(Number), expect.any(Number), [
-            'e1',
-            'e2',
-        ]);
+        expect(repository.claimDue).toHaveBeenCalledWith(1, expect.any(Number), ['e1', 'e2']);
     });
 });
 
