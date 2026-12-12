@@ -4,27 +4,27 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { IconButton } from '../../Button/IconButton/IconButton';
 import { cx } from '../../../utils/cx';
 import { TextField } from '../TextField/TextField';
-import * as styles from './AgentTextField.css';
+import * as styles from './AgentField.css';
 
 const maxLength = 500;
 
-export type AgentTextFieldSubmission = {
+export type AgentFieldSubmission = {
   text: string;
   attachment: File | null;
 };
 
-export type AgentTextFieldProps = {
+export type AgentFieldProps = {
   className?: string;
   layout?: 'panel' | 'wide' | 'sheet';
   placeholder?: string;
   disabled?: boolean;
   isGenerating?: boolean;
   filePicker?: false | { accept?: string } | { onClick: () => void };
-  onSend: (submission: AgentTextFieldSubmission) => boolean | void | Promise<boolean | void>;
+  onSend: (submission: AgentFieldSubmission) => boolean | void | Promise<boolean | void>;
   onStop?: () => void | Promise<void>;
 };
 
-export function AgentTextField({
+export function AgentField({
   className,
   layout = 'panel',
   placeholder = layout === 'sheet' ? '질문하세요.' : '내용 또는 파일을 추가해 주세요.',
@@ -33,7 +33,7 @@ export function AgentTextField({
   filePicker = {},
   onSend,
   onStop,
-}: AgentTextFieldProps) {
+}: AgentFieldProps) {
   const [draft, setDraft] = useState('');
   const [attachment, setAttachment] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
