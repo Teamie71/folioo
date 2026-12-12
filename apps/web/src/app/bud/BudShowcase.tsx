@@ -21,6 +21,7 @@ import { CheckboxExamples, CheckboxStateTable } from './CheckboxExamples';
 import { SelectDropdownExamples } from './SelectDropdownExamples';
 import { RadioGroupExamples } from './RadioGroupExamples';
 import { ToggleExamples } from './ToggleExamples';
+import { TabsExamples } from './TabsExamples';
 
 const FIGMA_ACTION_BUTTON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14655-1213';
@@ -38,6 +39,8 @@ const FIGMA_RADIO_GROUP =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14871-595';
 const FIGMA_TOGGLE =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14872-254';
+const FIGMA_TABS =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14872-426';
 
 const sizes: ActionButtonSize[] = ['s', 'm', 'l', 'xl', 'modal'];
 const variants: ActionButtonVariant[] = [
@@ -727,6 +730,7 @@ const nav = [
       { id: 'checkbox', label: 'Checkbox' },
       { id: 'radio-group', label: 'RadioGroup' },
       { id: 'toggle', label: 'Toggle' },
+      { id: 'tabs', label: 'Tabs' },
     ],
   },
   { category: 'TextField', items: [] },
@@ -1070,6 +1074,25 @@ export function BudShowcase() {
           </div>
           <Section id='toggle-examples' title='사용 조합'>
             <ToggleExamples />
+          </Section>
+        </article>
+        <article
+          id='tabs'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <h2 className={text.header.h3}>Tabs</h2>
+            <a
+              href={FIGMA_TABS}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Tabs
+            </a>
+          </div>
+          <Section id='tabs-examples' title='사용 조합'>
+            <TabsExamples />
           </Section>
         </article>
       </main>
