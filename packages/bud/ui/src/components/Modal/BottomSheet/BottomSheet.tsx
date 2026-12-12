@@ -1,13 +1,9 @@
-import {
-  ChatAttachmentIcon,
-  ChatSendArrowIcon,
-  CloseIcon,
-  RewardCheckIcon,
-} from '@bud-design/icons';
+import { CloseIcon, RewardCheckIcon } from '@bud-design/icons';
 import * as Dialog from '@radix-ui/react-dialog';
 import { type CSSProperties, type PointerEvent, useRef, useState } from 'react';
 
-import { ActionButton, IconButton } from '../../Button';
+import { ActionButton } from '../../Button';
+import { AgentField, type AgentFieldProps } from '../../TextField/AgentField/AgentField';
 import * as styles from './BottomSheet.css';
 
 export type BottomSheetHeight = 'initial' | 'expanded';
@@ -44,12 +40,26 @@ type PreparingSheetProps = AgentSheetProps & {
   feedbackHref?: string;
 };
 
-type ChatSheetProps = AgentSheetProps & {
-  content: 'chat';
-  messages: readonly BottomSheetMessage[];
-  onSendMessage: (message: string) => void;
-  onAttach?: () => void;
-};
+type ChatSubmission =
+  | {
+      onSendMessage: (message: string) => void;
+      onAttach?: () => void;
+      onSend?: never;
+      filePicker?: never;
+    }
+  | {
+      onSend: AgentFieldProps['onSend'];
+      filePicker?: AgentFieldProps['filePicker'];
+      onSendMessage?: never;
+      onAttach?: never;
+    };
+
+type ChatSheetProps = AgentSheetProps &
+  Pick<AgentFieldProps, 'isGenerating' | 'onStop'> &
+  ChatSubmission & {
+    content: 'chat';
+    messages: readonly BottomSheetMessage[];
+  };
 
 export type BottomSheetProps = RewardSheetProps | PreparingSheetProps | ChatSheetProps;
 
@@ -273,13 +283,18 @@ function RewardContent({
   );
 }
 
-function AgentChat({ messages, onSendMessage, onAttach }: ChatSheetProps) {
-  const [draft, setDraft] = useState('');
+function AgentChat(props: ChatSheetProps) {
+  const fieldProps: Pick<AgentFieldProps, 'onSend' | 'filePicker'> = props.onSend
+    ? { onSend: props.onSend, filePicker: props.filePicker }
+    : {
+        onSend: ({ text }) => props.onSendMessage(text),
+        filePicker: props.onAttach ? { onClick: props.onAttach } : false,
+      };
 
   return (
     <>
       <div className={styles.chatBody} role="log" aria-label="대화" tabIndex={0}>
-        {messages.map((message) => (
+        {props.messages.map((message) => (
           <p
             key={message.id}
             className={message.sender === 'user' ? styles.userMessage : styles.assistantMessage}
@@ -290,43 +305,12 @@ function AgentChat({ messages, onSendMessage, onAttach }: ChatSheetProps) {
       </div>
 
       <div className={styles.footer}>
-        <form
-          className={styles.composer}
-          onSubmit={(event) => {
-            event.preventDefault();
-            const message = draft.trim();
-            if (!message) return;
-
-            onSendMessage(message);
-            setDraft('');
-          }}
-        >
-          {/* TODO: 공통 TextField 컴포넌트가 준비되면 이 입력창을 교체한다. */}
-          <input
-            className={styles.input}
-            type="text"
-            aria-label="질문"
-            placeholder="질문하세요."
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-          />
-          <button
-            type="button"
-            className={styles.attach}
-            aria-label="파일 첨부"
-            disabled={!onAttach}
-            onClick={onAttach}
-          >
-            <ChatAttachmentIcon aria-hidden="true" focusable={false} />
-          </button>
-          <IconButton
-            preset="send"
-            type="submit"
-            aria-label="보내기"
-            icon={<ChatSendArrowIcon />}
-            disabled={!draft.trim()}
-          />
-        </form>
+        <AgentField
+          {...fieldProps}
+          layout="sheet"
+          isGenerating={props.isGenerating}
+          onStop={props.onStop}
+        />
       </div>
     </>
   );
