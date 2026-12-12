@@ -8,6 +8,12 @@ export type {
   CheckboxSelectArea,
   CheckboxShape,
 } from './Checkbox/Checkbox';
+export { RadioGroup } from './RadioGroup/RadioGroup';
+export type {
+  RadioGroupAppearance,
+  RadioGroupOption,
+  RadioGroupProps,
+} from './RadioGroup/RadioGroup';
 export { Toggle } from './Toggle/Toggle';
 export type {
   ToggleOption,
