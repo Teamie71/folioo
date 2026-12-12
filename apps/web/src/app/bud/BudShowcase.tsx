@@ -17,6 +17,7 @@ import {
   SocialLoginButtonExamples,
   SocialLoginButtonStateTable,
 } from './SocialLoginButtonExamples';
+import { CheckboxExamples, CheckboxStateTable } from './CheckboxExamples';
 
 const FIGMA_ACTION_BUTTON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14655-1213';
@@ -26,6 +27,8 @@ const FIGMA_TEXT_BUTTON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14868-609';
 const FIGMA_SOCIAL_LOGIN_BUTTON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14868-763';
+const FIGMA_CHECKBOX =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14871-427';
 
 const sizes: ActionButtonSize[] = ['s', 'm', 'l', 'xl', 'modal'];
 const variants: ActionButtonVariant[] = [
@@ -708,7 +711,7 @@ const nav = [
   { category: 'Files', items: [] },
   { category: 'Modal', items: modalShowcaseItems },
   { category: 'Navigation', items: [] },
-  { category: 'Select', items: [] },
+  { category: 'Select', items: [{ id: 'checkbox', label: 'Checkbox' }] },
   { category: 'TextField', items: [] },
 ];
 
@@ -962,6 +965,33 @@ export function BudShowcase() {
             </Section>
           </article>
         ))}
+
+        <article
+          id='checkbox'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <h2 className={text.header.h3}>Checkbox</h2>
+            <a
+              href={FIGMA_CHECKBOX}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Checkbox
+            </a>
+          </div>
+          <Section
+            id='checkbox-states'
+            title='Shape × State'
+            description='칸마다 눌러 볼 수 있다. 누르면 체크 표시만 0.95로 줄어든다. Mixed를 누르면 Checked가 된다. Focus visible은 Tab 키로 확인한다(color/border/focus 링).'
+          >
+            <CheckboxStateTable />
+          </Section>
+          <Section id='checkbox-examples' title='사용 조합'>
+            <CheckboxExamples />
+          </Section>
+        </article>
       </main>
     </div>
   );
