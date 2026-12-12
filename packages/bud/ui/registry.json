@@ -2,6 +2,7 @@
   "ActionButton": ["Button/ActionButton.tsx"],
   "ActivityPreview": ["Modal/ActivityPreview.tsx"],
   "BottomSheet": ["Modal/BottomSheet.tsx"],
+  "Checkbox": ["Select/Checkbox.tsx"],
   "ConfirmModal": ["Modal/ConfirmModal.tsx"],
   "Dialog": ["Modal/Dialog.tsx"],
   "IconButton": ["Button/IconButton.tsx"],
