@@ -16,6 +16,8 @@ export type {
 } from './RadioGroup/RadioGroup';
 export { SelectDropdown } from './SelectDropdown/SelectDropdown';
 export type { SelectDropdownOption, SelectDropdownProps } from './SelectDropdown/SelectDropdown';
+export { Tabs } from './Tabs/Tabs';
+export type { TabsAction, TabsAppearance, TabsItem, TabsOrientation, TabsProps } from './Tabs/Tabs';
 export { Toggle } from './Toggle/Toggle';
 export type {
   ToggleOption,
