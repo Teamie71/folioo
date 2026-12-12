@@ -39,6 +39,7 @@ export { RedoIcon } from './icons/RedoIcon';
 export { RemoveCircleIcon } from './icons/RemoveCircleIcon';
 export { ReplayIcon } from './icons/ReplayIcon';
 export { RewardCheckIcon } from './icons/RewardCheckIcon';
+export { SearchIcon } from './icons/SearchIcon';
 export { ShareIcon } from './icons/ShareIcon';
 export { SidebarPanelIcon } from './icons/SidebarPanelIcon';
 export { UndoIcon } from './icons/UndoIcon';

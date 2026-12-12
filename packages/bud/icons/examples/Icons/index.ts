@@ -79,6 +79,8 @@ export { RemoveCircleIcon } from '@bud-design/icons';
 export { ReplayIcon } from '@bud-design/icons';
 /** 보상·완료 체크 배지 아이콘 */
 export { RewardCheckIcon } from '@bud-design/icons';
+/** SearchIcon 아이콘 */
+export { SearchIcon } from '@bud-design/icons';
 /** 공유하기 아이콘 */
 export { ShareIcon } from '@bud-design/icons';
 /** 앱 사이드바 열기·닫기 아이콘 */
