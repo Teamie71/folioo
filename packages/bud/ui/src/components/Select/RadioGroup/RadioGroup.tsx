@@ -121,8 +121,12 @@ function handleCardKeyDown(event: KeyboardEvent<HTMLInputElement>) {
       : event.key === 'End'
         ? last
         : event.key === 'ArrowRight' || event.key === 'ArrowDown'
-          ? index >= last ? 0 : index + 1
-          : index <= 0 ? last : index - 1;
+          ? index >= last
+            ? 0
+            : index + 1
+          : index <= 0
+            ? last
+            : index - 1;
   radios[next]?.focus();
 }
 
@@ -157,8 +161,9 @@ export function RadioGroup<V extends string = string>(props: RadioGroupProps<V>)
   const entranceStyle = useChipEntranceOrder(options.length, withEntrance);
 
   const describedBy =
-    [description != null && descriptionId, errorMessage != null && errorId].filter(Boolean).join(' ') ||
-    undefined;
+    [description != null && descriptionId, errorMessage != null && errorId]
+      .filter(Boolean)
+      .join(' ') || undefined;
 
   const renderOption = (option: RadioGroupOption<V>, index: number) => {
     const inputElement = (
@@ -218,7 +223,11 @@ export function RadioGroup<V extends string = string>(props: RadioGroupProps<V>)
         <label
           key={option.value}
           {...pressEvents({})}
-          className={cx(styles.scaleOption, styles.scaleTone[step.tone], styles.scaleStrength[step.strength])}
+          className={cx(
+            styles.scaleOption,
+            styles.scaleTone[step.tone],
+            styles.scaleStrength[step.strength],
+          )}
         >
           {inputElement}
           <span aria-hidden className={styles.scaleCircle}>
@@ -267,7 +276,9 @@ export function RadioGroup<V extends string = string>(props: RadioGroupProps<V>)
           {description}
         </p>
       )}
-      <div className={cx(styles.options[appearance], optionsClassName)}>{options.map(renderOption)}</div>
+      <div className={cx(styles.options[appearance], optionsClassName)}>
+        {options.map(renderOption)}
+      </div>
       {appearance === 'scale' && scaleLabels && (
         <div
           aria-hidden

@@ -16,7 +16,12 @@ import {
  */
 
 const desktop = 'screen and (min-width: 48rem)';
-const typo = (token: { size: string; weight: string; lineHeight: string; letterSpacing: string }) => ({
+const typo = (token: {
+  size: string;
+  weight: string;
+  lineHeight: string;
+  letterSpacing: string;
+}) => ({
   fontSize: token.size,
   fontWeight: token.weight,
   lineHeight: token.lineHeight,
@@ -81,7 +86,9 @@ const indicatorPress = {
 
 const hover = (rule: Record<string, unknown>) => ({
   '@media': {
-    '(hover: hover)': { selectors: { [`&:hover:has(${enabledInput}):not(:has(${checkedInput}))`]: rule } },
+    '(hover: hover)': {
+      selectors: { [`&:hover:has(${enabledInput}):not(:has(${checkedInput}))`]: rule },
+    },
   },
 });
 
@@ -162,7 +169,12 @@ export const srOnly = style({
 export const options = styleVariants({
   row: {
     '@layer': {
-      [componentLayer]: { display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: vars.spacing.sm },
+      [componentLayer]: {
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'flex-start',
+        gap: vars.spacing.sm,
+      },
     },
   },
   chip: {
@@ -300,8 +312,12 @@ export const chipOption = style([
         '@media': {
           '(hover: hover)': {
             selectors: {
-              [`&:hover:has(${enabledInput}):not(:has(${checkedInput}))`]: { background: vars.color.bg.hover },
-              [`&:hover:has(${enabledInput}:checked)`]: { background: vars.color.bg.secondaryHover },
+              [`&:hover:has(${enabledInput}):not(:has(${checkedInput}))`]: {
+                background: vars.color.bg.hover,
+              },
+              [`&:hover:has(${enabledInput}:checked)`]: {
+                background: vars.color.bg.secondaryHover,
+              },
             },
           },
         },
@@ -372,8 +388,20 @@ export const scaleTone = styleVariants({
 });
 
 export const scaleStrength = styleVariants({
-  3: { vars: { [circleSize]: `calc(${vars.spacing['3xl']} + ${vars.spacing['2xs']})`, [tintAmount]: '12%', [fillAmount]: '70%' } },
-  2: { vars: { [circleSize]: `calc(${vars.spacing['2xl']} + ${vars.spacing['2xs']})`, [tintAmount]: '7%', [fillAmount]: '55%' } },
+  3: {
+    vars: {
+      [circleSize]: `calc(${vars.spacing['3xl']} + ${vars.spacing['2xs']})`,
+      [tintAmount]: '12%',
+      [fillAmount]: '70%',
+    },
+  },
+  2: {
+    vars: {
+      [circleSize]: `calc(${vars.spacing['2xl']} + ${vars.spacing['2xs']})`,
+      [tintAmount]: '7%',
+      [fillAmount]: '55%',
+    },
+  },
   1: { vars: { [circleSize]: '30px', [tintAmount]: '4%', [fillAmount]: '45%' } },
 });
 

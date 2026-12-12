@@ -66,4 +66,8 @@
  * ```
  */
 export { RadioGroup } from '@bud-design/ui';
-export type { RadioGroupAppearance, RadioGroupOption, RadioGroupProps } from '@bud-design/ui';
+export type {
+  RadioGroupAppearance,
+  RadioGroupOption,
+  RadioGroupProps,
+} from '@bud-design/ui';
