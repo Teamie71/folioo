@@ -9,6 +9,8 @@ import { ExperienceMetaService } from '../services/experience-meta.service';
 import { AiActivityCommitLogService } from '../services/ai-activity-commit-log.service';
 import { BlockCommitService } from '../services/block-commit.service';
 import { AiExperienceSessionService } from '../services/ai-experience-session.service';
+import { AiRequestCancelService } from '../services/ai-request-cancel.service';
+import { AiRequestCancelDeliveryService } from '../services/ai-request-cancel-delivery.service';
 import { AiCommitRequestRepository } from '../../infrastructure/repositories/ai-commit-request.repository';
 import { AiCommitRequest } from '../../domain/ai-commit-request.entity';
 import {
@@ -34,7 +36,9 @@ export class ExperienceMapFacade {
         private readonly aiActivityCommitLogService: AiActivityCommitLogService,
         private readonly blockCommitService: BlockCommitService,
         private readonly aiCommitRequestRepository: AiCommitRequestRepository,
-        private readonly aiExperienceSessionService: AiExperienceSessionService
+        private readonly aiExperienceSessionService: AiExperienceSessionService,
+        private readonly aiRequestCancelService: AiRequestCancelService,
+        private readonly aiRequestCancelDeliveryService: AiRequestCancelDeliveryService
     ) {}
 
     async getMap(userId: number): Promise<ExperienceMapResDTO> {
@@ -121,10 +125,16 @@ export class ExperienceMapFacade {
         this.experienceMapService.assertVersion(experienceMap, expectedMapVersion);
         // 삭제 전에 찾는다. 활동 자체를 지우면 meta도 CASCADE로 사라져 버전 갱신은 매칭되지 않는다.
         const activityIds = await this.blockService.resolveActivityIds(userId, [blockId]);
+        // 활동 자체를 지우면 진행 중인 AI 요청을 중단시킨다(스펙 4). 요청·세션이 CASCADE로 사라지기 전에 기록한다.
+        const deletingActivity = await this.blockService.findExperience(blockId, userId);
+        const cancelEventIds = deletingActivity
+            ? await this.aiRequestCancelService.recordForActivityDeletion(userId, blockId)
+            : [];
         await this.blockService.deleteBlock(blockId, userId);
         await this.experienceMetaService.bumpActivityVersions(activityIds);
         await this.experienceMapService.bumpVersion(experienceMap);
         await this.aiActivityCommitLogService.discardByActivityIds(activityIds);
+        this.aiRequestCancelDeliveryService.scheduleAfterCommit(cancelEventIds);
     }
 
     @Transactional()
@@ -172,6 +182,8 @@ export class ExperienceMapFacade {
 
         // 같은 사용자의 모든 쓰기는 이 행을 먼저 잠가 직렬화된다. 아래 활동 버전 비교도 이 잠금 안에서 한다.
         const experienceMap = await this.experienceMapService.findForUpdateOrThrow(userId);
+        // 활동 삭제도 같은 잠금 안에서 중단 기록을 남기므로, 삭제가 먼저 확정된 요청은 여기서 막힌다.
+        await this.aiRequestCancelService.assertCommitAllowed(userId, dto.request_id);
         if (activityId === null) {
             this.experienceMapService.assertCommitMapVersion(experienceMap, dto.base_map_version);
         } else {

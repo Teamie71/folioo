@@ -55,6 +55,22 @@ export class AiExperienceSessionRepository {
         return row ? String(row.blockId) : null;
     }
 
+    // AI 요청의 상태와 오류 코드. 요청이 없으면(활동 삭제로 CASCADE 등) null.
+    async findRequestOutcome(
+        userId: number,
+        requestId: string
+    ): Promise<{ status: AiExperienceRequestStatus; errorCode: string | null } | null> {
+        const rows: Array<{ status: AiExperienceRequestStatus; error_code: string | null }> =
+            await this.aiExperienceSessionRepository.query(
+                `SELECT status, error->>'code' AS error_code
+                   FROM ai_experience_request
+                  WHERE user_id = $1 AND request_id = $2`,
+                [userId, requestId]
+            );
+        const [row] = rows;
+        return row ? { status: row.status, errorCode: row.error_code } : null;
+    }
+
     // 활동(세션)별 최신 요청 1건. 요청이 한 번도 없는 활동은 포함되지 않는다.
     findLatestRequests(userId: number, blockId?: string): Promise<LatestAiRequestRow[]> {
         const query = this.aiExperienceSessionRepository

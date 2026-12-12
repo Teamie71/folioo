@@ -15,6 +15,7 @@ import { AiExperienceRequest } from './domain/ai-experience-request.entity';
 import { AiCommitLog } from './domain/ai-commit-log.entity';
 import { AiActivityCommitLog } from './domain/ai-activity-commit-log.entity';
 import { AiCommitRequest } from './domain/ai-commit-request.entity';
+import { AiRequestCancelEvent } from './domain/ai-request-cancel-event.entity';
 import { AiAgentUsage } from './domain/ai-agent-usage.entity';
 import { BlockRepository } from './infrastructure/repositories/block.repository';
 import { BlockKindRepository } from './infrastructure/repositories/block-kind.repository';
@@ -23,6 +24,7 @@ import { ExperienceMapRepository } from './infrastructure/repositories/experienc
 import { AiCommitRequestRepository } from './infrastructure/repositories/ai-commit-request.repository';
 import { AiActivityCommitLogRepository } from './infrastructure/repositories/ai-activity-commit-log.repository';
 import { AiAgentUsageRepository } from './infrastructure/repositories/ai-agent-usage.repository';
+import { AiRequestCancelEventRepository } from './infrastructure/repositories/ai-request-cancel-event.repository';
 import { BlockService } from './application/services/block.service';
 import { ExperienceMapService } from './application/services/experience-map.service';
 import { ExperienceMetaService } from './application/services/experience-meta.service';
@@ -30,6 +32,8 @@ import { AiActivityCommitLogService } from './application/services/ai-activity-c
 import { AiAgentUsageService } from './application/services/ai-agent-usage.service';
 import { BlockCommitService } from './application/services/block-commit.service';
 import { AiExperienceSessionService } from './application/services/ai-experience-session.service';
+import { AiRequestCancelService } from './application/services/ai-request-cancel.service';
+import { AiRequestCancelDeliveryService } from './application/services/ai-request-cancel-delivery.service';
 import { ExperienceMapTicketService } from './application/services/experience-map-ticket.service';
 import { AiExperienceSessionRepository } from './infrastructure/repositories/ai-experience-session.repository';
 import { ExperienceMapFacade } from './application/facades/experience-map.facade';
@@ -55,6 +59,7 @@ import { TemplateController } from './presentation/template.controller';
             AiActivityCommitLog,
             AiCommitRequest,
             AiAgentUsage,
+            AiRequestCancelEvent,
         ]),
         AiRelayModule,
         // 티켓 발급 때 첨부를 요청에 연결한다(FO-188).
@@ -88,6 +93,7 @@ import { TemplateController } from './presentation/template.controller';
         AiActivityCommitLogRepository,
         AiAgentUsageRepository,
         AiExperienceSessionRepository,
+        AiRequestCancelEventRepository,
         BlockService,
         ExperienceMapService,
         ExperienceMetaService,
@@ -95,6 +101,8 @@ import { TemplateController } from './presentation/template.controller';
         AiAgentUsageService,
         BlockCommitService,
         AiExperienceSessionService,
+        AiRequestCancelService,
+        AiRequestCancelDeliveryService,
         ExperienceMapTicketService,
         ExperienceMapFacade,
         ExperienceMapTicketFacade,

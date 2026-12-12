@@ -216,6 +216,10 @@ export const ErrorMap: Record<ErrorCode, ErrorDetail> = {
         message: '되돌릴 수 없는 요청입니다. 최신 기록이 아니거나 유효 시간이 지났습니다.',
         statusCode: HttpStatus.GONE,
     },
+    [ErrorCode.EXPERIENCE_MAP_REQUEST_ENDED]: {
+        message: '활동이 삭제되었거나 취소된 요청이라 저장할 수 없습니다.',
+        statusCode: HttpStatus.GONE,
+    },
     [ErrorCode.EXPERIENCE_MAP_INVALID_HIERARCHY]: {
         message: '해당 레벨에서는 허용되지 않는 작업입니다.',
         statusCode: HttpStatus.UNPROCESSABLE_ENTITY,
