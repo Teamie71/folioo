@@ -31,6 +31,14 @@ export { ExperienceIcon } from '@bud-design/icons';
 export { ExperienceListIcon } from '@bud-design/icons';
 /** 피드백 메뉴 아이콘 */
 export { FeedbackIcon } from '@bud-design/icons';
+/** InlineDoneIcon 아이콘 */
+export { InlineDoneIcon } from '@bud-design/icons';
+/** InlineDoneMobileIcon 아이콘 */
+export { InlineDoneMobileIcon } from '@bud-design/icons';
+/** InlineEditIcon 아이콘 */
+export { InlineEditIcon } from '@bud-design/icons';
+/** InlineEditMobileIcon 아이콘 */
+export { InlineEditMobileIcon } from '@bud-design/icons';
 /** 푸터 SNS 링크용 인스타그램 아이콘 */
 export { InstagramIcon } from '@bud-design/icons';
 /** 직무 찾기 메뉴 아이콘 */
