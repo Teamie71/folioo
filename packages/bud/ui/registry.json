@@ -10,5 +10,6 @@
   "Modal": ["Modal/Modal.tsx"],
   "SocialLoginButton": ["Button/SocialLoginButton.tsx"],
   "Spinner": ["Alert/Spinner.tsx"],
-  "TextButton": ["Button/TextButton.tsx"]
+  "TextButton": ["Button/TextButton.tsx"],
+  "Toggle": ["Select/Toggle.tsx"]
 }
