@@ -14,6 +14,10 @@ import { AiActivityCommitLog } from '../src/modules/block/domain/ai-activity-com
 import { AiCommitRequest } from '../src/modules/block/domain/ai-commit-request.entity';
 import { AiExperienceSession } from '../src/modules/block/domain/ai-experience-session.entity';
 import { AiExperienceRequest } from '../src/modules/block/domain/ai-experience-request.entity';
+import { AiRequestCancelEvent } from '../src/modules/block/domain/ai-request-cancel-event.entity';
+import { AiRequestCancelEventRepository } from '../src/modules/block/infrastructure/repositories/ai-request-cancel-event.repository';
+import { AiRequestCancelService } from '../src/modules/block/application/services/ai-request-cancel.service';
+import { AiRequestCancelDeliveryService } from '../src/modules/block/application/services/ai-request-cancel-delivery.service';
 import { BlockRepository } from '../src/modules/block/infrastructure/repositories/block.repository';
 import { BlockKindRepository } from '../src/modules/block/infrastructure/repositories/block-kind.repository';
 import { ExperienceMetaRepository } from '../src/modules/block/infrastructure/repositories/experience-meta.repository';
@@ -55,13 +59,18 @@ const MIGRATIONS = [
 
 /**
  * 활동 단위 AI commit·revert를 실제 PostgreSQL 스키마(블록 단계 트리거 포함)에서 확인한다 (FO-234).
+ * 활동 삭제 시 AI 요청 중단 통지와 늦은 commit 차단도 함께 확인한다 (FO-235).
  * 격리된 로컬 activity_commit_test DB에서만 돈다.
  */
 describeDatabase('Activity commit·revert on PostgreSQL', () => {
     let db: DataSource;
     let facade: ExperienceMapFacade;
     let blockService: BlockService;
+    let cancelDelivery: AiRequestCancelDeliveryService;
     const userId = 1;
+    // AI 서버 중단 API 대신 받은 요청을 기록하고 정한 상태 코드를 돌려준다.
+    const relayCalls: Array<Record<string, unknown>> = [];
+    let relayStatus = 202;
 
     beforeAll(async () => {
         const url = new URL(databaseUrl!);
@@ -87,6 +96,7 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
                     AiCommitRequest,
                     AiExperienceSession,
                     AiExperienceRequest,
+                    AiRequestCancelEvent,
                 ],
                 synchronize: false,
                 namingStrategy: new SnakeNamingStrategy(),
@@ -112,6 +122,19 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
             new BlockKindRepository(db.getRepository(BlockKindEntity)),
             metaRepository
         );
+        const sessionRepository = new AiExperienceSessionRepository(
+            db.getRepository(AiExperienceSession)
+        );
+        const cancelEventRepository = new AiRequestCancelEventRepository(
+            db.getRepository(AiRequestCancelEvent)
+        );
+        cancelDelivery = new AiRequestCancelDeliveryService(cancelEventRepository, {
+            postJson: (request: { body: Record<string, unknown> }) => {
+                relayCalls.push(request.body);
+                return Promise.resolve({ data: {}, status: relayStatus, headers: {} });
+            },
+            getJson: () => Promise.reject(new Error('unused')),
+        } as unknown as AiRelayPort);
         facade = new ExperienceMapFacade(
             blockService,
             new ExperienceMapService(new ExperienceMapRepository(db.getRepository(ExperienceMap))),
@@ -125,10 +148,9 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
                 new BlockKindRepository(db.getRepository(BlockKindEntity))
             ),
             new AiCommitRequestRepository(db.getRepository(AiCommitRequest)),
-            new AiExperienceSessionService(
-                new AiExperienceSessionRepository(db.getRepository(AiExperienceSession)),
-                {} as AiRelayPort
-            )
+            new AiExperienceSessionService(sessionRepository, {} as AiRelayPort),
+            new AiRequestCancelService(cancelEventRepository, sessionRepository),
+            cancelDelivery
         );
     });
 
@@ -592,5 +614,240 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
             parent_id: activityA,
             level: 3,
         });
+    });
+    // ---------- FO-235: 활동 삭제 시 AI 요청 중단 ----------
+
+    type CancelRow = {
+        event_id: string;
+        request_id: string;
+        session_id: string;
+        block_id: string;
+        delivery_status: string;
+        attempts: number;
+        delayed: boolean;
+    };
+    const cancelEvents = (): Promise<CancelRow[]> =>
+        db.query(
+            `SELECT event_id::text, request_id::text, session_id::text, block_id::text,
+                    delivery_status, attempts, next_attempt_at > now() AS delayed
+               FROM ai_request_cancel_event ORDER BY created_at`
+        );
+    const deleteActivity = async (activityId: string) =>
+        facade.deleteBlock(userId, activityId, (await facade.getMap(userId)).mapVersion);
+    // 커밋 뒤 비동기로 보내는 즉시 전송이 끝날 때까지 기다린다.
+    const waitFor = async (condition: () => Promise<boolean>) => {
+        for (let i = 0; i < 50; i += 1) {
+            if (await condition()) return;
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        throw new Error('timed out');
+    };
+    const ended = (code: string) => ({
+        response: {
+            errorCode: ErrorCode.EXPERIENCE_MAP_REQUEST_ENDED,
+            details: { item_id: null, code, recovery: 'stop' },
+        },
+    });
+
+    it('활동을 삭제하면 진행 중 요청마다 중단 통지를 기록하고 커밋 뒤 바로 보낸다', async () => {
+        relayCalls.length = 0;
+        relayStatus = 202;
+        const running = randomUUID();
+        const done = randomUUID();
+        await linkRequestToActivity(activityA, running);
+        await linkRequestToActivity(activityA, done);
+        await db.query(
+            `UPDATE ai_experience_request SET status = 'completed' WHERE request_id = $1`,
+            [done]
+        );
+        const [session] = await db.query<{ session_id: string }[]>(
+            'SELECT session_id::text FROM ai_experience_session WHERE block_id = $1',
+            [activityA]
+        );
+
+        await deleteActivity(activityA);
+
+        await waitFor(async () => (await cancelEvents())[0]?.delivery_status === 'DELIVERED');
+        const [row, ...rest] = await cancelEvents();
+        expect(rest).toHaveLength(0);
+        expect(row).toMatchObject({
+            request_id: running,
+            session_id: session.session_id,
+            block_id: activityA,
+            attempts: 1,
+        });
+        expect(relayCalls).toEqual([
+            {
+                event_id: row.event_id,
+                user_id: String(userId),
+                activity_id: activityA,
+                session_id: session.session_id,
+                request_id: running,
+                reason: 'activity_deleted',
+            },
+        ]);
+    });
+
+    it('활동 안의 블록만 지우면 중단 통지를 기록하지 않는다', async () => {
+        await linkRequestToActivity(activityA, randomUUID());
+        const task = await childOf(activityA, BlockKind.SECTION_TASK);
+
+        await facade.deleteBlock(
+            userId,
+            await childOf(task, BlockKind.CONTENT),
+            (await facade.getMap(userId)).mapVersion
+        );
+
+        expect(await cancelEvents()).toHaveLength(0);
+    });
+
+    it('전송에 실패하면 같은 event_id·같은 본문으로 늦춰서 다시 보낸다', async () => {
+        relayCalls.length = 0;
+        relayStatus = 404;
+        await linkRequestToActivity(activityA, randomUUID());
+
+        await deleteActivity(activityA);
+        await waitFor(async () => (await cancelEvents())[0]?.attempts === 1);
+        const [first] = await cancelEvents();
+        expect(first).toMatchObject({ delivery_status: 'PENDING', attempts: 1, delayed: true });
+
+        // 재전송 시각이 되면 다시 가져간다.
+        relayStatus = 202;
+        expect(await cancelDelivery.deliver()).toMatchObject({ DELIVERED: 0 });
+        await db.query('UPDATE ai_request_cancel_event SET next_attempt_at = now()');
+        expect(await cancelDelivery.deliver()).toMatchObject({ DELIVERED: 1 });
+
+        const [second] = await cancelEvents();
+        expect(second).toMatchObject({
+            event_id: first.event_id,
+            delivery_status: 'DELIVERED',
+            attempts: 2,
+        });
+        expect(relayCalls).toHaveLength(2);
+        expect(relayCalls[1]).toEqual(relayCalls[0]);
+    });
+
+    it('활동 삭제 뒤 도착한 commit은 새 형식·예전 형식 모두 ACTIVITY_DELETED로 거절한다', async () => {
+        const requestId = randomUUID();
+        await linkRequestToActivity(activityA, requestId);
+        const baseActivityVersion = await versionOf(activityA);
+        const items = [
+            {
+                item_id: 'a1',
+                action: CommitItemAction.ADD,
+                parent_id: activityA,
+                content: '늦은 결과',
+            },
+        ];
+
+        await deleteActivity(activityA);
+
+        await expect(
+            facade.commit({
+                user_id: String(userId),
+                request_id: requestId,
+                activity_id: activityA,
+                base_activity_version: baseActivityVersion,
+                base_map_version: await mapVersion(),
+                items,
+            } as CommitReqDTO)
+        ).rejects.toMatchObject(ended('ACTIVITY_DELETED'));
+        await expect(
+            facade.commit({
+                user_id: String(userId),
+                request_id: requestId,
+                base_map_version: await mapVersion(),
+                items,
+            } as CommitReqDTO)
+        ).rejects.toMatchObject(ended('ACTIVITY_DELETED'));
+    });
+
+    it('사용자가 중지한 요청의 commit은 REQUEST_CANCELLED로 거절한다', async () => {
+        const requestId = randomUUID();
+        await linkRequestToActivity(activityA, requestId);
+        await db.query(
+            `UPDATE ai_experience_request SET status = 'failed', error = '{"code":"cancelled"}'
+              WHERE request_id = $1`,
+            [requestId]
+        );
+
+        await expect(
+            facade.commit({
+                user_id: String(userId),
+                request_id: requestId,
+                activity_id: activityA,
+                base_activity_version: await versionOf(activityA),
+                base_map_version: await mapVersion(),
+                items: [
+                    {
+                        item_id: 'a1',
+                        action: CommitItemAction.ADD,
+                        parent_id: activityA,
+                        content: '취소 뒤 결과',
+                    },
+                ],
+            } as CommitReqDTO)
+        ).rejects.toMatchObject(ended('REQUEST_CANCELLED'));
+    });
+
+    it('삭제와 commit이 동시에 와도 commit은 먼저 끝나거나 ACTIVITY_DELETED로 거절된다', async () => {
+        relayStatus = 202;
+        for (let round = 0; round < 5; round += 1) {
+            const created = await facade.createBlock(userId, {
+                kind: BlockKind.EXPERIENCE,
+                parentId: (await facade.getMap(userId)).roots.find(
+                    (node) => node.kind === BlockKind.GROUP
+                )!.id,
+                content: `동시성 ${round}`,
+                expectedMapVersion: (await facade.getMap(userId)).mapVersion,
+            });
+            const activityId = created.id;
+            const requestId = randomUUID();
+            await linkRequestToActivity(activityId, requestId);
+            const base = {
+                user_id: String(userId),
+                request_id: requestId,
+                activity_id: activityId,
+                base_activity_version: await versionOf(activityId),
+                base_map_version: await mapVersion(),
+                items: [
+                    {
+                        item_id: 'a1',
+                        action: CommitItemAction.ADD,
+                        parent_id: activityId,
+                        content: '동시 결과',
+                    },
+                ],
+            } as CommitReqDTO;
+            const mapVersionNow = (await facade.getMap(userId)).mapVersion;
+
+            const [committed, deleted] = await Promise.allSettled([
+                facade.commit(base),
+                // 맵 버전은 commit이 먼저 끝나면 바뀌므로, 삭제는 맵 버전 충돌이면 다시 시도한다.
+                facade
+                    .deleteBlock(userId, activityId, mapVersionNow)
+                    .catch(async () => deleteActivity(activityId)),
+            ]);
+
+            expect(deleted.status).toBe('fulfilled');
+            if (committed.status === 'rejected') {
+                expect(committed.reason).toMatchObject(ended('ACTIVITY_DELETED'));
+            }
+            const [{ count }] = await db.query<{ count: string }[]>(
+                'SELECT count(*)::text AS count FROM block WHERE id = $1',
+                [activityId]
+            );
+            expect(count).toBe('0');
+        }
+    });
+
+    it('보관 기간(7일)이 지난 중단 통지는 지운다', async () => {
+        await linkRequestToActivity(activityA, randomUUID());
+        await deleteActivity(activityA);
+        await db.query(`UPDATE ai_request_cancel_event SET created_at = now() - interval '8 days'`);
+
+        await cancelDelivery.runCleanup();
+
+        expect(await cancelEvents()).toHaveLength(0);
     });
 });
