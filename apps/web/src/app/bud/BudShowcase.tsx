@@ -18,6 +18,7 @@ import {
   SocialLoginButtonStateTable,
 } from './SocialLoginButtonExamples';
 import { CheckboxExamples, CheckboxStateTable } from './CheckboxExamples';
+import { SelectDropdownExamples } from './SelectDropdownExamples';
 import { RadioGroupExamples } from './RadioGroupExamples';
 import { ToggleExamples } from './ToggleExamples';
 
@@ -29,6 +30,8 @@ const FIGMA_TEXT_BUTTON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14868-609';
 const FIGMA_SOCIAL_LOGIN_BUTTON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14868-763';
+const FIGMA_SELECT_DROPDOWN =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14871-272';
 const FIGMA_CHECKBOX =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14871-427';
 const FIGMA_RADIO_GROUP =
@@ -720,6 +723,7 @@ const nav = [
   {
     category: 'Select',
     items: [
+      { id: 'select-dropdown', label: 'SelectDropdown' },
       { id: 'checkbox', label: 'Checkbox' },
       { id: 'radio-group', label: 'RadioGroup' },
       { id: 'toggle', label: 'Toggle' },
@@ -978,6 +982,26 @@ export function BudShowcase() {
             </Section>
           </article>
         ))}
+
+        <article
+          id='select-dropdown'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <h2 className={text.header.h3}>SelectDropdown</h2>
+            <a
+              href={FIGMA_SELECT_DROPDOWN}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma SelectDropdown
+            </a>
+          </div>
+          <Section id='select-dropdown-examples' title='사용 조합'>
+            <SelectDropdownExamples />
+          </Section>
+        </article>
 
         <article
           id='checkbox'
