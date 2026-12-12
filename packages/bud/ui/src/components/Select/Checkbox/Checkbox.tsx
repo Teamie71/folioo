@@ -175,12 +175,12 @@ export function Checkbox(props: CheckboxProps) {
       aria-describedby={ariaDescribedBy}
       aria-labelledby={ariaLabelledBy}
       onChange={(event: ChangeEvent<HTMLInputElement>) => {
-        onChange?.(event);
-        onCheckedChange?.(event.target.checked);
-        // 브라우저는 클릭하면 indeterminate를 푼다. 부모가 변경을 받지 않아 다시 렌더링하지 않으면
-        // effect가 돌지 않으므로, 제어 상태면 지금 값으로 되돌린다.
-        // 부모가 받아 checked={true}를 넘기면 다음 렌더의 effect가 다시 맞춘다.
+        const nextChecked = event.currentTarget.checked;
+        // 부모가 변경을 거절하면 mixed 상태를 복원한 채로 유지한다.
+        // 동기 승인 시 새 렌더의 effect가 최종 상태를 정하도록 콜백 전에 복원한다.
         if (checked !== undefined) event.currentTarget.indeterminate = isMixed;
+        onChange?.(event);
+        onCheckedChange?.(nextChecked);
       }}
     />
   );
