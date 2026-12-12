@@ -14,6 +14,8 @@ export type {
   RadioGroupOption,
   RadioGroupProps,
 } from './RadioGroup/RadioGroup';
+export { SelectDropdown } from './SelectDropdown/SelectDropdown';
+export type { SelectDropdownOption, SelectDropdownProps } from './SelectDropdown/SelectDropdown';
 export { Toggle } from './Toggle/Toggle';
 export type {
   ToggleOption,
