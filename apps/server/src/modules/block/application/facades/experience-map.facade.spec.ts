@@ -14,6 +14,8 @@ import { AiActivityCommitLogService } from '../services/ai-activity-commit-log.s
 import { BlockCommitService } from '../services/block-commit.service';
 import { AiCommitRequestRepository } from '../../infrastructure/repositories/ai-commit-request.repository';
 import { AiExperienceSessionService } from '../services/ai-experience-session.service';
+import { AiRequestCancelService } from '../services/ai-request-cancel.service';
+import { AiRequestCancelDeliveryService } from '../services/ai-request-cancel-delivery.service';
 import { AiExperienceSessionRepository } from '../../infrastructure/repositories/ai-experience-session.repository';
 import { ExperienceMapRepository } from '../../infrastructure/repositories/experience-map.repository';
 import { ExperienceMetaRepository } from '../../infrastructure/repositories/experience-meta.repository';
@@ -40,6 +42,8 @@ describe('ExperienceMapFacade activity version', () => {
     let blockCommitService: Record<string, jest.Mock>;
     let commitRequestRepository: Record<string, jest.Mock>;
     let sessionRepository: Record<string, jest.Mock>;
+    let cancelService: Record<string, jest.Mock>;
+    let cancelDeliveryService: Record<string, jest.Mock>;
     let facade: ExperienceMapFacade;
     const experienceMap = { userId: 1, mapVersion: '7' };
     const block = {
@@ -64,6 +68,7 @@ describe('ExperienceMapFacade activity version', () => {
             }),
             updateContent: jest.fn().mockResolvedValue(block),
             deleteBlock: jest.fn(() => calls.push('deleteBlock')),
+            findExperience: jest.fn().mockResolvedValue(null),
             moveBlock: jest.fn(() => {
                 calls.push('moveBlock');
                 return Promise.resolve(block);
@@ -147,6 +152,17 @@ describe('ExperienceMapFacade activity version', () => {
             save: jest.fn(),
         };
         sessionRepository = { findRequestActivityId: jest.fn().mockResolvedValue('20') };
+        cancelService = {
+            recordForActivityDeletion: jest.fn(() => {
+                calls.push('recordCancel');
+                return Promise.resolve(['e1']);
+            }),
+            assertCommitAllowed: jest.fn(() => {
+                calls.push('assertCommitAllowed');
+                return Promise.resolve();
+            }),
+        };
+        cancelDeliveryService = { scheduleAfterCommit: jest.fn() };
         facade = new ExperienceMapFacade(
             blockService as unknown as BlockService,
             mapService,
@@ -157,7 +173,9 @@ describe('ExperienceMapFacade activity version', () => {
             new AiExperienceSessionService(
                 sessionRepository as unknown as AiExperienceSessionRepository,
                 {} as AiRelayPort
-            )
+            ),
+            cancelService as unknown as AiRequestCancelService,
+            cancelDeliveryService as unknown as AiRequestCancelDeliveryService
         );
     });
 
@@ -201,6 +219,41 @@ describe('ExperienceMapFacade activity version', () => {
         await facade.deleteBlock(1, '30', '7');
 
         expect(calls).toEqual(['lockMap', 'resolveActivityIds', 'deleteBlock', 'bump:20']);
+        expect(cancelService.recordForActivityDeletion).not.toHaveBeenCalled();
+        expect(cancelDeliveryService.scheduleAfterCommit).toHaveBeenCalledWith([]);
+    });
+
+    it('활동 자체를 지우면 삭제 전에 중단 통지를 기록하고 커밋 뒤 전송을 예약한다', async () => {
+        blockService.findExperience.mockResolvedValue({ id: '20', kind: BlockKind.EXPERIENCE });
+
+        await facade.deleteBlock(1, '20', '7');
+
+        expect(calls).toEqual([
+            'lockMap',
+            'resolveActivityIds',
+            'recordCancel',
+            'deleteBlock',
+            'bump:20',
+        ]);
+        expect(cancelService.recordForActivityDeletion).toHaveBeenCalledWith(1, '20');
+        expect(cancelDeliveryService.scheduleAfterCommit).toHaveBeenCalledWith(['e1']);
+    });
+
+    it('commit은 맵을 잠근 직후 버전 검사보다 먼저 삭제·취소된 요청인지 확인한다', async () => {
+        await facade.commit(commitDto({ activity_id: '20', base_activity_version: 3 }));
+
+        expect(calls.slice(0, 2)).toEqual(['lockMap', 'assertCommitAllowed']);
+        expect(cancelService.assertCommitAllowed).toHaveBeenCalledWith(
+            1,
+            '550e8400-e29b-41d4-a716-446655440000'
+        );
+    });
+
+    it('삭제·취소된 요청의 commit은 저장하지 않는다', async () => {
+        cancelService.assertCommitAllowed.mockRejectedValue(new Error('ended'));
+
+        await expect(facade.commit(commitDto())).rejects.toThrow('ended');
+        expect(blockCommitService.execute).not.toHaveBeenCalled();
     });
 
     it('이동은 원래 활동과 도착 활동의 버전을 함께 올린다', async () => {

@@ -73,13 +73,16 @@ export class ExperienceMapInternalController {
             'move(같은 활동 안 3~5단계 CONTENT). 활동명 변경·이동은 explicit_request 필수, ' +
             '삭제는 새 형식에서 필수. 기본 카테고리는 이름 변경·삭제·이동 불가.\n' +
             '- 실패 시 error.details에 item_id(요청 전체 문제는 null)·code·reason·required_condition·' +
-            'recovery(repair/refresh/ask_user/stop)를 담는다.',
+            'recovery(repair/refresh/ask_user/stop)를 담는다.\n' +
+            '- 활동이 삭제된 요청(details.code=ACTIVITY_DELETED)과 사용자가 중지한 요청(REQUEST_CANCELLED)은 ' +
+            '버전 검사 전에 410(EXPERIENCE_MAP4101)·recovery=stop으로 거절한다.',
     })
     @ApiCommonResponse(CommitResDTO)
     @ApiCommonErrorResponse(
         ErrorCode.UNAUTHORIZED,
         ErrorCode.EXPERIENCE_MAP_NOT_INITIALIZED,
         ErrorCode.EXPERIENCE_MAP_ACTIVITY_NOT_FOUND,
+        ErrorCode.EXPERIENCE_MAP_REQUEST_ENDED,
         ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT,
         ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT,
         ErrorCode.EXPERIENCE_MAP_REQUEST_ID_REUSED,
