@@ -12,6 +12,7 @@
   "SelectDropdown": ["Select/SelectDropdown.tsx"],
   "SocialLoginButton": ["Button/SocialLoginButton.tsx"],
   "Spinner": ["Alert/Spinner.tsx"],
+  "Tabs": ["Select/Tabs.tsx"],
   "TextButton": ["Button/TextButton.tsx"],
   "Toggle": ["Select/Toggle.tsx"]
 }
