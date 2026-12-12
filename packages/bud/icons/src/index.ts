@@ -17,6 +17,7 @@ export { MainLogoSymbolIcon } from './icons/MainLogoSymbolIcon';
 export { NaverIcon } from './icons/NaverIcon';
 export { PlusIcon } from './icons/PlusIcon';
 export { RedoIcon } from './icons/RedoIcon';
+export { RemoveCircleIcon } from './icons/RemoveCircleIcon';
 export { ReplayIcon } from './icons/ReplayIcon';
 export { RewardCheckIcon } from './icons/RewardCheckIcon';
 export { ShareIcon } from './icons/ShareIcon';

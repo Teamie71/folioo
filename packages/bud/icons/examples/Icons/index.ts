@@ -36,6 +36,8 @@ export { NaverIcon } from '@bud-design/icons';
 export { PlusIcon } from '@bud-design/icons';
 /** 다시 실행 아이콘 */
 export { RedoIcon } from '@bud-design/icons';
+/** 목록의 항목을 제거하는 원형 마이너스 아이콘 */
+export { RemoveCircleIcon } from '@bud-design/icons';
 /** 에이전트 작업을 이전 상태로 되돌리는 원형 화살표 아이콘 */
 export { ReplayIcon } from '@bud-design/icons';
 /** 보상·완료 체크 배지 아이콘 */
