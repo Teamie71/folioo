@@ -111,18 +111,20 @@ export function Tabs<Value extends string>({
   const [internalValue, setInternalValue] = useState(defaultValue);
   const [hoveredValue, setHoveredValue] = useState<Value>();
   const [focusedValue, setFocusedValue] = useState<Value>();
+  const isControlled = value !== undefined;
   const selectedIndex = Math.max(
     0,
-    items.findIndex((item) => item.value === (value ?? internalValue)),
+    items.findIndex((item) => item.value === (isControlled ? value : internalValue)),
   );
   const selectedValue = items[selectedIndex]?.value;
 
   // 내부에서 선택을 관리할 때 선택한 탭이 사라지면 남은 첫 탭을 선택하고, 목록이 비면 선택값을 비운다.
-  if (value === undefined && internalValue !== selectedValue) setInternalValue(selectedValue);
+  if (!isControlled && internalValue !== selectedValue) setInternalValue(selectedValue);
 
   function select(next: Value) {
-    if (next === selectedValue) return;
-    if (value === undefined) setInternalValue(next);
+    // 제어 모드에서는 표시용 대체 탭을 눌러도 부모 value와 다르면 변경을 알려 동기화할 수 있게 한다.
+    if (next === (isControlled ? value : selectedValue)) return;
+    if (!isControlled) setInternalValue(next);
     onValueChange?.(next);
   }
 
@@ -132,6 +134,8 @@ export function Tabs<Value extends string>({
   const hasTitles = isUnderline && items.some((item) => item.title != null);
   const tabId = (itemValue: Value) => `${id}-tab-${encodeURIComponent(itemValue)}`;
   const panelId = (itemValue: Value) => `${id}-panel-${encodeURIComponent(itemValue)}`;
+  const statusIdOf = (itemValue: Value) => `${id}-status-${encodeURIComponent(itemValue)}`;
+  const labelIdOf = (itemValue: Value) => `${id}-label-${encodeURIComponent(itemValue)}`;
 
   const list = items.length > 0 && (
     <div
@@ -144,8 +148,8 @@ export function Tabs<Value extends string>({
     >
       {items.map((item) => {
         const selected = selectedValue === item.value;
-        const statusId = !isUnderline && item.status ? `${tabId(item.value)}-status` : undefined;
-        const labelId = statusId ? `${tabId(item.value)}-label` : undefined;
+        const statusId = !isUnderline && item.status ? statusIdOf(item.value) : undefined;
+        const labelId = statusId ? labelIdOf(item.value) : undefined;
 
         return (
           <button
