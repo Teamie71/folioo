@@ -1,25 +1,9 @@
 import { Column, CreateDateColumn, Entity, JoinColumn, OneToOne, PrimaryColumn } from 'typeorm';
 import { User } from '../../user/domain/user.entity';
-import { BlockKind } from './enums/block-kind.enum';
+import { DeletedBlocksSnapshot } from './ai-activity-commit-log.entity';
 
-export interface DeletedBlockSnapshot {
-    id: string;
-    parentId: string;
-    level: number;
-    kind: BlockKind;
-    position: number;
-    content: string | null;
-    placeholder: string | null;
-    createdAt: string;
-}
-
-// AI 커밋이 삭제한 블록(하위 트리 포함)과, 삭제 직전 부모별 자식 순서.
-// 되돌리기 시 같은 id로 다시 넣고 형제 순서를 이 목록대로 맞춘다.
-export interface DeletedBlocksSnapshot {
-    blocks: DeletedBlockSnapshot[];
-    siblingOrderByParentId: Record<string, string[]>;
-}
-
+// 사용자당 1건이던 되돌리기 기록. FO-234부터 읽거나 쓰지 않는다(ai_activity_commit_log로 대체).
+// 배포 중 구버전 서버가 쓰므로 테이블은 남겨 두고, FO-237에서 이 엔티티와 함께 지운다.
 @Entity('ai_commit_log')
 export class AiCommitLog {
     @PrimaryColumn({ name: 'user_id' })

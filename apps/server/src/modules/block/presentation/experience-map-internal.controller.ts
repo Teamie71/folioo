@@ -64,18 +64,31 @@ export class ExperienceMapInternalController {
         summary: '경험 맵 커밋 (AI 서버용)',
         description:
             '경험 맵 쓰기는 이 API 하나로 모인다. (user_id, request_id) 기준으로 멱등하며, ' +
-            '이미 커밋된 요청은 재실행하지 않고 저장된 결과를 그대로 반환한다. ' +
-            'base_map_version이 현재 값과 다르면 409(map_version_conflict)로 거부한다.',
+            '이미 커밋된 요청은 재실행하지 않고 저장된 결과를 그대로 반환한다. 작업은 한 활동 안에서만 할 수 있다.\n\n' +
+            '- activity_id·base_activity_version을 보내면 활동 버전만 비교한다(다르면 409 EXPERIENCE_MAP4093). ' +
+            '다른 활동의 변경으로 맵 버전만 달라졌으면 저장한다.\n' +
+            '- 두 필드가 없는 예전 형식은 base_map_version이 현재 값과 다르면 409(EXPERIENCE_MAP4091).\n' +
+            '- 성공하면 맵 버전과 활동 버전을 각각 1 올린다.\n' +
+            '- 작업: add(사용자 카테고리 포함), update(활동명·사용자 카테고리·내용), delete(3~5단계 CONTENT), ' +
+            'move(같은 활동 안 3~5단계 CONTENT). 활동명 변경·이동은 explicit_request 필수, ' +
+            '삭제는 새 형식에서 필수. 기본 카테고리는 이름 변경·삭제·이동 불가.\n' +
+            '- 실패 시 error.details에 item_id(요청 전체 문제는 null)·code·reason·required_condition·' +
+            'recovery(repair/refresh/ask_user/stop)를 담는다.',
     })
     @ApiCommonResponse(CommitResDTO)
     @ApiCommonErrorResponse(
         ErrorCode.UNAUTHORIZED,
         ErrorCode.EXPERIENCE_MAP_NOT_INITIALIZED,
+        ErrorCode.EXPERIENCE_MAP_ACTIVITY_NOT_FOUND,
         ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT,
+        ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT,
         ErrorCode.EXPERIENCE_MAP_REQUEST_ID_REUSED,
         ErrorCode.EXPERIENCE_MAP_INVALID_HIERARCHY,
         ErrorCode.EXPERIENCE_MAP_INVALID_TARGET,
         ErrorCode.EXPERIENCE_MAP_UNKNOWN_SLOT_ID,
+        ErrorCode.EXPERIENCE_MAP_PROTECTED_CATEGORY,
+        ErrorCode.EXPERIENCE_MAP_EXPLICIT_REQUEST_REQUIRED,
+        ErrorCode.BLOCK_CONTENT_TOO_LONG,
         ErrorCode.BLOCK_SECTION_ALREADY_EXISTS
     )
     async commit(@Body() body: CommitReqDTO): Promise<CommitResDTO> {

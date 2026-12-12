@@ -91,21 +91,22 @@ export class ExperienceMapAiController {
 
     @Post('revert')
     @ApiOperation({
-        summary: 'AI 커밋 되돌리기',
+        summary: 'AI 커밋 되돌리기 (활동 단위)',
         description:
-            '되돌리기도 하나의 변경이라 map_version은 증가한다. 맵 내용만 이전 시점과 같아진다. ' +
-            '최신 AI 커밋이 아니거나 생성 후 24시간이 지나면 되돌릴 수 없다(410). ' +
-            'AI 커밋 뒤 다른 변경으로 버전이 달라졌으면 409.',
+            '활동의 마지막 AI 반영 1건을 되돌린다. 다른 활동은 그대로다. ' +
+            '되돌리기도 하나의 변경이라 맵 버전과 활동 버전이 각각 1 오른다. ' +
+            '그 활동의 최신 AI 반영이 아니거나, 24시간이 지났거나, 이후 사용자가 그 활동을 직접 고쳤으면 410. ' +
+            '그 활동의 버전이 AI 반영 직후와 다르면 409(EXPERIENCE_MAP4093). 다른 활동의 변경으로는 거절하지 않는다.',
     })
     @ApiCommonResponse(RevertResDTO)
     @ApiCommonErrorResponse(
         ErrorCode.UNAUTHORIZED,
         ErrorCode.EXPERIENCE_MAP_NOT_INITIALIZED,
-        ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT,
+        ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT,
         ErrorCode.EXPERIENCE_MAP_REVERT_EXPIRED
     )
     async revert(@User('sub') userId: number, @Body() body: RevertReqDTO): Promise<RevertResDTO> {
-        return this.experienceMapFacade.revert(userId, body.request_id);
+        return this.experienceMapFacade.revert(userId, body.request_id, body.activity_id);
     }
 
     @Get('usage')

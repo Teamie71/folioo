@@ -3,6 +3,7 @@ import { BusinessException } from 'src/common/exceptions/business.exception';
 import { ErrorCode } from 'src/common/exceptions/error-code.enum';
 import { ExperienceMapRepository } from '../../infrastructure/repositories/experience-map.repository';
 import { ExperienceMap } from '../../domain/experience-map.entity';
+import { commitFailure } from '../utils/commit-failure';
 
 @Injectable()
 export class ExperienceMapService {
@@ -43,6 +44,18 @@ export class ExperienceMapService {
             throw new BusinessException(ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT, {
                 currentMapVersion: experienceMap.mapVersion,
                 expectedMapVersion,
+            });
+        }
+    }
+
+    // 예전 형식 AI commit: 활동 버전이 없으므로 기존처럼 전체 맵 버전으로 검사한다.
+    assertCommitMapVersion(experienceMap: ExperienceMap, baseMapVersion: number): void {
+        if (experienceMap.mapVersion !== String(baseMapVersion)) {
+            throw commitFailure(ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT, {
+                code: 'MAP_VERSION_CONFLICT',
+                requiredCondition: '최신 맵과 두 버전을 다시 조회해 변경안을 다시 검증해야 합니다.',
+                recovery: 'refresh',
+                extra: { currentMapVersion: experienceMap.mapVersion },
             });
         }
     }

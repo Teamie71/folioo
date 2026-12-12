@@ -10,22 +10,36 @@ import { ExperienceMapFacade } from './experience-map.facade';
 import { BlockService } from '../services/block.service';
 import { ExperienceMapService } from '../services/experience-map.service';
 import { ExperienceMetaService } from '../services/experience-meta.service';
-import { AiCommitLogService } from '../services/ai-commit-log.service';
+import { AiActivityCommitLogService } from '../services/ai-activity-commit-log.service';
 import { BlockCommitService } from '../services/block-commit.service';
 import { AiCommitRequestRepository } from '../../infrastructure/repositories/ai-commit-request.repository';
+import { AiExperienceSessionService } from '../services/ai-experience-session.service';
+import { AiExperienceSessionRepository } from '../../infrastructure/repositories/ai-experience-session.repository';
+import { ExperienceMapRepository } from '../../infrastructure/repositories/experience-map.repository';
+import { ExperienceMetaRepository } from '../../infrastructure/repositories/experience-meta.repository';
+import { BlockRepository } from '../../infrastructure/repositories/block.repository';
+import { AiRelayPort } from 'src/common/ports/ai-relay.port';
+import { BusinessException } from 'src/common/exceptions/business.exception';
+import { ErrorCode } from 'src/common/exceptions/error-code.enum';
 import { BlockKind } from '../../domain/enums/block-kind.enum';
 import { CommitItemAction, CommitReqDTO } from '../dtos/experience-map-commit.dto';
 
 /**
  * 맵 쓰기 경로마다 어떤 활동의 버전을 올리는지와, 수동 편집도 experience_map을 잠그는지 확인한다 (FO-219).
+ * AI commit·revert는 활동 버전으로 검사하고 활동별 되돌리기 기록을 쓴다 (FO-234).
  */
 describe('ExperienceMapFacade activity version', () => {
     let calls: string[];
     let blockService: Record<string, jest.Mock>;
-    let mapService: Record<string, jest.Mock>;
-    let metaService: Record<string, jest.Mock>;
+    let mapRepository: Record<string, jest.Mock>;
+    let mapService: ExperienceMapService;
+    let metaRepository: Record<string, jest.Mock>;
+    let metaBlockRepository: Record<string, jest.Mock>;
+    let metaService: ExperienceMetaService;
     let commitLogService: Record<string, jest.Mock>;
     let blockCommitService: Record<string, jest.Mock>;
+    let commitRequestRepository: Record<string, jest.Mock>;
+    let sessionRepository: Record<string, jest.Mock>;
     let facade: ExperienceMapFacade;
     const experienceMap = { userId: 1, mapVersion: '7' };
     const block = {
@@ -63,41 +77,58 @@ describe('ExperienceMapFacade activity version', () => {
                 return Promise.resolve(['20', '40']);
             }),
             getTreeByUserId: jest.fn().mockResolvedValue([]),
-            deleteByIds: jest.fn(),
-            restoreDeleted: jest.fn(),
-            restoreContent: jest.fn(),
+            deleteByIds: jest.fn(() => calls.push('deleteCreated')),
+            restoreDeleted: jest.fn(() => calls.push('restoreDeleted')),
+            restoreContent: jest.fn(() => calls.push('restoreContent')),
+            restoreMoves: jest.fn(() => calls.push('restoreMoves')),
+            restoreSiblingOrder: jest.fn(() => calls.push('restoreSiblingOrder')),
         };
-        mapService = {
-            getOrCreateForUpdate: jest.fn(() => {
+        // 버전 검사는 서비스에 있으므로 실제 서비스에 가짜 저장소를 붙여 검사까지 확인한다.
+        mapRepository = {
+            insertIfAbsent: jest.fn(),
+            findByUserIdForUpdate: jest.fn(() => {
                 calls.push('lockMap');
                 return Promise.resolve({ ...experienceMap });
             }),
-            findForUpdateOrThrow: jest.fn(() => {
-                calls.push('lockMap');
-                return Promise.resolve({ ...experienceMap });
-            }),
-            assertVersion: jest.fn(),
-            bumpVersion: jest.fn((map: { mapVersion: string }) =>
-                Promise.resolve({ ...map, mapVersion: String(Number(map.mapVersion) + 1) })
-            ),
+            findByUserId: jest.fn(() => Promise.resolve({ ...experienceMap })),
+            save: jest.fn((map: unknown) => Promise.resolve(map)),
         };
-        metaService = {
-            bumpActivityVersions: jest.fn((ids: string[]) => {
+        mapService = new ExperienceMapService(mapRepository as unknown as ExperienceMapRepository);
+        metaRepository = {
+            incrementActivityVersions: jest.fn((ids: string[]) => {
                 calls.push(`bump:${ids.join(',')}`);
                 return Promise.resolve();
             }),
+            findAllByBlockIds: jest
+                .fn()
+                .mockResolvedValue([{ blockId: '20', activityVersion: '3' }]),
         };
+        metaBlockRepository = {
+            findByIdAndUserId: jest
+                .fn()
+                .mockResolvedValue({ id: '20', kind: BlockKind.EXPERIENCE }),
+        };
+        metaService = new ExperienceMetaService(
+            metaRepository as unknown as ExperienceMetaRepository,
+            metaBlockRepository as unknown as BlockRepository
+        );
         commitLogService = {
-            discardByUserId: jest.fn(),
-            recordCommit: jest.fn(),
+            discardByActivityIds: jest.fn(),
+            record: jest.fn(),
             findRevertibleOrThrow: jest.fn().mockResolvedValue({
+                blockId: '20',
                 requestId: 'r1',
-                committedVersion: '7',
+                committedVersion: '5',
+                committedActivityVersion: '3',
                 createdBlockIds: ['31'],
                 updatedBlocks: { '32': 'old' },
                 deletedBlocks: {
                     blocks: [{ id: '33', parentId: '30' }],
                     siblingOrderByParentId: {},
+                },
+                movedBlocks: {
+                    moves: [{ id: '34', fromParentId: '30', fromLevel: 4 }],
+                    siblingOrderByParentId: { '30': ['34'] },
                 },
             }),
         };
@@ -107,19 +138,26 @@ describe('ExperienceMapFacade activity version', () => {
                 createdBlockIds: [],
                 updatedBlocksPreviousContent: {},
                 deletedBlocks: null,
+                movedBlocks: null,
                 experienceId: '20',
             }),
         };
+        commitRequestRepository = {
+            findByUserIdAndRequestId: jest.fn().mockResolvedValue(null),
+            save: jest.fn(),
+        };
+        sessionRepository = { findRequestActivityId: jest.fn().mockResolvedValue('20') };
         facade = new ExperienceMapFacade(
             blockService as unknown as BlockService,
-            mapService as unknown as ExperienceMapService,
-            metaService as unknown as ExperienceMetaService,
-            commitLogService as unknown as AiCommitLogService,
+            mapService,
+            metaService,
+            commitLogService as unknown as AiActivityCommitLogService,
             blockCommitService as unknown as BlockCommitService,
-            {
-                findByUserIdAndRequestId: jest.fn().mockResolvedValue(null),
-                save: jest.fn(),
-            } as unknown as AiCommitRequestRepository
+            commitRequestRepository as unknown as AiCommitRequestRepository,
+            new AiExperienceSessionService(
+                sessionRepository as unknown as AiExperienceSessionRepository,
+                {} as AiRelayPort
+            )
         );
     });
 
@@ -128,11 +166,9 @@ describe('ExperienceMapFacade activity version', () => {
     });
 
     it('맵 조회는 초기 데이터를 먼저 만든 뒤 트리·메타·버전을 읽는다', async () => {
-        const getOrCreate = jest.fn().mockResolvedValue({ ...experienceMap });
-        mapService.getOrCreate = getOrCreate;
-        mapService.tryFind = jest.fn().mockResolvedValue({ ...experienceMap });
-        metaService.findAllByBlockIds = jest.fn().mockResolvedValue([]);
-        commitLogService.findRevertibleRequestId = jest.fn().mockResolvedValue(null);
+        const getOrCreate = jest.spyOn(mapService, 'getOrCreate');
+        metaRepository.findAllByBlockIds.mockResolvedValue([]);
+        commitLogService.findRevertibleByActivityId = jest.fn().mockResolvedValue(new Map());
 
         const res = await facade.getMap(1);
 
@@ -150,14 +186,14 @@ describe('ExperienceMapFacade activity version', () => {
 
         expect(calls).toEqual(['lockMap', 'createBlock', 'resolveActivityIds', 'bump:20']);
         expect(blockService.resolveActivityIds).toHaveBeenCalledWith(1, ['25']);
-        expect(mapService.bumpVersion).toHaveBeenCalledTimes(1);
+        expect(mapRepository.save).toHaveBeenCalledTimes(1);
     });
 
     it('내용 수정은 수정한 블록이 속한 활동의 버전을 올린다', async () => {
         await facade.updateBlockContent(1, '30', { content: '새 내용', expectedMapVersion: '7' });
 
         expect(blockService.resolveActivityIds).toHaveBeenCalledWith(1, ['30']);
-        expect(metaService.bumpActivityVersions).toHaveBeenCalledWith(['20']);
+        expect(metaRepository.incrementActivityVersions).toHaveBeenCalledWith(['20']);
         expect(calls[0]).toBe('lockMap');
     });
 
@@ -174,27 +210,170 @@ describe('ExperienceMapFacade activity version', () => {
         expect(calls).toEqual(['lockMap', 'resolveActivityIdsForMove', 'moveBlock', 'bump:20,40']);
     });
 
-    it('AI commit은 반영한 활동 하나의 버전을 올린다', async () => {
-        const dto = {
+    it('수동 편집은 그 활동의 되돌리기 기록만 지운다', async () => {
+        await facade.updateBlockContent(1, '30', { content: '새 내용', expectedMapVersion: '7' });
+
+        expect(commitLogService.discardByActivityIds).toHaveBeenCalledWith(['20']);
+    });
+
+    const commitDto = (extra: Record<string, unknown> = {}) =>
+        ({
             user_id: '1',
             request_id: '550e8400-e29b-41d4-a716-446655440000',
             base_map_version: 7,
             items: [{ item_id: 'it_1', action: CommitItemAction.UPDATE, target_id: '30' }],
-        } as unknown as CommitReqDTO;
+            ...extra,
+        }) as unknown as CommitReqDTO;
 
-        const result = await facade.commit(dto);
+    it('예전 형식 commit은 맵 버전으로 검사하고 두 버전을 올린다', async () => {
+        const result = await facade.commit(commitDto());
 
-        expect(metaService.bumpActivityVersions).toHaveBeenCalledWith(['20']);
-        expect(result.map_version).toBe(8);
+        expect(metaRepository.incrementActivityVersions).toHaveBeenCalledWith(['20']);
+        expect(blockCommitService.execute).toHaveBeenCalledWith(1, expect.any(Array), [], {
+            activityId: null,
+            requireExplicitRequestForDelete: false,
+        });
+        expect(result).toMatchObject({
+            activity_id: '20',
+            previous_version: 7,
+            map_version: 8,
+            previous_activity_version: 3,
+            activity_version: 4,
+        });
+        expect(commitLogService.record).toHaveBeenCalledWith(
+            1,
+            expect.objectContaining({
+                activityId: '20',
+                previousActivityVersion: '3',
+                committedActivityVersion: '4',
+            })
+        );
+        expect(commitRequestRepository.save).toHaveBeenCalledWith(
+            expect.objectContaining({ blockId: '20' })
+        );
     });
 
-    it('되돌리기는 복원 전에 생성·수정·삭제 블록의 활동을 찾는다', async () => {
-        await facade.revert(1, 'r1');
+    it('예전 형식 commit은 맵 버전이 다르면 refresh 세부 정보와 함께 409', async () => {
+        await expect(facade.commit(commitDto({ base_map_version: 6 }))).rejects.toMatchObject({
+            response: {
+                errorCode: ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT,
+                details: {
+                    item_id: null,
+                    code: 'MAP_VERSION_CONFLICT',
+                    recovery: 'refresh',
+                    currentMapVersion: '7',
+                },
+            },
+        });
+    });
 
-        expect(blockService.resolveActivityIds).toHaveBeenCalledWith(1, ['31', '32', '30']);
-        expect(blockService.resolveActivityIds.mock.invocationCallOrder[0]).toBeLessThan(
-            blockService.deleteByIds.mock.invocationCallOrder[0]
+    it('새 형식 commit은 맵 버전이 달라도 활동 버전이 같으면 저장한다', async () => {
+        const result = await facade.commit(
+            commitDto({ base_map_version: 1, activity_id: '20', base_activity_version: 3 })
         );
-        expect(metaService.bumpActivityVersions).toHaveBeenCalledWith(['20']);
+
+        expect(result.activity_version).toBe(4);
+        expect(blockCommitService.execute).toHaveBeenCalledWith(1, expect.any(Array), [], {
+            activityId: '20',
+            requireExplicitRequestForDelete: true,
+        });
+    });
+
+    it('새 형식 commit은 활동 버전이 다르면 ACTIVITY_VERSION_CONFLICT', async () => {
+        await expect(
+            facade.commit(commitDto({ activity_id: '20', base_activity_version: 2 }))
+        ).rejects.toMatchObject({
+            response: {
+                errorCode: ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT,
+                details: {
+                    item_id: null,
+                    code: 'ACTIVITY_VERSION_CONFLICT',
+                    activity_id: '20',
+                    currentActivityVersion: 3,
+                    currentMapVersion: 7,
+                    recovery: 'refresh',
+                },
+            },
+        });
+        expect(blockCommitService.execute).not.toHaveBeenCalled();
+    });
+
+    it('새 형식 commit은 활동이 없으면 stop', async () => {
+        metaBlockRepository.findByIdAndUserId.mockResolvedValue(null);
+
+        await expect(
+            facade.commit(commitDto({ activity_id: '20', base_activity_version: 3 }))
+        ).rejects.toMatchObject({
+            response: {
+                errorCode: ErrorCode.EXPERIENCE_MAP_ACTIVITY_NOT_FOUND,
+                details: { code: 'ACTIVITY_NOT_FOUND', recovery: 'stop' },
+            },
+        });
+    });
+
+    it('explicit_request가 다른 활동의 채팅 요청이면 ask_user', async () => {
+        sessionRepository.findRequestActivityId.mockResolvedValue('99');
+        const items = [
+            {
+                item_id: 'it_1',
+                action: CommitItemAction.UPDATE,
+                target_id: '20',
+                content: '새 활동명',
+                explicit_request: { message_id: '5', quote: '이름 바꿔줘' },
+            },
+        ];
+
+        await expect(
+            facade.commit(commitDto({ activity_id: '20', base_activity_version: 3, items }))
+        ).rejects.toMatchObject({
+            response: { details: { code: 'EXPLICIT_REQUEST_UNVERIFIED', recovery: 'ask_user' } },
+        });
+    });
+
+    it('같은 request_id를 다른 활동으로 다시 보내면 거절한다', async () => {
+        const dto = commitDto({ activity_id: '20', base_activity_version: 3 });
+        commitRequestRepository.findByUserIdAndRequestId.mockResolvedValue({
+            blockId: '21',
+            itemsHash: (facade as unknown as { hashItems: (i: unknown) => string }).hashItems(
+                dto.items
+            ),
+            result: {},
+        });
+
+        await expect(facade.commit(dto)).rejects.toEqual(
+            new BusinessException(ErrorCode.EXPERIENCE_MAP_REQUEST_ID_REUSED)
+        );
+    });
+
+    it('되돌리기는 활동 버전만 검사하고 이동부터 순서대로 복원한다', async () => {
+        const result = await facade.revert(1, 'r1', '20');
+
+        expect(commitLogService.findRevertibleOrThrow).toHaveBeenCalledWith(1, 'r1', '20');
+        expect(calls.slice(1)).toEqual([
+            'restoreMoves',
+            'deleteCreated',
+            'restoreDeleted',
+            'restoreContent',
+            'restoreSiblingOrder',
+            'bump:20',
+        ]);
+        expect(commitLogService.discardByActivityIds).toHaveBeenCalledWith(['20']);
+        expect(result).toEqual({
+            activity_id: '20',
+            activity_version: 4,
+            map_version: 8,
+            reverted_request_id: 'r1',
+        });
+    });
+
+    it('AI 반영 뒤 그 활동이 바뀌었으면 되돌리지 않는다', async () => {
+        metaRepository.findAllByBlockIds.mockResolvedValue([
+            { blockId: '20', activityVersion: '4' },
+        ]);
+
+        await expect(facade.revert(1, 'r1', '20')).rejects.toMatchObject({
+            response: { errorCode: ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT },
+        });
+        expect(blockService.restoreMoves).not.toHaveBeenCalled();
     });
 });
