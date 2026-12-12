@@ -9,6 +9,7 @@
   "Icons": ["Icons/index.ts"],
   "Modal": ["Modal/Modal.tsx"],
   "RadioGroup": ["Select/RadioGroup.tsx"],
+  "SelectDropdown": ["Select/SelectDropdown.tsx"],
   "SocialLoginButton": ["Button/SocialLoginButton.tsx"],
   "Spinner": ["Alert/Spinner.tsx"],
   "TextButton": ["Button/TextButton.tsx"],
