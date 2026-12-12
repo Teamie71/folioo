@@ -8,3 +8,10 @@ export type {
   CheckboxSelectArea,
   CheckboxShape,
 } from './Checkbox/Checkbox';
+export { Toggle } from './Toggle/Toggle';
+export type {
+  ToggleOption,
+  ToggleOptionsProps,
+  ToggleProps,
+  ToggleSwitchProps,
+} from './Toggle/Toggle';
