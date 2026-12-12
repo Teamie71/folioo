@@ -11,6 +11,7 @@ import { Spinner, type SpinnerSize } from '@/components/bud/Alert/Spinner';
 import { color, text } from '@bud-design/tokens';
 import { PlusIcon } from '@bud-design/icons';
 import { IconButtonExamples } from './IconButtonExamples';
+import { modalShowcaseItems } from './ModalExamples';
 import { TextButtonExamples, TextButtonStateTable } from './TextButtonExamples';
 import {
   SocialLoginButtonExamples,
@@ -705,7 +706,7 @@ const nav = [
   { category: 'Card', items: [] },
   { category: 'Content', items: [] },
   { category: 'Files', items: [] },
-  { category: 'Modal', items: [] },
+  { category: 'Modal', items: modalShowcaseItems },
   { category: 'Navigation', items: [] },
   { category: 'Select', items: [] },
   { category: 'TextField', items: [] },
@@ -751,6 +752,20 @@ export function BudShowcase() {
             <code>@bud-design/ui</code>의 공개 API로 렌더링한다. Hover·Pressed는
             마우스로, Focus visible은 Tab 키로 확인한다. 개발 서버에서만 열린다.
           </p>
+          <nav
+            aria-label='Modal 쇼케이스 바로가기'
+            className='flex flex-wrap gap-x-3 gap-y-2 lg:hidden'
+          >
+            {modalShowcaseItems.map(({ id, label }) => (
+              <a
+                key={id}
+                href={`#${id}`}
+                className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
         </header>
 
         <article
@@ -924,6 +939,29 @@ export function BudShowcase() {
             <SocialLoginButtonExamples />
           </Section>
         </article>
+
+        {modalShowcaseItems.map(({ id, label, figmaNode, Examples }) => (
+          <article
+            key={id}
+            id={id}
+            className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+          >
+            <div className='flex flex-col gap-[0.25rem]'>
+              <h2 className={text.header.h3}>{label}</h2>
+              <a
+                href={`https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=${figmaNode}`}
+                target='_blank'
+                rel='noreferrer'
+                className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+              >
+                Figma {label}
+              </a>
+            </div>
+            <Section id={`${id}-states`} title='상태와 사용 조합'>
+              <Examples />
+            </Section>
+          </article>
+        ))}
       </main>
     </div>
   );
