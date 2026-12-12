@@ -161,12 +161,14 @@ export class AiRequestCancelDeliveryService {
         const retryable = status === null || status >= 500 || RETRYABLE_STATUSES.has(status);
 
         if (retryable) {
-            // 다음 시도는 24시간이 되는 시각을 넘기지 않는다. 그 시각에 다시 가져가면 보내지 않고 포기한다.
-            const delayMs = Math.min(
+            // 다음 시도는 24시간이 되는 시각을 넘기지 않는다(DB 시각 기준, 전송에 걸린 시간 포함).
+            // 그 시각에 다시 가져가면 보내지 않고 포기한다.
+            await this.cancelEventRepository.markRetry(
+                event.eventId,
                 cancelRetryDelayMs(event.attempts + 1),
-                Math.max(remainingMs, 0)
+                CANCEL_GIVE_UP_MS,
+                error
             );
-            await this.cancelEventRepository.markRetry(event.eventId, delayMs, error);
             this.logger.warn(
                 `AI 요청 중단 통지 재전송 예정 (eventId=${event.eventId}, attempts=${event.attempts + 1}, ${error})`
             );

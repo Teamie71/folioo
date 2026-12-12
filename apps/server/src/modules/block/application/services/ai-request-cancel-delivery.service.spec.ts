@@ -13,7 +13,11 @@ import {
 import { AiExperienceSessionRepository } from '../../infrastructure/repositories/ai-experience-session.repository';
 import { AiExperienceRequestStatus } from '../../domain/enums/ai-experience-request-status.enum';
 import { ErrorCode } from 'src/common/exceptions/error-code.enum';
-import { AI_CANCEL_PATH, cancelRetryDelayMs } from '../../domain/ai-request-cancel-policy';
+import {
+    AI_CANCEL_PATH,
+    CANCEL_GIVE_UP_MS,
+    cancelRetryDelayMs,
+} from '../../domain/ai-request-cancel-policy';
 
 /**
  * FO-235: 활동 삭제 시 AI 요청 중단 통지 전송·재전송과 늦은 commit 차단.
@@ -83,6 +87,7 @@ describe('AiRequestCancelDeliveryService', () => {
         expect(repository.markRetry).toHaveBeenCalledWith(
             'e1',
             cancelRetryDelayMs(3),
+            CANCEL_GIVE_UP_MS,
             `HTTP ${status}`
         );
         expect(repository.markGaveUp).not.toHaveBeenCalled();
@@ -98,6 +103,7 @@ describe('AiRequestCancelDeliveryService', () => {
         expect(repository.markRetry).toHaveBeenCalledWith(
             'e1',
             cancelRetryDelayMs(1),
+            CANCEL_GIVE_UP_MS,
             'request failed (timeout or network)'
         );
     });
@@ -122,25 +128,6 @@ describe('AiRequestCancelDeliveryService', () => {
 
         expect(relay.postJson).not.toHaveBeenCalled();
         expect(repository.markGaveUp).toHaveBeenCalledWith('e1', 'expired after 24h');
-    });
-
-    it('재전송 시각은 24시간이 되는 시각을 넘기지 않는다', async () => {
-        const remainingMs = 60_000;
-        const { service, repository } = setup(
-            [
-                event({
-                    attempts: 20,
-                    createdAt: new Date(Date.now() - 24 * 60 * 60_000 + remainingMs),
-                }),
-            ],
-            () => Promise.resolve({ status: 503 })
-        );
-
-        await service.deliver();
-
-        const [, delayMs] = repository.markRetry.mock.calls[0] as [string, number];
-        expect(delayMs).toBeLessThanOrEqual(remainingMs);
-        expect(delayMs).toBeGreaterThan(0);
     });
 
     it('통지는 하나씩 가져가 보내고, 한 번 실행에 최대 50건', async () => {

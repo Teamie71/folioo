@@ -121,14 +121,25 @@ export class AiRequestCancelEventRepository {
         );
     }
 
-    async markRetry(eventId: string, delayMs: number, error: string): Promise<void> {
+    /**
+     * 실패를 기록하고 delayMs 뒤로 다시 보낼 시각을 잡는다. 처음 기록한 시각 + giveUpMs를 넘기지 않는다.
+     * 기준 시각을 DB의 now()로 잡아, 전송에 걸린 시간만큼 포기 시각을 넘기는 일이 없게 한다.
+     */
+    async markRetry(
+        eventId: string,
+        delayMs: number,
+        giveUpMs: number,
+        error: string
+    ): Promise<void> {
         await this.cancelEventRepository.query(
             `UPDATE ai_request_cancel_event
                 SET attempts = attempts + 1,
-                    next_attempt_at = now() + make_interval(secs => $2::double precision / 1000),
-                    last_error = $3, updated_at = now()
-              WHERE event_id = $1 AND delivery_status = $4`,
-            [eventId, delayMs, error, CancelDeliveryStatus.PENDING]
+                    next_attempt_at = LEAST(
+                        now() + make_interval(secs => $2::double precision / 1000),
+                        created_at + make_interval(secs => $3::double precision / 1000)),
+                    last_error = $4, updated_at = now()
+              WHERE event_id = $1 AND delivery_status = $5`,
+            [eventId, delayMs, giveUpMs, error, CancelDeliveryStatus.PENDING]
         );
     }
 

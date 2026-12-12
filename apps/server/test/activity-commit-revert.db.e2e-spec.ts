@@ -71,6 +71,7 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
     // AI 서버 중단 API 대신 받은 요청을 기록하고 정한 상태 코드를 돌려준다.
     const relayCalls: Array<Record<string, unknown>> = [];
     let relayStatus = 202;
+    let relayDelayMs = 0;
 
     beforeAll(async () => {
         const url = new URL(databaseUrl!);
@@ -129,9 +130,12 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
             db.getRepository(AiRequestCancelEvent)
         );
         cancelDelivery = new AiRequestCancelDeliveryService(cancelEventRepository, {
-            postJson: (request: { body: Record<string, unknown> }) => {
+            postJson: async (request: { body: Record<string, unknown> }) => {
                 relayCalls.push(request.body);
-                return Promise.resolve({ data: {}, status: relayStatus, headers: {} });
+                if (relayDelayMs > 0) {
+                    await new Promise((resolve) => setTimeout(resolve, relayDelayMs));
+                }
+                return { data: {}, status: relayStatus, headers: {} };
             },
             getJson: () => Promise.reject(new Error('unused')),
         } as unknown as AiRelayPort);
@@ -873,6 +877,34 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
 
         expect(relayCalls).toHaveLength(0);
         expect((await cancelEvents())[0]).toMatchObject({ delivery_status: 'GAVE_UP' });
+    });
+
+    it('재전송 시각은 처음 기록하고 24시간이 되는 시각을 넘기지 않는다', async () => {
+        relayStatus = 503;
+        await linkRequestToActivity(activityA, randomUUID());
+        await deleteActivity(activityA);
+        await waitFor(async () => (await cancelEvents())[0]?.attempts === 1);
+        // 24시간까지 10초 남았고, 시도가 쌓여 원래 간격은 1시간이다. AI 응답은 3초 걸린다.
+        // 전송 전 남은 시간(10초)을 전송 뒤 시각에 더하면 24시간을 3초 넘긴다. DB 시각 기준으로 잘라야 한다.
+        await db.query(
+            `UPDATE ai_request_cancel_event
+                SET created_at = now() - interval '24 hours' + interval '10 seconds',
+                    attempts = 20, next_attempt_at = now()`
+        );
+
+        relayDelayMs = 3_000;
+        try {
+            expect(await cancelDelivery.deliver()).toMatchObject({ RETRY: 1 });
+        } finally {
+            relayDelayMs = 0;
+        }
+
+        const [row] = await db.query<{ capped: boolean; pending: string }[]>(
+            `SELECT next_attempt_at <= created_at + interval '24 hours' AS capped,
+                    delivery_status AS pending
+               FROM ai_request_cancel_event`
+        );
+        expect(row).toEqual({ capped: true, pending: 'PENDING' });
     });
 
     it('보관 기간(7일)이 지난 중단 통지는 지운다', async () => {
