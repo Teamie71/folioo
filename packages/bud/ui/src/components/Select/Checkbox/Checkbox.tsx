@@ -177,6 +177,10 @@ export function Checkbox(props: CheckboxProps) {
       onChange={(event: ChangeEvent<HTMLInputElement>) => {
         onChange?.(event);
         onCheckedChange?.(event.target.checked);
+        // 브라우저는 클릭하면 indeterminate를 푼다. 부모가 변경을 받지 않아 다시 렌더링하지 않으면
+        // effect가 돌지 않으므로, 제어 상태면 지금 값으로 되돌린다.
+        // 부모가 받아 checked={true}를 넘기면 다음 렌더의 effect가 다시 맞춘다.
+        if (checked !== undefined) event.currentTarget.indeterminate = isMixed;
       }}
     />
   );
