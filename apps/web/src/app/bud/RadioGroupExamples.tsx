@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { color, text } from '@bud-design/tokens';
+import { color, radius, text } from '@bud-design/tokens';
 import { RadioGroup } from '@/components/bud/Select/RadioGroup';
 
 function ExampleCard({
@@ -18,7 +18,7 @@ function ExampleCard({
   return (
     <section
       aria-label={title}
-      className={`flex flex-col items-stretch gap-4 rounded-lg border p-4 ${color.bg.default} ${color.border.divider}`}
+      className={`flex flex-col items-stretch gap-4 border p-4 ${radius.md} ${color.bg.default} ${color.border.divider}`}
     >
       <div className='flex items-start justify-between gap-4'>
         <div className='flex flex-col gap-[0.25rem]'>
