@@ -8,6 +8,8 @@ export { ChatAttachmentIcon } from '@bud-design/icons';
 export { ChatSendArrowIcon } from '@bud-design/icons';
 /** 완료 상태를 표시하는 체크 아이콘 */
 export { CheckIcon } from '@bud-design/icons';
+/** 드롭다운 열림 표시 아래 꺾쇠 아이콘 */
+export { ChevronDownIcon } from '@bud-design/icons';
 /** 이전 화면 이동(뒤로가기) 화살표 아이콘 */
 export { ChevronLeftIcon } from '@bud-design/icons';
 /** 피드백 남기기 등에 쓰는 오른쪽 꺾쇠 아이콘 */

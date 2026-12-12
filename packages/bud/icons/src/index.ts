@@ -3,6 +3,7 @@ export { ActivityPreviewArrowIcon } from './icons/ActivityPreviewArrowIcon';
 export { ChatAttachmentIcon } from './icons/ChatAttachmentIcon';
 export { ChatSendArrowIcon } from './icons/ChatSendArrowIcon';
 export { CheckIcon } from './icons/CheckIcon';
+export { ChevronDownIcon } from './icons/ChevronDownIcon';
 export { ChevronLeftIcon } from './icons/ChevronLeftIcon';
 export { ChevronRightIcon } from './icons/ChevronRightIcon';
 export { CloseIcon } from './icons/CloseIcon';
