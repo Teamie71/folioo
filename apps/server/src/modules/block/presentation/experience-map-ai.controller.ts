@@ -103,6 +103,7 @@ export class ExperienceMapAiController {
         ErrorCode.UNAUTHORIZED,
         ErrorCode.EXPERIENCE_MAP_NOT_INITIALIZED,
         ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT,
+        ErrorCode.EXPERIENCE_MAP_ACTIVITY_AI_RUNNING,
         ErrorCode.EXPERIENCE_MAP_REVERT_EXPIRED
     )
     async revert(@User('sub') userId: number, @Body() body: RevertReqDTO): Promise<RevertResDTO> {

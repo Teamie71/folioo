@@ -208,6 +208,10 @@ export const ErrorMap: Record<ErrorCode, ErrorDetail> = {
         message: '작업을 시작한 뒤 해당 활동이 변경되었습니다. 최신 상태를 다시 불러와 주세요.',
         statusCode: HttpStatus.CONFLICT,
     },
+    [ErrorCode.EXPERIENCE_MAP_ACTIVITY_AI_RUNNING]: {
+        message: '에이전트가 이 활동을 정리하고 있습니다. 정리가 끝난 뒤 다시 시도해 주세요.',
+        statusCode: HttpStatus.CONFLICT,
+    },
     [ErrorCode.EXPERIENCE_MAP_ACTIVITY_NOT_FOUND]: {
         message: '대상 활동이 없습니다. 삭제되었거나 다른 사용자의 활동입니다.',
         statusCode: HttpStatus.NOT_FOUND,

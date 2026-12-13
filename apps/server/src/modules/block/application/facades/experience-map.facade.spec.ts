@@ -151,7 +151,10 @@ describe('ExperienceMapFacade activity version', () => {
             findByUserIdAndRequestId: jest.fn().mockResolvedValue(null),
             save: jest.fn(),
         };
-        sessionRepository = { findRequestActivityId: jest.fn().mockResolvedValue('20') };
+        sessionRepository = {
+            findRequestActivityId: jest.fn().mockResolvedValue('20'),
+            findRunningActivityIds: jest.fn().mockResolvedValue([]),
+        };
         cancelService = {
             recordForActivityDeletion: jest.fn(() => {
                 calls.push('recordCancel');
@@ -386,6 +389,80 @@ describe('ExperienceMapFacade activity version', () => {
         });
         expect(cancelService.recordForActivityDeletion).not.toHaveBeenCalled();
         expect(blockService.deleteBlock).not.toHaveBeenCalled();
+    });
+
+    describe('에이전트가 실행 중인 활동의 직접 편집 차단 (FO-230)', () => {
+        const aiRunning = {
+            response: {
+                errorCode: ErrorCode.EXPERIENCE_MAP_ACTIVITY_AI_RUNNING,
+                details: { runningActivityIds: ['20'] },
+            },
+        };
+
+        beforeEach(() => {
+            sessionRepository.findRunningActivityIds.mockResolvedValue(['20']);
+        });
+
+        it('블록 생성을 막는다', async () => {
+            await expect(
+                facade.createBlock(1, {
+                    kind: BlockKind.CONTENT,
+                    parentId: '25',
+                    expectedMapVersion: '7',
+                })
+            ).rejects.toMatchObject(aiRunning);
+            expect(sessionRepository.findRunningActivityIds).toHaveBeenCalledWith(1, ['20']);
+            expect(blockService.createBlock).not.toHaveBeenCalled();
+        });
+
+        it('내용 수정을 버전 검사보다 먼저 막는다', async () => {
+            await expect(
+                facade.updateBlockContent(1, '30', { content: '새 내용', expectedMapVersion: '6' })
+            ).rejects.toMatchObject(aiRunning);
+            expect(blockService.updateContent).not.toHaveBeenCalled();
+            expect(mapRepository.save).not.toHaveBeenCalled();
+        });
+
+        it('이동은 원래 활동과 도착 활동을 함께 확인한다', async () => {
+            await expect(
+                facade.moveBlock(1, '30', { parentId: '41', position: 0, expectedMapVersion: '7' })
+            ).rejects.toMatchObject(aiRunning);
+            expect(sessionRepository.findRunningActivityIds).toHaveBeenCalledWith(1, ['20', '40']);
+            expect(blockService.moveBlock).not.toHaveBeenCalled();
+        });
+
+        it('활동 안 블록 삭제를 막는다', async () => {
+            await expect(
+                facade.deleteBlock(1, '30', { expectedMapVersion: '7' })
+            ).rejects.toMatchObject(aiRunning);
+            expect(blockService.deleteBlock).not.toHaveBeenCalled();
+        });
+
+        it('활동 자체 삭제는 막지 않고 AI 요청 중단을 기록한다', async () => {
+            blockService.findExperience.mockResolvedValue({ id: '20', kind: BlockKind.EXPERIENCE });
+
+            await facade.deleteBlock(1, '20', { expectedMapVersion: '7' });
+
+            expect(sessionRepository.findRunningActivityIds).not.toHaveBeenCalled();
+            expect(cancelService.recordForActivityDeletion).toHaveBeenCalledWith(1, '20');
+            expect(blockService.deleteBlock).toHaveBeenCalled();
+        });
+
+        it('되돌리기를 막는다', async () => {
+            await expect(facade.revert(1, 'r1', '20')).rejects.toMatchObject(aiRunning);
+            expect(blockService.deleteByIds).not.toHaveBeenCalled();
+            expect(blockService.restoreContent).not.toHaveBeenCalled();
+        });
+
+        it('활동 밖 편집은 실행 중인 요청을 찾지 않는다', async () => {
+            blockService.resolveActivityIds.mockResolvedValue([]);
+            sessionRepository.findRunningActivityIds.mockResolvedValue([]);
+
+            await facade.createBlock(1, { kind: BlockKind.GROUP, expectedMapVersion: '7' });
+
+            expect(sessionRepository.findRunningActivityIds).toHaveBeenCalledWith(1, []);
+            expect(blockService.createBlock).toHaveBeenCalled();
+        });
     });
 
     const commitDto = (extra: Record<string, unknown> = {}) =>

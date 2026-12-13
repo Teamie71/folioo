@@ -120,6 +120,18 @@ export class AiExperienceSessionService {
         );
     }
 
+    async assertNoRunningRequest(userId: number, activityIds: string[]): Promise<void> {
+        const runningActivityIds = await this.aiExperienceSessionRepository.findRunningActivityIds(
+            userId,
+            activityIds
+        );
+        if (runningActivityIds.length > 0) {
+            throw new BusinessException(ErrorCode.EXPERIENCE_MAP_ACTIVITY_AI_RUNNING, {
+                runningActivityIds,
+            });
+        }
+    }
+
     // AI commit의 explicit_request: 이 AI 요청이 할당된 활동의 채팅에서 나왔는지 확인한다.
     // 메시지 실존·원문 일치는 AI 서버가 검사한다.
     async assertRequestBelongsToActivity(

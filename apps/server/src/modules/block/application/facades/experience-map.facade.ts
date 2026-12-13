@@ -96,6 +96,7 @@ export class ExperienceMapFacade {
         const experienceMap = await this.experienceMapService.getOrCreateForUpdate(userId);
         // 새 활동은 버전 1로 시작하고, 활동 아래에 만든 블록은 그 활동의 버전을 올린다.
         const activityIds = await this.blockService.resolveActivityIds(userId, [body.parentId]);
+        await this.aiExperienceSessionService.assertNoRunningRequest(userId, activityIds);
         await this.assertEditVersion(experienceMap, activityIds, body);
         const block = await this.blockService.createBlock(
             userId,
@@ -118,6 +119,7 @@ export class ExperienceMapFacade {
         const experienceMap = await this.experienceMapService.getOrCreateForUpdate(userId);
         // 활동명 변경도 활동 버전을 올린다. 그룹명 변경은 해당 활동이 없다.
         const activityIds = await this.blockService.resolveActivityIds(userId, [blockId]);
+        await this.aiExperienceSessionService.assertNoRunningRequest(userId, activityIds);
         await this.assertEditVersion(experienceMap, activityIds, body);
         const block = await this.blockService.updateContent(blockId, userId, body.content ?? null);
         await this.experienceMetaService.bumpActivityVersions(activityIds);
@@ -131,9 +133,12 @@ export class ExperienceMapFacade {
         const experienceMap = await this.experienceMapService.getOrCreateForUpdate(userId);
         // 삭제 전에 찾는다. 활동 자체를 지우면 meta도 CASCADE로 사라져 버전 갱신은 매칭되지 않는다.
         const activityIds = await this.blockService.resolveActivityIds(userId, [blockId]);
+        const deletingActivity = await this.blockService.findExperience(blockId, userId);
+        if (!deletingActivity) {
+            await this.aiExperienceSessionService.assertNoRunningRequest(userId, activityIds);
+        }
         await this.assertEditVersion(experienceMap, activityIds, versions);
         // 활동 자체를 지우면 진행 중인 AI 요청을 중단시킨다(스펙 4). 요청·세션이 CASCADE로 사라지기 전에 기록한다.
-        const deletingActivity = await this.blockService.findExperience(blockId, userId);
         const cancelEventIds = deletingActivity
             ? await this.aiRequestCancelService.recordForActivityDeletion(userId, blockId)
             : [];
@@ -152,6 +157,7 @@ export class ExperienceMapFacade {
             userId,
             body.parentId
         );
+        await this.aiExperienceSessionService.assertNoRunningRequest(userId, activityIds);
         await this.assertEditVersion(experienceMap, activityIds, body);
         const block = await this.blockService.moveBlock(
             blockId,
@@ -266,6 +272,7 @@ export class ExperienceMapFacade {
             requestId,
             activityId
         );
+        await this.aiExperienceSessionService.assertNoRunningRequest(userId, [log.blockId]);
 
         const currentActivityVersion = await this.experienceMetaService.assertRevertActivityVersion(
             log.blockId,
