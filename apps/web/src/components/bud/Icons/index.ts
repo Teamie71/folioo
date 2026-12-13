@@ -10,6 +10,8 @@ export { ChatSendArrowIcon } from '@bud-design/icons';
 export { CheckIcon } from '@bud-design/icons';
 /** 드롭다운 열림 표시 아래 꺾쇠 아이콘 */
 export { ChevronDownIcon } from '@bud-design/icons';
+/** 모바일 섹션처럼 16px 프레임을 쓰는 아래 꺾쇠 아이콘 */
+export { ChevronDownSmallIcon } from '@bud-design/icons';
 /** 이전 화면 이동(뒤로가기) 화살표 아이콘 */
 export { ChevronLeftIcon } from '@bud-design/icons';
 /** 피드백 남기기 등에 쓰는 오른쪽 꺾쇠 아이콘 */
@@ -24,6 +26,10 @@ export { ErrorIcon } from '@bud-design/icons';
 export { ExperienceListIcon } from '@bud-design/icons';
 /** 카카오 소셜 로그인·채널 아이콘 */
 export { KakaoIcon } from '@bud-design/icons';
+/** 항목별 추가 동작을 여는 세로 더보기 아이콘 */
+export { KebabMenuIcon } from '@bud-design/icons';
+/** 팁·참고 정보에 쓰는 전구 아이콘 */
+export { LightbulbIcon } from '@bud-design/icons';
 /** 로딩 스피너 아이콘 */
 export { LoadingSpinnerIcon } from '@bud-design/icons';
 /** Folioo 메인 워드마크 로고 아이콘 */
@@ -32,6 +38,16 @@ export { MainLogoIcon } from '@bud-design/icons';
 export { MainLogoSymbolIcon } from '@bud-design/icons';
 /** 네이버 소셜 로그인 아이콘 */
 export { NaverIcon } from '@bud-design/icons';
+/** 원형 숫자 1 배지 */
+export { NumberBadge1Icon } from '@bud-design/icons';
+/** 원형 숫자 2 배지 */
+export { NumberBadge2Icon } from '@bud-design/icons';
+/** 원형 숫자 3 배지 */
+export { NumberBadge3Icon } from '@bud-design/icons';
+/** 원형 숫자 4 배지 */
+export { NumberBadge4Icon } from '@bud-design/icons';
+/** 원형 숫자 5 배지 */
+export { NumberBadge5Icon } from '@bud-design/icons';
 /** 항목 추가(+) 아이콘 */
 export { PlusIcon } from '@bud-design/icons';
 /** 다시 실행 아이콘 */
