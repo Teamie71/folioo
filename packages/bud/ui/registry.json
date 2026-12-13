@@ -1,4 +1,5 @@
 {
+  "Accordion": ["Select/Accordion.tsx"],
   "ActionButton": ["Button/ActionButton.tsx"],
   "ActivityPreview": ["Modal/ActivityPreview.tsx"],
   "BottomSheet": ["Modal/BottomSheet.tsx"],
