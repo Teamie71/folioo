@@ -23,6 +23,7 @@ import { RadioGroupExamples } from './RadioGroupExamples';
 import { ToggleExamples } from './ToggleExamples';
 import { TabsExamples } from './TabsExamples';
 import { AccordionExamples } from './AccordionExamples';
+import { ActionMenuExamples } from './ActionMenuExamples';
 
 const FIGMA_ACTION_BUTTON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14655-1213';
@@ -44,6 +45,8 @@ const FIGMA_TABS =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14872-426';
 const FIGMA_ACCORDION =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14872-588';
+const FIGMA_ACTION_MENU =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14872-768';
 
 const sizes: ActionButtonSize[] = ['s', 'm', 'l', 'xl', 'modal'];
 const variants: ActionButtonVariant[] = [
@@ -735,6 +738,7 @@ const nav = [
       { id: 'toggle', label: 'Toggle' },
       { id: 'tabs', label: 'Tabs' },
       { id: 'accordion', label: 'Accordion' },
+      { id: 'action-menu', label: 'ActionMenu' },
     ],
   },
   { category: 'TextField', items: [] },
@@ -1116,6 +1120,29 @@ export function BudShowcase() {
           </div>
           <Section id='accordion-examples' title='사용 조합'>
             <AccordionExamples />
+          </Section>
+        </article>
+        <article
+          id='action-menu'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <h2 className={text.header.h3}>ActionMenu</h2>
+            <a
+              href={FIGMA_ACTION_MENU}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma ActionMenu
+            </a>
+          </div>
+          <Section
+            id='action-menu-examples'
+            title='사용 조합'
+            description='Hover · 키보드 포커스는 color/bg/hover(200ms ease-out), 행을 누르면 0.95로 줄어든다. 트리거에서 Enter · Space · ↓로 열면 첫 행에 포커스가 간다. 열면 트리거 쪽에서 쏘듯 커지고, 하위 메뉴는 옆으로 나온다.'
+          >
+            <ActionMenuExamples />
           </Section>
         </article>
       </main>
