@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEnum, IsInt, IsOptional, IsString, Min, MaxLength } from 'class-validator';
+import { IsEnum, IsInt, IsOptional, IsString, Min, MaxLength, ValidateIf } from 'class-validator';
 import { Block, BLOCK_CONTENT_MAX_LENGTH } from '../../domain/block.entity';
 import { BlockKind } from '../../domain/enums/block-kind.enum';
 import { ExperienceMeta } from '../../domain/experience-meta.entity';
@@ -7,6 +7,15 @@ import { ExperienceMap } from '../../domain/experience-map.entity';
 import { IsBigintId } from 'src/common/decorators/is-bigint-id.decorator';
 import { SourceType } from 'src/modules/portfolio/domain/enums/source-type.enum';
 import { PortfolioStatus } from 'src/modules/portfolio/domain/enums/portfolio-status.enum';
+
+const EXPECTED_ACTIVITY_ID_DESCRIPTION =
+    '편집 대상이 속한 활동(EXPERIENCE) ID. expectedActivityVersion과 함께 보낸다.';
+
+const EXPECTED_ACTIVITY_VERSION_DESCRIPTION =
+    '요청 전 GET /experience-map으로 읽은 대상 활동의 experienceMeta.activityVersion. expectedActivityId와 함께 보낸다. ' +
+    '편집이 그 활동 하나만 바꾸면 이 값만 비교하고, 다른 활동의 변경으로 mapVersion만 달라졌으면 저장한다. ' +
+    '활동 버전이 다르면 409(EXPERIENCE_MAP4093). 생략했거나 대상이 그 사이 다른 활동으로 옮겨졌으면, ' +
+    '활동 밖 편집(그룹 생성, 이름 변경, 활동의 그룹 이동)과 두 활동에 걸친 이동과 같이 expectedMapVersion으로 비교한다.';
 
 export class CreateBlockReqDTO {
     @IsEnum(BlockKind)
@@ -38,6 +47,26 @@ export class CreateBlockReqDTO {
             '요청 전 GET /experience-map으로 읽은 mapVersion. 그 사이 다른 요청이 먼저 반영돼 현재 값과 다르면 409로 거부된다.',
     })
     expectedMapVersion: string;
+
+    @ValidateIf((dto: CreateBlockReqDTO) => dto.expectedActivityVersion !== undefined)
+    @IsBigintId()
+    @ApiProperty({
+        type: 'string',
+        required: false,
+        example: '200',
+        description: EXPECTED_ACTIVITY_ID_DESCRIPTION,
+    })
+    expectedActivityId?: string;
+
+    @ValidateIf((dto: CreateBlockReqDTO) => dto.expectedActivityId !== undefined)
+    @IsString()
+    @ApiProperty({
+        type: 'string',
+        required: false,
+        example: '3',
+        description: EXPECTED_ACTIVITY_VERSION_DESCRIPTION,
+    })
+    expectedActivityVersion?: string;
 }
 
 export class UpdateBlockContentReqDTO {
@@ -55,6 +84,26 @@ export class UpdateBlockContentReqDTO {
             '요청 전 GET /experience-map으로 읽은 mapVersion. 그 사이 다른 요청이 먼저 반영돼 현재 값과 다르면 409로 거부된다.',
     })
     expectedMapVersion: string;
+
+    @ValidateIf((dto: UpdateBlockContentReqDTO) => dto.expectedActivityVersion !== undefined)
+    @IsBigintId()
+    @ApiProperty({
+        type: 'string',
+        required: false,
+        example: '200',
+        description: EXPECTED_ACTIVITY_ID_DESCRIPTION,
+    })
+    expectedActivityId?: string;
+
+    @ValidateIf((dto: UpdateBlockContentReqDTO) => dto.expectedActivityId !== undefined)
+    @IsString()
+    @ApiProperty({
+        type: 'string',
+        required: false,
+        example: '3',
+        description: EXPECTED_ACTIVITY_VERSION_DESCRIPTION,
+    })
+    expectedActivityVersion?: string;
 }
 
 export class DeleteBlockQueryDTO {
@@ -66,6 +115,26 @@ export class DeleteBlockQueryDTO {
             '요청 전 GET /experience-map으로 읽은 mapVersion. 그 사이 다른 요청이 먼저 반영돼 현재 값과 다르면 409로 거부된다.',
     })
     expectedMapVersion: string;
+
+    @ValidateIf((dto: DeleteBlockQueryDTO) => dto.expectedActivityVersion !== undefined)
+    @IsBigintId()
+    @ApiProperty({
+        type: 'string',
+        required: false,
+        example: '200',
+        description: EXPECTED_ACTIVITY_ID_DESCRIPTION,
+    })
+    expectedActivityId?: string;
+
+    @ValidateIf((dto: DeleteBlockQueryDTO) => dto.expectedActivityId !== undefined)
+    @IsString()
+    @ApiProperty({
+        type: 'string',
+        required: false,
+        example: '3',
+        description: EXPECTED_ACTIVITY_VERSION_DESCRIPTION,
+    })
+    expectedActivityVersion?: string;
 }
 
 export class MoveBlockReqDTO {
@@ -95,6 +164,26 @@ export class MoveBlockReqDTO {
             '요청 전 GET /experience-map으로 읽은 mapVersion. 그 사이 다른 요청이 먼저 반영돼 현재 값과 다르면 409로 거부된다.',
     })
     expectedMapVersion: string;
+
+    @ValidateIf((dto: MoveBlockReqDTO) => dto.expectedActivityVersion !== undefined)
+    @IsBigintId()
+    @ApiProperty({
+        type: 'string',
+        required: false,
+        example: '200',
+        description: EXPECTED_ACTIVITY_ID_DESCRIPTION,
+    })
+    expectedActivityId?: string;
+
+    @ValidateIf((dto: MoveBlockReqDTO) => dto.expectedActivityId !== undefined)
+    @IsString()
+    @ApiProperty({
+        type: 'string',
+        required: false,
+        example: '3',
+        description: EXPECTED_ACTIVITY_VERSION_DESCRIPTION,
+    })
+    expectedActivityVersion?: string;
 }
 
 export class ExperienceMetaResDTO {

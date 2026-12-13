@@ -637,7 +637,9 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
                FROM ai_request_cancel_event ORDER BY created_at`
         );
     const deleteActivity = async (activityId: string) =>
-        facade.deleteBlock(userId, activityId, (await facade.getMap(userId)).mapVersion);
+        facade.deleteBlock(userId, activityId, {
+            expectedMapVersion: (await facade.getMap(userId)).mapVersion,
+        });
     // 커밋 뒤 비동기로 보내는 즉시 전송이 끝날 때까지 기다린다.
     const waitFor = async (condition: () => Promise<boolean>) => {
         for (let i = 0; i < 50; i += 1) {
@@ -696,11 +698,9 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
         await linkRequestToActivity(activityA, randomUUID());
         const task = await childOf(activityA, BlockKind.SECTION_TASK);
 
-        await facade.deleteBlock(
-            userId,
-            await childOf(task, BlockKind.CONTENT),
-            (await facade.getMap(userId)).mapVersion
-        );
+        await facade.deleteBlock(userId, await childOf(task, BlockKind.CONTENT), {
+            expectedMapVersion: (await facade.getMap(userId)).mapVersion,
+        });
 
         expect(await cancelEvents()).toHaveLength(0);
     });
@@ -829,7 +829,7 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
                 facade.commit(base),
                 // 맵 버전은 commit이 먼저 끝나면 바뀌므로, 삭제는 맵 버전 충돌이면 다시 시도한다.
                 facade
-                    .deleteBlock(userId, activityId, mapVersionNow)
+                    .deleteBlock(userId, activityId, { expectedMapVersion: mapVersionNow })
                     .catch(async () => deleteActivity(activityId)),
             ]);
 
@@ -915,5 +915,145 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
         await cancelDelivery.runCleanup();
 
         expect(await cancelEvents()).toHaveLength(0);
+    });
+
+    describe('수동 편집의 활동 버전 검사 (FO-236)', () => {
+        const nameOf = async (blockId: string) => {
+            const [row] = await db.query<{ content: string | null }[]>(
+                'SELECT content FROM block WHERE id = $1',
+                [blockId]
+            );
+            return row.content;
+        };
+
+        it('다른 활동이 바뀌어 맵 버전이 낡아도 이 활동 버전이 같으면 저장한다', async () => {
+            const staleMapVersion = String(await mapVersion());
+            const activityVersionA = await versionOf(activityA);
+            await facade.updateBlockContent(userId, activityB, {
+                content: '활동 B 수정',
+                expectedMapVersion: staleMapVersion,
+            });
+
+            await facade.updateBlockContent(userId, activityA, {
+                content: '활동 A 수정',
+                expectedMapVersion: staleMapVersion,
+                expectedActivityId: activityA,
+                expectedActivityVersion: String(activityVersionA),
+            });
+
+            expect(await nameOf(activityA)).toBe('활동 A 수정');
+            expect(await versionOf(activityA)).toBe(activityVersionA + 1);
+            expect(await mapVersion()).toBe(Number(staleMapVersion) + 2);
+        });
+
+        it('이 활동이 바뀌었으면 ACTIVITY_VERSION_CONFLICT로 거절하고 바꾸지 않는다', async () => {
+            const staleActivityVersion = String(await versionOf(activityA));
+            const section = await childOf(activityA, BlockKind.SECTION_TASK);
+            await facade.updateBlockContent(userId, activityA, {
+                content: '먼저 바뀐 이름',
+                expectedMapVersion: String(await mapVersion()),
+            });
+            const sectionNameBefore = await nameOf(section);
+            const mapVersionBefore = await mapVersion();
+
+            await expect(
+                facade.updateBlockContent(userId, section, {
+                    content: '늦은 수정',
+                    expectedMapVersion: String(mapVersionBefore),
+                    expectedActivityId: activityA,
+                    expectedActivityVersion: staleActivityVersion,
+                })
+            ).rejects.toMatchObject({
+                response: { errorCode: ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT },
+            });
+            expect(await nameOf(section)).toBe(sectionNameBefore);
+            expect(await mapVersion()).toBe(mapVersionBefore);
+        });
+
+        it('대상이 다른 활동으로 옮겨졌으면 활동 버전 값이 같아도 맵 버전으로 거절한다', async () => {
+            const taskSlot = await childOf(
+                await childOf(activityA, BlockKind.SECTION_TASK),
+                BlockKind.CONTENT
+            );
+            const staleMapVersion = String(await mapVersion());
+            const readVersionA = await versionOf(activityA);
+            await facade.moveBlock(userId, taskSlot, {
+                parentId: await childOf(activityB, BlockKind.SECTION_TASK),
+                position: 0,
+                expectedMapVersion: staleMapVersion,
+            });
+            await facade.updateBlockContent(userId, taskSlot, {
+                content: '이동 뒤 수정',
+                expectedMapVersion: String(await mapVersion()),
+            });
+            await db.query('UPDATE experience_meta SET activity_version = $1 WHERE block_id = $2', [
+                readVersionA,
+                activityB,
+            ]);
+
+            await expect(
+                facade.updateBlockContent(userId, taskSlot, {
+                    content: '늦은 수정',
+                    expectedMapVersion: staleMapVersion,
+                    expectedActivityId: activityA,
+                    expectedActivityVersion: String(readVersionA),
+                })
+            ).rejects.toMatchObject({
+                response: { errorCode: ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT },
+            });
+            expect(await nameOf(taskSlot)).toBe('이동 뒤 수정');
+        });
+
+        it('두 활동에 걸친 이동은 활동 버전을 보내도 맵 버전으로 검사한다', async () => {
+            const taskSlot = await childOf(
+                await childOf(activityA, BlockKind.SECTION_TASK),
+                BlockKind.CONTENT
+            );
+            const targetSection = await childOf(activityB, BlockKind.SECTION_TASK);
+            const staleMapVersion = String(await mapVersion());
+            await facade.updateBlockContent(userId, activityB, {
+                content: '활동 B 수정',
+                expectedMapVersion: staleMapVersion,
+            });
+            const versionA = await versionOf(activityA);
+            const versionB = await versionOf(activityB);
+            const move = (expectedMapVersion: string) =>
+                facade.moveBlock(userId, taskSlot, {
+                    parentId: targetSection,
+                    position: 0,
+                    expectedMapVersion,
+                    expectedActivityId: activityA,
+                    expectedActivityVersion: String(versionA),
+                });
+
+            await expect(move(staleMapVersion)).rejects.toMatchObject({
+                response: { errorCode: ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT },
+            });
+            await move(String(await mapVersion()));
+
+            expect(await versionOf(activityA)).toBe(versionA + 1);
+            expect(await versionOf(activityB)).toBe(versionB + 1);
+        });
+
+        it('활동 자체 삭제는 그 활동 버전으로 검사한다', async () => {
+            const staleMapVersion = String(await mapVersion());
+            const versionB = String(await versionOf(activityB));
+            await facade.updateBlockContent(userId, activityA, {
+                content: '활동 A 수정',
+                expectedMapVersion: staleMapVersion,
+            });
+
+            await facade.deleteBlock(userId, activityB, {
+                expectedMapVersion: staleMapVersion,
+                expectedActivityId: activityB,
+                expectedActivityVersion: versionB,
+            });
+
+            const [row] = await db.query<{ count: string }[]>(
+                'SELECT count(*)::text AS count FROM block WHERE id = $1',
+                [activityB]
+            );
+            expect(row.count).toBe('0');
+        });
     });
 });

@@ -13,6 +13,7 @@ import { AiRequestCancelService } from '../services/ai-request-cancel.service';
 import { AiRequestCancelDeliveryService } from '../services/ai-request-cancel-delivery.service';
 import { AiCommitRequestRepository } from '../../infrastructure/repositories/ai-commit-request.repository';
 import { AiCommitRequest } from '../../domain/ai-commit-request.entity';
+import { ExperienceMap } from '../../domain/experience-map.entity';
 import {
     BlockResDTO,
     CreateBlockReqDTO,
@@ -26,6 +27,12 @@ import { BlockKind } from '../../domain/enums/block-kind.enum';
 
 const INITIAL_GROUP_CONTENT = '새로운 그룹 1';
 const INITIAL_EXPERIENCE_CONTENT = '새로운 활동 1';
+
+interface EditVersions {
+    expectedMapVersion: string;
+    expectedActivityId?: string;
+    expectedActivityVersion?: string;
+}
 
 @Injectable()
 export class ExperienceMapFacade {
@@ -87,15 +94,15 @@ export class ExperienceMapFacade {
     async createBlock(userId: number, body: CreateBlockReqDTO): Promise<BlockResDTO> {
         await this.blockService.getOrCreateRootBlock(userId);
         const experienceMap = await this.experienceMapService.getOrCreateForUpdate(userId);
-        this.experienceMapService.assertVersion(experienceMap, body.expectedMapVersion);
+        // 새 활동은 버전 1로 시작하고, 활동 아래에 만든 블록은 그 활동의 버전을 올린다.
+        const activityIds = await this.blockService.resolveActivityIds(userId, [body.parentId]);
+        await this.assertEditVersion(experienceMap, activityIds, body);
         const block = await this.blockService.createBlock(
             userId,
             body.kind,
             body.parentId ?? null,
             body.content ?? null
         );
-        // 새 활동은 버전 1로 시작하고, 활동 아래에 만든 블록은 그 활동의 버전을 올린다.
-        const activityIds = await this.blockService.resolveActivityIds(userId, [body.parentId]);
         await this.experienceMetaService.bumpActivityVersions(activityIds);
         await this.experienceMapService.bumpVersion(experienceMap);
         await this.aiActivityCommitLogService.discardByActivityIds(activityIds);
@@ -109,10 +116,10 @@ export class ExperienceMapFacade {
         body: UpdateBlockContentReqDTO
     ): Promise<BlockResDTO> {
         const experienceMap = await this.experienceMapService.getOrCreateForUpdate(userId);
-        this.experienceMapService.assertVersion(experienceMap, body.expectedMapVersion);
-        const block = await this.blockService.updateContent(blockId, userId, body.content ?? null);
         // 활동명 변경도 활동 버전을 올린다. 그룹명 변경은 해당 활동이 없다.
         const activityIds = await this.blockService.resolveActivityIds(userId, [blockId]);
+        await this.assertEditVersion(experienceMap, activityIds, body);
+        const block = await this.blockService.updateContent(blockId, userId, body.content ?? null);
         await this.experienceMetaService.bumpActivityVersions(activityIds);
         await this.experienceMapService.bumpVersion(experienceMap);
         await this.aiActivityCommitLogService.discardByActivityIds(activityIds);
@@ -120,11 +127,11 @@ export class ExperienceMapFacade {
     }
 
     @Transactional()
-    async deleteBlock(userId: number, blockId: string, expectedMapVersion: string): Promise<void> {
+    async deleteBlock(userId: number, blockId: string, versions: EditVersions): Promise<void> {
         const experienceMap = await this.experienceMapService.getOrCreateForUpdate(userId);
-        this.experienceMapService.assertVersion(experienceMap, expectedMapVersion);
         // 삭제 전에 찾는다. 활동 자체를 지우면 meta도 CASCADE로 사라져 버전 갱신은 매칭되지 않는다.
         const activityIds = await this.blockService.resolveActivityIds(userId, [blockId]);
+        await this.assertEditVersion(experienceMap, activityIds, versions);
         // 활동 자체를 지우면 진행 중인 AI 요청을 중단시킨다(스펙 4). 요청·세션이 CASCADE로 사라지기 전에 기록한다.
         const deletingActivity = await this.blockService.findExperience(blockId, userId);
         const cancelEventIds = deletingActivity
@@ -140,12 +147,12 @@ export class ExperienceMapFacade {
     @Transactional()
     async moveBlock(userId: number, blockId: string, body: MoveBlockReqDTO): Promise<BlockResDTO> {
         const experienceMap = await this.experienceMapService.getOrCreateForUpdate(userId);
-        this.experienceMapService.assertVersion(experienceMap, body.expectedMapVersion);
         const activityIds = await this.blockService.resolveActivityIdsForMove(
             blockId,
             userId,
             body.parentId
         );
+        await this.assertEditVersion(experienceMap, activityIds, body);
         const block = await this.blockService.moveBlock(
             blockId,
             userId,
@@ -299,6 +306,29 @@ export class ExperienceMapFacade {
         status.committed = entry !== null;
         status.result = entry ? (entry.result as unknown as CommitResDTO) : null;
         return status;
+    }
+
+    private async assertEditVersion(
+        experienceMap: ExperienceMap,
+        activityIds: string[],
+        versions: EditVersions
+    ): Promise<void> {
+        const { expectedActivityId, expectedActivityVersion } = versions;
+        const [onlyActivityId, ...otherActivityIds] = activityIds;
+        const editsOnlyExpectedActivity =
+            onlyActivityId === expectedActivityId && otherActivityIds.length === 0;
+        if (
+            expectedActivityId !== undefined &&
+            expectedActivityVersion !== undefined &&
+            editsOnlyExpectedActivity
+        ) {
+            await this.experienceMetaService.assertEditActivityVersion(
+                onlyActivityId,
+                expectedActivityVersion
+            );
+            return;
+        }
+        this.experienceMapService.assertVersion(experienceMap, versions.expectedMapVersion);
     }
 
     // 신규 사용자: 미분류 루트 + 그룹 1 + 활동 1(하위 SECTION 5·기본 CONTENT 슬롯 18개 자동 생성)
