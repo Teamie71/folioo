@@ -202,7 +202,7 @@ describe('ExperienceMapFacade activity version', () => {
             expectedMapVersion: '7',
         });
 
-        expect(calls).toEqual(['lockMap', 'createBlock', 'resolveActivityIds', 'bump:20']);
+        expect(calls).toEqual(['lockMap', 'resolveActivityIds', 'createBlock', 'bump:20']);
         expect(blockService.resolveActivityIds).toHaveBeenCalledWith(1, ['25']);
         expect(mapRepository.save).toHaveBeenCalledTimes(1);
     });
@@ -267,6 +267,99 @@ describe('ExperienceMapFacade activity version', () => {
         await facade.updateBlockContent(1, '30', { content: '새 내용', expectedMapVersion: '7' });
 
         expect(commitLogService.discardByActivityIds).toHaveBeenCalledWith(['20']);
+    });
+
+    it('활동 하나만 바꾸는 편집은 맵 버전이 달라도 활동 버전이 같으면 저장한다', async () => {
+        await facade.updateBlockContent(1, '30', {
+            content: '새 내용',
+            expectedMapVersion: '6',
+            expectedActivityVersion: '3',
+        });
+
+        expect(blockService.updateContent).toHaveBeenCalled();
+        expect(metaRepository.incrementActivityVersions).toHaveBeenCalledWith(['20']);
+    });
+
+    it('활동 버전이 다르면 바꾸기 전에 ACTIVITY_VERSION_CONFLICT', async () => {
+        await expect(
+            facade.updateBlockContent(1, '30', {
+                content: '새 내용',
+                expectedMapVersion: '7',
+                expectedActivityVersion: '2',
+            })
+        ).rejects.toMatchObject({
+            response: {
+                errorCode: ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT,
+                details: {
+                    activityId: '20',
+                    currentActivityVersion: '3',
+                    expectedActivityVersion: '2',
+                },
+            },
+        });
+        expect(blockService.updateContent).not.toHaveBeenCalled();
+        expect(mapRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('활동 버전 없이 보내면 기존처럼 맵 버전으로 검사한다', async () => {
+        await expect(
+            facade.updateBlockContent(1, '30', { content: '새 내용', expectedMapVersion: '6' })
+        ).rejects.toMatchObject({
+            response: { errorCode: ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT },
+        });
+        expect(metaRepository.findAllByBlockIds).not.toHaveBeenCalled();
+    });
+
+    it('활동 밖 편집은 활동 버전을 보내도 맵 버전으로 검사한다', async () => {
+        blockService.resolveActivityIds.mockResolvedValue([]);
+
+        await expect(
+            facade.createBlock(1, {
+                kind: BlockKind.GROUP,
+                expectedMapVersion: '6',
+                expectedActivityVersion: '3',
+            })
+        ).rejects.toMatchObject({
+            response: { errorCode: ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT },
+        });
+        expect(blockService.createBlock).not.toHaveBeenCalled();
+    });
+
+    it('두 활동에 걸친 이동은 활동 버전을 보내도 맵 버전으로 검사한다', async () => {
+        await expect(
+            facade.moveBlock(1, '30', {
+                parentId: '41',
+                position: 0,
+                expectedMapVersion: '6',
+                expectedActivityVersion: '3',
+            })
+        ).rejects.toMatchObject({
+            response: { errorCode: ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT },
+        });
+        expect(blockService.moveBlock).not.toHaveBeenCalled();
+    });
+
+    it('같은 활동 안의 이동은 활동 버전으로 검사한다', async () => {
+        blockService.resolveActivityIdsForMove.mockResolvedValue(['20']);
+
+        await facade.moveBlock(1, '30', {
+            parentId: '35',
+            position: 0,
+            expectedMapVersion: '6',
+            expectedActivityVersion: '3',
+        });
+
+        expect(blockService.moveBlock).toHaveBeenCalled();
+    });
+
+    it('활동 자체 삭제는 그 활동의 버전으로 검사한다', async () => {
+        blockService.findExperience.mockResolvedValue({ id: '20', kind: BlockKind.EXPERIENCE });
+
+        await expect(facade.deleteBlock(1, '20', '7', '2')).rejects.toMatchObject({
+            response: { errorCode: ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT },
+        });
+        expect(cancelService.recordForActivityDeletion).not.toHaveBeenCalled();
+        expect(blockService.deleteBlock).not.toHaveBeenCalled();
     });
 
     const commitDto = (extra: Record<string, unknown> = {}) =>

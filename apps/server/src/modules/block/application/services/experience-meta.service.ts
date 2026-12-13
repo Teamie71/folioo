@@ -64,6 +64,20 @@ export class ExperienceMetaService {
         }
     }
 
+    async assertEditActivityVersion(
+        activityId: string,
+        expectedActivityVersion: string
+    ): Promise<void> {
+        const [meta] = await this.experienceMetaRepository.findAllByBlockIds([activityId]);
+        if (!meta || meta.activityVersion !== expectedActivityVersion) {
+            throw new BusinessException(ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT, {
+                activityId,
+                currentActivityVersion: meta?.activityVersion ?? null,
+                expectedActivityVersion,
+            });
+        }
+    }
+
     // revert: 이 활동이 AI 반영 직후 그대로일 때만 되돌린다. 다른 활동의 변경(맵 버전)은 보지 않는다.
     // 통과하면 현재 활동 버전을 돌려준다.
     async assertRevertActivityVersion(

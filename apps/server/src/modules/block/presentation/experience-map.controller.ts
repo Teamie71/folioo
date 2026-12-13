@@ -124,7 +124,8 @@ export class ExperienceMapController {
         ErrorCode.BLOCK_INVALID_PLACEMENT,
         ErrorCode.BLOCK_CONTENT_TOO_LONG,
         ErrorCode.BLOCK_SECTION_ALREADY_EXISTS,
-        ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT
+        ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT,
+        ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT
     )
     async createBlock(
         @User('sub') userId: number,
@@ -146,7 +147,8 @@ export class ExperienceMapController {
         ErrorCode.BLOCK_NOT_FOUND,
         ErrorCode.BLOCK_NOT_EDITABLE,
         ErrorCode.BLOCK_CONTENT_TOO_LONG,
-        ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT
+        ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT,
+        ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT
     )
     async updateBlockContent(
         @User('sub') userId: number,
@@ -168,14 +170,20 @@ export class ExperienceMapController {
         ErrorCode.UNAUTHORIZED,
         ErrorCode.BLOCK_NOT_FOUND,
         ErrorCode.BLOCK_NOT_DELETABLE,
-        ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT
+        ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT,
+        ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT
     )
     async deleteBlock(
         @User('sub') userId: number,
         @Param('blockId', ParseBigintIdPipe) blockId: string,
         @Query() query: DeleteBlockQueryDTO
     ): Promise<string> {
-        await this.experienceMapFacade.deleteBlock(userId, blockId, query.expectedMapVersion);
+        await this.experienceMapFacade.deleteBlock(
+            userId,
+            blockId,
+            query.expectedMapVersion,
+            query.expectedActivityVersion
+        );
         return '블록이 성공적으로 삭제되었습니다.';
     }
 
@@ -197,7 +205,8 @@ export class ExperienceMapController {
         ErrorCode.BLOCK_LEVEL_LOCKED,
         ErrorCode.BLOCK_INVALID_PLACEMENT,
         ErrorCode.BLOCK_SECTION_ALREADY_EXISTS,
-        ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT
+        ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT,
+        ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT
     )
     async moveBlock(
         @User('sub') userId: number,
