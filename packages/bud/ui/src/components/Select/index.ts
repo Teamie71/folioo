@@ -1,3 +1,13 @@
+export { ActionMenu } from './ActionMenu/ActionMenu';
+export type {
+  ActionMenuAlign,
+  ActionMenuDensity,
+  ActionMenuItem,
+  ActionMenuProps,
+  ActionMenuSide,
+  ActionMenuSubmenuMode,
+  ActionMenuTriggerProps,
+} from './ActionMenu/ActionMenu';
 export { Accordion } from './Accordion/Accordion';
 export type {
   AccordionAppearance,
