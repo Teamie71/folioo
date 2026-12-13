@@ -178,12 +178,7 @@ export class ExperienceMapController {
         @Param('blockId', ParseBigintIdPipe) blockId: string,
         @Query() query: DeleteBlockQueryDTO
     ): Promise<string> {
-        await this.experienceMapFacade.deleteBlock(
-            userId,
-            blockId,
-            query.expectedMapVersion,
-            query.expectedActivityVersion
-        );
+        await this.experienceMapFacade.deleteBlock(userId, blockId, query);
         return '블록이 성공적으로 삭제되었습니다.';
     }
 

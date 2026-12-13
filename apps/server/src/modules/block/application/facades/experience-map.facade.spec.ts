@@ -216,7 +216,7 @@ describe('ExperienceMapFacade activity version', () => {
     });
 
     it('삭제는 지우기 전에 활동을 찾아 둔다', async () => {
-        await facade.deleteBlock(1, '30', '7');
+        await facade.deleteBlock(1, '30', { expectedMapVersion: '7' });
 
         expect(calls).toEqual(['lockMap', 'resolveActivityIds', 'deleteBlock', 'bump:20']);
         expect(cancelService.recordForActivityDeletion).not.toHaveBeenCalled();
@@ -226,7 +226,7 @@ describe('ExperienceMapFacade activity version', () => {
     it('활동 자체를 지우면 삭제 전에 중단 통지를 기록하고 커밋 뒤 전송을 예약한다', async () => {
         blockService.findExperience.mockResolvedValue({ id: '20', kind: BlockKind.EXPERIENCE });
 
-        await facade.deleteBlock(1, '20', '7');
+        await facade.deleteBlock(1, '20', { expectedMapVersion: '7' });
 
         expect(calls).toEqual([
             'lockMap',
@@ -273,6 +273,7 @@ describe('ExperienceMapFacade activity version', () => {
         await facade.updateBlockContent(1, '30', {
             content: '새 내용',
             expectedMapVersion: '6',
+            expectedActivityId: '20',
             expectedActivityVersion: '3',
         });
 
@@ -285,6 +286,7 @@ describe('ExperienceMapFacade activity version', () => {
             facade.updateBlockContent(1, '30', {
                 content: '새 내용',
                 expectedMapVersion: '7',
+                expectedActivityId: '20',
                 expectedActivityVersion: '2',
             })
         ).rejects.toMatchObject({
@@ -299,6 +301,21 @@ describe('ExperienceMapFacade activity version', () => {
         });
         expect(blockService.updateContent).not.toHaveBeenCalled();
         expect(mapRepository.save).not.toHaveBeenCalled();
+    });
+
+    it('대상이 다른 활동으로 옮겨졌으면 활동 버전이 같아도 맵 버전으로 검사한다', async () => {
+        await expect(
+            facade.updateBlockContent(1, '30', {
+                content: '새 내용',
+                expectedMapVersion: '6',
+                expectedActivityId: '40',
+                expectedActivityVersion: '3',
+            })
+        ).rejects.toMatchObject({
+            response: { errorCode: ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT },
+        });
+        expect(metaRepository.findAllByBlockIds).not.toHaveBeenCalled();
+        expect(blockService.updateContent).not.toHaveBeenCalled();
     });
 
     it('활동 버전 없이 보내면 기존처럼 맵 버전으로 검사한다', async () => {
@@ -317,6 +334,7 @@ describe('ExperienceMapFacade activity version', () => {
             facade.createBlock(1, {
                 kind: BlockKind.GROUP,
                 expectedMapVersion: '6',
+                expectedActivityId: '20',
                 expectedActivityVersion: '3',
             })
         ).rejects.toMatchObject({
@@ -331,6 +349,7 @@ describe('ExperienceMapFacade activity version', () => {
                 parentId: '41',
                 position: 0,
                 expectedMapVersion: '6',
+                expectedActivityId: '20',
                 expectedActivityVersion: '3',
             })
         ).rejects.toMatchObject({
@@ -346,6 +365,7 @@ describe('ExperienceMapFacade activity version', () => {
             parentId: '35',
             position: 0,
             expectedMapVersion: '6',
+            expectedActivityId: '20',
             expectedActivityVersion: '3',
         });
 
@@ -355,7 +375,13 @@ describe('ExperienceMapFacade activity version', () => {
     it('활동 자체 삭제는 그 활동의 버전으로 검사한다', async () => {
         blockService.findExperience.mockResolvedValue({ id: '20', kind: BlockKind.EXPERIENCE });
 
-        await expect(facade.deleteBlock(1, '20', '7', '2')).rejects.toMatchObject({
+        await expect(
+            facade.deleteBlock(1, '20', {
+                expectedMapVersion: '7',
+                expectedActivityId: '20',
+                expectedActivityVersion: '2',
+            })
+        ).rejects.toMatchObject({
             response: { errorCode: ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT },
         });
         expect(cancelService.recordForActivityDeletion).not.toHaveBeenCalled();

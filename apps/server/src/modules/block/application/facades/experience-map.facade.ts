@@ -30,6 +30,7 @@ const INITIAL_EXPERIENCE_CONTENT = '새로운 활동 1';
 
 interface EditVersions {
     expectedMapVersion: string;
+    expectedActivityId?: string;
     expectedActivityVersion?: string;
 }
 
@@ -126,19 +127,11 @@ export class ExperienceMapFacade {
     }
 
     @Transactional()
-    async deleteBlock(
-        userId: number,
-        blockId: string,
-        expectedMapVersion: string,
-        expectedActivityVersion?: string
-    ): Promise<void> {
+    async deleteBlock(userId: number, blockId: string, versions: EditVersions): Promise<void> {
         const experienceMap = await this.experienceMapService.getOrCreateForUpdate(userId);
         // 삭제 전에 찾는다. 활동 자체를 지우면 meta도 CASCADE로 사라져 버전 갱신은 매칭되지 않는다.
         const activityIds = await this.blockService.resolveActivityIds(userId, [blockId]);
-        await this.assertEditVersion(experienceMap, activityIds, {
-            expectedMapVersion,
-            expectedActivityVersion,
-        });
+        await this.assertEditVersion(experienceMap, activityIds, versions);
         // 활동 자체를 지우면 진행 중인 AI 요청을 중단시킨다(스펙 4). 요청·세션이 CASCADE로 사라지기 전에 기록한다.
         const deletingActivity = await this.blockService.findExperience(blockId, userId);
         const cancelEventIds = deletingActivity
@@ -320,10 +313,15 @@ export class ExperienceMapFacade {
         activityIds: string[],
         versions: EditVersions
     ): Promise<void> {
-        const { expectedActivityVersion } = versions;
+        const { expectedActivityId, expectedActivityVersion } = versions;
         const [onlyActivityId, ...otherActivityIds] = activityIds;
-        const editsSingleActivity = onlyActivityId !== undefined && otherActivityIds.length === 0;
-        if (expectedActivityVersion !== undefined && editsSingleActivity) {
+        const editsOnlyExpectedActivity =
+            onlyActivityId === expectedActivityId && otherActivityIds.length === 0;
+        if (
+            expectedActivityId !== undefined &&
+            expectedActivityVersion !== undefined &&
+            editsOnlyExpectedActivity
+        ) {
             await this.experienceMetaService.assertEditActivityVersion(
                 onlyActivityId,
                 expectedActivityVersion
