@@ -4,6 +4,7 @@
  *
  * Props:
  * - shape          : 'square' | 'circle'          (기본 'square', 약관·맵은 'circle')
+ * - preset         : 'agreement'                  (가입 약관의 28px 원형 표시)
  * - checked        : boolean | 'mixed'            (제어, 'mixed'는 묶음의 일부만 선택)
  * - defaultChecked : boolean                      (비제어 초기값)
  * - onCheckedChange: (checked: boolean) => void   (Mixed를 누르면 true)
@@ -21,10 +22,10 @@
  * @example 조합
  * ```tsx
  * // 약관 개별 동의
- * <Checkbox shape="circle" label="서비스 이용약관 (필수)" checked={agreed} onCheckedChange={setAgreed} />
+ * <Checkbox preset="agreement" label="서비스 이용약관 (필수)" checked={agreed} onCheckedChange={setAgreed} />
  *
  * // 약관 전체 동의(일부만 동의하면 가로선)
- * <Checkbox shape="circle" label="전체 동의하기" checked={allAgreed ? true : someAgreed ? 'mixed' : false} onCheckedChange={setAll} />
+ * <Checkbox preset="agreement" label="전체 동의하기" checked={allAgreed ? true : someAgreed ? 'mixed' : false} onCheckedChange={setAll} />
  *
  * // 체크 표시만 누르게 할 때(라벨 글자는 눌리지 않음)
  * <Checkbox selectArea="control" label="이 기기에 저장" checked={saved} onCheckedChange={setSaved} />

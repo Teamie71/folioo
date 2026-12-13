@@ -242,6 +242,34 @@ export const shape = styleVariants({
   },
 });
 
+export const agreementRow = style({ '@layer': { [componentLayer]: { alignItems: 'center' } } });
+export const agreementControl = style({ '@layer': { [componentLayer]: { marginBlock: 0 } } });
+const agreementSize = `calc(${vars.spacing.xl} + ${vars.spacing['2xs']})`;
+
+export const agreementDescription = style({
+  '@layer': {
+    [componentLayer]: { paddingLeft: `calc(${agreementSize} + ${vars.spacing.sm})` },
+  },
+});
+
+export const agreementIndicator = style({
+  '@layer': {
+    [componentLayer]: {
+      width: agreementSize,
+      height: agreementSize,
+      selectors: {
+        [`${input}:not(:disabled, :checked, :indeterminate) ~ &`]: {
+          vars: {
+            [fillColor]: 'transparent',
+            [borderColor]: vars.color.icon.default,
+            [markColor]: vars.color.icon.default,
+          },
+        },
+      },
+    },
+  },
+});
+
 export const svg = style({
   '@layer': {
     [componentLayer]: { display: 'block', width: '100%', height: '100%', overflow: 'visible' },
