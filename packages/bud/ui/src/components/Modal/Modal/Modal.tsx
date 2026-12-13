@@ -13,7 +13,7 @@ export interface ModalProps {
   dismiss?: 'default' | 'auto';
 }
 
-const AUTO_DISMISS_MS = 1000;
+const AUTO_DISMISS_MS = 2000;
 
 export function Modal({
   open,

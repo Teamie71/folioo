@@ -133,7 +133,7 @@ function ModalExamples() {
           />
         )}
       </ModalExample>
-      <ModalExample title='자동 닫기' description='열린 뒤 1초 후 닫혀요.'>
+      <ModalExample title='자동 닫기' description='열린 뒤 2초 후 닫혀요.'>
         {(props) => (
           <Modal {...props} title='링크를 복사했어요.' dismiss='auto' />
         )}
