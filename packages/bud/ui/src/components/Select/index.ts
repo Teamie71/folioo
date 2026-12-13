@@ -1,3 +1,10 @@
+export { Accordion } from './Accordion/Accordion';
+export type {
+  AccordionAppearance,
+  AccordionItem,
+  AccordionPlainLayout,
+  AccordionProps,
+} from './Accordion/Accordion';
 export { Checkbox } from './Checkbox/Checkbox';
 export type {
   CheckboxBlockProps,
