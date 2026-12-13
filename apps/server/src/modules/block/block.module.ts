@@ -12,7 +12,6 @@ import { Review } from './domain/review.entity';
 import { ExperienceMap } from './domain/experience-map.entity';
 import { AiExperienceSession } from './domain/ai-experience-session.entity';
 import { AiExperienceRequest } from './domain/ai-experience-request.entity';
-import { AiCommitLog } from './domain/ai-commit-log.entity';
 import { AiActivityCommitLog } from './domain/ai-activity-commit-log.entity';
 import { AiCommitRequest } from './domain/ai-commit-request.entity';
 import { AiRequestCancelEvent } from './domain/ai-request-cancel-event.entity';
@@ -55,7 +54,6 @@ import { TemplateController } from './presentation/template.controller';
             AiExperienceSession,
             AiExperienceRequest,
             // FO-237에서 테이블과 함께 지운다.
-            AiCommitLog,
             AiActivityCommitLog,
             AiCommitRequest,
             AiAgentUsage,
