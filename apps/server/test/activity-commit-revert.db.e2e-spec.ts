@@ -260,6 +260,10 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
             [userId, session.session_id, requestId]
         );
     };
+    const completeRequest = (requestId: string) =>
+        db.query("UPDATE ai_experience_request SET status = 'completed' WHERE request_id = $1", [
+            requestId,
+        ]);
 
     it('다른 활동이 바뀌어 맵 버전만 달라도 활동 버전이 같으면 저장한다', async () => {
         const staleMapVersion = await mapVersion();
@@ -396,6 +400,7 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
         expect(metaOf(activityA).revertibleRequestId).toBe(requestId);
         expect(metaOf(activityB).revertibleRequestId).not.toBeNull();
 
+        await completeRequest(requestId);
         const reverted = await facade.revert(userId, requestId, activityA);
 
         expect(await treeOf(activityA)).toEqual(before);
@@ -446,6 +451,7 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
         } as CommitReqDTO);
         expect(await treeOf(activityA)).not.toEqual(before);
 
+        await completeRequest(requestId);
         await facade.revert(userId, requestId, activityA);
         expect(await treeOf(activityA)).toEqual(before);
     });
@@ -526,7 +532,7 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
     const commitLinked = async (activityId: string, items: CommitItemReqDTO[]) => {
         const requestId = randomUUID();
         await linkRequestToActivity(activityId, requestId);
-        return facade.commit({
+        const result = await facade.commit({
             user_id: String(userId),
             request_id: requestId,
             activity_id: activityId,
@@ -534,6 +540,8 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
             base_map_version: await mapVersion(),
             items,
         } as CommitReqDTO);
+        await completeRequest(requestId);
+        return result;
     };
 
     it('위로 옮긴 블록 아래에 새 블록을 만든 커밋도 되돌린다 (생성분은 단계를 내리지 않는다)', async () => {
@@ -694,12 +702,16 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
         ]);
     });
 
-    it('활동 안의 블록만 지우면 중단 통지를 기록하지 않는다', async () => {
+    it('실행 중인 활동 안의 블록 삭제는 막히고 중단 통지를 기록하지 않는다', async () => {
         await linkRequestToActivity(activityA, randomUUID());
         const task = await childOf(activityA, BlockKind.SECTION_TASK);
 
-        await facade.deleteBlock(userId, await childOf(task, BlockKind.CONTENT), {
-            expectedMapVersion: (await facade.getMap(userId)).mapVersion,
+        await expect(
+            facade.deleteBlock(userId, await childOf(task, BlockKind.CONTENT), {
+                expectedMapVersion: (await facade.getMap(userId)).mapVersion,
+            })
+        ).rejects.toMatchObject({
+            response: { errorCode: ErrorCode.EXPERIENCE_MAP_ACTIVITY_AI_RUNNING },
         });
 
         expect(await cancelEvents()).toHaveLength(0);
@@ -915,6 +927,106 @@ describeDatabase('Activity commit·revert on PostgreSQL', () => {
         await cancelDelivery.runCleanup();
 
         expect(await cancelEvents()).toHaveLength(0);
+    });
+
+    describe('에이전트가 실행 중인 활동의 직접 편집 차단 (FO-230)', () => {
+        const aiRunning = {
+            response: { errorCode: ErrorCode.EXPERIENCE_MAP_ACTIVITY_AI_RUNNING },
+        };
+        const renameActivity = async (activityId: string, content: string) =>
+            facade.updateBlockContent(userId, activityId, {
+                content,
+                expectedMapVersion: String(await mapVersion()),
+            });
+        const setRequestState = (requestId: string, setClause: string) =>
+            db.query(`UPDATE ai_experience_request SET ${setClause} WHERE request_id = $1`, [
+                requestId,
+            ]);
+
+        it('실행 중인 활동의 편집은 막고 다른 활동의 편집은 저장한다', async () => {
+            await linkRequestToActivity(activityA, randomUUID());
+            const mapVersionBefore = await mapVersion();
+
+            await expect(renameActivity(activityA, '막힌 수정')).rejects.toMatchObject(aiRunning);
+            expect(await mapVersion()).toBe(mapVersionBefore);
+
+            await renameActivity(activityB, '활동 B 수정');
+            expect(await mapVersion()).toBe(mapVersionBefore + 1);
+        });
+
+        it.each([
+            ['완료', "status = 'completed'"],
+            ['실패', "status = 'failed'"],
+            ['취소', `status = 'failed', error = '{"code":"cancelled"}'::jsonb`],
+            ['lease 만료', "lease_expires_at = now() - interval '1 minute'"],
+        ])('요청이 %s되면 다시 편집할 수 있다', async (_label, setClause) => {
+            const requestId = randomUUID();
+            await linkRequestToActivity(activityA, requestId);
+            await setRequestState(requestId, setClause);
+            const versionBefore = await versionOf(activityA);
+
+            await renameActivity(activityA, '다시 편집');
+
+            expect(await versionOf(activityA)).toBe(versionBefore + 1);
+        });
+
+        it('lease가 남아 있으면 실행 중으로 본다', async () => {
+            const requestId = randomUUID();
+            await linkRequestToActivity(activityA, requestId);
+            await setRequestState(requestId, "lease_expires_at = now() + interval '5 minutes'");
+
+            await expect(renameActivity(activityA, '막힌 수정')).rejects.toMatchObject(aiRunning);
+        });
+
+        it('두 활동에 걸친 이동은 도착 활동이 실행 중이어도 막는다', async () => {
+            await linkRequestToActivity(activityB, randomUUID());
+            const taskSlot = await childOf(
+                await childOf(activityA, BlockKind.SECTION_TASK),
+                BlockKind.CONTENT
+            );
+
+            await expect(
+                facade.moveBlock(userId, taskSlot, {
+                    parentId: await childOf(activityB, BlockKind.SECTION_TASK),
+                    position: 0,
+                    expectedMapVersion: String(await mapVersion()),
+                })
+            ).rejects.toMatchObject(aiRunning);
+        });
+
+        it('되돌리기는 실행 중이면 막고 끝나면 진행한다', async () => {
+            const committed = await commit(activityA, [
+                {
+                    item_id: 'a1',
+                    action: CommitItemAction.ADD,
+                    parent_id: activityA,
+                    content: 'A 카테고리',
+                },
+            ]);
+            const runningRequestId = randomUUID();
+            await linkRequestToActivity(activityA, runningRequestId);
+
+            await expect(
+                facade.revert(userId, committed.request_id, activityA)
+            ).rejects.toMatchObject(aiRunning);
+
+            await setRequestState(runningRequestId, "status = 'completed'");
+            await facade.revert(userId, committed.request_id, activityA);
+        });
+
+        it('활동 자체 삭제는 실행 중이어도 진행한다', async () => {
+            await linkRequestToActivity(activityA, randomUUID());
+
+            await facade.deleteBlock(userId, activityA, {
+                expectedMapVersion: String(await mapVersion()),
+            });
+
+            const [row] = await db.query<{ count: string }[]>(
+                'SELECT count(*)::text AS count FROM block WHERE id = $1',
+                [activityA]
+            );
+            expect(row.count).toBe('0');
+        });
     });
 
     describe('수동 편집의 활동 버전 검사 (FO-236)', () => {
