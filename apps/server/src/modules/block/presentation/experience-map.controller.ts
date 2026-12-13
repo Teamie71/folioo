@@ -125,7 +125,8 @@ export class ExperienceMapController {
         ErrorCode.BLOCK_CONTENT_TOO_LONG,
         ErrorCode.BLOCK_SECTION_ALREADY_EXISTS,
         ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT,
-        ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT
+        ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT,
+        ErrorCode.EXPERIENCE_MAP_ACTIVITY_AI_RUNNING
     )
     async createBlock(
         @User('sub') userId: number,
@@ -148,7 +149,8 @@ export class ExperienceMapController {
         ErrorCode.BLOCK_NOT_EDITABLE,
         ErrorCode.BLOCK_CONTENT_TOO_LONG,
         ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT,
-        ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT
+        ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT,
+        ErrorCode.EXPERIENCE_MAP_ACTIVITY_AI_RUNNING
     )
     async updateBlockContent(
         @User('sub') userId: number,
@@ -171,7 +173,8 @@ export class ExperienceMapController {
         ErrorCode.BLOCK_NOT_FOUND,
         ErrorCode.BLOCK_NOT_DELETABLE,
         ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT,
-        ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT
+        ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT,
+        ErrorCode.EXPERIENCE_MAP_ACTIVITY_AI_RUNNING
     )
     async deleteBlock(
         @User('sub') userId: number,
@@ -201,7 +204,8 @@ export class ExperienceMapController {
         ErrorCode.BLOCK_INVALID_PLACEMENT,
         ErrorCode.BLOCK_SECTION_ALREADY_EXISTS,
         ErrorCode.EXPERIENCE_MAP_VERSION_CONFLICT,
-        ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT
+        ErrorCode.EXPERIENCE_MAP_ACTIVITY_VERSION_CONFLICT,
+        ErrorCode.EXPERIENCE_MAP_ACTIVITY_AI_RUNNING
     )
     async moveBlock(
         @User('sub') userId: number,

@@ -39,6 +39,26 @@ export class AiExperienceSessionRepository {
         );
     }
 
+    async findRunningActivityIds(userId: number, activityIds: string[]): Promise<string[]> {
+        if (activityIds.length === 0) {
+            return [];
+        }
+        const rows = await this.aiExperienceSessionRepository
+            .createQueryBuilder('s')
+            .innerJoin(
+                AiExperienceRequest,
+                'r',
+                'r.user_id = s.user_id AND r.session_id = s.session_id'
+            )
+            .select('DISTINCT s.block_id::text', 'blockId')
+            .where('s.user_id = :userId', { userId })
+            .andWhere('s.block_id = ANY(:activityIds::bigint[])', { activityIds })
+            .andWhere('r.status = :running', { running: AiExperienceRequestStatus.RUNNING })
+            .andWhere('(r.lease_expires_at IS NULL OR r.lease_expires_at > now())')
+            .getRawMany<{ blockId: string }>();
+        return rows.map((row) => row.blockId);
+    }
+
     // AI 요청이 속한 세션의 활동 id. 요청이 없으면 null.
     async findRequestActivityId(userId: number, requestId: string): Promise<string | null> {
         const row = await this.aiExperienceSessionRepository
