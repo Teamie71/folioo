@@ -9,6 +9,15 @@ const panelHeight = `calc(100dvh - ${vars.spacing.md} - ${vars.spacing.md})`;
 const desktopTitle = vars.typography.header.h5;
 const mobileTraitsTitle = vars.typography.body.body2.bold;
 
+export const kakaoConnectOverlay = style({
+  '@layer': {
+    [componentLayer]: {
+      maxWidth: '100dvw',
+      gridTemplateColumns: 'minmax(0, 1fr)',
+    },
+  },
+});
+
 export const panel = style({
   '@layer': {
     [componentLayer]: {
