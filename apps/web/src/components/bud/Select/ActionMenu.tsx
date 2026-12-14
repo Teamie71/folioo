@@ -24,7 +24,9 @@
  *   inline 목록 전환은 모션이 없다. --bud-action-menu-enter-duration 등 CSS 변수로 조정한다.
  *
  * 키보드(WAI-ARIA 메뉴 버튼): 트리거에서 Enter · Space · ↓는 첫 행, ↑는 마지막 행으로 연다.
- * ↑ ↓ Home End 이동, → 하위 메뉴 열기, ← 하위 메뉴 닫기, Escape 닫고 트리거로 복귀, Tab 닫기.
+ * ↑ ↓ Home End 이동, → 하위 메뉴 열기, ← 하위 메뉴 닫기. Escape는 상위 행 또는 트리거에 포커스를 되돌린다.
+ * Tab · Shift+Tab은 메뉴를 닫고 트리거를 기준으로 다음 · 이전 요소로 이동한다.
+ * inline 하위 목록의 돌아가기 버튼으로 터치에서도 상위 목록에 복귀한다.
  * 고르면 실행 뒤 닫히고 포커스는 트리거로 돌아간다.
  *
  * 메뉴는 화면 기준(position: fixed)으로 뜬다. transform이 걸린 부모 안에서는 위치가 어긋날 수 있다.
