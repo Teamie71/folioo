@@ -9,7 +9,6 @@ import {
   ChevronRightIcon,
   KakaoIcon,
   NaverIcon,
-  ProfileDefaultIcon,
   EditIcon,
 } from '@/components/bud/Icons';
 import { Toggle } from '@/components/bud/Select/Toggle';
@@ -18,22 +17,29 @@ import { Icon } from '@/components/ui/icon';
 type ProfileVariant = 'view' | 'editing' | 'kakao' | 'naver';
 
 const accountIcons = {
+  // 소셜 로그인 제공자 정보가 아직 없을 때 표시하는 기본 배지.
   default: {
-    Glyph: ProfileDefaultIcon,
-    size: 20,
-    color: vars.color.bg.unactive,
-    badgeClassName: '',
+    icon: null,
+    badgeClassName: color.bg.unactive,
   },
   kakao: {
-    Glyph: KakaoIcon,
-    size: 12,
-    color: vars.color.icon.strong,
+    icon: (
+      <Icon
+        size={12}
+        color={vars.color.icon.strong}
+        svg={<KakaoIcon focusable={false} />}
+      />
+    ),
     badgeClassName: color.social.kakao,
   },
   naver: {
-    Glyph: NaverIcon,
-    size: 10,
-    color: vars.color.icon.inverse,
+    icon: (
+      <Icon
+        size={10}
+        color={vars.color.icon.inverse}
+        svg={<NaverIcon focusable={false} />}
+      />
+    ),
     badgeClassName: color.social.naver,
   },
 };
@@ -151,25 +157,20 @@ export function ProfileExampleContent({
             </>
           )}
         </form>
-        {profile.accounts.map(
-          ({ Glyph, color: iconColor, size, badgeClassName, email }) => (
-            <p
-              key={email}
-              className={`flex items-center gap-3 ${text.body.body2.regular} ${color.text.secondary}`}
+        {profile.accounts.map(({ icon, badgeClassName, email }) => (
+          <p
+            key={email}
+            className={`flex items-center gap-3 ${text.body.body2.regular} ${color.text.secondary}`}
+          >
+            <span
+              aria-hidden='true'
+              className={`grid size-5 shrink-0 place-items-center rounded-full ${badgeClassName}`}
             >
-              <span
-                className={`grid size-5 shrink-0 place-items-center rounded-full ${badgeClassName}`}
-              >
-                <Icon
-                  size={size}
-                  color={iconColor}
-                  svg={<Glyph focusable={false} />}
-                />
-              </span>
-              {email}
-            </p>
-          ),
-        )}
+              {icon}
+            </span>
+            {email}
+          </p>
+        ))}
       </div>
       <div
         className={`flex flex-col rounded-[1.25rem] px-4 py-2 sm:px-7 ${color.bg.subtle}`}
