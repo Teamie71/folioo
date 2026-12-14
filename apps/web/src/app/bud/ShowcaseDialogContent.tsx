@@ -2,40 +2,61 @@ import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { color, text, vars } from '@bud-design/tokens';
 
+import { IconButton } from '@/components/bud/Button/IconButton';
 import { TextButton } from '@/components/bud/Button/TextButton';
 import {
+  CheckIcon,
   ChevronRightIcon,
   KakaoIcon,
-  ProfileDefaultAccountIcon,
-  ProfileEditNameIcon,
-  ProfileKakaoAccountIcon,
-  ProfileNaverAccountIcon,
-  ProfileSaveNameIcon,
+  NaverIcon,
+  DefaultProfileIcon,
+  EditIcon,
 } from '@/components/bud/Icons';
+import { Toggle } from '@/components/bud/Select/Toggle';
+import { Icon } from '@/components/ui/icon';
 
 type ProfileVariant = 'view' | 'editing' | 'kakao' | 'naver';
+
+const accountIcons = {
+  default: {
+    Glyph: DefaultProfileIcon,
+    size: 20,
+    color: vars.color.bg.unactive,
+    background: '',
+  },
+  kakao: {
+    Glyph: KakaoIcon,
+    size: 12,
+    color: vars.color.icon.strong,
+    background: color.social.kakao,
+  },
+  naver: {
+    Glyph: NaverIcon,
+    size: 10,
+    color: vars.color.icon.inverse,
+    background: color.social.naver,
+  },
+};
 
 const profiles = {
   view: {
     name: '일이삼사오육칠팔구십일이삼사오육칠팔구십일이삼사오',
     accounts: [
-      { Icon: ProfileKakaoAccountIcon, email: 'abcfolioo@daum.net' },
-      { Icon: ProfileNaverAccountIcon, email: 'abcfolioo@naver.com' },
+      { ...accountIcons.kakao, email: 'abcfolioo@daum.net' },
+      { ...accountIcons.naver, email: 'abcfolioo@naver.com' },
     ],
   },
   editing: {
     name: '이름이름이름',
-    accounts: [
-      { Icon: ProfileDefaultAccountIcon, email: 'abcfolioo@gmail.com' },
-    ],
+    accounts: [{ ...accountIcons.default, email: 'abcfolioo@gmail.com' }],
   },
   kakao: {
     name: '이름이름이름',
-    accounts: [{ Icon: ProfileKakaoAccountIcon, email: 'abcfolioo@gmail.com' }],
+    accounts: [{ ...accountIcons.kakao, email: 'abcfolioo@gmail.com' }],
   },
   naver: {
     name: '이름이름이름',
-    accounts: [{ Icon: ProfileNaverAccountIcon, email: 'abcfolioo@naver.com' }],
+    accounts: [{ ...accountIcons.naver, email: 'abcfolioo@naver.com' }],
   },
 };
 
@@ -52,10 +73,11 @@ export function ProfileExampleContent({
 }) {
   const profile = profiles[variant];
   const [name, setName] = useState(profile.name);
+  const [draftName, setDraftName] = useState(profile.name);
   const [isEditing, setIsEditing] = useState(variant === 'editing');
-  const [consented, setConsented] = useState(false);
   const nextFocus = useRef<'edit-button' | 'name-input' | null>(null);
-  const nameInput = useRef<HTMLInputElement>(null);
+  const trimmedName = draftName.trim();
+  const canSaveName = trimmedName.length > 0;
 
   return (
     <div className='flex flex-col gap-6'>
@@ -64,9 +86,8 @@ export function ProfileExampleContent({
           className='flex min-w-0 items-center gap-3'
           onSubmit={(event) => {
             event.preventDefault();
-            const nextName = nameInput.current?.value.trim();
-            if (!nextName) return;
-            setName(nextName);
+            if (!canSaveName) return;
+            setName(trimmedName);
             nextFocus.current = 'edit-button';
             setIsEditing(false);
           }}
@@ -75,25 +96,34 @@ export function ProfileExampleContent({
             <>
               <input
                 ref={(input) => {
-                  nameInput.current = input;
                   if (input && nextFocus.current === 'name-input') {
                     nextFocus.current = null;
                     input.focus();
                   }
                 }}
                 aria-label='이름'
-                defaultValue={name}
+                value={draftName}
+                onChange={(event) => setDraftName(event.currentTarget.value)}
                 required
                 className={`min-w-0 flex-1 rounded-md border px-3 py-1 ${color.border.button} ${text.body.body2.semibold}`}
               />
-              <button
+              <IconButton
                 key='save-name'
                 type='submit'
                 aria-label='이름 저장'
-                className='grid size-8 shrink-0 place-items-center'
-              >
-                <ProfileSaveNameIcon aria-hidden='true' focusable={false} />
-              </button>
+                disabled={!canSaveName}
+                icon={
+                  <span
+                    className={`grid size-5 place-items-center rounded-full ${canSaveName ? color.bg.primary : color.bg.unactive}`}
+                  >
+                    <Icon
+                      color={vars.color.icon.inverse}
+                      size={14}
+                      svg={<CheckIcon focusable={false} />}
+                    />
+                  </span>
+                }
+              />
             </>
           ) : (
             <>
@@ -102,7 +132,7 @@ export function ProfileExampleContent({
               >
                 {name}
               </p>
-              <button
+              <IconButton
                 key='edit-name'
                 ref={(button) => {
                   if (button && nextFocus.current === 'edit-button') {
@@ -110,32 +140,36 @@ export function ProfileExampleContent({
                     button.focus();
                   }
                 }}
-                type='button'
                 aria-label='이름 수정'
-                className='grid size-8 shrink-0 place-items-center'
+                icon={<EditIcon focusable={false} />}
                 onClick={() => {
                   nextFocus.current = 'name-input';
+                  setDraftName(name);
                   setIsEditing(true);
                 }}
-              >
-                <ProfileEditNameIcon
-                  aria-hidden='true'
-                  focusable={false}
-                  style={{ color: vars.color.icon.default }}
-                />
-              </button>
+              />
             </>
           )}
         </form>
-        {profile.accounts.map(({ Icon, email }) => (
-          <p
-            key={email}
-            className={`flex items-center gap-3 ${text.body.body2.regular} ${color.text.secondary}`}
-          >
-            <Icon aria-hidden='true' focusable={false} className='shrink-0' />
-            {email}
-          </p>
-        ))}
+        {profile.accounts.map(
+          ({ Glyph, color: iconColor, size, background, email }) => (
+            <p
+              key={email}
+              className={`flex items-center gap-3 ${text.body.body2.regular} ${color.text.secondary}`}
+            >
+              <span
+                className={`grid size-5 shrink-0 place-items-center rounded-full ${background}`}
+              >
+                <Icon
+                  size={size}
+                  style={{ color: iconColor }}
+                  svg={<Glyph focusable={false} />}
+                />
+              </span>
+              {email}
+            </p>
+          ),
+        )}
       </div>
       <div
         className={`flex flex-col rounded-[1.25rem] px-4 py-2 sm:px-7 ${color.bg.subtle}`}
@@ -150,22 +184,7 @@ export function ProfileExampleContent({
             <ChevronRightIcon aria-hidden='true' />
           </Link>
         ))}
-        <label className='flex min-h-14 items-center justify-between gap-3'>
-          마케팅 정보 수신 동의
-          <input
-            type='checkbox'
-            role='switch'
-            checked={consented}
-            onChange={(event) => setConsented(event.target.checked)}
-            className='peer sr-only'
-          />
-          <span
-            aria-hidden='true'
-            className={`flex h-7 w-[3.25rem] shrink-0 items-center rounded-full px-1 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 ${consented ? `justify-end ${color.bg.primary}` : color.bg.unactive}`}
-          >
-            <span className={`size-5 rounded-full ${color.bg.default}`} />
-          </span>
-        </label>
+        <Toggle label='마케팅 정보 수신 동의' className='[&>label]:min-h-14' />
         <Link
           href='/withdraw'
           className={`flex min-h-14 items-center justify-between gap-3 border-t ${color.border.divider} ${color.text.error}`}

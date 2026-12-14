@@ -20,6 +20,10 @@ export { ChevronRightIcon } from '@bud-design/icons';
 export { CloseIcon } from '@bud-design/icons';
 /** 포트폴리오 첨삭 메뉴/카드 아이콘 */
 export { CorrectionPortfolioIcon } from '@bud-design/icons';
+/** DefaultProfileIcon 아이콘 */
+export { DefaultProfileIcon } from '@bud-design/icons';
+/** EditIcon 아이콘 */
+export { EditIcon } from '@bud-design/icons';
 /** 오류·경고 상태 표시 아이콘 */
 export { ErrorIcon } from '@bud-design/icons';
 /** 경험 정리 워크스페이스의 나의 경험 목록 열기·닫기 아이콘 */
@@ -50,16 +54,6 @@ export { NumberBadge4Icon } from '@bud-design/icons';
 export { NumberBadge5Icon } from '@bud-design/icons';
 /** 항목 추가(+) 아이콘 */
 export { PlusIcon } from '@bud-design/icons';
-/** 프로필의 기본 계정 표시 */
-export { ProfileDefaultAccountIcon } from '@bud-design/icons';
-/** 프로필 이름 수정 */
-export { ProfileEditNameIcon } from '@bud-design/icons';
-/** 프로필에 연동된 카카오 계정 표시 */
-export { ProfileKakaoAccountIcon } from '@bud-design/icons';
-/** 프로필에 연동된 네이버 계정 표시 */
-export { ProfileNaverAccountIcon } from '@bud-design/icons';
-/** 프로필 이름 수정 저장 */
-export { ProfileSaveNameIcon } from '@bud-design/icons';
 /** 다시 실행 아이콘 */
 export { RedoIcon } from '@bud-design/icons';
 /** 목록의 항목을 제거하는 원형 마이너스 아이콘 */
