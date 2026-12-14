@@ -22,19 +22,19 @@ const accountIcons = {
     Glyph: DefaultProfileIcon,
     size: 20,
     color: vars.color.bg.unactive,
-    background: '',
+    badgeClassName: '',
   },
   kakao: {
     Glyph: KakaoIcon,
     size: 12,
     color: vars.color.icon.strong,
-    background: color.social.kakao,
+    badgeClassName: color.social.kakao,
   },
   naver: {
     Glyph: NaverIcon,
     size: 10,
     color: vars.color.icon.inverse,
-    background: color.social.naver,
+    badgeClassName: color.social.naver,
   },
 };
 
@@ -152,17 +152,17 @@ export function ProfileExampleContent({
           )}
         </form>
         {profile.accounts.map(
-          ({ Glyph, color: iconColor, size, background, email }) => (
+          ({ Glyph, color: iconColor, size, badgeClassName, email }) => (
             <p
               key={email}
               className={`flex items-center gap-3 ${text.body.body2.regular} ${color.text.secondary}`}
             >
               <span
-                className={`grid size-5 shrink-0 place-items-center rounded-full ${background}`}
+                className={`grid size-5 shrink-0 place-items-center rounded-full ${badgeClassName}`}
               >
                 <Icon
                   size={size}
-                  style={{ color: iconColor }}
+                  color={iconColor}
                   svg={<Glyph focusable={false} />}
                 />
               </span>
