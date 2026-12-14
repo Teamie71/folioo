@@ -1,0 +1,13 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Logo">
+<circle id="Ellipse 5" cx="10" cy="10" r="10" fill="#FEE500"/>
+<g id="&#236;&#185;&#180;&#236;&#185;&#180;&#236;&#152;&#164; &#235;&#161;&#156;&#234;&#179;&#160;" clip-path="url(#clip0_0_39)">
+<path id="Path" d="M10 4.4C6.68613 4.4 4 6.47531 4 9.03486C4 10.6267 5.03894 12.03 6.62103 12.8646L5.95536 15.2963C5.89655 15.5112 6.14228 15.6825 6.33099 15.558L9.24892 13.6321C9.49516 13.6559 9.74541 13.6698 10 13.6698C13.3137 13.6698 16 11.5945 16 9.03486C16 6.47531 13.3137 4.4 10 4.4" fill-rule="evenodd" clip-rule="evenodd" fill="black"/>
+</g>
+</g>
+<defs>
+<clipPath id="clip0_0_39">
+<rect width="12" height="12" fill="white" transform="translate(4 4)"/>
+</clipPath>
+</defs>
+</svg>

@@ -32,6 +32,16 @@ export { MainLogoSymbolIcon } from '@bud-design/icons';
 export { NaverIcon } from '@bud-design/icons';
 /** 항목 추가(+) 아이콘 */
 export { PlusIcon } from '@bud-design/icons';
+/** 프로필의 기본 계정 표시 */
+export { ProfileDefaultAccountIcon } from '@bud-design/icons';
+/** 프로필 이름 수정 */
+export { ProfileEditNameIcon } from '@bud-design/icons';
+/** 프로필에 연동된 카카오 계정 표시 */
+export { ProfileKakaoAccountIcon } from '@bud-design/icons';
+/** 프로필에 연동된 네이버 계정 표시 */
+export { ProfileNaverAccountIcon } from '@bud-design/icons';
+/** 프로필 이름 수정 저장 */
+export { ProfileSaveNameIcon } from '@bud-design/icons';
 /** 다시 실행 아이콘 */
 export { RedoIcon } from '@bud-design/icons';
 /** 에이전트 작업을 이전 상태로 되돌리는 원형 화살표 아이콘 */
