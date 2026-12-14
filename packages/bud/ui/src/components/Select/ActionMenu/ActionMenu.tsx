@@ -75,6 +75,37 @@ type Position = {
 };
 const NO_FOCUS: { focus: Focus } = { focus: 'none' };
 
+function focusInPanel(panel: HTMLDivElement | null, target: HTMLElement | null | undefined) {
+  if (!panel || !target) return;
+  target.focus({ preventScroll: true });
+  if (target === panel) return;
+
+  const top = target.offsetTop;
+  const bottom = top + target.offsetHeight;
+  if (top < panel.scrollTop) panel.scrollTop = top;
+  else if (bottom > panel.scrollTop + panel.clientHeight) {
+    panel.scrollTop = bottom - panel.clientHeight;
+  }
+}
+
+function animationTimeMs(value: string) {
+  return (Number.parseFloat(value) || 0) * (value.endsWith('ms') ? 1 : 1000);
+}
+
+function exitFallbackTime(surface: HTMLElement) {
+  const { animationName, animationDuration, animationDelay } = getComputedStyle(surface);
+  const durations = animationDuration.split(',').map((value) => animationTimeMs(value.trim()));
+  const delays = animationDelay.split(',').map((value) => animationTimeMs(value.trim()));
+  const endTimes = animationName
+    .split(',')
+    .map((name, i) =>
+      name.trim() === 'none' ? 0 : durations[i % durations.length]! + delays[i % delays.length]!,
+    );
+
+  // animationend가 먼저 처리될 여유를 두고, 애니메이션이 취소된 경우에만 타이머로 정리한다.
+  return Math.max(motion.EXIT_FALLBACK, Math.max(...endTimes) + 50);
+}
+
 /** 트리거(또는 부모 행) 옆에 메뉴를 두고, 넘치면 반대쪽으로 뒤집은 뒤 화면 안으로 당긴다. */
 function computePosition(
   anchor: DOMRect,
@@ -188,7 +219,9 @@ function MenuSurface({
 }: SurfaceProps) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const pointerType = useRef('');
   const [position, setPosition] = useState<Position>();
   const [pendingFocus, setPendingFocus] = useState<Focus | number>(focusRequest.focus);
   /**
@@ -207,17 +240,19 @@ function MenuSurface({
       setSub((current) => (current && !current.closing ? { ...current, closing: true } : current));
   };
 
-  // 닫힘 모션이 어떤 이유로 끝나지 않아도 하위 메뉴를 치운다.
+  const removeClosedSub = useCallback(() => {
+    setSub((current) => (current?.closing ? null : current));
+  }, []);
+
   useEffect(() => {
-    if (!sub?.closing) return;
-    const timer = window.setTimeout(
-      () => setSub((current) => (current?.closing ? null : current)),
-      motion.EXIT_FALLBACK,
-    );
+    const surface = surfaceRef.current;
+    if (!closing || !surface || !onExited) return;
+    const timer = window.setTimeout(onExited, exitFallbackTime(surface));
     return () => window.clearTimeout(timer);
-  }, [sub]);
+  }, [closing, onExited]);
   /** inline으로 들어간 하위 메뉴 경로. */
   const [path, setPath] = useState<readonly string[]>([]);
+  const canGoBack = submenuMode === 'inline' && path.length > 0;
 
   // 같은 하위 메뉴가 열린 채로 키보드 진입을 다시 요청하면 포커스를 다시 잡는다.
   const [lastRequest, setLastRequest] = useState(focusRequest);
@@ -263,17 +298,13 @@ function MenuSurface({
       typeof pendingFocus === 'number'
         ? itemRefs.current[pendingFocus]
         : pendingFocus === 'first'
-          ? itemRefs.current[0]
+          ? (itemRefs.current[0] ?? backRef.current)
           : pendingFocus === 'last'
-            ? itemRefs.current[items.length - 1]
+            ? (itemRefs.current[items.length - 1] ?? backRef.current)
             : panelRef.current;
-    target?.focus({ preventScroll: true });
+    focusInPanel(panelRef.current, target);
     setPendingFocus('none');
   }, [position, pendingFocus, items.length]);
-
-  const focusItem = (index: number) => itemRefs.current[index]?.focus({ preventScroll: true });
-  const activeIndex = () =>
-    itemRefs.current.findIndex((node) => node != null && node === document.activeElement);
 
   const openSubmenu = (index: number, focus: Focus) => {
     const item = items[index];
@@ -307,7 +338,7 @@ function MenuSurface({
     if (!item) return;
     if (item.submenu) {
       if (submenuMode === 'cascade' && openSub?.value === item.value && !viaKeyboard) {
-        setOpenSub(null);
+        if (pointerType.current === 'touch') setOpenSub(null);
         return;
       }
       openSubmenu(index, viaKeyboard ? 'first' : 'none');
@@ -318,33 +349,39 @@ function MenuSurface({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const index = activeIndex();
-    const count = items.length;
+    const rows = itemRefs.current.slice(0, items.length);
+    if (backRef.current) rows.unshift(backRef.current);
+    const active = document.activeElement;
+    const index = rows.findIndex((node) => node != null && node === active);
+    const count = rows.length;
+    const focusRow = (row: number) => focusInPanel(panelRef.current, rows[row]);
     switch (event.key) {
       case 'ArrowDown':
         event.preventDefault();
-        focusItem(index < 0 ? 0 : (index + 1) % count);
+        focusRow(index < 0 ? 0 : (index + 1) % count);
         return;
       case 'ArrowUp':
         event.preventDefault();
-        focusItem(index < 0 ? count - 1 : (index - 1 + count) % count);
+        focusRow(index < 0 ? count - 1 : (index - 1 + count) % count);
         return;
       case 'Home':
         event.preventDefault();
-        focusItem(0);
+        focusRow(0);
         return;
       case 'End':
         event.preventDefault();
-        focusItem(count - 1);
+        focusRow(count - 1);
         return;
-      case 'ArrowRight':
-        if (index >= 0 && items[index]?.submenu) {
+      case 'ArrowRight': {
+        const itemIndex = itemRefs.current.findIndex((node) => node != null && node === active);
+        if (items[itemIndex]?.submenu) {
           event.preventDefault();
-          openSubmenu(index, 'first');
+          openSubmenu(itemIndex, 'first');
         }
         return;
+      }
       case 'ArrowLeft':
-        if (submenuMode === 'inline' && path.length > 0) {
+        if (canGoBack) {
           event.preventDefault();
           backInline();
         } else if (onBack) {
@@ -354,12 +391,12 @@ function MenuSurface({
         return;
       case 'Escape':
         event.preventDefault();
-        if (submenuMode === 'inline' && path.length > 0) backInline();
+        if (canGoBack) backInline();
         else if (onBack) onBack();
         else onCloseAll(true);
         return;
       case 'Tab':
-        event.preventDefault();
+        // 트리거를 기준으로 브라우저의 기본 Tab · Shift+Tab 순서를 이어 간다.
         onCloseAll(true);
     }
   };
@@ -413,6 +450,19 @@ function MenuSurface({
             if (!openSub) panelRef.current?.focus({ preventScroll: true });
           }}
         >
+          {canGoBack && (
+            <button
+              ref={backRef}
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              className={cx(styles.item, motion.item)}
+              {...pressEvents<HTMLButtonElement>({})}
+              onClick={backInline}
+            >
+              돌아가기
+            </button>
+          )}
           {items.map((item, index) => {
             const hasSub = item.submenu != null;
             const expanded =
@@ -430,7 +480,11 @@ function MenuSurface({
                 aria-haspopup={hasSub ? 'menu' : undefined}
                 aria-expanded={expanded}
                 aria-controls={expanded ? subId : undefined}
-                {...pressEvents<HTMLButtonElement>({})}
+                {...pressEvents<HTMLButtonElement>({
+                  onPointerDown: (event) => {
+                    pointerType.current = event.pointerType;
+                  },
+                })}
                 onPointerMove={(event) => {
                   if (event.pointerType === 'touch') return;
                   if (document.activeElement !== event.currentTarget)
@@ -466,10 +520,10 @@ function MenuSurface({
           onCloseAll={onCloseAll}
           onBack={() => {
             setOpenSub(null);
-            focusItem(subIndex);
+            focusInPanel(panelRef.current, itemRefs.current[subIndex]);
           }}
           closing={closing || sub.closing}
-          onExited={() => setSub((current) => (current?.closing ? null : current))}
+          onExited={removeClosedSub}
         />
       )}
     </>
@@ -538,13 +592,7 @@ export function ActionMenu({
     return () => document.removeEventListener('pointerdown', onPointerDown);
   });
 
-  // 닫힘 모션이 어떤 이유로 끝나지 않아도 메뉴를 치운다.
-  useEffect(() => {
-    if (isOpen || !present) return;
-    const timer = window.setTimeout(() => setPresent(false), motion.EXIT_FALLBACK);
-    return () => window.clearTimeout(timer);
-  }, [isOpen, present]);
-
+  const removeRoot = useCallback(() => setPresent(false), []);
   const anchor = useCallback(() => triggerRef.current, []);
 
   const triggerProps: ActionMenuTriggerProps = {
@@ -576,14 +624,12 @@ export function ActionMenu({
       ref={rootRef}
       className={cx(styles.root, className)}
       style={style}
-      onBlur={() => {
-        if (!isOpen) return;
-        // 포커스가 메뉴 밖의 다른 요소로 옮겨 가면 닫는다. 행이 바뀌며 사라진 경우(body)와 창 전환은 그대로 둔다.
-        window.setTimeout(() => {
-          const active = document.activeElement;
-          if (active && active !== document.body && !rootRef.current?.contains(active))
-            setOpen(false);
-        });
+      onBlur={(event) => {
+        const next = event.relatedTarget;
+        // 실제로 메뉴 밖의 요소로 이동했을 때 닫는다. 목록 교체와 창 전환은 포커스 대상이 없다.
+        if (isOpen && next && next !== document.body && !event.currentTarget.contains(next)) {
+          setOpen(false);
+        }
       }}
     >
       {trigger(triggerProps)}
@@ -603,7 +649,7 @@ export function ActionMenu({
           focusRequest={focusRequest}
           onCloseAll={closeAll}
           closing={!isOpen}
-          onExited={() => setPresent(false)}
+          onExited={removeRoot}
         />
       )}
     </div>

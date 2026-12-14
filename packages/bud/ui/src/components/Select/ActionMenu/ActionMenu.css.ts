@@ -60,6 +60,7 @@ export const panel = style({
       display: 'flex',
       flexDirection: 'column',
       boxSizing: 'border-box',
+      position: 'relative',
       maxHeight: 'var(--bud-action-menu-max-height, none)',
       overflowX: 'hidden',
       overflowY: 'auto',
