@@ -20,8 +20,6 @@ export { ChevronRightIcon } from '@bud-design/icons';
 export { CloseIcon } from '@bud-design/icons';
 /** 포트폴리오 첨삭 메뉴/카드 아이콘 */
 export { CorrectionPortfolioIcon } from '@bud-design/icons';
-/** DefaultProfileIcon 아이콘 */
-export { DefaultProfileIcon } from '@bud-design/icons';
 /** EditIcon 아이콘 */
 export { EditIcon } from '@bud-design/icons';
 /** 오류·경고 상태 표시 아이콘 */
@@ -54,6 +52,8 @@ export { NumberBadge4Icon } from '@bud-design/icons';
 export { NumberBadge5Icon } from '@bud-design/icons';
 /** 항목 추가(+) 아이콘 */
 export { PlusIcon } from '@bud-design/icons';
+/** ProfileDefaultIcon 아이콘 */
+export { ProfileDefaultIcon } from '@bud-design/icons';
 /** 다시 실행 아이콘 */
 export { RedoIcon } from '@bud-design/icons';
 /** 목록의 항목을 제거하는 원형 마이너스 아이콘 */

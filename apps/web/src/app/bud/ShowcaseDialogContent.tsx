@@ -9,7 +9,7 @@ import {
   ChevronRightIcon,
   KakaoIcon,
   NaverIcon,
-  DefaultProfileIcon,
+  ProfileDefaultIcon,
   EditIcon,
 } from '@/components/bud/Icons';
 import { Toggle } from '@/components/bud/Select/Toggle';
@@ -19,7 +19,7 @@ type ProfileVariant = 'view' | 'editing' | 'kakao' | 'naver';
 
 const accountIcons = {
   default: {
-    Glyph: DefaultProfileIcon,
+    Glyph: ProfileDefaultIcon,
     size: 20,
     color: vars.color.bg.unactive,
     badgeClassName: '',
