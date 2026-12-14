@@ -130,7 +130,7 @@ function BlockMenuExample({ inline = false }: { inline?: boolean }) {
       title={inline ? '모바일 – 블록 메뉴' : '경험 정리 – 블록 메뉴'}
       meta={
         inline
-          ? '실제 사용. Compact · inline. 아래에 추가를 고르면 같은 패널이 템플릿 목록으로 바뀐다. ← · Escape로 돌아간다.'
+          ? '실제 사용. Compact · inline. 아래에 추가를 고르면 같은 패널이 템플릿 목록으로 바뀐다. 돌아가기 버튼 · ← · Escape로 상위 목록에 복귀한다.'
           : '실제 사용. Compact · cascade. 하위 메뉴에 제목(템플릿 선택)이 붙는다.'
       }
     >
@@ -222,13 +222,17 @@ function ProfileMenuExample() {
             <button
               {...props}
               type='button'
-              className={`inline-flex items-center gap-[0.25rem] py-2 ${
+              className={`inline-flex cursor-pointer items-center gap-[0.25rem] py-2 ${
                 open
                   ? `${text.body.body2.bold} ${color.text.primary}`
                   : `${text.body.body2.regular} ${color.text.default}`
               }`}
             >
-              <ProfileIcon />
+              <Icon
+                svg={<ProfileIcon />}
+                size={20}
+                color={open ? vars.color.icon.primary : vars.color.icon.strong}
+              />
               MY
             </button>
           )}
