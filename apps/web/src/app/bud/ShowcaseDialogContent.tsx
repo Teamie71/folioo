@@ -14,6 +14,8 @@ import {
 import { Toggle } from '@/components/bud/Select/Toggle';
 import { Icon } from '@/components/ui/icon';
 
+import { traitName } from './ShowcaseDialogContent.css';
+
 type ProfileVariant = 'view' | 'editing' | 'kakao' | 'naver';
 
 const accountIcons = {
@@ -235,7 +237,7 @@ export function TypeTraitsContent({
     <dl className='flex flex-col gap-3'>
       {items.map(([name, description]) => (
         <div key={name}>
-          <dt className={text.caption.caption1.semibold}>{name}</dt>
+          <dt className={traitName}>{name}</dt>
           <dd>{description}</dd>
         </div>
       ))}

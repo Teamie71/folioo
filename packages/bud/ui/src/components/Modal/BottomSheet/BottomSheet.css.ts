@@ -195,26 +195,16 @@ export const validity = style([
   { '@layer': { [componentLayer]: { color: vars.color.text.secondary } } },
 ]);
 
-const footer = style({
+export const footer = style({
   '@layer': {
     [componentLayer]: {
       flexShrink: 0,
       paddingInline: vars.spacing.md,
+      paddingBlockStart: vars.spacing.xl,
+      paddingBlockEnd: `calc(${vars.spacing.xl} + env(safe-area-inset-bottom, 0px))`,
     },
   },
 });
-
-export const rewardFooter = style([
-  footer,
-  {
-    '@layer': {
-      [componentLayer]: {
-        paddingBlockStart: vars.spacing.xl,
-        paddingBlockEnd: `calc(${vars.spacing.xl} + env(safe-area-inset-bottom, 0px))`,
-      },
-    },
-  },
-]);
 
 export const rewardAction = style({
   '@layer': {
@@ -273,7 +263,8 @@ export const chatBody = style([
         flex: '1 1 auto',
         flexDirection: 'column',
         gap: vars.spacing.md,
-        padding: vars.spacing.md,
+        paddingBlock: vars.spacing.md,
+        paddingInline: vars.spacing.xl,
       },
     },
   },
@@ -296,17 +287,6 @@ export const userMessage = style([
         borderRadius: vars.radius.md,
         borderEndEndRadius: vars.radius.xs,
         backgroundColor: vars.color.bg.default,
-      },
-    },
-  },
-]);
-
-export const chatFooter = style([
-  footer,
-  {
-    '@layer': {
-      [componentLayer]: {
-        paddingBlockEnd: `calc(${vars.spacing.xs} + env(safe-area-inset-bottom, 0px))`,
       },
     },
   },

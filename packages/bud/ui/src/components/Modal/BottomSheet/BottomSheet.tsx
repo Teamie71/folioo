@@ -256,7 +256,7 @@ function RewardContent({
         </div>
       </div>
 
-      <div className={styles.rewardFooter}>
+      <div className={styles.footer}>
         <Dialog.Close asChild>
           <ActionButton
             size="l"
@@ -289,7 +289,7 @@ function AgentChat({ messages, onSendMessage, onAttach }: ChatSheetProps) {
         ))}
       </div>
 
-      <div className={styles.chatFooter}>
+      <div className={styles.footer}>
         <form
           className={styles.composer}
           onSubmit={(event) => {

@@ -564,7 +564,7 @@ function ActivityPreviewExamples() {
 
   return (
     <div
-      className={`relative isolate grid min-h-[31rem] content-center gap-4 rounded-lg border p-3 sm:min-h-[42rem] sm:p-6 ${color.bg.default} ${color.border.divider}`}
+      className={`relative isolate grid min-h-[31rem] content-center gap-4 rounded-lg border p-3 sm:min-h-[48rem] sm:p-6 ${color.bg.default} ${color.border.divider}`}
     >
       <p className={`${text.caption.caption1.regular} ${color.text.secondary}`}>
         경험 맵 예제 · 이전·다음 버튼이나 좌우 방향키로 활동을 넘겨 보세요.
@@ -582,29 +582,33 @@ function ActivityPreviewExamples() {
           />
         ))}
       </ExampleGrid>
-      <ActivityPreview
-        open={open}
-        onOpenChange={setOpen}
-        title={activity.title}
-        onPrevious={
-          !isSectionExample && activityIndex > 0
-            ? () => setActivityIndex(activityIndex - 1)
-            : undefined
-        }
-        onNext={
-          activityIndex < sectionExampleIndex - 1
-            ? () => setActivityIndex(activityIndex + 1)
-            : undefined
-        }
+      <div
+        className={`absolute inset-0 lg:-start-[calc(var(--showcase-sidebar-width)+var(--showcase-column-gap))] ${open ? 'pointer-events-auto' : 'pointer-events-none'}`}
       >
-        {sections.map(({ title, lines }) => (
-          <ActivityPreviewSection
-            key={title}
-            title={title}
-            items={lines.map((line) => ({ id: line, text: line }))}
-          />
-        ))}
-      </ActivityPreview>
+        <ActivityPreview
+          open={open}
+          onOpenChange={setOpen}
+          title={activity.title}
+          onPrevious={
+            !isSectionExample && activityIndex > 0
+              ? () => setActivityIndex(activityIndex - 1)
+              : undefined
+          }
+          onNext={
+            activityIndex < sectionExampleIndex - 1
+              ? () => setActivityIndex(activityIndex + 1)
+              : undefined
+          }
+        >
+          {sections.map(({ title, lines }) => (
+            <ActivityPreviewSection
+              key={title}
+              title={title}
+              items={lines.map((line) => ({ id: line, text: line }))}
+            />
+          ))}
+        </ActivityPreview>
+      </div>
     </div>
   );
 }

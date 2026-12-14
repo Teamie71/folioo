@@ -52,6 +52,7 @@ export const layouts = styleVariants({
         '@media': {
           [desktop]: {
             padding: vars.spacing['3xl'],
+            borderRadius: '1.75rem',
           },
         },
       },
@@ -64,11 +65,12 @@ export const layouts = styleVariants({
         height: '28.25rem',
         padding: vars.spacing.lg,
         gap: vars.spacing.md,
-        borderRadius: '1.5rem',
+        borderRadius: vars.radius.xl,
         '@media': {
           [desktop]: {
             maxWidth: '43.125rem',
             height: 'auto',
+            borderRadius: vars.radius.lg,
           },
         },
       },
@@ -78,6 +80,7 @@ export const layouts = styleVariants({
     '@layer': {
       [componentLayer]: {
         maxWidth: '40rem',
+        borderRadius: '1.5rem',
         paddingInline: vars.spacing.xl,
         paddingBlock: `min(${vars.spacing['3xl']}, 12dvh)`,
         textAlign: 'center',
