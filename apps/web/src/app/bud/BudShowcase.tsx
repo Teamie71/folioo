@@ -24,10 +24,13 @@ import { ToggleExamples } from './ToggleExamples';
 import { TabsExamples } from './TabsExamples';
 import { AccordionExamples } from './AccordionExamples';
 import { ActionMenuExamples } from './ActionMenuExamples';
+import { InlineNoticeExamples } from './InlineNoticeExamples';
 import { ToastExamples } from './ToastExamples';
 import { TooltipExamples } from './TooltipExamples';
 import { SnackbarExamples } from './SnackbarExamples';
 
+const FIGMA_INLINE_NOTICE =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14888-781';
 const FIGMA_TOAST =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14888-416';
 const FIGMA_TOOLTIP =
@@ -735,6 +738,7 @@ const nav = [
       { id: 'tooltip', label: 'Tooltip' },
       { id: 'toast', label: 'Toast' },
       { id: 'snackbar', label: 'Snackbar' },
+      { id: 'inline-notice', label: 'InlineNotice' },
     ],
   },
   {
@@ -943,6 +947,36 @@ export function BudShowcase() {
 
           <Section id='snackbar-examples' title='로그인 안내'>
             <SnackbarExamples />
+          </Section>
+        </article>
+
+        <article
+          id='inline-notice'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>InlineNotice</h2>
+            <a
+              href={FIGMA_INLINE_NOTICE}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma InlineNotice
+            </a>
+          </div>
+
+          <Section
+            id='inline-notice-examples'
+            title='Callout · Text Error · 폼 오류'
+            description='Callout·Info(모바일 PC 전용 안내 · 흰 면/연보라 면), Text·Error(16px PDF 오류 · 14px 폼 오류), 선택 아이콘·TextButton 액션을 지원한다.'
+          >
+            <InlineNoticeExamples />
           </Section>
         </article>
 
