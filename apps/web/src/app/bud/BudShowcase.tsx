@@ -27,6 +27,7 @@ import { ActionMenuExamples } from './ActionMenuExamples';
 import { InlineNoticeExamples } from './InlineNoticeExamples';
 import { BannerExamples } from './BannerExamples';
 import { SkeletonExamples } from './SkeletonExamples';
+import { StatusIndicatorExamples } from './StatusIndicatorExamples';
 import { ToastExamples } from './ToastExamples';
 import { TooltipExamples } from './TooltipExamples';
 import { SnackbarExamples } from './SnackbarExamples';
@@ -35,6 +36,8 @@ const FIGMA_BANNER =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14889-248';
 const FIGMA_SKELETON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14890-375';
+const FIGMA_STATUS_INDICATOR =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14890-520';
 const FIGMA_INLINE_NOTICE =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14888-781';
 const FIGMA_TOAST =
@@ -747,6 +750,7 @@ const nav = [
       { id: 'inline-notice', label: 'InlineNotice' },
       { id: 'banner', label: 'Banner' },
       { id: 'skeleton', label: 'Skeleton' },
+      { id: 'status-indicator', label: 'StatusIndicator' },
     ],
   },
   {
@@ -1045,6 +1049,36 @@ export function BudShowcase() {
             description='Text는 들어올 글자의 줄 높이를 유지하고, Block은 제목 줄 · 말풍선 자리에 쓴다. 간격과 로딩 안내는 각 화면이 맡는다.'
           >
             <SkeletonExamples />
+          </Section>
+        </article>
+
+        <article
+          id='status-indicator'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>StatusIndicator</h2>
+            <a
+              href={FIGMA_STATUS_INDICATOR}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma StatusIndicator
+            </a>
+          </div>
+
+          <Section
+            id='status-indicator-examples'
+            title='실제 사용 조합'
+            description='활동 행의 작업 상태를 제목 옆에 작게 표시한다. 상태가 없는 행에는 넣지 않고, 라벨을 숨겨도 행 이름에 상태가 이어진다.'
+          >
+            <StatusIndicatorExamples />
           </Section>
         </article>
 
