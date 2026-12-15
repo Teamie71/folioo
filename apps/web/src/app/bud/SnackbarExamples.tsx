@@ -40,6 +40,7 @@ function Example({ layout }: { layout: SnackbarLayout }) {
               layout='mobile'
               message={mobileMessage}
               action={action}
+              attention
               onDismiss={onDismiss}
             />
           ) : (
@@ -47,6 +48,7 @@ function Example({ layout }: { layout: SnackbarLayout }) {
               message={message}
               description={description}
               action={action}
+              attention
               onDismiss={onDismiss}
             />
           )
