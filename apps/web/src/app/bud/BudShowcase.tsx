@@ -25,10 +25,13 @@ import { TabsExamples } from './TabsExamples';
 import { AccordionExamples } from './AccordionExamples';
 import { ActionMenuExamples } from './ActionMenuExamples';
 import { InlineNoticeExamples } from './InlineNoticeExamples';
+import { BannerExamples } from './BannerExamples';
 import { ToastExamples } from './ToastExamples';
 import { TooltipExamples } from './TooltipExamples';
 import { SnackbarExamples } from './SnackbarExamples';
 
+const FIGMA_BANNER =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14889-248';
 const FIGMA_INLINE_NOTICE =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14888-781';
 const FIGMA_TOAST =
@@ -739,6 +742,7 @@ const nav = [
       { id: 'toast', label: 'Toast' },
       { id: 'snackbar', label: 'Snackbar' },
       { id: 'inline-notice', label: 'InlineNotice' },
+      { id: 'banner', label: 'Banner' },
     ],
   },
   {
@@ -977,6 +981,36 @@ export function BudShowcase() {
             description='Callout·Info(모바일 PC 전용 안내 · 흰 면/연보라 면), Text·Error(16px PDF 오류 · 14px 폼 오류), 선택 아이콘·TextButton 액션을 지원한다.'
           >
             <InlineNoticeExamples />
+          </Section>
+        </article>
+
+        <article
+          id='banner'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>Banner</h2>
+            <a
+              href={FIGMA_BANNER}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Banner
+            </a>
+          </div>
+
+          <Section
+            id='banner-examples'
+            title='OBT 피드백 공지'
+            description='PC는 오른쪽 액션(TextButton)과 닫기, 모바일은 Tag · 메시지 전체가 링크다. 배경은 OBT 그라데이션, 강조 문구는 <strong>으로 굵게(PC bold · 모바일 semibold) 표시한다.'
+          >
+            <BannerExamples />
           </Section>
         </article>
 
