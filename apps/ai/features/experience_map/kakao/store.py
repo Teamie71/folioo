@@ -1,4 +1,16 @@
-"""카톡 턴 접수·실행 상태 저장소 (`ai_kakao_turn`)
+"""프로그램 설명: 카카오 턴 상태·실행권 저장소
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 사용량 복구 전용 조건·갱신 제거, 과거 DB 기록 호환 유지 |
+
+카톡 턴 접수·실행 상태 저장소 (`ai_kakao_turn`)
 
 모든 상태 전이는 **조건부 UPDATE 하나**로 처리한다. 접수 중복, worker 실행권, 콜백
 전송 소유권 모두 DB가 경합을 가린다 — 프로세스 메모리에는 상태를 두지 않는다.
@@ -39,6 +51,7 @@ class TurnRow:
     state: str
     delivery_status: str
     usage_reported: bool
+    """기존 DB 기록 호환용 값. 실행·복구 판단이나 갱신에 사용하지 않는다."""
     complete_notified: bool
     callback_url: str | None = None
     outcome: str | None = None
@@ -169,8 +182,7 @@ class KakaoTurnStore:
                    worker_lease_expires_at = now() + make_interval(secs => $3),
                    updated_at = now()
              WHERE request_id = $1
-               AND (state IN ('ACCEPTED', 'RUNNING', 'COMMIT_UNKNOWN') OR complete_notified = false
-                    OR (outcome IN ('FAILED', 'EXPIRED') AND usage_reported = false))
+               AND (state IN ('ACCEPTED', 'RUNNING', 'COMMIT_UNKNOWN') OR complete_notified = false)
                AND (worker_lease_expires_at IS NULL OR worker_lease_expires_at < now())
          RETURNING {TURN_COLUMNS}
             """,
@@ -239,13 +251,13 @@ class KakaoTurnStore:
     ) -> bool:
         """확인된 커밋 결과로 COMMIT_UNKNOWN 을 확정한다.
 
-        한도 정리와 완료 통지를 확정 결과 기준으로 다시 하도록 플래그를 되돌린다.
+        완료 통지를 확정 결과 기준으로 다시 하도록 플래그를 되돌린다.
         콜백은 이미 한 번 소비됐으므로 다시 보내지 않는다.
         """
         result = await self._pool.execute(
             """
             UPDATE ai_kakao_turn
-               SET outcome = $3, state = $3, usage_reported = false,
+               SET outcome = $3, state = $3,
                    complete_notified = false, updated_at = now()
              WHERE request_id = $1 AND worker_token = $2 AND state = 'COMMIT_UNKNOWN'
             """,
@@ -303,13 +315,6 @@ class KakaoTurnStore:
             state,
         )
 
-    async def mark_usage_reported(self, request_id: str) -> None:
-        await self._pool.execute(
-            "UPDATE ai_kakao_turn SET usage_reported = true, updated_at = now() "
-            "WHERE request_id = $1",
-            uuid.UUID(request_id),
-        )
-
     async def mark_complete_notified(self, request_id: str) -> None:
         await self._pool.execute(
             "UPDATE ai_kakao_turn SET complete_notified = true, updated_at = now() "
@@ -320,14 +325,13 @@ class KakaoTurnStore:
     async def list_recoverable(self, limit: int = 20) -> list[str]:
         """이어받아야 할 턴의 request_id.
 
-        worker 실행권이 없거나 만료된 미종결 턴, 종결됐지만 완료 통지나 실패 한도 복구가
-        남은 턴이다 (두 호출 모두 성공할 때까지 재시도한다). COMMIT_UNKNOWN 도 결과 확인을 위해 포함한다.
+        worker 실행권이 없거나 만료된 미종결 턴과, 완료 통지가 남은 턴이다.
+        COMMIT_UNKNOWN 도 결과 확인을 위해 포함한다. 과거 사용량 보고 플래그는 검사하지 않는다.
         """
         records = await self._pool.fetch(
             """
             SELECT request_id FROM ai_kakao_turn
-             WHERE (state IN ('ACCEPTED', 'RUNNING', 'COMMIT_UNKNOWN') OR complete_notified = false
-                    OR (outcome IN ('FAILED', 'EXPIRED') AND usage_reported = false))
+             WHERE (state IN ('ACCEPTED', 'RUNNING', 'COMMIT_UNKNOWN') OR complete_notified = false)
                AND (worker_lease_expires_at IS NULL OR worker_lease_expires_at < now())
              ORDER BY updated_at
              LIMIT $1

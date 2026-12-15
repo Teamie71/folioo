@@ -1,4 +1,17 @@
-"""경험정리 오류 매핑 테스트"""
+"""프로그램 설명: 유지한 경험정리 오류 응답·커밋 오류 변환 검증
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 옛 엔진·업로드 전용 미사용 오류 테스트 제거 |
+
+경험정리 오류 매핑 테스트
+"""
 
 import pytest
 
@@ -19,8 +32,6 @@ from features.experience_map import errors
         (errors.IdempotencyKeyReusedError, 409, "idempotency_key_reused"),
         (errors.RetryNotAllowedError, 409, "retry_not_allowed"),
         (errors.RetryExpiredError, 410, "retry_expired"),
-        (errors.FileTooLargeError, 413, "file_too_large"),
-        (errors.UnsupportedFileTypeError, 415, "unsupported_file_type"),
         (errors.InvalidRequestError, 422, "invalid_request"),
     ],
 )
@@ -47,11 +58,7 @@ def test_error_response_matches_spec_example():
 @pytest.mark.parametrize(
     "exc_class,sse_code,retryable",
     [
-        (errors.ValidationFailedError, "validation_failed", True),
         (errors.CommitConflictError, "commit_conflict", True),
-        (errors.LlmError, "llm_error", True),
-        (errors.NodeTimeoutError, "node_timeout", True),
-        (errors.DbConstraintViolationError, "db_constraint_violation", False),
     ],
 )
 def test_sse_error_mapping(exc_class, sse_code, retryable):
@@ -64,19 +71,16 @@ def test_sse_error_mapping(exc_class, sse_code, retryable):
 
 
 def test_sse_error_matches_spec_example():
-    payload = errors.LlmError("문장 정제에 실패했습니다.", failed_node="refine").to_sse_error()
+    payload = errors.CommitConflictError(
+        "변경 사항을 반영하지 못했습니다.", failed_node="commit"
+    ).to_sse_error()
 
     assert payload.model_dump() == {
-        "code": "llm_error",
-        "failed_node": "refine",
+        "code": "commit_conflict",
+        "failed_node": "commit",
         "retryable": True,
-        "message": "문장 정제에 실패했습니다.",
+        "message": "변경 사항을 반영하지 못했습니다.",
     }
-
-
-def test_db_constraint_violation_is_not_retryable():
-    """재시도해도 같은 결과라 재시도 버튼을 노출하지 않는다."""
-    assert errors.DbConstraintViolationError().retryable is False
 
 
 def test_http_only_errors_are_not_retryable():
@@ -93,4 +97,3 @@ def test_custom_message_overrides_default():
 def test_all_errors_inherit_base():
     """미들웨어가 한 타입으로 잡을 수 있어야 한다."""
     assert issubclass(errors.TicketExpiredError, errors.ExperienceMapError)
-    assert issubclass(errors.LlmError, errors.ExperienceMapError)

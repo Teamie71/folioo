@@ -1,4 +1,16 @@
-"""카카오톡 턴 설정
+"""프로그램 설명: 카카오 콜백·저장소 설정
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 호출처 없는 옛 실행기·복구 루프 설정 제거 |
+
+카카오톡 턴 설정
 
 경험정리 공용 설정(`features/experience_map/config.py`)과 분리해 카톡 전용 값만 읽는다.
 """
@@ -8,20 +20,14 @@ from urllib.parse import urlsplit
 
 DEFAULT_CALLBACK_HOSTS = ("bot-api.kakao.com",)
 
-RUN_BUDGET_SECONDS = 45
-"""`expires_at` 이전에 새 작업을 멈추기 시작하는 여유 (명세 1절: 45초부터 중단·정리)"""
 
 CALLBACK_SEND_TIMEOUT_SECONDS = 4.0
 """콜백 한 번에 기다리는 최대 시간. 기한 안에 끝내야 하므로 짧게 둔다."""
 
-SESSION_WAIT_POLL_SECONDS = 0.5
-"""같은 세션의 다른 턴이 끝나길 기다리며 다시 잡아 보는 간격"""
 
 WORKER_LEASE_SECONDS = 60
 """카톡 worker 실행권. 죽은 worker 의 턴을 복구 루프가 이어받는 기준"""
 
-RECOVERY_INTERVAL_SECONDS = 15
-"""복구 루프 주기"""
 
 RETENTION_HOURS = 48
 """종결된 턴 기록 보존 시간 (명세: 최소 24시간)"""
