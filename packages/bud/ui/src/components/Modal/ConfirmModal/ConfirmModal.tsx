@@ -3,7 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { useRef, useState } from 'react';
 
 import { ActionButton, IconButton } from '../../Button';
-import { description as descriptionStyle, overlay, title as titleStyle } from '../Modal/Modal.css';
+import { description as descriptionStyle, title as titleStyle } from '../Modal/Modal.css';
 import * as styles from './ConfirmModal.css';
 
 export interface ConfirmModalProps {
@@ -67,7 +67,7 @@ export function ConfirmModal({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className={overlay}>
+        <Dialog.Overlay className={styles.overlay}>
           <Dialog.Content
             ref={contentRef}
             className={styles.panel}
@@ -120,7 +120,7 @@ export function ConfirmModal({
                   <ActionButton
                     size="modal"
                     variant="neutralOutline"
-                    className={styles.actionButton}
+                    className={styles.outlineActionButton}
                     disabled={isDismissLocked}
                     onClick={onCancel}
                   >
@@ -130,7 +130,11 @@ export function ConfirmModal({
                 <ActionButton
                   size="modal"
                   variant={confirmButtonColor === 'primary' ? 'primary' : 'neutralOutline'}
-                  className={styles.actionButton}
+                  className={
+                    confirmButtonColor === 'primary'
+                      ? styles.actionButton
+                      : styles.outlineActionButton
+                  }
                   data-pending={isPending || undefined}
                   loading={isPending}
                   onClick={handleConfirm}

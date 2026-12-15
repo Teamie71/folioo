@@ -20,6 +20,8 @@ export { ChevronRightIcon } from '@bud-design/icons';
 export { CloseIcon } from '@bud-design/icons';
 /** 포트폴리오 첨삭 메뉴/카드 아이콘 */
 export { CorrectionPortfolioIcon } from '@bud-design/icons';
+/** EditIcon 아이콘 */
+export { EditIcon } from '@bud-design/icons';
 /** 오류·경고 상태 표시 아이콘 */
 export { ErrorIcon } from '@bud-design/icons';
 /** 경험 정리 워크스페이스의 나의 경험 목록 열기·닫기 아이콘 */

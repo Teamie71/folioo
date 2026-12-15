@@ -9,6 +9,7 @@ export { ChevronLeftIcon } from './icons/ChevronLeftIcon';
 export { ChevronRightIcon } from './icons/ChevronRightIcon';
 export { CloseIcon } from './icons/CloseIcon';
 export { CorrectionPortfolioIcon } from './icons/CorrectionPortfolioIcon';
+export { EditIcon } from './icons/EditIcon';
 export { ErrorIcon } from './icons/ErrorIcon';
 export { ExperienceListIcon } from './icons/ExperienceListIcon';
 export { KakaoIcon } from './icons/KakaoIcon';

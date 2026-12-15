@@ -1,19 +1,31 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { color, text } from '@bud-design/tokens';
 
 import { ActionButton } from '@/components/bud/Button/ActionButton';
-import { KakaoIcon, RewardCheckIcon } from '@/components/bud/Icons';
+import { RewardCheckIcon } from '@/components/bud/Icons';
 import {
   ActivityPreview,
   ActivityPreviewSection,
 } from '@/components/bud/Modal/ActivityPreview';
 import {
   BottomSheet,
+  type BottomSheetHeight,
   type BottomSheetMessage,
 } from '@/components/bud/Modal/BottomSheet';
 import { ConfirmModal } from '@/components/bud/Modal/ConfirmModal';
-import { Dialog, type DialogProps } from '@/components/bud/Modal/Dialog';
+import { Dialog } from '@/components/bud/Modal/Dialog';
 import { Modal } from '@/components/bud/Modal/Modal';
+
+import {
+  activitySections,
+  confirmGroups,
+  modalGroups,
+} from './modalExampleData';
+import {
+  KakaoConnectActions,
+  ProfileExampleContent,
+  TypeTraitsContent,
+} from './ShowcaseDialogContent';
 
 type OpenProps = {
   open: boolean;
@@ -25,37 +37,29 @@ type StateInfo = {
   description: string;
 };
 
-function StateTable({
+function ExampleGrid({
   label,
+  heading,
   children,
 }: {
   label: string;
+  heading?: string;
   children: ReactNode;
 }) {
   return (
-    <div
-      className={`rounded-lg border ${color.bg.default} ${color.border.divider}`}
-    >
-      <table aria-label={label} className='w-full border-collapse text-left'>
-        <thead>
-          <tr
-            className={`border-b ${color.border.divider} ${text.caption.caption1.semibold} ${color.text.secondary}`}
-          >
-            <th scope='col' className='px-3 py-2 sm:px-4'>
-              상태
-            </th>
-            <th scope='col' className='px-3 py-2 text-right sm:px-4'>
-              동작
-            </th>
-          </tr>
-        </thead>
-        <tbody>{children}</tbody>
-      </table>
-    </div>
+    <section aria-label={label} className='flex flex-col gap-3'>
+      {heading && <h4 className={text.body.body2.semibold}>{heading}</h4>}
+      <ul
+        role='list'
+        className='grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-3'
+      >
+        {children}
+      </ul>
+    </section>
   );
 }
 
-function StateRow({
+function ExampleCard({
   title,
   description,
   onOpen,
@@ -65,28 +69,28 @@ function StateRow({
   children?: ReactNode;
 }) {
   return (
-    <tr className={`border-b last:border-b-0 ${color.border.divider}`}>
-      <th scope='row' className='px-3 py-3 sm:px-4'>
-        <span className={`block ${text.body.body2.semibold}`}>{title}</span>
-        <span
-          className={`mt-1 block ${text.caption.caption1.regular} ${color.text.secondary}`}
+    <li
+      className={`flex min-w-0 flex-col justify-between gap-4 rounded-xl border p-4 ${color.bg.default} ${color.border.divider}`}
+    >
+      <div className='flex flex-col gap-1'>
+        <p className={text.body.body2.semibold}>{title}</p>
+        <p
+          className={`wrap-anywhere ${text.caption.caption1.regular} ${color.text.secondary}`}
         >
           {description}
-        </span>
-      </th>
-      <td className='px-3 py-3 text-right sm:px-4'>
-        <ActionButton
-          size='s'
-          variant='brandOutline'
-          className='whitespace-nowrap'
-          aria-label={`${title} 열기`}
-          onClick={onOpen}
-        >
-          열기
-        </ActionButton>
-        {children}
-      </td>
-    </tr>
+        </p>
+      </div>
+      <ActionButton
+        size='s'
+        variant='brandOutline'
+        className='self-end whitespace-nowrap'
+        aria-label={`${title} 열기`}
+        onClick={onOpen}
+      >
+        열기
+      </ActionButton>
+      {children}
+    </li>
   );
 }
 
@@ -98,47 +102,52 @@ function ModalExample({
   const [open, setOpen] = useState(false);
 
   return (
-    <StateRow
+    <ExampleCard
       title={title}
       description={description}
       onOpen={() => setOpen(true)}
     >
       {children({ open, onOpenChange: setOpen })}
-    </StateRow>
+    </ExampleCard>
   );
 }
 
 const waitForExample = () =>
   new Promise<void>((resolve) => window.setTimeout(resolve, 1600));
 
+function DevicePreviewNote() {
+  return (
+    <p className={`${text.caption.caption1.regular} ${color.text.secondary}`}>
+      모달 크기와 배치는 브라우저 너비에 따라 바뀝니다. 모바일 규격은 768px
+      미만에서 확인할 수 있어요.
+    </p>
+  );
+}
+
 function ModalExamples() {
   return (
-    <StateTable label='Modal 상태'>
-      <ModalExample
-        title='제목만'
-        description='PC에서는 X로 닫고, 모바일에서는 배경을 탭해 닫아요.'
-      >
-        {(props) => <Modal {...props} title='활동을 저장했어요.' />}
-      </ModalExample>
-      <ModalExample
-        title='설명 포함'
-        description='제목 아래에 보조 설명을 표시해요.'
-      >
-        {(props) => (
-          <Modal
-            {...props}
-            title={'활동을 저장했어요.\n이어서 내용을 정리해 보세요.'}
-            showDescription
-            description='저장한 활동은 경험 정리에서 다시 확인할 수 있어요.'
-          />
-        )}
-      </ModalExample>
-      <ModalExample title='자동 닫기' description='열린 뒤 1초 후 닫혀요.'>
-        {(props) => (
-          <Modal {...props} title='링크를 복사했어요.' dismiss='auto' />
-        )}
-      </ModalExample>
-    </StateTable>
+    <div className='flex flex-col gap-6'>
+      <DevicePreviewNote />
+      {modalGroups.map(({ title, examples }) => (
+        <ExampleGrid key={title} label={`Modal · ${title}`} heading={title}>
+          {examples.map(([label, modal]) => (
+            <ModalExample
+              key={label}
+              title={label}
+              description={modal.title.replaceAll('\n', ' ')}
+            >
+              {(props) => (
+                <Modal
+                  {...props}
+                  {...modal}
+                  showDescription={Boolean(modal.description)}
+                />
+              )}
+            </ModalExample>
+          ))}
+        </ExampleGrid>
+      ))}
+    </div>
   );
 }
 
@@ -171,42 +180,56 @@ function RetryConfirmModal({ open, onOpenChange }: OpenProps) {
 
 function ConfirmModalExamples() {
   return (
-    <StateTable label='ConfirmModal 상태'>
-      <ModalExample
-        title='기본 확인'
-        description='취소하거나 확인해 닫을 수 있어요.'
-      >
-        {(props) => (
-          <ConfirmModal
-            {...props}
-            title='이 활동을 삭제할까요?'
-            confirmLabel='삭제'
-            confirmButtonColor='default'
-            onConfirm={() => true}
-          />
-        )}
-      </ModalExample>
-      <ModalExample
-        title='처리 중 잠금'
-        description='저장을 누르면 처리 중에 확인, 취소, X가 잠겨요.'
-      >
-        {(props) => (
-          <ConfirmModal
-            {...props}
-            title='변경사항을 저장할까요?'
-            confirmLabel='저장'
-            lockWhilePending
-            onConfirm={waitForExample}
-          />
-        )}
-      </ModalExample>
-      <ModalExample
-        title='실패 후 재시도'
-        description='첫 시도에서 오류가 표시되고, 다시 시도하면 닫혀요.'
-      >
-        {(props) => <RetryConfirmModal {...props} />}
-      </ModalExample>
-    </StateTable>
+    <div className='flex flex-col gap-6'>
+      <DevicePreviewNote />
+      {confirmGroups.map(({ title, examples }) => (
+        <ExampleGrid
+          key={title}
+          label={`ConfirmModal · ${title}`}
+          heading={title}
+        >
+          {examples.map(([label, confirm]) => (
+            <ModalExample
+              key={label}
+              title={label}
+              description={confirm.title.replaceAll('\n', ' ')}
+            >
+              {(props) => (
+                <ConfirmModal
+                  {...props}
+                  {...confirm}
+                  showDescription={Boolean(confirm.description)}
+                  confirmButtonColor={confirm.confirmButtonColor ?? 'default'}
+                  onConfirm={() => true}
+                />
+              )}
+            </ModalExample>
+          ))}
+        </ExampleGrid>
+      ))}
+      <ExampleGrid label='ConfirmModal · 비동기 동작' heading='비동기 동작'>
+        <ModalExample
+          title='처리 중 잠금'
+          description='저장을 누르면 처리 중에 확인, 취소, X가 잠겨요.'
+        >
+          {(props) => (
+            <ConfirmModal
+              {...props}
+              title='변경사항을 저장할까요?'
+              confirmLabel='저장'
+              lockWhilePending
+              onConfirm={waitForExample}
+            />
+          )}
+        </ModalExample>
+        <ModalExample
+          title='실패 후 재시도'
+          description='첫 시도에서 오류가 표시되고, 다시 시도하면 닫혀요.'
+        >
+          {(props) => <RetryConfirmModal {...props} />}
+        </ModalExample>
+      </ExampleGrid>
+    </div>
   );
 }
 
@@ -223,209 +246,333 @@ const profileNotes = [
   '다음 프로젝트에 적용할 점을 정리해요.',
 ];
 
-const dialogExamples: (StateInfo & {
-  dialog: Omit<DialogProps, keyof OpenProps | 'footer'>;
-})[] = [
+const profileExamples = [
   {
-    title: '내 프로필',
-    description: '프로필 정보와 하단 액션을 표시해요.',
-    dialog: {
-      layout: 'profile',
-      title: '내 프로필',
-      children: <p>직무와 주요 프로젝트 경험을 확인해 보세요.</p>,
-    },
+    variant: 'view',
+    title: '프로필',
+    description: '이름, 연결 계정, 약관 및 수신 동의',
   },
   {
-    title: '유형 특성',
-    description: '추천 직무의 핵심 특징을 목록으로 표시해요.',
-    dialog: {
-      layout: 'type-traits',
-      title: '유형 특성',
-      children: (
-        <ul className='list-disc space-y-2 ps-5'>
-          <li>사용자 문제를 정의하고 우선순위를 정해요.</li>
-          <li>가설을 실험하고 결과를 공유해요.</li>
-          <li>여러 직군과 협업해 제품을 개선해요.</li>
-        </ul>
-      ),
-    },
+    variant: 'editing',
+    title: '이름 수정 상태',
+    description: '입력 필드와 이름 저장 버튼',
   },
   {
-    title: '피드백 접수',
-    description: '피드백을 제출한 뒤 완료 안내를 표시해요.',
-    dialog: {
-      layout: 'feedback-submitted',
-      title: '피드백이 접수되었어요.',
-      description: '보내주신 의견을 소중히 반영할게요.',
-      icon: <RewardCheckIcon className='size-12' />,
-    },
+    variant: 'kakao',
+    title: '카카오 로그인 표시',
+    description: '카카오 로고와 이메일',
   },
   {
-    title: '카카오톡 연동',
-    description: '카카오 채널 연동 안내와 확인 액션을 표시해요.',
-    dialog: {
-      layout: 'kakao-connect',
-      title: '카카오톡 채널을 연동할까요?',
-      description: '카카오톡으로 Folioo의 알림을 받을 수 있어요.',
-      icon: <KakaoIcon className='size-10' />,
-    },
+    variant: 'naver',
+    title: '네이버 로그인 표시',
+    description: '네이버 로고와 이메일',
   },
+] as const;
+
+const kakaoExamples = [
+  { title: '카카오 연동 · 기본 안내', prefix: '' },
+  { title: '카카오 연동 · 계정 연결 필요', prefix: '카카오 계정을 연결해서 ' },
 ];
 
 function DialogExamples() {
   return (
-    <StateTable label='Dialog 상태'>
-      {dialogExamples.map(({ title, description, dialog }) => (
+    <div className='flex flex-col gap-6'>
+      <DevicePreviewNote />
+      <ExampleGrid label='Dialog 상태'>
+        {profileExamples.map(({ variant, title, description }) => (
+          <ModalExample key={variant} title={title} description={description}>
+            {(props) => (
+              <Dialog {...props} layout='profile' title='프로필'>
+                <ProfileExampleContent variant={variant} />
+              </Dialog>
+            )}
+          </ModalExample>
+        ))}
+        {['PC', '모바일'].map((device) => (
+          <ModalExample
+            key={device}
+            title={`전체 유형별 특성 · ${device}`}
+            description='현장형부터 체계형까지 여섯 가지 유형을 표시해요.'
+          >
+            {(props) => (
+              <Dialog {...props} layout='type-traits' title='전체 유형별 특성'>
+                <TypeTraitsContent />
+              </Dialog>
+            )}
+          </ModalExample>
+        ))}
         <ModalExample
-          key={dialog.layout}
-          title={title}
-          description={description}
+          title='유형 항목 · 현장형'
+          description='유형명과 설명으로 구성된 개별 항목이에요.'
+        >
+          {(props) => (
+            <Dialog {...props} layout='type-traits' title='전체 유형별 특성'>
+              <TypeTraitsContent sampleOnly />
+            </Dialog>
+          )}
+        </ModalExample>
+        <ModalExample
+          title='피드백 제출 완료'
+          description='완료 배지와 제출 안내를 표시해요.'
         >
           {(props) => (
             <Dialog
               {...props}
-              {...dialog}
+              layout='feedback-submitted'
+              title='피드백 제출 완료!'
+              icon={<RewardCheckIcon className='size-15' />}
+            >
+              <p>
+                소중한 의견을 남겨주셔서 감사합니다.
+                <br />
+                보내주신 의견을 바탕으로 더 나은 Folioo를 만들어 나가겠습니다.
+              </p>
+              <p className='mt-7'>Folioo가 당신의 커리어를 응원해요!</p>
+            </Dialog>
+          )}
+        </ModalExample>
+        {kakaoExamples.map(({ title, prefix }) => (
+          <ModalExample
+            key={title}
+            title={title}
+            description='카카오톡에서 정리하기와 나중에 하기 버튼을 표시해요.'
+          >
+            {(props) => (
+              <Dialog
+                {...props}
+                layout='kakao-connect'
+                title='카카오톡에서 더 편하게 경험을 정리해 보세요.'
+                footer={
+                  <KakaoConnectActions
+                    onClose={() => props.onOpenChange(false)}
+                  />
+                }
+              >
+                <p>
+                  {prefix}Folioo 채널로 경험 내용을 보내주시면,
+                  <br />
+                  AI 에이전트가 분석하여 정리해 드려요.
+                </p>
+              </Dialog>
+            )}
+          </ModalExample>
+        ))}
+        <ModalExample
+          title='긴 프로필'
+          description='일반 높이에서는 본문만 스크롤돼요. 뷰포트 높이를 320px로 줄이면 패널 전체를 스크롤해 저장 버튼까지 확인할 수 있어요.'
+        >
+          {(props) => (
+            <Dialog
+              {...props}
+              layout='profile'
+              title='프로필 스크롤 예제'
+              description={profileNotes.join('\n')}
               footer={
                 <ActionButton
+                  size='m'
                   width='fill'
                   onClick={() => props.onOpenChange(false)}
                 >
-                  확인
+                  저장
                 </ActionButton>
               }
-            />
+            >
+              <ol className='list-decimal space-y-3 ps-5'>
+                {Array.from({ length: 30 }, (_, index) => (
+                  <li key={index}>
+                    프로젝트 {index + 1} ·{' '}
+                    {profileNotes[index % profileNotes.length]}
+                  </li>
+                ))}
+              </ol>
+            </Dialog>
           )}
         </ModalExample>
-      ))}
-      <ModalExample
-        title='긴 프로필'
-        description='일반 높이에서는 본문만 스크롤돼요. 뷰포트 높이를 320px로 줄이면 패널 전체를 스크롤해 저장 버튼까지 확인할 수 있어요.'
-      >
-        {(props) => (
-          <Dialog
-            {...props}
-            layout='profile'
-            title='프로필 스크롤 예제'
-            description={profileNotes.join('\n')}
-            footer={
-              <ActionButton
-                size='m'
-                width='fill'
-                onClick={() => props.onOpenChange(false)}
-              >
-                저장
-              </ActionButton>
-            }
-          >
-            <ol className='list-decimal space-y-3 ps-5'>
-              {Array.from({ length: 30 }, (_, index) => (
-                <li key={index}>
-                  프로젝트 {index + 1} ·{' '}
-                  {profileNotes[index % profileNotes.length]}
-                </li>
-              ))}
-            </ol>
-          </Dialog>
-        )}
-      </ModalExample>
-    </StateTable>
+      </ExampleGrid>
+    </div>
   );
 }
 
 const initialMessages: readonly BottomSheetMessage[] = [
-  { id: 'intro', sender: 'assistant', text: '어떤 경험을 정리하고 싶으세요?' },
-  {
-    id: 'sample',
-    sender: 'user',
-    text: '팀 프로젝트에서 진행한 사용자 인터뷰를 정리하고 싶어요.',
-  },
-  {
-    id: 'answer',
-    sender: 'assistant',
-    text: '인터뷰에서 맡은 역할과 발견한 점을 적어 주세요.',
-  },
+  { id: 'sample', sender: 'user', text: '말풍선 좌우 패딩은 12px이에요.' },
+  { id: 'answer', sender: 'assistant', text: '답변'.repeat(63) },
 ];
 
-function AgentChatExample({ open, onOpenChange }: OpenProps) {
+const agentExamples = [
+  {
+    content: 'preparing',
+    height: 'initial',
+    title: '에이전트 준비 중 · 기본 높이',
+  },
+  {
+    content: 'preparing',
+    height: 'expanded',
+    title: '에이전트 준비 중 · 확장 높이',
+  },
+  { content: 'chat', height: 'initial', title: '에이전트 채팅 · 기본 높이' },
+  { content: 'chat', height: 'expanded', title: '에이전트 채팅 · 확장 높이' },
+] as const;
+
+function AgentSheetExample({
+  open,
+  onOpenChange,
+  content,
+  initialHeight,
+}: OpenProps & {
+  content: 'preparing' | 'chat';
+  initialHeight: BottomSheetHeight;
+}) {
+  const [height, setHeight] = useState(initialHeight);
   const [messages, setMessages] = useState(initialMessages);
+  const attachment = useRef<HTMLInputElement>(null);
+
+  function addMessage(message: string) {
+    setMessages((current) => [
+      ...current,
+      { id: `message-${current.length}`, sender: 'user', text: message },
+    ]);
+  }
+
+  const sheetProps = {
+    open,
+    variant: 'agent' as const,
+    height,
+    onHeightChange: setHeight,
+    onOpenChange(nextOpen: boolean) {
+      if (!nextOpen) {
+        setHeight(initialHeight);
+        setMessages(initialMessages);
+      }
+      onOpenChange(nextOpen);
+    },
+  };
+
+  if (content === 'preparing') {
+    return (
+      <BottomSheet {...sheetProps} content={content} feedbackHref='/feedback' />
+    );
+  }
 
   return (
-    <BottomSheet
-      open={open}
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen) setMessages(initialMessages);
-        onOpenChange(nextOpen);
-      }}
-      variant='agent'
-      content='chat'
-      messages={messages}
-      onSendMessage={(message) =>
-        setMessages((current) => [
-          ...current,
-          { id: `message-${current.length}`, sender: 'user', text: message },
-        ])
-      }
-    />
+    <>
+      <input
+        ref={attachment}
+        type='file'
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) addMessage(file.name);
+          event.target.value = '';
+        }}
+      />
+      <BottomSheet
+        {...sheetProps}
+        content={content}
+        messages={messages}
+        onSendMessage={addMessage}
+        onAttach={() => attachment.current?.click()}
+      />
+    </>
   );
 }
 
+const rewardExamples = [
+  { title: '시트 핸들 · X 표시', showCloseButton: true },
+  { title: '시트 핸들 · X 숨김', showCloseButton: false },
+  { title: '보상 시트 · 기본' },
+  { title: '가입 환영', isWelcome: true },
+  { title: '이벤트 보상' },
+];
+
 function BottomSheetExamples() {
   return (
-    <StateTable label='BottomSheet 상태'>
-      <ModalExample
-        title='보상'
-        description='보상 내용과 유효기간을 표시해요. 확인 버튼을 누르면 닫혀요.'
-      >
-        {(props) => (
-          <BottomSheet
-            {...props}
-            variant='reward'
-            title='보상 지급 완료'
-            message='포트폴리오 첨삭 이용권이 지급되었어요.'
-            validityMessage='지급된 이용권은 6개월간 사용할 수 있어요.'
-          />
-        )}
-      </ModalExample>
-      <ModalExample
-        title='에이전트 준비 중'
-        description='손잡이를 위로 드래그하면 펼쳐져요. 아래로 드래그하면 기본 높이로 줄고, 한 번 더 내리면 닫혀요.'
-      >
-        {(props) => (
-          <BottomSheet {...props} variant='agent' feedbackHref='/feedback' />
-        )}
-      </ModalExample>
-      <ModalExample
-        title='에이전트 채팅'
-        description='메시지를 입력해 목록에 추가하고, 손잡이를 드래그해 시트 높이를 바꿀 수 있어요.'
-      >
-        {(props) => <AgentChatExample {...props} />}
-      </ModalExample>
-    </StateTable>
+    <div className='flex flex-col gap-6'>
+      <p className={`${text.caption.caption1.regular} ${color.text.secondary}`}>
+        모바일 너비에서 시트의 Figma 배치를 확인할 수 있어요.
+      </p>
+      <ExampleGrid label='BottomSheet · 핸들과 보상' heading='핸들과 보상'>
+        {rewardExamples.map(({ title, showCloseButton, isWelcome }) => (
+          <ModalExample
+            key={title}
+            title={title}
+            description={
+              showCloseButton === false
+                ? '손잡이를 아래로 드래그하거나 확인 버튼으로 닫아요.'
+                : '보상 내용과 유효기간, 하단 버튼을 표시해요.'
+            }
+          >
+            {(props) => (
+              <BottomSheet
+                {...props}
+                variant='reward'
+                showCloseButton={showCloseButton}
+                title={
+                  isWelcome
+                    ? '환영합니다!\n가입 선물을 드려요.'
+                    : '{이벤트명}\n보상 지급 완료'
+                }
+                message={
+                  (isWelcome
+                    ? '경험 정리 1회권 + 포트폴리오 첨삭 1회권'
+                    : '{보상}') +
+                  '이 지급되었어요.\nFolioo와 함께 경험을 강력한 서류로 만들어보세요.'
+                }
+                validityMessage='지급된 이용권은 6개월 간 사용 가능해요.'
+                label={isWelcome ? '경험 정리하기' : '확인'}
+              />
+            )}
+          </ModalExample>
+        ))}
+      </ExampleGrid>
+      <ExampleGrid label='BottomSheet · AI 에이전트' heading='AI 에이전트'>
+        {agentExamples.map(({ title, content, height }) => (
+          <ModalExample
+            key={title}
+            title={title}
+            description={`${height === 'initial' ? '52vh' : '90vh'}로 열려요. 손잡이를 드래그해 높이를 바꿀 수 있어요.`}
+          >
+            {(props) => (
+              <AgentSheetExample
+                {...props}
+                content={content}
+                initialHeight={height}
+              />
+            )}
+          </ModalExample>
+        ))}
+      </ExampleGrid>
+    </div>
   );
 }
 
 const activities = [
-  { title: '프로젝트 기획', position: '첫 번째 활동' },
-  { title: '사용자 인터뷰', position: '가운데 활동' },
-  { title: '사용성 테스트', position: '마지막 활동' },
+  { title: '새로운 활동 2', position: '첫 번째 활동 · 다음 버튼' },
+  { title: '새로운 활동 1', position: '가운데 활동 · 이전·다음 버튼' },
+  { title: '새로운 활동 3', position: '마지막 활동 · 이전 버튼' },
+  { title: '새로운 활동 1', position: '섹션 블록 · 상세정보' },
 ];
+const sectionExampleIndex = activities.length - 1;
 
 function ActivityPreviewExamples() {
   const [open, setOpen] = useState(false);
   const [activityIndex, setActivityIndex] = useState(0);
   const activity = activities[activityIndex];
+  const isSectionExample = activityIndex === sectionExampleIndex;
+  const sections = isSectionExample
+    ? activitySections.slice(0, 1)
+    : activitySections;
 
   return (
     <div
-      className={`relative isolate grid min-h-[31rem] content-center gap-4 rounded-lg border p-3 sm:min-h-[42rem] sm:p-6 ${color.bg.default} ${color.border.divider}`}
+      className={`relative isolate grid min-h-[31rem] content-center gap-4 rounded-lg border p-3 sm:min-h-[48rem] sm:p-6 ${color.bg.default} ${color.border.divider}`}
     >
       <p className={`${text.caption.caption1.regular} ${color.text.secondary}`}>
         경험 맵 예제 · 이전·다음 버튼이나 좌우 방향키로 활동을 넘겨 보세요.
       </p>
-      <StateTable label='ActivityPreview 상태'>
+      <ExampleGrid label='ActivityPreview 상태'>
         {activities.map(({ title, position }, index) => (
-          <StateRow
-            key={title}
+          <ExampleCard
+            key={position}
             title={position}
             description={title}
             onOpen={() => {
@@ -434,30 +581,34 @@ function ActivityPreviewExamples() {
             }}
           />
         ))}
-      </StateTable>
-      <ActivityPreview
-        open={open}
-        onOpenChange={setOpen}
-        title={activity.title}
-        onPrevious={
-          activityIndex > 0
-            ? () => setActivityIndex(activityIndex - 1)
-            : undefined
-        }
-        onNext={
-          activityIndex < activities.length - 1
-            ? () => setActivityIndex(activityIndex + 1)
-            : undefined
-        }
+      </ExampleGrid>
+      <div
+        className={`absolute inset-0 lg:-start-[15rem] ${open ? 'pointer-events-auto' : 'pointer-events-none'}`}
       >
-        <ActivityPreviewSection
-          title='활동 상세'
-          items={Array.from({ length: 22 }, (_, index) => ({
-            id: `${activityIndex}-${index}`,
-            text: `${activity.title} ${index + 1} · ${profileNotes[index % profileNotes.length]}`,
-          }))}
-        />
-      </ActivityPreview>
+        <ActivityPreview
+          open={open}
+          onOpenChange={setOpen}
+          title={activity.title}
+          onPrevious={
+            !isSectionExample && activityIndex > 0
+              ? () => setActivityIndex(activityIndex - 1)
+              : undefined
+          }
+          onNext={
+            activityIndex < sectionExampleIndex - 1
+              ? () => setActivityIndex(activityIndex + 1)
+              : undefined
+          }
+        >
+          {sections.map(({ title, lines }) => (
+            <ActivityPreviewSection
+              key={title}
+              title={title}
+              items={lines.map((line) => ({ id: line, text: line }))}
+            />
+          ))}
+        </ActivityPreview>
+      </div>
     </div>
   );
 }
@@ -472,7 +623,7 @@ export const modalShowcaseItems = [
   {
     id: 'confirm-modal',
     label: 'ConfirmModal',
-    figmaNode: '14505-5249',
+    figmaNode: '14526-525',
     Examples: ConfirmModalExamples,
   },
   {

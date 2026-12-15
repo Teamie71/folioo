@@ -10,8 +10,10 @@ export const heights = {
 
 const focus = {
   outline: `2px solid ${vars.color.border.focus}`,
-  outlineOffset: 2,
+  outlineOffset: vars.spacing['3xs'],
 };
+const insetFocus = { ...focus, outlineOffset: `calc(-1 * ${vars.spacing['3xs']})` };
+const attachSize = `calc(${vars.spacing.xl} + ${vars.spacing['2xs']})`;
 
 export const overlay = style({
   '@layer': {
@@ -19,13 +21,9 @@ export const overlay = style({
       position: 'fixed',
       inset: 0,
       zIndex: 100,
+      backgroundColor: vars.shadowColor.overlay,
     },
   },
-});
-
-export const dims = styleVariants({
-  reward: { '@layer': { [componentLayer]: { backgroundColor: 'rgb(0 0 0 / 50%)' } } },
-  agent: { '@layer': { [componentLayer]: { backgroundColor: vars.shadowColor.overlay } } },
 });
 
 export const panel = style({
@@ -42,7 +40,7 @@ export const panel = style({
       borderStartStartRadius: vars.radius['2xl'],
       borderStartEndRadius: vars.radius['2xl'],
       color: vars.color.text.default,
-      boxShadow: `0 calc(0px - ${vars.spacing.xs}) ${vars.spacing['3xl']} ${vars.shadowColor.overlay}`,
+      boxShadow: `0 -8px 40px ${vars.shadowColor.overlay}`,
       transition: 'height 200ms ease-out, transform 200ms ease-out',
       selectors: {
         '&[data-dragging="true"]': { transition: 'none' },
@@ -67,7 +65,7 @@ export const header = style({
       flexDirection: 'column',
       alignItems: 'center',
       flexShrink: 0,
-      height: '3.5rem',
+      height: `calc(${vars.spacing['2xl']} + ${vars.spacing.xl})`,
     },
   },
 });
@@ -79,14 +77,14 @@ export const handleArea = style({
       justifyContent: 'center',
       boxSizing: 'border-box',
       width: '100%',
-      padding: `${vars.spacing.md} 0 ${vars.spacing.xs}`,
+      padding: `${vars.spacing.md} ${vars.spacing.none} ${vars.spacing.xs}`,
       border: 0,
       background: 'transparent',
       touchAction: 'none',
       cursor: 'grab',
       selectors: {
         '&:active': { cursor: 'grabbing' },
-        '&:focus-visible': { ...focus, outlineOffset: -2 },
+        '&:focus-visible': insetFocus,
       },
     },
   },
@@ -113,7 +111,7 @@ export const closeButton = style({
       placeItems: 'center',
       width: vars.spacing.xl,
       height: vars.spacing.xl,
-      padding: 0,
+      padding: vars.spacing.none,
       border: 0,
       borderRadius: vars.radius.xs,
       background: 'transparent',
@@ -127,7 +125,7 @@ export const closeButton = style({
 const title = style({
   '@layer': {
     [componentLayer]: {
-      margin: 0,
+      margin: vars.spacing.none,
       whiteSpace: 'pre-line',
       overflowWrap: 'anywhere',
     },
@@ -142,7 +140,7 @@ const scrollArea = style({
       minHeight: 0,
       overflowY: 'auto',
       overscrollBehaviorY: 'contain',
-      selectors: { '&:focus-visible': { ...focus, outlineOffset: -2 } },
+      selectors: { '&:focus-visible': insetFocus },
     },
   },
 });
@@ -195,26 +193,16 @@ export const validity = style([
   { '@layer': { [componentLayer]: { color: vars.color.text.secondary } } },
 ]);
 
-const footer = style({
+export const footer = style({
   '@layer': {
     [componentLayer]: {
       flexShrink: 0,
       paddingInline: vars.spacing.md,
+      paddingBlockStart: vars.spacing.xl,
+      paddingBlockEnd: `calc(${vars.spacing.xl} + env(safe-area-inset-bottom, 0px))`,
     },
   },
 });
-
-export const rewardFooter = style([
-  footer,
-  {
-    '@layer': {
-      [componentLayer]: {
-        paddingBlockStart: vars.spacing.xl,
-        paddingBlockEnd: `calc(${vars.spacing.xl} + env(safe-area-inset-bottom, 0px))`,
-      },
-    },
-  },
-]);
 
 export const rewardAction = style({
   '@layer': {
@@ -273,7 +261,8 @@ export const chatBody = style([
         flex: '1 1 auto',
         flexDirection: 'column',
         gap: vars.spacing.md,
-        padding: vars.spacing.md,
+        paddingBlock: vars.spacing.md,
+        paddingInline: vars.spacing.xl,
       },
     },
   },
@@ -301,17 +290,6 @@ export const userMessage = style([
   },
 ]);
 
-export const chatFooter = style([
-  footer,
-  {
-    '@layer': {
-      [componentLayer]: {
-        paddingBlockEnd: `calc(${vars.spacing.xs} + env(safe-area-inset-bottom, 0px))`,
-      },
-    },
-  },
-]);
-
 export const composer = style({
   '@layer': {
     [componentLayer]: {
@@ -319,9 +297,9 @@ export const composer = style({
       alignItems: 'center',
       gap: vars.spacing['2xs'],
       boxSizing: 'border-box',
-      minHeight: '3rem',
+      minHeight: `calc(2 * ${vars.spacing.xl})`,
       padding: `${vars.spacing.xs} ${vars.spacing.xs} ${vars.spacing.xs} ${vars.spacing.xl}`,
-      borderRadius: vars.radius.full,
+      borderRadius: vars.radius['2xl'],
       backgroundColor: vars.color.bg.default,
       boxShadow: `0 1px 4px ${vars.shadowColor.chatOut}, inset 0 2px 4px ${vars.shadowColor.chatInner}`,
     },
@@ -335,7 +313,7 @@ export const input = style([
       [componentLayer]: {
         flex: '1 1 auto',
         minWidth: 0,
-        padding: 0,
+        padding: vars.spacing.none,
         border: 0,
         borderRadius: vars.radius.xs,
         background: 'transparent',
@@ -355,7 +333,7 @@ const chatButton = style({
       display: 'grid',
       placeItems: 'center',
       flexShrink: 0,
-      padding: 0,
+      padding: vars.spacing.none,
       border: 0,
       borderRadius: vars.radius.full,
       background: 'transparent',
@@ -373,8 +351,8 @@ export const attach = style([
   {
     '@layer': {
       [componentLayer]: {
-        width: '1.75rem',
-        height: '1.75rem',
+        width: attachSize,
+        height: attachSize,
         color: vars.color.icon.default,
       },
     },
