@@ -9,6 +9,7 @@
   "Dialog": ["Modal/Dialog.tsx"],
   "IconButton": ["Button/IconButton.tsx"],
   "Icons": ["Icons/index.ts"],
+  "InlineNotice": ["Alert/InlineNotice.tsx"],
   "Modal": ["Modal/Modal.tsx"],
   "RadioGroup": ["Select/RadioGroup.tsx"],
   "SelectDropdown": ["Select/SelectDropdown.tsx"],
