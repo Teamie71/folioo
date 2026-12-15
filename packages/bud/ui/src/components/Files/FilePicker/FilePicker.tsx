@@ -1,5 +1,12 @@
 import { ChatAttachmentIcon, FileUploadIcon } from '@bud-design/icons';
-import { useEffect, useImperativeHandle, useRef, type ChangeEvent, type Ref } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  type ChangeEvent,
+  type Ref,
+} from 'react';
 import { pressEvents } from '../../../interactions/Press/PressEvents';
 import { cx } from '../../../utils/cx';
 import * as styles from './FilesPicker.css';
@@ -12,6 +19,8 @@ import {
 export interface FilePickerHandle {
   /** 외부 예시 버튼처럼 사용자가 직접 실행한 이벤트에서 호출한다. */
   open: () => void;
+  /** 파일 제거 후 다시 표시된 트리거에 포커스를 둔다. */
+  focus: () => void;
 }
 
 type FilePickerAppearance =
@@ -44,23 +53,23 @@ export function FilePicker({
   const inputRef = useRef<HTMLInputElement>(null);
   const isArea = appearance === 'Area';
 
-  const open = () => inputRef.current?.click();
-  useImperativeHandle(ref, () => ({ open }));
+  const open = useCallback(() => inputRef.current?.click(), []);
+  const focus = useCallback(() => triggerRef.current?.focus({ preventScroll: true }), []);
+  useImperativeHandle(ref, () => ({ open, focus }), [open, focus]);
 
   useEffect(() => {
     const input = inputRef.current;
     if (!input) return;
 
-    const handleCancel = () => triggerRef.current?.focus({ preventScroll: true });
-    input.addEventListener('cancel', handleCancel);
-    return () => input.removeEventListener('cancel', handleCancel);
-  }, []);
+    input.addEventListener('cancel', focus);
+    return () => input.removeEventListener('cancel', focus);
+  }, [focus]);
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget;
     const files = Array.from(input.files ?? []);
     input.value = '';
-    triggerRef.current?.focus({ preventScroll: true });
+    focus();
 
     if (files.length === 0) return;
 

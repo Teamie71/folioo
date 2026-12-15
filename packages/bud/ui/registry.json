@@ -7,6 +7,7 @@
   "Checkbox": ["Select/Checkbox.tsx"],
   "ConfirmModal": ["Modal/ConfirmModal.tsx"],
   "Dialog": ["Modal/Dialog.tsx"],
+  "FileItem": ["Files/FileItem.tsx"],
   "FilePicker": ["Files/FilePicker.tsx"],
   "IconButton": ["Button/IconButton.tsx"],
   "Icons": ["Icons/index.ts"],

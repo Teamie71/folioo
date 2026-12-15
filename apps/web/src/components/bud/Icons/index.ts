@@ -24,6 +24,10 @@ export { CorrectionPortfolioIcon } from '@bud-design/icons';
 export { ErrorIcon } from '@bud-design/icons';
 /** 경험 정리 워크스페이스의 나의 경험 목록 열기·닫기 아이콘 */
 export { ExperienceListIcon } from '@bud-design/icons';
+/** FileRemoveRowIcon 아이콘 */
+export { FileRemoveRowIcon } from '@bud-design/icons';
+/** FileRemoveTileIcon 아이콘 */
+export { FileRemoveTileIcon } from '@bud-design/icons';
 /** FileUploadIcon 아이콘 */
 export { FileUploadIcon } from '@bud-design/icons';
 /** 카카오 소셜 로그인·채널 아이콘 */
@@ -50,6 +54,10 @@ export { NumberBadge3Icon } from '@bud-design/icons';
 export { NumberBadge4Icon } from '@bud-design/icons';
 /** 원형 숫자 5 배지 */
 export { NumberBadge5Icon } from '@bud-design/icons';
+/** PdfFileRowIcon 아이콘 */
+export { PdfFileRowIcon } from '@bud-design/icons';
+/** PdfFileTileIcon 아이콘 */
+export { PdfFileTileIcon } from '@bud-design/icons';
 /** 항목 추가(+) 아이콘 */
 export { PlusIcon } from '@bud-design/icons';
 /** 다시 실행 아이콘 */
