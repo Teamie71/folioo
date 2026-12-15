@@ -76,7 +76,6 @@ export const errorIcon = style({
   '@layer': {
     [componentLayer]: {
       alignSelf: 'center',
-      color: vars.color.bg.error,
     },
   },
 });

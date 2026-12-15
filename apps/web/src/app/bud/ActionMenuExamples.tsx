@@ -58,7 +58,7 @@ function Kebab({ label, ...rest }: ActionMenuTriggerProps & { label: string }) {
       {...rest}
       size='s'
       aria-label={label}
-      icon={<Icon svg={<KebabMenuIcon />} color={vars.color.icon.default} />}
+      icon={<KebabMenuIcon color='default' />}
     />
   );
 }

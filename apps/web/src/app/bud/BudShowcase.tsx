@@ -24,6 +24,40 @@ import { ToggleExamples } from './ToggleExamples';
 import { TabsExamples } from './TabsExamples';
 import { AccordionExamples } from './AccordionExamples';
 import { ActionMenuExamples } from './ActionMenuExamples';
+import { InlineNoticeExamples } from './InlineNoticeExamples';
+import { BannerExamples } from './BannerExamples';
+import { StepperExamples } from './StepperExamples';
+import { ProgressBarExamples } from './ProgressBarExamples';
+import { SkeletonExamples } from './SkeletonExamples';
+import { StatusIndicatorExamples } from './StatusIndicatorExamples';
+import { EmptyStateExamples } from './EmptyStateExamples';
+import { ErrorStateExamples } from './ErrorStateExamples';
+import { ToastExamples } from './ToastExamples';
+import { TooltipExamples } from './TooltipExamples';
+import { SnackbarExamples } from './SnackbarExamples';
+
+const FIGMA_BANNER =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14889-248';
+const FIGMA_STEPPER =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14889-429';
+const FIGMA_PROGRESS_BAR =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14889-562';
+const FIGMA_SKELETON =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14890-375';
+const FIGMA_STATUS_INDICATOR =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14890-520';
+const FIGMA_EMPTY_STATE =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14890-651';
+const FIGMA_ERROR_STATE =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14890-843';
+const FIGMA_INLINE_NOTICE =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14888-781';
+const FIGMA_TOAST =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14888-416';
+const FIGMA_TOOLTIP =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14888-280';
+const FIGMA_SNACKBAR =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14888-635';
 
 const FIGMA_ACTION_BUTTON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14655-1213';
@@ -681,7 +715,9 @@ function SpinnerTable() {
                 <Spinner size={size} aria-label={`${size} 로딩 중`} />
               </td>
               <td className='px-[1rem] py-[1rem]'>
-                <span className='inline-flex rounded-[0.5rem] bg-[#5060C5] p-[0.75rem]'>
+                <span
+                  className={`inline-flex rounded-[0.5rem] p-[0.75rem] ${color.bg.primary}`}
+                >
                   <Spinner
                     size={size}
                     tone='inverse'
@@ -701,7 +737,9 @@ function SpinnerLabel() {
   return (
     <div className='flex flex-wrap items-end gap-[2rem]'>
       <Spinner size='page' label='맞춤 직무를 분석 중이에요.' />
-      <span className='inline-flex rounded-[0.75rem] bg-[#5060C5] p-[1.5rem]'>
+      <span
+        className={`inline-flex rounded-[0.75rem] p-[1.5rem] ${color.bg.primary}`}
+      >
         <Spinner
           size='page'
           tone='inverse'
@@ -714,7 +752,23 @@ function SpinnerLabel() {
 
 // Figma 카테고리 페이지 순서. 아직 만들지 않은 카테고리는 비활성으로 표시한다.
 const nav = [
-  { category: 'Alert', items: [{ id: 'spinner', label: 'Spinner' }] },
+  {
+    category: 'Alert',
+    items: [
+      { id: 'spinner', label: 'Spinner' },
+      { id: 'tooltip', label: 'Tooltip' },
+      { id: 'toast', label: 'Toast' },
+      { id: 'snackbar', label: 'Snackbar' },
+      { id: 'inline-notice', label: 'InlineNotice' },
+      { id: 'banner', label: 'Banner' },
+      { id: 'stepper', label: 'Stepper' },
+      { id: 'progress-bar', label: 'ProgressBar' },
+      { id: 'skeleton', label: 'Skeleton' },
+      { id: 'status-indicator', label: 'StatusIndicator' },
+      { id: 'empty-state', label: 'EmptyState' },
+      { id: 'error-state', label: 'ErrorState' },
+    ],
+  },
   {
     category: 'Button',
     items: [
@@ -835,6 +889,332 @@ export function BudShowcase() {
             description='caption1/regular, 간격 spacing-xs'
           >
             <SpinnerLabel />
+          </Section>
+        </article>
+
+        <article
+          id='tooltip'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>Tooltip</h2>
+            <a
+              href={FIGMA_TOOLTIP}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Tooltip
+            </a>
+          </div>
+
+          <Section
+            id='tooltip-examples'
+            title='지원 조합'
+            description='트리거 위로 포인터를 옮기거나 Tab으로 포커스한다. 말풍선으로 포인터를 옮겼을 때 유지되는지, Escape로 닫히는지 확인할 수 있다.'
+          >
+            <TooltipExamples />
+          </Section>
+        </article>
+
+        <article
+          id='toast'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>Toast</h2>
+            <a
+              href={FIGMA_TOAST}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Toast
+            </a>
+          </div>
+
+          <Section
+            id='toast-examples'
+            title='조합 · 배치 · 타이머'
+            description='표면 bg/secondary · border/divider · radius-lg · 패딩 16/32. 액션은 TextButton(m · primary · underline), 주의 아이콘은 ErrorIcon(color="primary")을 사용한다.'
+          >
+            <ToastExamples />
+          </Section>
+        </article>
+
+        <article
+          id='snackbar'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>Snackbar</h2>
+            <a
+              href={FIGMA_SNACKBAR}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Snackbar
+            </a>
+          </div>
+
+          <Section id='snackbar-examples' title='로그인 안내'>
+            <SnackbarExamples />
+          </Section>
+        </article>
+
+        <article
+          id='inline-notice'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>InlineNotice</h2>
+            <a
+              href={FIGMA_INLINE_NOTICE}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma InlineNotice
+            </a>
+          </div>
+
+          <Section
+            id='inline-notice-examples'
+            title='Callout · Text Error · 폼 오류'
+            description='Callout·Info(모바일 PC 전용 안내 · 흰 면/연보라 면), Text·Error(16px PDF 오류 · 14px 폼 오류), 선택 아이콘·TextButton 액션을 지원한다.'
+          >
+            <InlineNoticeExamples />
+          </Section>
+        </article>
+
+        <article
+          id='banner'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>Banner</h2>
+            <a
+              href={FIGMA_BANNER}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Banner
+            </a>
+          </div>
+
+          <Section
+            id='banner-examples'
+            title='OBT 피드백 공지'
+            description='PC는 오른쪽 액션(TextButton)과 닫기, 모바일은 Tag · 메시지 전체가 링크다. 배경은 OBT 그라데이션, 강조 문구는 <strong>으로 굵게(PC bold · 모바일 semibold) 표시한다.'
+          >
+            <BannerExamples />
+          </Section>
+        </article>
+
+        <article
+          id='stepper'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>Stepper</h2>
+            <a
+              href={FIGMA_STEPPER}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Stepper
+            </a>
+          </div>
+
+          <Section
+            id='stepper-examples'
+            title='첨삭 4단계 · PC 직무 찾기 문항 세분화'
+            description='확정 8px(spacing.xs) 트랙 · 완료/현재 body2 bold · 현재 단계 aria-current="step". 선택 전/후 분리 채움(filledSteps), 문항 세분화(activeSegment), 라벨 숨김(showLabels=false)을 지원한다.'
+          >
+            <StepperExamples />
+          </Section>
+        </article>
+
+        <article
+          id='progress-bar'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>ProgressBar</h2>
+            <a
+              href={FIGMA_PROGRESS_BAR}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma ProgressBar
+            </a>
+          </div>
+
+          <Section
+            id='progress-bar-examples'
+            title='Segmented · Indeterminate · Continuous'
+            description='모바일 직무 찾기(Segmented 4px · 간격 2px · 문항 세분화), 경험 맵 로딩(Indeterminate PC 8px / 모바일 4px), 확정 연속 진행률을 지원한다.'
+          >
+            <ProgressBarExamples />
+          </Section>
+        </article>
+
+        <article
+          id='skeleton'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>Skeleton</h2>
+            <a
+              href={FIGMA_SKELETON}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Skeleton
+            </a>
+          </div>
+
+          <Section
+            id='skeleton-examples'
+            title='실제 사용 조합'
+            description='Text는 들어올 글자의 줄 높이를 유지하고, Block은 제목 줄 · 말풍선 자리에 쓴다. 간격과 로딩 안내는 각 화면이 맡는다.'
+          >
+            <SkeletonExamples />
+          </Section>
+        </article>
+
+        <article
+          id='status-indicator'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>StatusIndicator</h2>
+            <a
+              href={FIGMA_STATUS_INDICATOR}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma StatusIndicator
+            </a>
+          </div>
+
+          <Section
+            id='status-indicator-examples'
+            title='실제 사용 조합'
+            description='활동 행의 작업 상태를 제목 옆에 작게 표시한다. 상태가 없는 행에는 넣지 않고, 라벨을 숨겨도 행 이름에 상태가 이어진다.'
+          >
+            <StatusIndicatorExamples />
+          </Section>
+        </article>
+
+        <article
+          id='empty-state'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>EmptyState</h2>
+            <a
+              href={FIGMA_EMPTY_STATE}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma EmptyState
+            </a>
+          </div>
+
+          <Section
+            id='empty-state-examples'
+            title='실제 사용 조합'
+            description='조회가 성공했지만 보여줄 데이터가 없을 때 쓴다. 문구와 다음 행동만 맡고, 배경과 위아래 위치는 각 화면이 정한다.'
+          >
+            <EmptyStateExamples />
+          </Section>
+        </article>
+
+        <article
+          id='error-state'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>ErrorState</h2>
+            <a
+              href={FIGMA_ERROR_STATE}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma ErrorState
+            </a>
+          </div>
+
+          <Section
+            id='error-state-examples'
+            title='실제 사용 조합'
+            description='콘텐츠를 불러오거나 작업을 완료하지 못했을 때 실패한 대상과 복구 행동을 보여준다. Page와 Chat은 color.text.default, Section과 재시도 실패 추가 안내는 color.text.secondary를 쓴다.'
+          >
+            <ErrorStateExamples />
           </Section>
         </article>
 
