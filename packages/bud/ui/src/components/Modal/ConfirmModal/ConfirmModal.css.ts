@@ -2,8 +2,20 @@ import { text, vars } from '@bud-design/tokens';
 import { style } from '@vanilla-extract/css';
 
 import { componentLayer } from '../../../layers.css';
+import { modalPanelShadow, overlay as baseOverlay } from '../Modal/Modal.css';
 
 const desktop = 'screen and (min-width: 48rem)';
+
+export const overlay = style([
+  baseOverlay,
+  {
+    '@layer': {
+      [componentLayer]: {
+        backgroundColor: `color-mix(in srgb, ${vars.color.text.default} 20%, transparent)`,
+      },
+    },
+  },
+]);
 
 export const panel = style({
   '@layer': {
@@ -19,7 +31,7 @@ export const panel = style({
       paddingInline: vars.spacing.xl,
       borderRadius: vars.radius.xl,
       backgroundColor: vars.color.bg.default,
-      boxShadow: vars.shadow.modal,
+      boxShadow: modalPanelShadow,
       textAlign: 'center',
       '@media': {
         [desktop]: {
@@ -84,7 +96,7 @@ export const error = style([
   {
     '@layer': {
       [componentLayer]: {
-        margin: 0,
+        margin: vars.spacing.none,
         color: vars.color.text.error,
         textAlign: 'center',
         overflowWrap: 'anywhere',
@@ -103,7 +115,7 @@ export const actions = style({
       gap: vars.spacing.sm,
       '@media': {
         [desktop]: {
-          gap: vars.spacing.lg,
+          columnGap: vars.spacing.lg,
         },
       },
     },
@@ -120,6 +132,21 @@ export const actionButton = style({
     },
   },
 });
+
+export const outlineActionButton = style([
+  actionButton,
+  {
+    '@layer': {
+      [componentLayer]: {
+        selectors: {
+          '&:not([aria-disabled="true"]), &[aria-busy="true"]:not(:disabled)': {
+            borderColor: vars.color.border.placeholder,
+          },
+        },
+      },
+    },
+  },
+]);
 
 export const closeButton = style({
   '@layer': {

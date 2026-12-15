@@ -165,8 +165,8 @@ export const confirmGroups: ExampleGroup<ConfirmCopy>[] = [
   {
     title: '포트폴리오 첨삭',
     examples: [
-      ['첨삭 그만두기', { ...stopCorrection, showCloseButton: false }],
-      ['PDF 텍스트 추출', { ...extractPdf, showCloseButton: false }],
+      ['첨삭 그만두기', stopCorrection],
+      ['PDF 텍스트 추출', extractPdf],
       [
         '첨삭 삭제',
         { title: '이 첨삭을 정말 삭제하시겠습니까?', confirmLabel: '삭제' },

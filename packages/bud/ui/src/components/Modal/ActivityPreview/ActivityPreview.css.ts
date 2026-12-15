@@ -2,9 +2,9 @@ import { text, vars } from '@bud-design/tokens';
 import { globalStyle, style, styleVariants } from '@vanilla-extract/css';
 
 import { componentLayer } from '../../../layers.css';
-import { close } from '../Modal/Modal.css';
+import { close, modalPanelShadow } from '../Modal/Modal.css';
 
-const navSize = '44px';
+const navSize = `calc(${vars.spacing['3xl']} + ${vars.spacing['2xs']})`;
 const overlayPosition = { position: 'absolute', inset: 0, zIndex: 20 } as const;
 
 export const backdrop = style({
@@ -21,7 +21,7 @@ export const layout = style({
     [componentLayer]: {
       ...overlayPosition,
       display: 'grid',
-      gridTemplateColumns: `${navSize} minmax(0, 1068px) ${navSize}`,
+      gridTemplateColumns: `${navSize} minmax(0, 66.75rem) ${navSize}`,
       gridTemplateRows: 'minmax(0, 1fr)',
       justifyContent: 'center',
       alignItems: 'center',
@@ -44,13 +44,12 @@ export const panel = style({
       flexDirection: 'column',
       gap: vars.spacing.md,
       boxSizing: 'border-box',
-      height: '700px',
+      height: '43.75rem',
       maxHeight: '100%',
-      paddingBlock: `${vars.spacing['2xl']} ${vars.spacing['3xl']}`,
-      paddingInline: vars.spacing['2xl'],
+      padding: vars.spacing['3xl'],
       borderRadius: vars.radius.xl,
       backgroundColor: vars.color.bg.default,
-      boxShadow: vars.shadow.modal,
+      boxShadow: modalPanelShadow,
       color: vars.color.text.default,
       pointerEvents: 'auto',
     },
@@ -63,7 +62,7 @@ export const title = style([
     '@layer': {
       [componentLayer]: {
         flexShrink: 0,
-        margin: 0,
+        margin: vars.spacing.none,
         overflow: 'hidden',
         textOverflow: 'ellipsis',
         whiteSpace: 'nowrap',
@@ -98,7 +97,7 @@ export const body = style({
       selectors: {
         '&:focus-visible': {
           outline: `2px solid ${vars.color.border.focus}`,
-          outlineOffset: 2,
+          outlineOffset: vars.spacing['3xs'],
         },
       },
       '@supports': {
@@ -145,7 +144,7 @@ export const navIcon = style({
       border: `1px solid ${vars.color.icon.inverse}`,
       borderRadius: vars.radius.full,
       backgroundColor: `color-mix(in srgb, ${vars.color.bg.default} 60%, transparent)`,
-      boxShadow: '0 2px 4px rgba(0, 0, 0, 0.15)',
+      boxShadow: `0 2px 4px ${vars.shadowColor.default}`,
       color: vars.color.icon.inverse,
     },
   },
@@ -173,7 +172,7 @@ export const section = style({
 
 export const sectionTitle = style([
   text.caption.caption1.semibold,
-  { '@layer': { [componentLayer]: { margin: 0, overflowWrap: 'anywhere' } } },
+  { '@layer': { [componentLayer]: { margin: vars.spacing.none, overflowWrap: 'anywhere' } } },
 ]);
 
 export const items = style([
@@ -181,7 +180,7 @@ export const items = style([
   {
     '@layer': {
       [componentLayer]: {
-        margin: 0,
+        margin: vars.spacing.none,
         paddingInlineStart: vars.spacing.lg,
         listStyleType: 'disc',
         overflowWrap: 'anywhere',

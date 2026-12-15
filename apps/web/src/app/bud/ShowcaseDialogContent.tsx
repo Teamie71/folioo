@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import Link from 'next/link';
-import { color, text, vars } from '@bud-design/tokens';
+import { color, radius, text, vars } from '@bud-design/tokens';
 
 import { IconButton } from '@/components/bud/Button/IconButton';
 import { TextButton } from '@/components/bud/Button/TextButton';
@@ -14,7 +14,7 @@ import {
 import { Toggle } from '@/components/bud/Select/Toggle';
 import { Icon } from '@/components/ui/icon';
 
-import { traitName } from './ShowcaseDialogContent.css';
+import { profileName, traitName } from './ShowcaseDialogContent.css';
 
 type ProfileVariant = 'view' | 'editing' | 'kakao' | 'naver';
 
@@ -89,9 +89,9 @@ export function ProfileExampleContent({
 
   return (
     <div className='flex flex-col gap-6'>
-      <div className='flex flex-col gap-3 px-4 py-3 sm:px-7 sm:py-6'>
+      <div className='flex flex-col gap-3 px-4 py-3 sm:gap-4 sm:px-7 sm:py-6'>
         <form
-          className='flex min-w-0 items-center gap-3'
+          className='flex min-w-0 items-center gap-3 sm:gap-5'
           onSubmit={(event) => {
             event.preventDefault();
             if (!canSaveName) return;
@@ -135,9 +135,7 @@ export function ProfileExampleContent({
             </>
           ) : (
             <>
-              <p
-                className={`min-w-0 flex-1 wrap-anywhere ${text.body.body2.semibold}`}
-              >
+              <p className={`min-w-0 flex-1 wrap-anywhere ${profileName}`}>
                 {name}
               </p>
               <IconButton
@@ -175,7 +173,7 @@ export function ProfileExampleContent({
         ))}
       </div>
       <div
-        className={`flex flex-col rounded-[1.25rem] px-4 py-2 sm:px-7 ${color.bg.subtle}`}
+        className={`flex flex-col px-4 py-2 sm:px-7 ${radius['2xl']} ${color.bg.default}`}
       >
         {profileLinks.map(({ href, label }) => (
           <Link

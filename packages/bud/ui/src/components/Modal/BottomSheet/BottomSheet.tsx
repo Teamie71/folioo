@@ -67,7 +67,7 @@ export function BottomSheet(props: BottomSheetProps) {
   return (
     <Dialog.Root open={props.open} onOpenChange={props.onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className={`${styles.overlay} ${styles.dims[props.variant]}`}>
+        <Dialog.Overlay className={styles.overlay}>
           <SheetPanel {...props} />
         </Dialog.Overlay>
       </Dialog.Portal>

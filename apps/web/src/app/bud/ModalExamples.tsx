@@ -327,7 +327,7 @@ function DialogExamples() {
                 <br />
                 보내주신 의견을 바탕으로 더 나은 Folioo를 만들어 나가겠습니다.
               </p>
-              <p className='mt-6'>Folioo가 당신의 커리어를 응원해요!</p>
+              <p className='mt-7'>Folioo가 당신의 커리어를 응원해요!</p>
             </Dialog>
           )}
         </ModalExample>
@@ -394,7 +394,7 @@ function DialogExamples() {
 }
 
 const initialMessages: readonly BottomSheetMessage[] = [
-  { id: 'sample', sender: 'user', text: '말풍선 좌우 패딩 10 px임.' },
+  { id: 'sample', sender: 'user', text: '말풍선 좌우 패딩은 12px이에요.' },
   { id: 'answer', sender: 'assistant', text: '답변'.repeat(63) },
 ];
 
@@ -583,7 +583,7 @@ function ActivityPreviewExamples() {
         ))}
       </ExampleGrid>
       <div
-        className={`absolute inset-0 lg:-start-[calc(var(--showcase-sidebar-width)+var(--showcase-column-gap))] ${open ? 'pointer-events-auto' : 'pointer-events-none'}`}
+        className={`absolute inset-0 lg:-start-[15rem] ${open ? 'pointer-events-auto' : 'pointer-events-none'}`}
       >
         <ActivityPreview
           open={open}
