@@ -28,6 +28,7 @@ import { InlineNoticeExamples } from './InlineNoticeExamples';
 import { BannerExamples } from './BannerExamples';
 import { SkeletonExamples } from './SkeletonExamples';
 import { StatusIndicatorExamples } from './StatusIndicatorExamples';
+import { EmptyStateExamples } from './EmptyStateExamples';
 import { ToastExamples } from './ToastExamples';
 import { TooltipExamples } from './TooltipExamples';
 import { SnackbarExamples } from './SnackbarExamples';
@@ -38,6 +39,8 @@ const FIGMA_SKELETON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14890-375';
 const FIGMA_STATUS_INDICATOR =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14890-520';
+const FIGMA_EMPTY_STATE =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14890-651';
 const FIGMA_INLINE_NOTICE =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14888-781';
 const FIGMA_TOAST =
@@ -751,6 +754,7 @@ const nav = [
       { id: 'banner', label: 'Banner' },
       { id: 'skeleton', label: 'Skeleton' },
       { id: 'status-indicator', label: 'StatusIndicator' },
+      { id: 'empty-state', label: 'EmptyState' },
     ],
   },
   {
@@ -1079,6 +1083,36 @@ export function BudShowcase() {
             description='활동 행의 작업 상태를 제목 옆에 작게 표시한다. 상태가 없는 행에는 넣지 않고, 라벨을 숨겨도 행 이름에 상태가 이어진다.'
           >
             <StatusIndicatorExamples />
+          </Section>
+        </article>
+
+        <article
+          id='empty-state'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>EmptyState</h2>
+            <a
+              href={FIGMA_EMPTY_STATE}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma EmptyState
+            </a>
+          </div>
+
+          <Section
+            id='empty-state-examples'
+            title='실제 사용 조합'
+            description='조회가 성공했지만 보여줄 데이터가 없을 때 쓴다. 문구와 다음 행동만 맡고, 배경과 위아래 위치는 각 화면이 정한다.'
+          >
+            <EmptyStateExamples />
           </Section>
         </article>
 
