@@ -1,24 +1,28 @@
 import { text, vars } from '@bud-design/tokens';
 import { style, styleVariants } from '@vanilla-extract/css';
 import { componentLayer } from '../../../layers.css';
+import { snackbarEntrance } from './Interaction/SnackbarMotion.css';
 
 // TODO(bud-shadow): Snackbar Prompt 시안의 x · y · blur · spread. 공용 그림자 토큰을 정의하면 교체한다.
 const promptShadow = `0 8px 20px 0 ${vars.shadowColor.overlay}`;
 
-const surface = style({
-  '@layer': {
-    [componentLayer]: {
-      boxSizing: 'border-box',
-      display: 'flex',
-      alignItems: 'center',
-      minWidth: 0,
-      maxWidth: '100%',
-      backgroundColor: vars.color.bg.secondary,
-      color: vars.color.text.default,
-      boxShadow: promptShadow,
+const surface = style([
+  snackbarEntrance,
+  {
+    '@layer': {
+      [componentLayer]: {
+        boxSizing: 'border-box',
+        display: 'flex',
+        alignItems: 'center',
+        minWidth: 0,
+        maxWidth: '100%',
+        backgroundColor: vars.color.bg.secondary,
+        color: vars.color.text.default,
+        boxShadow: promptShadow,
+      },
     },
   },
-});
+]);
 
 export const layout = styleVariants({
   desktop: [

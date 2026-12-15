@@ -3,6 +3,7 @@ import type { HTMLAttributes } from 'react';
 import { cx } from '../../../utils/cx';
 import { IconButton } from '../../Button/IconButton/IconButton';
 import { TextButton } from '../../Button/TextButton/TextButton';
+import { snackbarAttention } from './Interaction/SnackbarMotion.css';
 import * as styles from './Snackbar.css';
 
 export type SnackbarLayout = 'desktop' | 'mobile';
@@ -16,27 +17,29 @@ export type SnackbarAction = {
 type SnackbarLayoutProps =
   { layout?: 'desktop'; description?: string } | { layout: 'mobile'; description?: never };
 
+type SnackbarAttentionProps =
+  { attention?: false; onDismiss?: () => void } | { attention: boolean; onDismiss: () => void };
+
 export type SnackbarProps = Omit<HTMLAttributes<HTMLDivElement>, 'children'> &
   SnackbarLayoutProps & {
     message: string;
     action?: SnackbarAction;
-    /** 닫기 조작이 필요한 경우 전달한다. 표시 여부와 하단 배치는 화면이 관리한다. */
-    onDismiss?: () => void;
     closeLabel?: string;
-  };
+  } & SnackbarAttentionProps;
 
 export function Snackbar({
   layout = 'desktop',
   message,
   description,
   action,
+  attention = false,
   onDismiss,
   closeLabel = '안내 닫기',
   className,
   ...rest
 }: SnackbarProps) {
   return (
-    <div {...rest} className={cx(styles.layout[layout], className)}>
+    <div {...rest} className={cx(styles.layout[layout], attention && snackbarAttention, className)}>
       <div role="status" className={styles.content}>
         <p className={styles.message[layout]}>{message}</p>
         {description && <p className={styles.description}>{description}</p>}
