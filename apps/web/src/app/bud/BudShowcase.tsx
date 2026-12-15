@@ -31,6 +31,7 @@ import { ProgressBarExamples } from './ProgressBarExamples';
 import { SkeletonExamples } from './SkeletonExamples';
 import { StatusIndicatorExamples } from './StatusIndicatorExamples';
 import { EmptyStateExamples } from './EmptyStateExamples';
+import { ErrorStateExamples } from './ErrorStateExamples';
 import { ToastExamples } from './ToastExamples';
 import { TooltipExamples } from './TooltipExamples';
 import { SnackbarExamples } from './SnackbarExamples';
@@ -47,6 +48,8 @@ const FIGMA_STATUS_INDICATOR =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14890-520';
 const FIGMA_EMPTY_STATE =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14890-651';
+const FIGMA_ERROR_STATE =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14890-843';
 const FIGMA_INLINE_NOTICE =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14888-781';
 const FIGMA_TOAST =
@@ -763,6 +766,7 @@ const nav = [
       { id: 'skeleton', label: 'Skeleton' },
       { id: 'status-indicator', label: 'StatusIndicator' },
       { id: 'empty-state', label: 'EmptyState' },
+      { id: 'error-state', label: 'ErrorState' },
     ],
   },
   {
@@ -1181,6 +1185,36 @@ export function BudShowcase() {
             description='조회가 성공했지만 보여줄 데이터가 없을 때 쓴다. 문구와 다음 행동만 맡고, 배경과 위아래 위치는 각 화면이 정한다.'
           >
             <EmptyStateExamples />
+          </Section>
+        </article>
+
+        <article
+          id='error-state'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>ErrorState</h2>
+            <a
+              href={FIGMA_ERROR_STATE}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma ErrorState
+            </a>
+          </div>
+
+          <Section
+            id='error-state-examples'
+            title='실제 사용 조합'
+            description='콘텐츠를 불러오거나 작업을 완료하지 못했을 때 실패한 대상과 복구 행동을 보여준다. Page와 Chat은 color.text.default, Section과 재시도 실패 추가 안내는 color.text.secondary를 쓴다.'
+          >
+            <ErrorStateExamples />
           </Section>
         </article>
 
