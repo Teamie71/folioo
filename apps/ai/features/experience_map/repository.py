@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.15 | 최진혁 | FO-245: 폐기한 테스트 화면 설정의 메모리 맵 조회 분기 제거 |
+| 2026.12.15 | 최진혁 | FO-245: 옛 메모리 맵 조회 분기 및 요청 기록의 기본 30일 삭제 함수 제거 |
 
 ## 상세 설명
 
@@ -37,7 +37,6 @@ from typing import Any
 import asyncpg
 
 from features.experience_map.config import (
-    COMPLETED_REQUEST_RETENTION_DAYS,
     LEASE_RENEW_INTERVAL_SECONDS,
     get_settings,
 )
@@ -798,22 +797,6 @@ class ExperienceMapRepository:
         if records:
             logger.info("만료된 running 요청 정리 (count=%d)", len(records))
         return [RequestRow.from_record(record) for record in records]
-
-    async def purge_old_completed_requests(self, retention_days: int | None = None) -> int:
-        """보관 기간이 지난 완료 요청을 삭제한다 (기본 30일)."""
-        days = retention_days if retention_days is not None else COMPLETED_REQUEST_RETENTION_DAYS
-        result = await self._pool.execute(
-            """
-            DELETE FROM ai_experience_request
-             WHERE status IN ('completed', 'failed')
-               AND updated_at < now() - make_interval(days => $1)
-            """,
-            days,
-        )
-        deleted = int(result.rsplit(" ", 1)[-1])
-        if deleted:
-            logger.info("오래된 요청 정리 (count=%d, days=%d)", deleted, days)
-        return deleted
 
     async def _disable_previous_retries(
         self, user_id: str, session_id: str, current_request_id: str

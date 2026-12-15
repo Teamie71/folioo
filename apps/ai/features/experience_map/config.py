@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.15 | 최진혁 | FO-245: 옛 데모·엔진·AI 직접 업로드 전용 설정 제거 |
+| 2026.12.15 | 최진혁 | FO-245: 옛 데모·엔진·업로드 및 요청 기록의 30일 삭제 설정 제거 |
 
 ## 상세 설명
 
@@ -44,12 +44,11 @@ MAX_CONTENT_LENGTH = 500
 MIN_CONTENT_LENGTH = 1
 MAX_BLOCK_LEVEL = 5
 
-# ===== 조회·기록 보관 =====
+# ===== 실행권·템플릿 캐시 =====
 LEASE_RENEW_INTERVAL_SECONDS = 30
 """Repository 실행권 대역·기존 저장 계약의 갱신 주기."""
 
 TEMPLATE_CACHE_TTL_SECONDS = 3600
-COMPLETED_REQUEST_RETENTION_DAYS = 30
 
 
 # HS256 서명 키 최소 길이. RFC 7518 3.2는 해시 출력 길이(32바이트) 이상을 요구한다.

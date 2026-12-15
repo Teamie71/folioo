@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.15 | 최진혁 | FO-245: 옛 테스트 화면 설정이 DB 조회를 바꾸지 않도록 회귀 검증 추가 |
+| 2026.12.15 | 최진혁 | FO-245: 옛 화면 설정의 DB 조회 회귀 검증 및 30일 삭제 전용 테스트 정리 |
 """
 
 import asyncio
@@ -503,37 +503,6 @@ async def test_request_cancellation_ignores_finished_request(repo, user_id):
     await complete(repo, user_id, request_id)
 
     assert await repo.request_cancellation(user_id, request_id) is False
-
-
-# ===== 보관 정리 =====
-
-
-@pytest.mark.asyncio
-async def test_purge_old_requests(repo, clean_db, user_id):
-    session = await repo.get_or_create_session(user_id, "200")
-    request_id = new_request_id()
-    await repo.claim_request(user_id, session.session_id, request_id, HASH_A)
-    await complete(repo, user_id, request_id)
-    await clean_db.execute(
-        "UPDATE ai_experience_request SET updated_at = now() - interval '31 days' "
-        "WHERE user_id = $1",
-        int(user_id),
-    )
-
-    assert await repo.purge_old_completed_requests() >= 1
-    assert await repo.get_request(user_id, request_id) is None
-
-
-@pytest.mark.asyncio
-async def test_purge_keeps_recent_requests(repo, user_id):
-    session = await repo.get_or_create_session(user_id, "200")
-    request_id = new_request_id()
-    await repo.claim_request(user_id, session.session_id, request_id, HASH_A)
-    await complete(repo, user_id, request_id)
-
-    await repo.purge_old_completed_requests()
-
-    assert await repo.get_request(user_id, request_id) is not None
 
 
 # ===== 재시도 원자성 (Codex 리뷰 1·3) =====
