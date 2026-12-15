@@ -1,6 +1,7 @@
 export * from './Banner';
 export * from './EmptyState';
 export * from './InlineNotice';
+export * from './ProgressBar';
 export * from './Skeleton';
 export * from './Snackbar';
 export * from './Spinner';
