@@ -16,6 +16,7 @@
   "Spinner": ["Alert/Spinner.tsx"],
   "Tabs": ["Select/Tabs.tsx"],
   "TextButton": ["Button/TextButton.tsx"],
+  "Toast": ["Alert/Toast.tsx"],
   "Tooltip": ["Alert/Tooltip.tsx"],
   "Toggle": ["Select/Toggle.tsx"]
 }
