@@ -1,7 +1,8 @@
 // 이 파일은 scripts/generate-icons.mjs가 svg/에서 생성했습니다. 직접 수정하지 마세요.
-import { type SVGProps, useId } from 'react';
+import { useId } from 'react';
+import { type IconProps, resolveIconStyle } from '../icon';
 
-export function KakaoIcon(props: SVGProps<SVGSVGElement>) {
+export function KakaoIcon({ color, style, ...props }: IconProps) {
   const svgId = useId();
 
   return (
@@ -12,6 +13,7 @@ export function KakaoIcon(props: SVGProps<SVGSVGElement>) {
       fill="none"
       viewBox="0 0 20 20"
       {...props}
+      style={resolveIconStyle(color, style)}
     >
       <g clipPath={`url(#${svgId})`}>
         <path
@@ -23,7 +25,7 @@ export function KakaoIcon(props: SVGProps<SVGSVGElement>) {
       </g>
       <defs>
         <clipPath id={svgId}>
-          <path fill="#fff" d="M0 0h20v20H0z" />
+          <path fill="var(--bud-color-icon-inverse, #FFFFFF)" d="M0 0h20v20H0z" />
         </clipPath>
       </defs>
     </svg>

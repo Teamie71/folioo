@@ -1,7 +1,8 @@
 // 이 파일은 scripts/generate-icons.mjs가 svg/에서 생성했습니다. 직접 수정하지 마세요.
-import { type SVGProps, useId } from 'react';
+import { useId } from 'react';
+import { type IconProps, resolveIconStyle } from '../icon';
 
-export function RewardCheckIcon(props: SVGProps<SVGSVGElement>) {
+export function RewardCheckIcon({ color, style, ...props }: IconProps) {
   const svgId = useId();
 
   return (
@@ -12,11 +13,9 @@ export function RewardCheckIcon(props: SVGProps<SVGSVGElement>) {
       fill="none"
       overflow="visible"
       preserveAspectRatio="none"
-      style={{
-        display: 'block',
-      }}
       viewBox="0 0 40 40"
       {...props}
+      style={resolveIconStyle(color, style, { display: 'block' })}
     >
       <path
         fill={`url(#${svgId})`}

@@ -97,7 +97,12 @@ export function ConfirmModal({
           >
             <div className={styles.header}>
               {showError && (
-                <ErrorIcon className={styles.errorIcon} aria-hidden="true" focusable={false} />
+                <ErrorIcon
+                  color="error"
+                  className={styles.errorIcon}
+                  aria-hidden="true"
+                  focusable={false}
+                />
               )}
               <div className={styles.message}>
                 <Dialog.Title className={titleStyle}>{title}</Dialog.Title>

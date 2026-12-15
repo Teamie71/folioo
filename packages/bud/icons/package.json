@@ -30,7 +30,10 @@
     "generate:icons": "node scripts/generate-icons.mjs",
     "build": "tsup",
     "check-types": "tsc --noEmit",
-    "prepack": "pnpm --filter @bud-design/icons run build"
+    "prepack": "pnpm --filter @bud-design/icons... run build"
+  },
+  "dependencies": {
+    "@bud-design/tokens": "workspace:^"
   },
   "peerDependencies": {
     "react": "^19.0.0"

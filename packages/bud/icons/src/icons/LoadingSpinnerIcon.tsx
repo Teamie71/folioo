@@ -1,7 +1,8 @@
 // 이 파일은 scripts/generate-icons.mjs가 svg/에서 생성했습니다. 직접 수정하지 마세요.
-import { type SVGProps, useId } from 'react';
+import { useId } from 'react';
+import { type IconProps, resolveIconStyle } from '../icon';
 
-export function LoadingSpinnerIcon(props: SVGProps<SVGSVGElement>) {
+export function LoadingSpinnerIcon({ color, style, ...props }: IconProps) {
   const svgId = useId();
 
   return (
@@ -12,6 +13,7 @@ export function LoadingSpinnerIcon(props: SVGProps<SVGSVGElement>) {
       fill="none"
       viewBox="0 0 64 64"
       {...props}
+      style={resolveIconStyle(color, style)}
     >
       <path
         fill="currentColor"

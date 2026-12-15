@@ -35,6 +35,8 @@ const GENERATED_HEADER =
 const TOKEN_COLOR_MAP = {
   '#93B3F4': 'var(--bud-color-gradient-top, #93B3F4)',
   '#5060C5': 'var(--bud-color-gradient-bottom, #5060C5)',
+  '#fff': 'var(--bud-color-icon-inverse, #FFFFFF)',
+  '#FFFFFF': 'var(--bud-color-icon-inverse, #FFFFFF)',
 };
 
 function escapeRegExp(str) {
@@ -48,6 +50,33 @@ function applyTokenColors(code) {
     result = result.replace(pattern, `"${tokenVar}"`);
   }
   return result;
+}
+
+function injectIconStyle(svgBody, componentName) {
+  const spreadIndex = svgBody.indexOf('{...props}');
+  if (spreadIndex === -1) {
+    throw new Error(`Could not find "{...props}" on <svg> in generated ${componentName}.tsx`);
+  }
+
+  const openTagEnd = svgBody.indexOf('>', spreadIndex);
+  if (openTagEnd === -1) {
+    throw new Error(`Could not find end of <svg> opening tag in generated ${componentName}.tsx`);
+  }
+
+  let openTag = svgBody.slice(0, openTagEnd + 1);
+  const rest = svgBody.slice(openTagEnd + 1);
+
+  const styleAttrPattern = /\s*style=\{\{(\s*[\s\S]*?\s*)\}\}/;
+  const styleMatch = openTag.match(styleAttrPattern);
+  let styleCall = 'resolveIconStyle(color, style)';
+
+  if (styleMatch) {
+    openTag = openTag.replace(styleAttrPattern, '');
+    styleCall = `resolveIconStyle(color, style, { ${styleMatch[1].trim()} })`;
+  }
+
+  openTag = openTag.replace('{...props}', `{...props} style={${styleCall}}`);
+  return `${openTag}${rest}`;
 }
 
 function transformSvgComponent(rawCode, componentName) {
@@ -78,16 +107,21 @@ function transformSvgComponent(rawCode, componentName) {
     throw new Error(`Could not extract <svg> element from generated ${componentName}.tsx`);
   }
 
-  const reactImport = usesHook
-    ? "import { type SVGProps, useId } from 'react';\n"
-    : "import type { SVGProps } from 'react';\n";
+  const svgBody = injectIconStyle(svgBodyMatch[1], componentName);
+
+  const imports = [];
+  if (usesHook) {
+    imports.push("import { useId } from 'react';");
+  }
+  imports.push("import { type IconProps, resolveIconStyle } from '../icon';");
 
   const hookBlock = usesHook ? `${idDecls.join('\n')}\n\n` : '';
 
-  return `${GENERATED_HEADER}${reactImport}
-export function ${componentName}(props: SVGProps<SVGSVGElement>) {
+  return `${GENERATED_HEADER}${imports.join('\n')}
+
+export function ${componentName}({ color, style, ...props }: IconProps) {
 ${hookBlock}  return (
-    ${svgBodyMatch[1]}
+    ${svgBody}
   );
 }
 `;
@@ -108,6 +142,7 @@ function syncExamplesFile(iconNames) {
 
   const lines = [
     '// BUD(@bud-design/icons)에서 관리되는 아이콘입니다. 추가·수정은 @bud-design/icons 패키지에서 진행하세요.',
+    "export type { IconColor, IconProps } from '@bud-design/icons';",
     '',
   ];
 
@@ -167,6 +202,7 @@ try {
 
   const indexContent = [
     GENERATED_HEADER.trimEnd(),
+    "export { ICON_COLOR, type IconColor, type IconProps } from './icon';",
     ...iconNames.map((name) => `export { ${name} } from './icons/${name}';`),
     '',
   ].join('\n');
