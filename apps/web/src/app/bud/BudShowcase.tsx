@@ -24,6 +24,10 @@ import { ToggleExamples } from './ToggleExamples';
 import { TabsExamples } from './TabsExamples';
 import { AccordionExamples } from './AccordionExamples';
 import { ActionMenuExamples } from './ActionMenuExamples';
+import { TooltipExamples } from './TooltipExamples';
+
+const FIGMA_TOOLTIP =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14888-280';
 
 const FIGMA_ACTION_BUTTON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14655-1213';
@@ -714,7 +718,13 @@ function SpinnerLabel() {
 
 // Figma 카테고리 페이지 순서. 아직 만들지 않은 카테고리는 비활성으로 표시한다.
 const nav = [
-  { category: 'Alert', items: [{ id: 'spinner', label: 'Spinner' }] },
+  {
+    category: 'Alert',
+    items: [
+      { id: 'spinner', label: 'Spinner' },
+      { id: 'tooltip', label: 'Tooltip' },
+    ],
+  },
   {
     category: 'Button',
     items: [
@@ -837,6 +847,37 @@ export function BudShowcase() {
             <SpinnerLabel />
           </Section>
         </article>
+
+        <article
+          id='tooltip'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>Tooltip</h2>
+            <a
+              href={FIGMA_TOOLTIP}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Tooltip
+            </a>
+          </div>
+
+          <Section
+            id='tooltip-examples'
+            title='지원 조합'
+            description='트리거 위로 포인터를 옮기거나 Tab으로 포커스한다. 말풍선으로 포인터를 옮겼을 때 유지되는지, Escape로 닫히는지 확인할 수 있다.'
+          >
+            <TooltipExamples />
+          </Section>
+        </article>
+
 
         <article
           id='action-button'
