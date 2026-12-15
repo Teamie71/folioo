@@ -1,9 +1,21 @@
 #!/usr/bin/env python3
-"""API·메인 서버·Postgres 없이 경험정리 에이전트를 실제 LLM으로 직접 실행한다.
+"""프로그램 설명: API·메인 서버·Postgres 없이 경험정리 에이전트를 실제 LLM으로 직접 실행한다.
 
-`app/experience_map_test_ui.py`와 같은 in-memory 백엔드
-(`InMemoryTestMapStore` + `TestUiGraphRunner`)를 쓰되, FastAPI·티켓 발급
-과정을 완전히 건너뛰고 Python에서 그래프를 바로 호출한다. LangGraph
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 유지하는 로컬 실행기의 직접 카탈로그 주입 설명 갱신 |
+
+## 상세 설명
+
+유지한 `test_runtime.py`의 in-memory 백엔드
+(`InMemoryTestMapStore` + `TestUiGraphRunner`)를 직접 주입하고, FastAPI·티켓 발급
+과정을 거치지 않고 Python에서 그래프를 바로 호출한다. LangGraph
 checkpointer도 `InMemorySaver`라 `DATABASE_URL`이 없어도 된다. 실제로
 필요한 건 `.env`의 LLM 키(`OPENROUTER_API_KEY` 등)뿐이다.
 
@@ -36,8 +48,7 @@ from features.experience_map.test_runtime import (  # noqa: E402
 
 # structure 노드는 전역 카탈로그 클라이언트(get_template_catalog_client())를 쓰는데,
 # 기본값은 메인 서버(MAIN_BACKEND_URL)를 실제로 호출한다. 로컬에는 메인 서버가
-# 없으므로 앱이 EXPERIENCE_MAP_TEST_UI_ENABLED=true일 때 하는 것과 똑같이
-# 테스트 전용 카탈로그로 바꿔 끼운다 (app/main.py 참고).
+# 없으므로 이 스크립트가 테스트 전용 카탈로그를 직접 주입한다.
 set_template_catalog_client(create_test_template_catalog_client())
 
 USER_ID = "9000001"

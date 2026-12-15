@@ -1,4 +1,15 @@
-"""경험정리 설정 테스트"""
+"""프로그램 설명: 경험정리 설정 테스트
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 폐기한 테스트 화면 설정의 전용 테스트 제거 |
+"""
 
 import pytest
 
@@ -18,7 +29,6 @@ ENV_VARS = (
     "EXPMAP_GAP_TIMEOUT_SECONDS",
     "EXPMAP_RATE_LIMIT_PER_MINUTE",
     "EXPERIENCE_MAP_ENABLED",
-    "EXPERIENCE_MAP_TEST_UI_ENABLED",
 )
 
 
@@ -72,14 +82,6 @@ def test_feature_flag_parsing(monkeypatch, raw, expected):
     monkeypatch.setenv("EXPERIENCE_MAP_ENABLED", raw)
 
     assert config.load_settings().enabled is expected
-
-
-def test_test_ui_flag_defaults_to_disabled_and_can_be_enabled(monkeypatch):
-    """수동 테스트 UI는 명시적으로 켠 환경에서만 노출한다."""
-    assert config.load_settings().test_ui_enabled is False
-
-    monkeypatch.setenv("EXPERIENCE_MAP_TEST_UI_ENABLED", "true")
-    assert config.load_settings().test_ui_enabled is True
 
 
 def test_ticket_secret_must_be_distinct_from_api_key(monkeypatch):

@@ -1,4 +1,16 @@
-"""경험정리 에이전트 설정
+"""프로그램 설명: 경험정리 에이전트 설정
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 폐기한 데모·테스트 화면 설정 제거 |
+
+## 상세 설명
 
 환경변수는 API 명세 8절을 따른다. DB 연결(`DATABASE_URL`·`CHECKPOINT_DATABASE_URL`)은
 `common/db`·`common/checkpointer`가 소유하므로 여기서 다루지 않는다.
@@ -187,13 +199,6 @@ class ExperienceMapSettings(BaseModel):
     timeouts: NodeTimeouts = Field(default_factory=NodeTimeouts)
 
     enabled: bool = Field(False, description="기능 노출 여부 (EXPERIENCE_MAP_ENABLED)")
-    demo_mode: bool = Field(
-        False, description="로컬 Swagger 데모 노출 여부 (EXPERIENCE_MAP_DEMO_MODE)"
-    )
-    test_ui_enabled: bool = Field(
-        False,
-        description="내부 수동 테스트 UI 노출 여부 (EXPERIENCE_MAP_TEST_UI_ENABLED)",
-    )
     file_pipeline_enabled: bool = Field(
         True,
         description=(
@@ -247,9 +252,6 @@ def load_settings() -> ExperienceMapSettings:
             gap=_env_int("EXPMAP_GAP_TIMEOUT_SECONDS", 30),
         ),
         enabled=os.getenv("EXPERIENCE_MAP_ENABLED", "").strip().lower() in {"1", "true", "yes"},
-        demo_mode=os.getenv("EXPERIENCE_MAP_DEMO_MODE", "").strip().lower() in {"1", "true", "yes"},
-        test_ui_enabled=os.getenv("EXPERIENCE_MAP_TEST_UI_ENABLED", "").strip().lower()
-        in {"1", "true", "yes"},
         file_pipeline_enabled=os.getenv("EXPMAP_FILE_PIPELINE", "1").strip().lower()
         not in {"0", "false", "no"},
     )

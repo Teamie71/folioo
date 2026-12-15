@@ -56,7 +56,7 @@ async def route(state: ExperienceMapState) -> ExperienceMapState:
                 "user_message": user_message,
                 "gap_context": build_gap_context(state.get("active_gap")),
             }
-        )
+            )
     except Exception as exc:
         # 입력 원문과 upstream 예외 문자열은 로그에 남기지 않는다.
         logger.warning("router: LLM 분류 실패")

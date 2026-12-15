@@ -1,4 +1,15 @@
-"""FastAPI 애플리케이션 설정"""
+"""프로그램 설명: FastAPI 애플리케이션 설정
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 옛 테스트 화면 등록과 자동 메모리 실행기 전환 제거 |
+"""
 
 import asyncio
 import os
@@ -188,23 +199,6 @@ async def lifespan(app: FastAPI):
             # 재시작·worker 사망으로 끊긴 카톡 턴과 남은 한도 정리·완료 통지를 이어받는다.
             kakao_recovery_task = asyncio.create_task(get_kakao_service().recovery_loop())
             logger.info("카톡 턴 복구 루프 시작")
-        if get_experience_map_settings().test_ui_enabled:
-            from features.experience_map.graph_runner import set_graph_runner
-            from features.experience_map.templates import set_template_catalog_client
-            from features.experience_map.test_runtime import (
-                InMemoryObjectStore,
-                TestUiGraphRunner,
-                create_test_template_catalog_client,
-                get_test_map_store,
-            )
-            from features.experience_map.upload_store import UploadStore, set_upload_store
-
-            set_graph_runner(TestUiGraphRunner(get_test_map_store()))
-            set_template_catalog_client(create_test_template_catalog_client())
-            # 그래프·맵은 in-memory 로 바꿔도 업로드는 그대로 진짜 GCS 를 부르고
-            # 있었다. 로컬·데모 환경에는 버킷·인증이 없어 파일 첨부 시 500 이 났다.
-            set_upload_store(UploadStore(InMemoryObjectStore()))
-            logger.warning("경험 맵 테스트 UI용 in-memory 맵·커밋·업로드 실행기 활성화")
     except ValueError:
         logger.warning("DATABASE_URL이 설정되지 않음 - 경험 맵 DB 비활성화")
     except Exception:
@@ -272,14 +266,6 @@ async def lifespan(app: FastAPI):
             set_kakao_store(None)
             # 풀이 닫힌 뒤 Repository 가 남아 있으면 죽은 커넥션을 쓰게 된다.
             set_experience_map_repository(None)
-            if get_experience_map_settings().test_ui_enabled:
-                from features.experience_map.graph_runner import set_graph_runner
-                from features.experience_map.templates import set_template_catalog_client
-                from features.experience_map.upload_store import set_upload_store
-
-                set_graph_runner(None)
-                set_template_catalog_client(None)
-                set_upload_store(None)
             await close_pool()
         except Exception:
             logger.exception("경험 맵 DB 커넥션 풀 정리 실패")
@@ -338,13 +324,6 @@ def create_app() -> FastAPI:
         from app.api.v1.kakao import kakao_router
 
         app.include_router(kakao_router)
-
-    # 메인 서버 티켓 발급 전 실제 LLM·SSE를 점검하는 내부 페이지다. 테스트 환경에서만
-    # 명시적으로 켜며, 기본값은 비노출이다.
-    if get_experience_map_settings().test_ui_enabled:
-        from app.experience_map_test_ui import router as experience_map_test_ui_router
-
-        app.include_router(experience_map_test_ui_router)
 
     def custom_openapi() -> dict[str, Any]:
         """Swagger UI에서 `X-API-Key` 입력을 위한 OpenAPI 스키마 생성."""
