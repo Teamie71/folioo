@@ -18,6 +18,7 @@
   "Snackbar": ["Alert/Snackbar.tsx"],
   "SocialLoginButton": ["Button/SocialLoginButton.tsx"],
   "Spinner": ["Alert/Spinner.tsx"],
+  "StatusIndicator": ["Alert/StatusIndicator.tsx"],
   "Tabs": ["Select/Tabs.tsx"],
   "TextButton": ["Button/TextButton.tsx"],
   "Toast": ["Alert/Toast.tsx"],
