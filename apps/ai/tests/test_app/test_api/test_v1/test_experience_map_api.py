@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
+| 2026.12.15 | 최진혁 | FO-245: 옛 엔진·업로드 참조 제거, 조회·실행 차단 검증 |
 
 
 """
@@ -28,7 +28,6 @@ from app.middleware.experience_map_ticket import ExperienceMapTicketMiddleware
 from features.experience_map import service as service_module
 from features.experience_map.repository import ExperienceMapRepository
 from features.experience_map.service import ExperienceMapService
-from features.experience_map.upload_store import UploadStore
 
 SECRET = "experience-map-api-test-secret-32bytes"
 
@@ -89,13 +88,15 @@ async def client(service, monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("operation", ["chat", "retry"])
-async def test_disabled_execution_does_not_claim_or_upload(
+async def test_disabled_execution_does_not_claim_or_save_message(
     client, service, user_id, monkeypatch, operation
 ):
     sid, _ = await service.create_session(user_id, "200")
     rid = str(uuid.uuid4())
-    upload = AsyncMock(side_effect=AssertionError("파일을 저장하면 안 됨"))
-    monkeypatch.setattr(UploadStore, "store_files", upload)
+    claim = AsyncMock(side_effect=AssertionError("요청을 접수하면 안 됨"))
+    save_message = AsyncMock(side_effect=AssertionError("대화를 저장하면 안 됨"))
+    monkeypatch.setattr(service.repository, "claim_request", claim)
+    monkeypatch.setattr(service.repository, "save_message", save_message)
     kwargs = {"headers": turn_headers(user_id, sid, rid)}
     if operation == "chat":
         kwargs["data"] = {"request": json.dumps({"user_message": "경험 정리해줘"})}
@@ -107,7 +108,9 @@ async def test_disabled_execution_does_not_claim_or_upload(
     assert response.headers["content-type"].startswith("application/json")
     assert response.json()["code"] == "experience_agent_unavailable"
     assert await service.repository.get_request(user_id, rid) is None
-    upload.assert_not_awaited()
+    claim.assert_not_awaited()
+    save_message.assert_not_awaited()
+    assert (await service.get_messages(user_id, sid, cursor=None, limit=50)).messages == []
 
 
 @pytest.mark.asyncio

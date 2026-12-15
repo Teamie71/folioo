@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.15 | 최진혁 | FO-245: 폐기한 데모·테스트 화면 및 기존 실행 파이프라인 설정 제거 |
+| 2026.12.15 | 최진혁 | FO-245: 옛 데모·엔진·AI 직접 업로드 전용 설정 제거 |
 
 ## 상세 설명
 
@@ -38,23 +38,6 @@ from pydantic import BaseModel, Field
 from features.experience_map.rate_limit import DEFAULT_MAX_REQUESTS
 
 logger = logging.getLogger(__name__)
-
-# ===== 첨부 파일 제한 (API 명세 5절) =====
-MAX_UPLOAD_FILES = 1
-MAX_UPLOAD_FILE_BYTES = 5 * 1024 * 1024
-"""프론트 요청(2026-09-20)으로 10MB에서 5MB로 낮췄다."""
-
-PARSER_MIME_TYPES: dict[str, tuple[str, ...]] = {
-    "text/plain": (".txt",),
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": (".docx",),
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation": (".pptx",),
-}
-OCR_MIME_TYPES: dict[str, tuple[str, ...]] = {
-    "application/pdf": (".pdf",),
-    "image/png": (".png",),
-    "image/jpeg": (".jpg", ".jpeg"),
-}
-ALLOWED_MIME_TYPES: dict[str, tuple[str, ...]] = {**PARSER_MIME_TYPES, **OCR_MIME_TYPES}
 
 # ===== 블록 제약 (API 명세 4-2) =====
 MAX_CONTENT_LENGTH = 500
@@ -121,10 +104,7 @@ class ExperienceMapSettings(BaseModel):
         None, description="아웃바운드 전용 (AI → 메인). MAIN_BACKEND_API_KEY"
     )
     ticket_secret: str | None = Field(None, description="티켓 HS256 서명 키. 위 두 키와 모두 별도")
-    upload_bucket: str | None = Field(None, description="임시 첨부 파일 GCS bucket")
-
     retry_ttl_seconds: int = Field(1800, description="사용자 재시도 허용 시간")
-    file_ttl_seconds: int = Field(3600, description="추출 실패 파일 보관 시간")
     request_lease_seconds: int = Field(300, description="요청 실행 lease")
     rate_limit_per_minute: int = Field(
         DEFAULT_MAX_REQUESTS, description="티켓 sub 단위 분당 요청 수"
@@ -164,9 +144,7 @@ def load_settings() -> ExperienceMapSettings:
         service_api_key=os.getenv("AI_SERVICE_API_KEY") or None,
         main_backend_api_key=os.getenv("MAIN_BACKEND_API_KEY") or None,
         ticket_secret=os.getenv("EXPMAP_TICKET_SECRET") or None,
-        upload_bucket=os.getenv("EXPMAP_UPLOAD_BUCKET") or None,
         retry_ttl_seconds=_env_int("EXPMAP_RETRY_TTL_SECONDS", 1800),
-        file_ttl_seconds=_env_int("EXPMAP_FILE_TTL_SECONDS", 3600),
         request_lease_seconds=_env_int("EXPMAP_REQUEST_LEASE_SECONDS", 300),
         rate_limit_per_minute=_env_positive_int(
             "EXPMAP_RATE_LIMIT_PER_MINUTE", DEFAULT_MAX_REQUESTS

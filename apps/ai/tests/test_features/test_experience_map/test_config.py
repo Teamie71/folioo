@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
+| 2026.12.15 | 최진혁 | FO-245: 옛 엔진·업로드 전용 검사 제거, 유지 설정 검증 |
 
 
 """
@@ -22,9 +22,7 @@ ENV_VARS = (
     "AI_SERVICE_API_KEY",
     "MAIN_BACKEND_API_KEY",
     "EXPMAP_TICKET_SECRET",
-    "EXPMAP_UPLOAD_BUCKET",
     "EXPMAP_RETRY_TTL_SECONDS",
-    "EXPMAP_FILE_TTL_SECONDS",
     "EXPMAP_REQUEST_LEASE_SECONDS",
     "EXPMAP_RATE_LIMIT_PER_MINUTE",
     "EXPERIENCE_MAP_ENABLED",
@@ -46,18 +44,17 @@ def test_defaults_match_api_spec():
     settings = config.load_settings()
 
     assert settings.retry_ttl_seconds == 1800
-    assert settings.file_ttl_seconds == 3600
     assert settings.request_lease_seconds == 300
 
 
 def test_reads_values_from_env(monkeypatch):
     monkeypatch.setenv("EXPMAP_RETRY_TTL_SECONDS", "600")
-    monkeypatch.setenv("EXPMAP_UPLOAD_BUCKET", "folioo-expmap-uploads")
+    monkeypatch.setenv("EXPMAP_REQUEST_LEASE_SECONDS", "180")
 
     settings = config.load_settings()
 
     assert settings.retry_ttl_seconds == 600
-    assert settings.upload_bucket == "folioo-expmap-uploads"
+    assert settings.request_lease_seconds == 180
 
 
 def test_invalid_int_falls_back_to_default(monkeypatch):
@@ -126,14 +123,6 @@ def test_ticket_secret_strength(monkeypatch):
 
 def test_missing_ticket_secret_is_not_strong():
     assert config.load_settings().ticket_secret_is_strong is False
-
-
-def test_upload_limits_match_spec():
-    assert config.MAX_UPLOAD_FILES == 1
-    assert config.MAX_UPLOAD_FILE_BYTES == 5 * 1024 * 1024
-    assert set(config.PARSER_MIME_TYPES) | set(config.OCR_MIME_TYPES) == set(
-        config.ALLOWED_MIME_TYPES
-    )
 
 
 def test_get_settings_is_cached():
