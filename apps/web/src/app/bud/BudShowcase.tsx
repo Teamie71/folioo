@@ -26,6 +26,7 @@ import { AccordionExamples } from './AccordionExamples';
 import { ActionMenuExamples } from './ActionMenuExamples';
 import { InlineNoticeExamples } from './InlineNoticeExamples';
 import { BannerExamples } from './BannerExamples';
+import { StepperExamples } from './StepperExamples';
 import { ProgressBarExamples } from './ProgressBarExamples';
 import { SkeletonExamples } from './SkeletonExamples';
 import { StatusIndicatorExamples } from './StatusIndicatorExamples';
@@ -36,6 +37,8 @@ import { SnackbarExamples } from './SnackbarExamples';
 
 const FIGMA_BANNER =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14889-248';
+const FIGMA_STEPPER =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14889-429';
 const FIGMA_PROGRESS_BAR =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14889-562';
 const FIGMA_SKELETON =
@@ -755,6 +758,7 @@ const nav = [
       { id: 'snackbar', label: 'Snackbar' },
       { id: 'inline-notice', label: 'InlineNotice' },
       { id: 'banner', label: 'Banner' },
+      { id: 'stepper', label: 'Stepper' },
       { id: 'progress-bar', label: 'ProgressBar' },
       { id: 'skeleton', label: 'Skeleton' },
       { id: 'status-indicator', label: 'StatusIndicator' },
@@ -1030,6 +1034,35 @@ export function BudShowcase() {
           </Section>
         </article>
 
+        <article
+          id='stepper'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>Stepper</h2>
+            <a
+              href={FIGMA_STEPPER}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Stepper
+            </a>
+          </div>
+
+          <Section
+            id='stepper-examples'
+            title='첨삭 4단계 · PC 직무 찾기 문항 세분화'
+            description='확정 8px(spacing.xs) 트랙 · 완료/현재 body2 bold · 현재 단계 aria-current="step". 선택 전/후 분리 채움(filledSteps), 문항 세분화(activeSegment), 라벨 숨김(showLabels=false)을 지원한다.'
+          >
+            <StepperExamples />
+          </Section>
+        </article>
 
         <article
           id='progress-bar'
