@@ -1,8 +1,20 @@
-"""경험정리 수동 테스트 UI 전용 맵 런타임 테스트"""
+"""프로그램 설명: 메모리 맵·템플릿·객체 저장소 대역 테스트
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
+
+경험정리 수동 테스트 UI 전용 맵 런타임 테스트
+"""
 
 import pytest
 
-from features.experience_map.nodes.result_response import _path_parts
 from features.experience_map.test_runtime import (
     InMemoryTestMapStore,
     _blank_initial_rows,
@@ -231,7 +243,7 @@ async def test_result_path_uses_category_placeholder_when_content_is_empty():
         for item in updated["commit_result"]["applied"]
         if item["item_id"] == "update_1"
     )
-    assert _path_parts(path) == ("새 경험", "상세정보")
+    assert path == "새 경험 > 상세정보"
 
 
 @pytest.mark.asyncio
@@ -306,10 +318,6 @@ async def test_applied_path_points_at_the_parent_category():
 
     applied = updated["commit_result"]["applied"][0]
     assert applied["path"] == "교내 커머스 리뉴얼 > 성과"
-
-    # 결과 문구까지 확인한다. 경로가 어긋나면 여기서 어색하게 읽힌다.
-    experience_name, category = _path_parts(applied["path"])
-    assert f"{experience_name} > {category}" == "교내 커머스 리뉴얼 > 성과"
 
 
 @pytest.mark.asyncio

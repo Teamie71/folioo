@@ -8,10 +8,13 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 |---|---|---|
-| 2026-12-15 | 최진혁 | FO-245: 개발·데모 전용 경로 5개 제거 |
+| 2026-12-15 | 최진혁 | FO-245: 개발·데모 제거 및 기존 엔진 제거 후 실행 차단 상태 반영 |
 | 2026-10-30 | 최진혁 | 최초 작성 |
 
 > 기준일: 2026-12-15 · 현재 브랜치의 라우터·미들웨어·클라이언트 구현 기준입니다. 실제 배포 환경의 등록 여부는 설정에 따라 다릅니다.
+
+**엔진 재개발 중:** 경험맵 채팅·재시도·카카오 턴 접수 경로는 인증 후 `503 experience_agent_unavailable`로 거절합니다.
+기존 기록은 조회할 수 있으며, 과거 실행을 자동 복구하거나 새 요청·파일을 저장하지 않습니다. 첨삭은 기존대로 제공합니다.
 
 ## 범위와 인증
 
@@ -50,18 +53,18 @@ PDF의 활동 설명·담당 업무·문제 해결·배운 점 정리와, 기업
 | HTTP | 경로 | 기능 | 인증 |
 |---|---|---|---|
 | POST | `/sessions` | 사용자·블록에 대응하는 경험맵 세션 생성 | AI 서비스 API 키 |
-| POST | `/sessions/{session_id}/chat/stream` | 메시지·첨부 파일로 경험을 정리하고 진행·결과를 SSE로 전달 | 경험맵 turn 티켓 |
-| POST | `/sessions/{session_id}/retry/stream` | 실패한 요청을 재시도하고 SSE로 전달 | 해당 요청의 경험맵 turn 티켓 |
+| POST | `/sessions/{session_id}/chat/stream` | 새 엔진 연결 전까지 503 JSON 반환. 요청·파일 저장 없음 | 경험맵 turn 티켓 |
+| POST | `/sessions/{session_id}/retry/stream` | 새 엔진 연결 전까지 503 JSON 반환. 재실행 없음 | 해당 요청의 경험맵 turn 티켓 |
 | GET | `/sessions/{session_id}/messages` | 저장된 대화 내역 조회, cursor·limit 지원 | 경험맵 티켓 |
 | GET | `/sessions/{session_id}/state` | 재접속 시 세션 상태 조회 | 경험맵 티켓 |
-| GET | `/sessions/{session_id}/requests/{request_id}` | 개별 요청의 진행·저장 결과 조회 및 연결 단절 후 복구 | 경험맵 티켓 |
-| POST | `/sessions/{session_id}/requests/{request_id}/cancel` | 진행 중 요청에 중지 요청, 성공 시 `204` | 경험맵 티켓 |
+| GET | `/sessions/{session_id}/requests/{request_id}` | 해당 세션의 기존 요청 상태·결과 조회. 자동 복구 없음 | 경험맵 티켓 |
+| POST | `/sessions/{session_id}/requests/{request_id}/cancel` | 기존 요청에 취소 플래그 기록, 성공 시 `204`. 실제 종료 확인은 아님 | 경험맵 티켓 |
 
 `POST /sessions`는 정식 `POST /api/v1/experience-map/sessions`와 같은 핸들러를 사용하는
 메인 백엔드 호환 별칭입니다. 기능이 추가된 것이 아니며 Swagger에서는 숨깁니다.
 
-경험맵은 입력 분석·내용 필터·대상 활동 선택·구조화·문장 정제·검증·백엔드 커밋과 후속 질문을 처리합니다.
-PDF·이미지·DOCX·PPTX 등의 **입력 처리**는 유지하며, PPTX 생성 기능과 구분합니다.
+과거 실패 기록은 읽을 수 있으나 새 엔진 연결 전에는 응답의 `retryable`을 `false`로 제공합니다. 기존 DB 값은 변경하지 않습니다.
+기존 경험맵 파일 추출 엔진은 제거했습니다. 첨삭용 PDF 추출 기능은 별도로 유지합니다.
 티켓의 세션·사용자·scope·요청 ID 검증과 자세한 SSE 이벤트는 [경험맵 계약](experience-map-api-spec.md)을 참고하세요.
 
 ## 3. 카카오: 2개
@@ -70,12 +73,10 @@ PDF·이미지·DOCX·PPTX 등의 **입력 처리**는 유지하며, PPTX 생성
 
 | HTTP | 전체 경로 | 기능 |
 |---|---|---|
-| POST | `/sessions/{session_id}/kakao/turns` | 카카오 대화 턴을 영속 접수, `202` 반환 후 처리 |
+| POST | `/sessions/{session_id}/kakao/turns` | 새 엔진 연결 전까지 503 JSON 반환. 작업 미접수 |
 | GET | `/kakao/turns/{request_id}` | 턴 상태·결과 조회, `user_id` 쿼리 필요 |
 
-같은 요청 ID·본문 재접수는 멱등 처리하며 다른 본문 충돌은 거절합니다.
-카카오 콜백 응답과 메인 백엔드 완료 보고를 수행합니다.
-`KAKAO_WEB_EXPERIENCE_URL`이 없으면 카카오 턴 접수가 거절됩니다. 이 값은 카카오 버튼이 열 실제 프론트 화면의 HTTPS 주소입니다.
+기존 카카오 실행·복구 루프는 제거했습니다. 콜백·완료 보고 클라이언트와 상태 저장소는 유지하지만 자동 호출하지 않습니다.
 
 ## 4. 상태 확인: 1개
 
@@ -89,7 +90,7 @@ PDF·이미지·DOCX·PPTX 등의 **입력 처리**는 유지하며, PPTX 생성
 
 FO-245에서 기존 테스트 화면·세션/티켓 발급·메모리 맵 조회와 고정 데모 실행 API를 제거했습니다.
 이전 설정을 켜도 이 경로들은 등록되지 않으며, 화면용 인증 예외와 서버의 자동 메모리 대역 전환도 제거했습니다.
-서비스 API 14개와 로컬 스크립트·단위 테스트에서 사용하는 `test_runtime.py`는 유지합니다.
+서비스 API 경로 14개는 유지합니다. `test_runtime.py`에는 메모리 맵·템플릿·객체 저장소 대역만 남기고 그래프 실행기는 제거했습니다.
 
 ## 6. 문서 경로: 4개
 

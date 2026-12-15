@@ -1,56 +1,31 @@
-"""경험정리 내부 스키마 테스트"""
+"""프로그램 설명: 기존 커밋 계약·메모리 작업 DTO 검증
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
+
+경험정리 내부 스키마 테스트
+"""
 
 import pytest
 from pydantic import ValidationError
 
 from features.experience_map.schemas import (
-    ActiveGap,
     AppliedItem,
     CommitAddItem,
     CommitDeleteItem,
     CommitResult,
     CommitUpdateItem,
-    ContentFilterOutput,
-    GapOutput,
-    RefinedItem,
-    RouterOutput,
     StructuredItem,
-    StructureLlmItem,
 )
 
 # ===== structured output =====
-
-
-def test_router_output_rejects_file_input():
-    """file_input은 코드로 판정하므로 LLM이 고를 수 없다."""
-    with pytest.raises(ValidationError):
-        RouterOutput(intent="file_input", reason="파일이 있음")
-
-
-def test_content_filter_output_defaults_to_empty():
-    """세 분류 모두 비어 있을 수 있다 (전부 반영 제외)."""
-    output = ContentFilterOutput()
-
-    assert output.gap_answer_items == []
-    assert output.new_items == []
-    assert output.excluded_reasons == []
-
-
-def test_refined_item_has_no_assignment_field():
-    """정제 노드가 배정을 바꾸지 못하도록 스키마에 배정 필드가 없다."""
-    fields = set(RefinedItem.model_fields)
-
-    assert fields == {"item_id", "refined_text"}
-    for forbidden in ("parent_ref", "parent_item_id", "target_ref", "section_kind", "after_ref"):
-        assert forbidden not in fields
-
-
-def test_gap_output_allows_no_gap():
-    """gap이 없어도 제안 문구는 있어야 한다."""
-    output = GapOutput(message="더 정리하고 싶으신 내용이 있나요?")
-
-    assert output.gap is None
-    assert output.message
 
 
 # ===== StructuredItem 부모 참조 =====
@@ -65,25 +40,6 @@ def test_structured_item_rejects_both_parent_refs():
             parent_ref="b_20",
             parent_item_id="it_0",
         )
-
-
-def test_structure_llm_item_allows_both_refs_for_node_level_resolution():
-    """스키마는 둘 다 있는 것 자체는 거부하지 않는다.
-
-    선택 활동 별칭을 redundant하게 함께 낸 것인지, 진짜 모순인지는 이
-    스키마가 판단할 수 없다(어떤 활동을 선택했는지는 state에만 있다) — 그
-    판단은 구조화 노드의
-    `_resolve_redundant_target_activity_parent_ref`가 한다.
-    """
-    item = StructureLlmItem(
-        item_id="blk_2",
-        action="add",
-        parent_ref="exp_1",
-        parent_item_id="blk_1",
-    )
-
-    assert item.parent_ref == "exp_1"
-    assert item.parent_item_id == "blk_1"
 
 
 def test_structured_item_add_requires_a_parent():
@@ -251,33 +207,3 @@ def test_commit_result_carries_dropped_items():
 
     assert result.dropped[0].reason == "validation_retry_exceeded"
     assert result.applied[0].path == "교내 커머스 리뉴얼 > 문제해결"
-
-
-def test_active_gap_matches_spec_example():
-    """API 명세 3-2의 active_gap 예시와 일치한다."""
-    gap = ActiveGap(
-        gap_id="550e8400-e29b-41d4-a716-446655440000",
-        gap_type="extend_block",
-        anchor_block_id="3055",
-        message="그 해결 방법을 고른 기준이 무엇이었나요?",
-        created_request_id="550e8400-e29b-41d4-a716-446655440000",
-    )
-
-    assert gap.model_dump() == {
-        "gap_id": "550e8400-e29b-41d4-a716-446655440000",
-        "gap_type": "extend_block",
-        "anchor_block_id": "3055",
-        "message": "그 해결 방법을 고른 기준이 무엇이었나요?",
-        "created_request_id": "550e8400-e29b-41d4-a716-446655440000",
-    }
-
-
-def test_active_gap_rejects_unknown_type():
-    with pytest.raises(ValidationError):
-        ActiveGap(
-            gap_id="550e8400-e29b-41d4-a716-446655440000",
-            gap_type="rewrite_block",
-            anchor_block_id="3055",
-            message="?",
-            created_request_id="550e8400-e29b-41d4-a716-446655440000",
-        )

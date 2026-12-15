@@ -1,87 +1,14 @@
-"""경험정리 에이전트 기능"""
+"""프로그램 설명: 경험정리 공통 조회·연동 패키지
 
-from .config import ExperienceMapSettings, get_settings, load_settings, reset_settings
-from .errors import ExperienceMapError
-from .main_client import CommitRecoveryResult, ExperienceMapMainClient
-from .map_context import (
-    ActivityContext,
-    ExperienceMapSnapshot,
-    MapBlock,
-    MapBlockRow,
-    build_map_snapshot,
-)
-from .schemas import (
-    ActiveGap,
-    CommitAddItem,
-    CommitItem,
-    CommitResult,
-    CommitUpdateItem,
-    ContentFilterOutput,
-    FilteredItem,
-    GapCandidate,
-    GapOutput,
-    RefinedItem,
-    RefinementOutput,
-    RouterOutput,
-    StructuredItem,
-    StructureOutput,
-    TargetActivityOutput,
-)
-from .state import (
-    ExperienceMapState,
-    build_thread_config,
-    cleanup_after_success,
-    record_node_failure,
-    reset_turn_fields,
-    start_turn,
-)
-from .templates import (
-    TemplateCatalog,
-    TemplateCatalogClient,
-    TemplateDefinition,
-    TemplateSection,
-    TemplateSlot,
-    get_template_catalog_client,
-)
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
 
-__all__ = [
-    "ActiveGap",
-    "ActivityContext",
-    "CommitAddItem",
-    "CommitItem",
-    "CommitResult",
-    "CommitUpdateItem",
-    "CommitRecoveryResult",
-    "ContentFilterOutput",
-    "ExperienceMapError",
-    "ExperienceMapMainClient",
-    "ExperienceMapSnapshot",
-    "ExperienceMapSettings",
-    "ExperienceMapState",
-    "FilteredItem",
-    "GapCandidate",
-    "GapOutput",
-    "MapBlock",
-    "MapBlockRow",
-    "RefinedItem",
-    "RefinementOutput",
-    "RouterOutput",
-    "StructureOutput",
-    "StructuredItem",
-    "TargetActivityOutput",
-    "TemplateCatalog",
-    "TemplateCatalogClient",
-    "TemplateDefinition",
-    "TemplateSection",
-    "TemplateSlot",
-    "build_thread_config",
-    "build_map_snapshot",
-    "cleanup_after_success",
-    "get_settings",
-    "get_template_catalog_client",
-    "load_settings",
-    "record_node_failure",
-    "reset_settings",
-    "reset_turn_fields",
-    "start_turn",
-]
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
+
+하위 모듈은 필요한 호출자가 직접 import한다. 기존 엔진을 자동 로드하지 않는다.
+"""

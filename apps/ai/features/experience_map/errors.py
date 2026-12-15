@@ -1,4 +1,16 @@
-"""경험정리 오류 정의와 HTTP/SSE 매핑
+"""프로그램 설명: 경험정리 인증·조회·저장소 오류와 실행 불가 응답
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
+
+경험정리 오류 정의와 HTTP/SSE 매핑
 
 두 경로가 있다 (API 명세 2-3).
 
@@ -6,6 +18,7 @@
 - 스트림 **시작 후** 오류 → `error` SSE 이벤트 (`to_sse_error()`)
 
 같은 예외가 시점에 따라 다른 형태로 나가므로 한 곳에서 정의한다.
+
 """
 
 from typing import Literal
@@ -337,3 +350,11 @@ class DbConstraintViolationError(ExperienceMapError):
     code = "db_constraint_violation"
     sse_code = "db_constraint_violation"
     message = "데이터 제약 조건을 위반했습니다."
+
+
+class AgentUnavailableError(ExperienceMapError):
+    """경험정리 엔진 제거 후 신규 엔진 연결 전까지 실행을 차단한다."""
+
+    status_code = 503
+    code = "experience_agent_unavailable"
+    message = "경험정리 에이전트를 재개발 중이어서 현재 실행할 수 없습니다."

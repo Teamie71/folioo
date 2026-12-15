@@ -1,4 +1,4 @@
-"""프로그램 설명: 경험정리 로컬 스크립트·단위 테스트용 in-memory 맵과 커밋 실행기.
+"""프로그램 설명: 템플릿·메모리 맵·객체 저장소 테스트 대역
 
 작성자: 미확인
 최초 작성일: 미확인
@@ -8,13 +8,9 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.15 | 최진혁 | FO-245: 실행 코드 유지, 자동 화면 주입 제거에 맞춰 모듈 용도 설명 갱신 |
+| 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 
-## 상세 설명
 
-메인 서버의 block DDL·커밋 API가 없는 환경에서 실제 LLM 노드의
-블록 수정 흐름을 점검한다. 필요한 호출자가 명시적으로 주입하며,
-앱 시작 시 자동 주입하거나 실제 백엔드·GCS 검증을 대신하지 않는다.
 """
 
 import asyncio
@@ -23,25 +19,17 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from langgraph.checkpoint.memory import InMemorySaver
-
-from app.schemas.experience_map import CompletedMessage, MessageCompleteEvent
-from features.experience_map.coordinator import coordinate
-from features.experience_map.graph import build_graph
-from features.experience_map.graph_runner import CheckpointGraphRunner, GraphRunner
 from features.experience_map.map_context import (
     ExperienceMapSnapshot,
     MapBlockRow,
     build_map_snapshot,
 )
-from features.experience_map.nodes.fallback import fallback_message
 from features.experience_map.schemas import (
     SECTION_LABELS,
     AppliedItem,
     CommitResult,
     StructuredItem,
 )
-from features.experience_map.state import ExperienceMapState
 from features.experience_map.templates import TemplateCatalogClient
 
 
@@ -504,7 +492,7 @@ class InMemoryTestMapStore:
                 )
         return {"map_version": snapshot.map_version, "activities": activities}
 
-    async def commit(self, state: ExperienceMapState) -> ExperienceMapState:
+    async def commit(self, state: dict[str, Any]) -> dict[str, Any]:
         """검증된 operation을 샘플 맵에 반영하고 커밋 결과를 만든다.
 
         명세 3-7: 빈 블록은 커밋 시점에 `placeholder`를 부여받아 화면에
@@ -643,74 +631,9 @@ def _path(rows: dict[str, MapBlockRow], block_id: str) -> str:
     return " > ".join(labels)
 
 
-class TestUiGraphRunner(GraphRunner):
-    """실제 LLM graph와 메모리 커밋을 조합한 테스트 전용 실행기."""
-
-    def __init__(self, store: InMemoryTestMapStore) -> None:
-        self._store = store
-        self._runner = CheckpointGraphRunner(
-            build_graph(checkpointer=InMemorySaver()), state_events=self._state_events
-        )
-
-    async def run(self, state: ExperienceMapState):
-        async for event in self._runner.run(state):
-            yield event
-
-    async def resume(self, state: ExperienceMapState):
-        async for event in self._runner.resume(state):
-            yield event
-
-    async def _state_events(self, state: ExperienceMapState):
-        if state.get("fallback_reason"):
-            yield MessageCompleteEvent(
-                message=CompletedMessage(
-                    request_id=str(state["request_id"]),
-                    session_id=str(state["session_id"]),
-                    response_kind="fallback",
-                    ai_response=fallback_message(state.get("fallback_reason")),
-                    committed=False,
-                )
-            )
-            return
-        if state.get("commit_items"):
-            async for event in coordinate(
-                state, commit_runner=self._store.commit, save_active_gap=self._save_active_gap
-            ):
-                yield event
-
-    async def _save_active_gap(self, user_id: str, session_id: str, gap: dict | None) -> None:
-        """운영 경로(`graph_runner.py`)와 동일하게 실제 repository에 active_gap을 저장한다.
-
-        테스트 UI도 세션·active_gap은 진짜 Postgres(`ai_experience_session`)를
-        쓴다 — 맵(블록)만 in-memory로 바꾼다(모듈 docstring). 이 저장을 빼먹으면
-        gap 질문에 아무리 답해도 다음 턴에 `active_gap`이 항상 비어 있어
-        "새 내용"으로만 처리된다 — 실제로 재현된 경우다.
-        """
-        from features.experience_map.repository import get_repository
-
-        await get_repository().save_active_gap(user_id, session_id, gap)
-
-
-_store = InMemoryTestMapStore(initial_rows_factory=_blank_initial_rows)
-
-
-def get_test_map_store() -> InMemoryTestMapStore:
-    """테스트 UI 프로세스의 맵 저장소를 반환한다."""
-    return _store
-
-
 @dataclass
 class InMemoryObjectStore:
-    """`ObjectStore` 를 메모리로 흉내낸다.
-
-    테스트 UI는 그래프·경험 맵을 in-memory 로 바꾸지만 파일 업로드는 여전히
-    `get_upload_store()` 를 통해 **진짜 GCS** 를 부른다. 로컬·데모 환경에는
-    `EXPMAP_UPLOAD_BUCKET`이나 GCP 인증이 없는 경우가 많아, 파일을 하나라도
-    첨부하면 `chat_stream` 이 잡지 못하는 예외(`RuntimeError` 또는
-    `google.auth` 예외)로 500 이 난다. `ExperienceMapError` 만 잡기 때문이다.
-
-    GCS 인증·네트워크가 필요 없다는 점 외에는 실제 저장소와 동작이 같다.
-    """
+    """파일 저장·조회 테스트용 메모리 대역. 네트워크·GCS에 접근하지 않는다."""
 
     objects: dict[str, bytes] = field(default_factory=dict)
     created: dict[str, datetime] = field(default_factory=dict)
@@ -736,7 +659,5 @@ class InMemoryObjectStore:
 __all__ = [
     "InMemoryObjectStore",
     "InMemoryTestMapStore",
-    "TestUiGraphRunner",
     "create_test_template_catalog_client",
-    "get_test_map_store",
 ]

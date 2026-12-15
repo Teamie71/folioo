@@ -8,12 +8,11 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.15 | 최진혁 | FO-245: 옛 테스트 화면 등록과 자동 메모리 실행기 전환 제거 |
+| 2026.12.15 | 최진혁 | FO-245: 옛 테스트 화면·메모리 실행기 등록 및 기존 카카오 복구 루프 제거 |
 """
 
-import asyncio
 import os
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastapi import FastAPI
@@ -177,8 +176,6 @@ async def lifespan(app: FastAPI):
 
     logger = logging.getLogger(__name__)
 
-    kakao_recovery_task: asyncio.Task | None = None
-
     # ===== 경험 맵 DB 커넥션 풀과 Repository 초기화 =====
     # checkpoint DB와 분리된 풀이다. 미설정이어도 기동은 막지 않고 /health로 드러낸다.
     try:
@@ -186,19 +183,10 @@ async def lifespan(app: FastAPI):
         init_experience_map_repository(pool)
         logger.info("경험 맵 DB 커넥션 풀 초기화 완료")
         if get_experience_map_settings().enabled:
-            from features.experience_map.kakao import get_kakao_service
             from features.experience_map.kakao.store import init_store as init_kakao_store
 
+            # 기존 카카오 상태 조회를 위한 저장소만 연결한다. 실행·복구 작업은 시작하지 않는다.
             init_kakao_store(pool)
-            try:
-                from features.experience_map.kakao.config import get_web_experience_url
-
-                get_web_experience_url()
-            except ValueError as exc:
-                logger.error("카톡 턴 접수가 모두 거절됩니다 - %s", exc)
-            # 재시작·worker 사망으로 끊긴 카톡 턴과 남은 한도 정리·완료 통지를 이어받는다.
-            kakao_recovery_task = asyncio.create_task(get_kakao_service().recovery_loop())
-            logger.info("카톡 턴 복구 루프 시작")
     except ValueError:
         logger.warning("DATABASE_URL이 설정되지 않음 - 경험 맵 DB 비활성화")
     except Exception:
@@ -256,10 +244,6 @@ async def lifespan(app: FastAPI):
             except Exception:
                 logger.exception("포트폴리오 클라이언트 정리 실패")
 
-        if kakao_recovery_task is not None:
-            kakao_recovery_task.cancel()
-            with suppress(asyncio.CancelledError, Exception):
-                await kakao_recovery_task
         try:
             from features.experience_map.kakao.store import set_store as set_kakao_store
 

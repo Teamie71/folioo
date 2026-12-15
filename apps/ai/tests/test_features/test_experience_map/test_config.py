@@ -1,4 +1,4 @@
-"""프로그램 설명: 경험정리 설정 테스트
+"""프로그램 설명: 경험정리 인증·보관·API 노출 설정 검증
 
 작성자: 미확인
 최초 작성일: 미확인
@@ -8,7 +8,9 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.15 | 최진혁 | FO-245: 폐기한 테스트 화면 설정의 전용 테스트 제거 |
+| 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
+
+
 """
 
 import pytest
@@ -24,9 +26,6 @@ ENV_VARS = (
     "EXPMAP_RETRY_TTL_SECONDS",
     "EXPMAP_FILE_TTL_SECONDS",
     "EXPMAP_REQUEST_LEASE_SECONDS",
-    "EXPMAP_LLM_TIMEOUT_SECONDS",
-    "EXPMAP_FILE_TIMEOUT_SECONDS",
-    "EXPMAP_GAP_TIMEOUT_SECONDS",
     "EXPMAP_RATE_LIMIT_PER_MINUTE",
     "EXPERIENCE_MAP_ENABLED",
 )
@@ -49,27 +48,22 @@ def test_defaults_match_api_spec():
     assert settings.retry_ttl_seconds == 1800
     assert settings.file_ttl_seconds == 3600
     assert settings.request_lease_seconds == 300
-    assert settings.timeouts.llm == 120
-    assert settings.timeouts.file == 120
-    assert settings.timeouts.gap == 30
 
 
 def test_reads_values_from_env(monkeypatch):
     monkeypatch.setenv("EXPMAP_RETRY_TTL_SECONDS", "600")
-    monkeypatch.setenv("EXPMAP_LLM_TIMEOUT_SECONDS", "90")
     monkeypatch.setenv("EXPMAP_UPLOAD_BUCKET", "folioo-expmap-uploads")
 
     settings = config.load_settings()
 
     assert settings.retry_ttl_seconds == 600
-    assert settings.timeouts.llm == 90
     assert settings.upload_bucket == "folioo-expmap-uploads"
 
 
 def test_invalid_int_falls_back_to_default(monkeypatch):
-    monkeypatch.setenv("EXPMAP_GAP_TIMEOUT_SECONDS", "곧바로")
+    monkeypatch.setenv("EXPMAP_RETRY_TTL_SECONDS", "곧바로")
 
-    assert config.load_settings().timeouts.gap == 30
+    assert config.load_settings().retry_ttl_seconds == 1800
 
 
 def test_feature_flag_defaults_to_disabled():
@@ -132,11 +126,6 @@ def test_ticket_secret_strength(monkeypatch):
 
 def test_missing_ticket_secret_is_not_strong():
     assert config.load_settings().ticket_secret_is_strong is False
-
-
-def test_llm_retry_is_zero():
-    """자동 재시도는 LangGraph RetryPolicy 한 곳에서만 관리한다."""
-    assert config.LLM_MAX_RETRIES == 0
 
 
 def test_upload_limits_match_spec():
