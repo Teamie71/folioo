@@ -26,6 +26,7 @@ import { AccordionExamples } from './AccordionExamples';
 import { ActionMenuExamples } from './ActionMenuExamples';
 import { InlineNoticeExamples } from './InlineNoticeExamples';
 import { BannerExamples } from './BannerExamples';
+import { ProgressBarExamples } from './ProgressBarExamples';
 import { SkeletonExamples } from './SkeletonExamples';
 import { StatusIndicatorExamples } from './StatusIndicatorExamples';
 import { EmptyStateExamples } from './EmptyStateExamples';
@@ -35,6 +36,8 @@ import { SnackbarExamples } from './SnackbarExamples';
 
 const FIGMA_BANNER =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14889-248';
+const FIGMA_PROGRESS_BAR =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14889-562';
 const FIGMA_SKELETON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14890-375';
 const FIGMA_STATUS_INDICATOR =
@@ -752,6 +755,7 @@ const nav = [
       { id: 'snackbar', label: 'Snackbar' },
       { id: 'inline-notice', label: 'InlineNotice' },
       { id: 'banner', label: 'Banner' },
+      { id: 'progress-bar', label: 'ProgressBar' },
       { id: 'skeleton', label: 'Skeleton' },
       { id: 'status-indicator', label: 'StatusIndicator' },
       { id: 'empty-state', label: 'EmptyState' },
@@ -1023,6 +1027,37 @@ export function BudShowcase() {
             description='PC는 오른쪽 액션(TextButton)과 닫기, 모바일은 Tag · 메시지 전체가 링크다. 배경은 OBT 그라데이션, 강조 문구는 <strong>으로 굵게(PC bold · 모바일 semibold) 표시한다.'
           >
             <BannerExamples />
+          </Section>
+        </article>
+
+
+        <article
+          id='progress-bar'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>ProgressBar</h2>
+            <a
+              href={FIGMA_PROGRESS_BAR}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma ProgressBar
+            </a>
+          </div>
+
+          <Section
+            id='progress-bar-examples'
+            title='Segmented · Indeterminate · Continuous'
+            description='모바일 직무 찾기(Segmented 4px · 간격 2px · 문항 세분화), 경험 맵 로딩(Indeterminate PC 8px / 모바일 4px), 확정 연속 진행률을 지원한다.'
+          >
+            <ProgressBarExamples />
           </Section>
         </article>
 
