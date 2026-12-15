@@ -24,8 +24,11 @@ import { ToggleExamples } from './ToggleExamples';
 import { TabsExamples } from './TabsExamples';
 import { AccordionExamples } from './AccordionExamples';
 import { ActionMenuExamples } from './ActionMenuExamples';
+import { ToastExamples } from './ToastExamples';
 import { TooltipExamples } from './TooltipExamples';
 
+const FIGMA_TOAST =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14888-416';
 const FIGMA_TOOLTIP =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14888-280';
 
@@ -685,7 +688,9 @@ function SpinnerTable() {
                 <Spinner size={size} aria-label={`${size} 로딩 중`} />
               </td>
               <td className='px-[1rem] py-[1rem]'>
-                <span className='inline-flex rounded-[0.5rem] bg-[#5060C5] p-[0.75rem]'>
+                <span
+                  className={`inline-flex rounded-[0.5rem] p-[0.75rem] ${color.bg.primary}`}
+                >
                   <Spinner
                     size={size}
                     tone='inverse'
@@ -705,7 +710,9 @@ function SpinnerLabel() {
   return (
     <div className='flex flex-wrap items-end gap-[2rem]'>
       <Spinner size='page' label='맞춤 직무를 분석 중이에요.' />
-      <span className='inline-flex rounded-[0.75rem] bg-[#5060C5] p-[1.5rem]'>
+      <span
+        className={`inline-flex rounded-[0.75rem] p-[1.5rem] ${color.bg.primary}`}
+      >
         <Spinner
           size='page'
           tone='inverse'
@@ -723,6 +730,7 @@ const nav = [
     items: [
       { id: 'spinner', label: 'Spinner' },
       { id: 'tooltip', label: 'Tooltip' },
+      { id: 'toast', label: 'Toast' },
     ],
   },
   {
@@ -878,6 +886,35 @@ export function BudShowcase() {
           </Section>
         </article>
 
+        <article
+          id='toast'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>Toast</h2>
+            <a
+              href={FIGMA_TOAST}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Toast
+            </a>
+          </div>
+
+          <Section
+            id='toast-examples'
+            title='조합 · 배치 · 타이머'
+            description='표면 bg/secondary · border/divider · radius-lg · 패딩 16/32. 액션은 TextButton(m · primary · underline), 주의 아이콘은 ErrorIcon(color="primary")을 사용한다.'
+          >
+            <ToastExamples />
+          </Section>
+        </article>
 
         <article
           id='action-button'

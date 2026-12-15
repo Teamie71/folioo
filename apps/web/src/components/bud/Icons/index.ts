@@ -1,4 +1,5 @@
 // BUD(@bud-design/icons)에서 관리되는 아이콘입니다. 추가·수정은 @bud-design/icons 패키지에서 진행하세요.
+export type { IconColor, IconProps } from '@bud-design/icons';
 
 /** 활동 미리보기 이동 화살표 아이콘 */
 export { ActivityPreviewArrowIcon } from '@bud-design/icons';
