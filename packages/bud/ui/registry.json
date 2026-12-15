@@ -8,6 +8,7 @@
   "Checkbox": ["Select/Checkbox.tsx"],
   "ConfirmModal": ["Modal/ConfirmModal.tsx"],
   "Dialog": ["Modal/Dialog.tsx"],
+  "EmptyState": ["Alert/EmptyState.tsx"],
   "IconButton": ["Button/IconButton.tsx"],
   "Icons": ["Icons/index.ts"],
   "InlineNotice": ["Alert/InlineNotice.tsx"],
