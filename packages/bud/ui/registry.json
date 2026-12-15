@@ -12,6 +12,7 @@
   "Modal": ["Modal/Modal.tsx"],
   "RadioGroup": ["Select/RadioGroup.tsx"],
   "SelectDropdown": ["Select/SelectDropdown.tsx"],
+  "Snackbar": ["Alert/Snackbar.tsx"],
   "SocialLoginButton": ["Button/SocialLoginButton.tsx"],
   "Spinner": ["Alert/Spinner.tsx"],
   "Tabs": ["Select/Tabs.tsx"],
