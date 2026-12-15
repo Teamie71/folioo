@@ -26,12 +26,15 @@ import { AccordionExamples } from './AccordionExamples';
 import { ActionMenuExamples } from './ActionMenuExamples';
 import { InlineNoticeExamples } from './InlineNoticeExamples';
 import { BannerExamples } from './BannerExamples';
+import { SkeletonExamples } from './SkeletonExamples';
 import { ToastExamples } from './ToastExamples';
 import { TooltipExamples } from './TooltipExamples';
 import { SnackbarExamples } from './SnackbarExamples';
 
 const FIGMA_BANNER =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14889-248';
+const FIGMA_SKELETON =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14890-375';
 const FIGMA_INLINE_NOTICE =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14888-781';
 const FIGMA_TOAST =
@@ -743,6 +746,7 @@ const nav = [
       { id: 'snackbar', label: 'Snackbar' },
       { id: 'inline-notice', label: 'InlineNotice' },
       { id: 'banner', label: 'Banner' },
+      { id: 'skeleton', label: 'Skeleton' },
     ],
   },
   {
@@ -1011,6 +1015,36 @@ export function BudShowcase() {
             description='PC는 오른쪽 액션(TextButton)과 닫기, 모바일은 Tag · 메시지 전체가 링크다. 배경은 OBT 그라데이션, 강조 문구는 <strong>으로 굵게(PC bold · 모바일 semibold) 표시한다.'
           >
             <BannerExamples />
+          </Section>
+        </article>
+
+        <article
+          id='skeleton'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>Skeleton</h2>
+            <a
+              href={FIGMA_SKELETON}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Skeleton
+            </a>
+          </div>
+
+          <Section
+            id='skeleton-examples'
+            title='실제 사용 조합'
+            description='Text는 들어올 글자의 줄 높이를 유지하고, Block은 제목 줄 · 말풍선 자리에 쓴다. 간격과 로딩 안내는 각 화면이 맡는다.'
+          >
+            <SkeletonExamples />
           </Section>
         </article>
 
