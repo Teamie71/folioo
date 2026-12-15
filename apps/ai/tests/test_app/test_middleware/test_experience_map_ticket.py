@@ -1,4 +1,16 @@
-"""경험정리 티켓 미들웨어 테스트"""
+"""프로그램 설명: 경험정리 티켓 미들웨어 테스트
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
+
+"""
 
 import time
 
@@ -16,7 +28,7 @@ from app.middleware.experience_map_ticket import (
     extract_session_id,
     requires_ticket,
 )
-from features.experience_map.rate_limit import SlidingWindowRateLimiter
+from features.experience_agent.auth import SlidingWindowRateLimiter
 
 SECRET = "ticket-signing-secret-with-32plus-bytes"
 SESSION_ID = "d9428888-122b-11e1-b85c-61cd3cbb3210"

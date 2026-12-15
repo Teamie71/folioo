@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 
 카카오톡 대화 턴 API (메인 서버 → AI 서버, `X-API-Key` 인증)
@@ -23,7 +24,7 @@ import uuid
 from fastapi import APIRouter, status
 from fastapi.responses import JSONResponse
 
-from features.experience_map.errors import ExperienceMapError, RequestNotFoundError
+from features.experience_agent.errors import ExperienceMapError, RequestNotFoundError
 from features.experience_map.kakao import get_kakao_service
 from features.experience_map.kakao.schemas import (
     KakaoTurnAcceptedResponse,

@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 |---|---|---|
+| 2026-12-15 | 최진혁 | FO-246: 인증·설정·오류 기반 이관과 신규 실행 미구현 상태 구분 |
 | 2026-12-15 | 최진혁 | FO-245: 옛 코드 정리·신규 에이전트 구조 준비, 이관·이력 규칙 명시 |
 | 2026-10-30 | 최진혁 | AI 이관 후 문서 정리·현행 안내 반영 |
 
@@ -22,8 +23,8 @@
 | `app/api/v1/` | FastAPI 라우터 |
 | `app/schemas/` | API 요청·응답 스키마 |
 | `common/` | LLM·HTTP 클라이언트, DB 연결, checkpointer |
-| `features/experience_agent/` | 신규 에이전트 구조. 현재는 역할·이력만 작성했고 기능·서버 연결은 미구현 |
-| `features/experience_map/` | 경험맵 저장소·조회·인증·백엔드 클라이언트·테스트 대역 |
+| `features/experience_agent/` | 인증·설정·오류 기반 이관. 메인 에이전트·도구 실행은 미구현 |
+| `features/experience_map/` | 아직 이관하지 않은 경험맵 저장소·조회·백엔드 클라이언트·테스트 대역 |
 | `features/correction/` | 기업 분석(RAG)·첨삭 생성 |
 | `features/portfolio/pdf_extraction/` | 첨삭용 PDF 추출·구조화 |
 | `scripts/experience_map/` | 로컬 DB·티켓 도구 |

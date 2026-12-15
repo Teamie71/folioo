@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 
 카톡 턴 API 라우터 테스트 (서비스 대역)
@@ -21,7 +22,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.v1.kakao import kakao_router
-from features.experience_map.errors import (
+from features.experience_agent.errors import (
     AgentUnavailableError,
     IdempotencyKeyReusedError,
     InvalidRequestError,

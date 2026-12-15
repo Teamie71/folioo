@@ -1,12 +1,23 @@
-"""경험정리 티켓 검증 미들웨어
+"""프로그램 설명: 경험정리 티켓 검증 미들웨어
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 
 프론트 → AI 직결 경로를 보호한다. `POST /sessions`(메인 서버 호출)는 대상이 아니며
 `X-API-Key`를 그대로 쓴다.
 
 **순수 ASGI 미들웨어다.** `BaseHTTPMiddleware`는 요청 body를 감싸는 과정에서 스트림에
 관여하는데, 여기서는 `receive`를 **한 번도 호출하지 않고** 거부할 수 있어야 한다.
-파일 업로드가 프론트 → AI 직결이라 요청당 최대 5MB가 직접 들어온다. 검증 전에
-버퍼링하면 인증되지 않은 호출자가 그만큼 밀어넣을 수 있다 (API 명세 2-1).
+검증 전에 요청 본문을 버퍼링하지 않아 인증되지 않은 호출의 본문을 읽지 않는다.
+파일 원본 업로드는 메인 서버·GCS가 담당하며, 이 미들웨어에 용량 정책을 두지 않는다.
+
 """
 
 import logging
@@ -14,13 +25,16 @@ import logging
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from features.experience_map.errors import (
+from features.experience_agent.auth import (
+    SlidingWindowRateLimiter,
+    extract_bearer_token,
+    verify_ticket,
+)
+from features.experience_agent.errors import (
     ExperienceMapError,
     TicketInvalidError,
     TicketScopeForbiddenError,
 )
-from features.experience_map.rate_limit import SlidingWindowRateLimiter
-from features.experience_map.ticket import extract_bearer_token, verify_ticket
 
 logger = logging.getLogger(__name__)
 

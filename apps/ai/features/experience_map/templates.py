@@ -1,4 +1,14 @@
-"""경험정리 템플릿 카탈로그 클라이언트
+"""프로그램 설명: 경험정리 템플릿 카탈로그 클라이언트
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 
 카탈로그의 소유권은 메인 서버에 있다. AI 서버는 `GET /templates` 응답을 1시간
 캐시하고, 구조화·정제 노드에서 slot_id의 placeholder와 예시를 조회한다.
@@ -15,6 +25,7 @@
 여기서는 **둘 다 받는다.** 우리가 검증할 것은 배치가 아니라 "AI 가 보낼 slot_id 를
 찾을 수 있는가" 뿐이다. 중복 slot_id 만 막는다 — 그건 잘못된 placeholder 를
 참조하게 만든다.
+
 """
 
 import asyncio
@@ -25,7 +36,7 @@ from collections.abc import Awaitable, Callable
 from pydantic import AliasChoices, BaseModel, Field, model_validator
 
 from common.http_client import request_with_retry
-from features.experience_map.config import TEMPLATE_CACHE_TTL_SECONDS
+from features.experience_agent.config import TEMPLATE_CACHE_TTL_SECONDS
 
 logger = logging.getLogger(__name__)
 

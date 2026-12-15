@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 
 
@@ -17,7 +18,7 @@ import uuid
 
 import pytest
 
-from features.experience_map.errors import (
+from features.experience_agent.errors import (
     AgentUnavailableError,
     InvalidRequestError,
     RequestNotFoundError,

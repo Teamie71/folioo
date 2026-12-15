@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 메모리 맵 조회 분기 및 요청 기록의 기본 30일 삭제 함수 제거 |
 
 ## 상세 설명
@@ -36,7 +37,7 @@ from typing import Any
 
 import asyncpg
 
-from features.experience_map.config import (
+from features.experience_agent.config import (
     LEASE_RENEW_INTERVAL_SECONDS,
     get_settings,
 )
@@ -246,7 +247,7 @@ class ExperienceMapRepository:
             "SELECT map_version FROM experience_map WHERE user_id = $1", int(user_id)
         )
         if version is None:
-            from features.experience_map.errors import MapNotInitializedError
+            from features.experience_agent.errors import MapNotInitializedError
 
             raise MapNotInitializedError()
         records = await self._pool.fetch(

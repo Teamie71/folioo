@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 
 기존 HTTP 클라이언트와 저장된 결과 해석에 필요한 DTO만 유지한다. 신규 에이전트 입력 스키마는 별도로 설계한다.
@@ -17,7 +18,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from features.experience_map.config import MAX_CONTENT_LENGTH, MIN_CONTENT_LENGTH
+from features.experience_agent.config import MAX_CONTENT_LENGTH, MIN_CONTENT_LENGTH
 
 # ===== 공통 타입 =====
 

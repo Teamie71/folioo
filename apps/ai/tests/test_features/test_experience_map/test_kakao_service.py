@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 | 2026.12.15 | 최진혁 | FO-245: 실행 차단·기존 상태 조회 및 사용량 복구 제거 검증 |
 
 
@@ -20,7 +21,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from features.experience_map.errors import AgentUnavailableError
+from features.experience_agent.errors import AgentUnavailableError
 from features.experience_map.kakao.schemas import KakaoTurnRequest
 from features.experience_map.kakao.service import KakaoTurnService
 

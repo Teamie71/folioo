@@ -8,12 +8,13 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 
 
 """
 
-from features.experience_map.errors import AgentUnavailableError
+from features.experience_agent.errors import AgentUnavailableError
 from features.experience_map.kakao.schemas import KakaoTurnRequest, KakaoTurnStatusResponse
 from features.experience_map.kakao.store import KakaoTurnStore, TurnRow, get_store
 

@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 테스트 화면·메모리 실행기 등록 및 기존 카카오 복구 루프 제거 |
 """
 
@@ -30,8 +31,8 @@ from app.middleware.experience_map_ticket import ExperienceMapTicketMiddleware
 from common.checkpointer.factory import get_checkpointer, setup_checkpointer
 from common.db.connection import get_pool_status
 from common.logging import setup_logging
-from features.experience_map.config import get_settings as get_experience_map_settings
-from features.experience_map.rate_limit import SlidingWindowRateLimiter
+from features.experience_agent.auth import SlidingWindowRateLimiter
+from features.experience_agent.config import get_settings as get_experience_map_settings
 
 # ===== 로깅 초기화 (uvicorn보다 먼저 설정) =====
 setup_logging()

@@ -1,22 +1,35 @@
-"""경험정리 티켓 검증 테스트"""
+"""프로그램 설명: 경험정리 티켓 검증 테스트
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-246: 신규 인증 경로로 전환, HS512 거절 테스트용 서명키를 64바이트로 보완 |
+
+"""
 
 import time
 
 import jwt
 import pytest
 
-from features.experience_map.errors import (
-    SessionForbiddenError,
-    TicketExpiredError,
-    TicketInvalidError,
-)
-from features.experience_map.ticket import (
+from features.experience_agent.auth import (
     TicketPayload,
     extract_bearer_token,
     verify_ticket,
 )
+from features.experience_agent.errors import (
+    SessionForbiddenError,
+    TicketExpiredError,
+    TicketInvalidError,
+)
 
-SECRET = "ticket-signing-secret-with-32plus-bytes"
+# HS512 거절 테스트에서도 티켓 생성 시 키 길이 경고가 발생하지 않게 한다.
+SECRET = "test-only-ticket-signing-key-0123456789abcdefghijklmnopqrstuvwxy"
 OTHER_SECRET = "another-secret-with-32plus-bytes!!"
 SESSION_ID = "d9428888-122b-11e1-b85c-61cd3cbb3210"
 OTHER_SESSION_ID = "11111111-2222-3333-4444-555555555555"

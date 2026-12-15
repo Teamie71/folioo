@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 데모 경로 미노출·기존 API 보존 검증으로 변경 |
 """
 
@@ -20,7 +21,7 @@ from fastapi import FastAPI
 from app import main
 from app.middleware.auth import is_ticket_auth_path
 from app.middleware.experience_map_ticket import ExperienceMapTicketMiddleware
-from features.experience_map import config as experience_map_config
+from features.experience_agent import config as experience_map_config
 
 
 def test_load_allowed_origins_from_env(monkeypatch):

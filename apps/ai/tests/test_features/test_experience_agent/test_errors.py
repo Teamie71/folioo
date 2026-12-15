@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진·업로드 전용 미사용 오류 테스트 제거 |
 
 경험정리 오류 매핑 테스트
@@ -15,7 +16,7 @@
 
 import pytest
 
-from features.experience_map import errors
+from features.experience_agent import errors
 
 
 @pytest.mark.parametrize(

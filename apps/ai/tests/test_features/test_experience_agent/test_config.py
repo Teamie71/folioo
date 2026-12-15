@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진·업로드 전용 검사 제거, 유지 설정 검증 |
 
 
@@ -15,7 +16,7 @@
 
 import pytest
 
-from features.experience_map import config
+from features.experience_agent import config
 
 ENV_VARS = (
     "MAIN_BACKEND_URL",

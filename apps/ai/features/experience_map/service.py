@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 
 새 엔진 연결 전까지 실행·복구 작업을 시작하지 않는다. 기존 기록 조회는 상태를 변경하지 않는다.
@@ -21,7 +22,7 @@ from app.schemas.experience_map import (
     SessionStateResponse,
     SuggestionInfo,
 )
-from features.experience_map.errors import (
+from features.experience_agent.errors import (
     AgentUnavailableError,
     InvalidRequestError,
     RequestNotFoundError,

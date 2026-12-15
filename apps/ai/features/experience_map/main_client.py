@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 | 2026.12.15 | 최진혁 | FO-245: 폐기한 실패 사용량 복구 호출 제거 |
 
 경험정리 메인 서버 커밋 API 클라이언트
@@ -23,7 +24,7 @@ from typing import Any
 import httpx
 
 from common.http_client import MainServerError, get_http_client
-from features.experience_map.errors import (
+from features.experience_agent.errors import (
     CommitRequestIdReusedError,
     MapNotInitializedError,
     MapVersionConflictError,
