@@ -1,4 +1,17 @@
-"""경험정리 설정 테스트"""
+"""프로그램 설명: 경험정리 인증·보관·API 노출 설정 검증
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 옛 엔진·업로드 전용 검사 제거, 유지 설정 검증 |
+
+
+"""
 
 import pytest
 
@@ -9,16 +22,10 @@ ENV_VARS = (
     "AI_SERVICE_API_KEY",
     "MAIN_BACKEND_API_KEY",
     "EXPMAP_TICKET_SECRET",
-    "EXPMAP_UPLOAD_BUCKET",
     "EXPMAP_RETRY_TTL_SECONDS",
-    "EXPMAP_FILE_TTL_SECONDS",
     "EXPMAP_REQUEST_LEASE_SECONDS",
-    "EXPMAP_LLM_TIMEOUT_SECONDS",
-    "EXPMAP_FILE_TIMEOUT_SECONDS",
-    "EXPMAP_GAP_TIMEOUT_SECONDS",
     "EXPMAP_RATE_LIMIT_PER_MINUTE",
     "EXPERIENCE_MAP_ENABLED",
-    "EXPERIENCE_MAP_TEST_UI_ENABLED",
 )
 
 
@@ -37,29 +44,23 @@ def test_defaults_match_api_spec():
     settings = config.load_settings()
 
     assert settings.retry_ttl_seconds == 1800
-    assert settings.file_ttl_seconds == 3600
     assert settings.request_lease_seconds == 300
-    assert settings.timeouts.llm == 120
-    assert settings.timeouts.file == 120
-    assert settings.timeouts.gap == 30
 
 
 def test_reads_values_from_env(monkeypatch):
     monkeypatch.setenv("EXPMAP_RETRY_TTL_SECONDS", "600")
-    monkeypatch.setenv("EXPMAP_LLM_TIMEOUT_SECONDS", "90")
-    monkeypatch.setenv("EXPMAP_UPLOAD_BUCKET", "folioo-expmap-uploads")
+    monkeypatch.setenv("EXPMAP_REQUEST_LEASE_SECONDS", "180")
 
     settings = config.load_settings()
 
     assert settings.retry_ttl_seconds == 600
-    assert settings.timeouts.llm == 90
-    assert settings.upload_bucket == "folioo-expmap-uploads"
+    assert settings.request_lease_seconds == 180
 
 
 def test_invalid_int_falls_back_to_default(monkeypatch):
-    monkeypatch.setenv("EXPMAP_GAP_TIMEOUT_SECONDS", "곧바로")
+    monkeypatch.setenv("EXPMAP_RETRY_TTL_SECONDS", "곧바로")
 
-    assert config.load_settings().timeouts.gap == 30
+    assert config.load_settings().retry_ttl_seconds == 1800
 
 
 def test_feature_flag_defaults_to_disabled():
@@ -72,14 +73,6 @@ def test_feature_flag_parsing(monkeypatch, raw, expected):
     monkeypatch.setenv("EXPERIENCE_MAP_ENABLED", raw)
 
     assert config.load_settings().enabled is expected
-
-
-def test_test_ui_flag_defaults_to_disabled_and_can_be_enabled(monkeypatch):
-    """수동 테스트 UI는 명시적으로 켠 환경에서만 노출한다."""
-    assert config.load_settings().test_ui_enabled is False
-
-    monkeypatch.setenv("EXPERIENCE_MAP_TEST_UI_ENABLED", "true")
-    assert config.load_settings().test_ui_enabled is True
 
 
 def test_ticket_secret_must_be_distinct_from_api_key(monkeypatch):
@@ -130,19 +123,6 @@ def test_ticket_secret_strength(monkeypatch):
 
 def test_missing_ticket_secret_is_not_strong():
     assert config.load_settings().ticket_secret_is_strong is False
-
-
-def test_llm_retry_is_zero():
-    """자동 재시도는 LangGraph RetryPolicy 한 곳에서만 관리한다."""
-    assert config.LLM_MAX_RETRIES == 0
-
-
-def test_upload_limits_match_spec():
-    assert config.MAX_UPLOAD_FILES == 1
-    assert config.MAX_UPLOAD_FILE_BYTES == 5 * 1024 * 1024
-    assert set(config.PARSER_MIME_TYPES) | set(config.OCR_MIME_TYPES) == set(
-        config.ALLOWED_MIME_TYPES
-    )
 
 
 def test_get_settings_is_cached():

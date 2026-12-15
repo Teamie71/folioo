@@ -1,7 +1,20 @@
-"""카카오톡 대화 턴 API (메인 서버 → AI 서버, `X-API-Key` 인증)
+"""프로그램 설명: 카카오 상태 조회 및 신규 실행 불가 응답 API
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
+
+카카오톡 대화 턴 API (메인 서버 → AI 서버, `X-API-Key` 인증)
 
 경로는 메인 서버와 맞춘 루트 경로다. 세션 생성의 호환 경로(`/sessions`)와 같은 방식으로
 `/api/v1` 접두사 없이 등록한다.
+
 """
 
 import logging
@@ -32,9 +45,9 @@ def _error_response(exc: ExperienceMapError) -> JSONResponse:
     response_model=KakaoTurnAcceptedResponse,
     status_code=status.HTTP_202_ACCEPTED,
     summary="카카오 턴 접수",
+    responses={503: {"description": "경험정리 엔진 재개발 중. 작업 미접수"}},
     description=(
-        "검증 뒤 작업을 영속적으로 접수하고 즉시 202를 반환합니다. 같은 본문의 재접수도 "
-        "202이고, 같은 request_id에 다른 본문이면 409입니다."
+        "기존 요청 계약을 유지합니다. 엔진 재개발 중에는 접수하지 않고 503 JSON을 반환합니다."
     ),
 )
 async def accept_kakao_turn(session_id: str, payload: KakaoTurnRequest):

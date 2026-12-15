@@ -1,4 +1,16 @@
-"""경험정리 세션·요청 Repository (asyncpg 직접 쿼리)
+"""프로그램 설명: 경험정리 세션·요청 Repository (asyncpg 직접 쿼리)
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 옛 메모리 맵 조회 분기 및 요청 기록의 기본 30일 삭제 함수 제거 |
+
+## 상세 설명
 
 **`ai_experience_request`가 API 상태의 유일한 기준입니다** (에이전트 문서 7-3).
 checkpoint status를 API 상태로 계산하지 않습니다. 둘이 어긋나면 사용자에게는
@@ -16,7 +28,6 @@ checkpoint status를 API 상태로 계산하지 않습니다. 둘이 어긋나�
 import asyncio
 import json
 import logging
-import os
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -26,7 +37,6 @@ from typing import Any
 import asyncpg
 
 from features.experience_map.config import (
-    COMPLETED_REQUEST_RETENTION_DAYS,
     LEASE_RENEW_INTERVAL_SECONDS,
     get_settings,
 )
@@ -232,17 +242,6 @@ class ExperienceMapRepository:
 
     async def get_map_snapshot(self, user_id: str) -> ExperienceMapSnapshot:
         """사용자의 최신 경험 맵을 읽어 LLM 안전 snapshot으로 만든다."""
-        # 메인 서버 block DDL 없이 수동 UI에서 LLM 수정 흐름을 확인하는 개발 전용 경로다.
-        # 테스트 UI 라우트가 아예 등록되지 않는 기본·운영 환경에서는 절대 실행되지 않는다.
-        if os.getenv("EXPERIENCE_MAP_TEST_UI_ENABLED", "").strip().lower() in {
-            "1",
-            "true",
-            "yes",
-        }:
-            from features.experience_map.test_runtime import get_test_map_store
-
-            return await get_test_map_store().snapshot(str(user_id))
-
         version = await self._pool.fetchval(
             "SELECT map_version FROM experience_map WHERE user_id = $1", int(user_id)
         )
@@ -798,22 +797,6 @@ class ExperienceMapRepository:
         if records:
             logger.info("만료된 running 요청 정리 (count=%d)", len(records))
         return [RequestRow.from_record(record) for record in records]
-
-    async def purge_old_completed_requests(self, retention_days: int | None = None) -> int:
-        """보관 기간이 지난 완료 요청을 삭제한다 (기본 30일)."""
-        days = retention_days if retention_days is not None else COMPLETED_REQUEST_RETENTION_DAYS
-        result = await self._pool.execute(
-            """
-            DELETE FROM ai_experience_request
-             WHERE status IN ('completed', 'failed')
-               AND updated_at < now() - make_interval(days => $1)
-            """,
-            days,
-        )
-        deleted = int(result.rsplit(" ", 1)[-1])
-        if deleted:
-            logger.info("오래된 요청 정리 (count=%d, days=%d)", deleted, days)
-        return deleted
 
     async def _disable_previous_retries(
         self, user_id: str, session_id: str, current_request_id: str

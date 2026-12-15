@@ -1,4 +1,15 @@
-"""메인 앱 인프라 설정 테스트"""
+"""프로그램 설명: 메인 앱 인프라 설정 테스트
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 옛 데모 경로 미노출·기존 API 보존 검증으로 변경 |
+"""
 
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock
@@ -140,79 +151,6 @@ async def test_lifespan_initializes_and_closes_http_client(monkeypatch):
     close_http_client_mock.assert_awaited_once()
     create_pool_mock.assert_awaited_once()
     close_pool_mock.assert_awaited_once()
-
-
-@pytest.mark.asyncio
-async def test_lifespan_swaps_upload_store_for_test_ui(
-    monkeypatch, clean_experience_map_settings, tmp_path
-):
-    """테스트 UI 모드는 파일 업로드도 in-memory 로 바꾼다.
-
-    그래프·경험 맵만 바꾸고 업로드를 그대로 두면, GCS 버킷·인증이 없는
-    로컬·데모 환경에서 파일을 첨부하는 즉시 `chat_stream` 이 못 잡는 예외로
-    500 이 난다 (`ExperienceMapError` 만 잡기 때문). 실제로 그렇게 재현됐었다.
-    """
-    import common.clients.correction_client as correction_client_module
-    import common.clients.portfolio_client as portfolio_client_module
-    import common.db.connection as db_connection
-    import common.http_client as http_client
-    from features.experience_map.test_runtime import InMemoryObjectStore
-    from features.experience_map.upload_store import get_upload_store
-
-    class _DummyClient:
-        async def close(self):
-            return None
-
-    class _DummyPool:
-        async def acquire(self):
-            raise AssertionError("이 테스트는 실제 쿼리를 실행하지 않는다.")
-
-        async def close(self):
-            return None
-
-    monkeypatch.setenv("EXPERIENCE_MAP_TEST_UI_ENABLED", "true")
-
-    @asynccontextmanager
-    async def _dummy_setup_checkpointer():
-        yield object()
-
-    monkeypatch.setattr(main, "setup_checkpointer", _dummy_setup_checkpointer)
-    monkeypatch.setattr(db_connection, "create_pool", AsyncMock(return_value=_DummyPool()))
-    monkeypatch.setattr(db_connection, "close_pool", AsyncMock())
-    monkeypatch.setattr(http_client, "get_http_client", MagicMock(return_value=object()))
-    monkeypatch.setattr(http_client, "close_http_client", AsyncMock())
-    monkeypatch.delenv("MAIN_BACKEND_URL", raising=False)
-    monkeypatch.setattr(correction_client_module, "reset_correction_client", lambda: None)
-    monkeypatch.setattr(portfolio_client_module, "reset_portfolio_client", lambda: None)
-
-    async with main.lifespan(FastAPI()):
-        store = get_upload_store()
-        assert isinstance(store._store, InMemoryObjectStore)
-
-        # GCS 인증 없이도 실제로 저장까지 되는지 — 배선만 확인하고 끝내지 않는다.
-        class _Upload:
-            def __init__(self) -> None:
-                self._sent = False
-
-            async def read(self, size: int = -1) -> bytes:
-                if self._sent:
-                    return b""
-                self._sent = True
-                return b"hello"
-
-        stored = await store.store_files(
-            "9000001", "550e8400-e29b-41d4-a716-446655440000", [("t.txt", "text/plain", _Upload())]
-        )
-        assert stored[0].file_size == 5
-
-    # 테스트 UI 가 끝나면 주입이 풀리고, 버킷이 없으니 로컬 디스크로 간다.
-    from features.experience_map.upload_store import LocalDiskObjectStore, set_upload_store
-
-    monkeypatch.setenv("EXPMAP_UPLOAD_DIR", str(tmp_path))
-    try:
-        assert isinstance(get_upload_store()._store, LocalDiskObjectStore)
-    finally:
-        set_upload_store(None)
 
 
 @pytest.mark.asyncio
@@ -369,21 +307,20 @@ def test_openapi_keeps_health_route_public():
     assert "security" not in schema["paths"]["/health"]["get"]
 
 
-def test_create_app_registers_test_ui_only_when_enabled(monkeypatch, clean_experience_map_settings):
-    """내부 테스트 UI는 명시적 feature flag가 있을 때만 등록한다."""
-    monkeypatch.delenv("EXPERIENCE_MAP_TEST_UI_ENABLED", raising=False)
-    experience_map_config.reset_settings()
-    disabled_app = main.create_app()
-
+@pytest.mark.parametrize("enabled", ["false", "true"])
+def test_retired_demo_routes_stay_removed(monkeypatch, clean_experience_map_settings, enabled):
+    """예전 데모 설정이 남아 있어도 화면·실행 API가 다시 노출되지 않는다."""
+    monkeypatch.setenv("EXPERIENCE_MAP_ENABLED", enabled)
+    monkeypatch.setenv("EXPERIENCE_MAP_DEMO_MODE", "true")
     monkeypatch.setenv("EXPERIENCE_MAP_TEST_UI_ENABLED", "true")
     experience_map_config.reset_settings()
-    enabled_app = main.create_app()
+    app = main.create_app()
+    paths = {route.path for route in app.routes} | set(app.openapi()["paths"])
 
-    disabled_paths = {route.path for route in disabled_app.routes}
-    enabled_paths = {route.path for route in enabled_app.routes}
-
-    assert "/experience-map/test" not in disabled_paths
-    assert {"/experience-map/test", "/experience-map/test/session"} <= enabled_paths
+    assert not any(path.startswith("/experience-map/test") for path in paths)
+    assert not any(path.startswith("/api/v1/experience-map/demo") for path in paths)
+    assert "/api/v1/corrections/{correction_id}/generate" in paths
+    assert ("/sessions" in paths) is (enabled == "true")
 
 
 def test_create_app_registers_main_server_session_compatibility_path(

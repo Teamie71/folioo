@@ -1,7 +1,19 @@
-"""경험정리 세션·요청 Repository 테스트 (실제 PostgreSQL)"""
+"""프로그램 설명: 경험정리 세션·요청 Repository 테스트 (실제 PostgreSQL)
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 옛 화면 설정의 DB 조회 회귀 검증 및 30일 삭제 전용 테스트 정리 |
+"""
 
 import asyncio
 import uuid
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -13,6 +25,23 @@ from features.experience_map.repository import (
 
 HASH_A = "a" * 64
 HASH_B = "b" * 64
+
+
+@pytest.mark.asyncio
+async def test_retired_test_ui_flag_does_not_redirect_map_reads(monkeypatch):
+    """옛 화면 설정이 남아 있어도 메모리 맵 대신 DB snapshot을 읽는다."""
+    monkeypatch.setenv("EXPERIENCE_MAP_TEST_UI_ENABLED", "true")
+    pool = AsyncMock()
+    pool.fetchval.return_value = 7
+    pool.fetch.return_value = []
+
+    snapshot = await ExperienceMapRepository(pool).get_map_snapshot("9000001")
+
+    assert snapshot.map_version == 7
+    pool.fetchval.assert_awaited_once_with(
+        "SELECT map_version FROM experience_map WHERE user_id = $1", 9000001
+    )
+    pool.fetch.assert_awaited_once()
 
 
 @pytest.fixture
@@ -474,37 +503,6 @@ async def test_request_cancellation_ignores_finished_request(repo, user_id):
     await complete(repo, user_id, request_id)
 
     assert await repo.request_cancellation(user_id, request_id) is False
-
-
-# ===== 보관 정리 =====
-
-
-@pytest.mark.asyncio
-async def test_purge_old_requests(repo, clean_db, user_id):
-    session = await repo.get_or_create_session(user_id, "200")
-    request_id = new_request_id()
-    await repo.claim_request(user_id, session.session_id, request_id, HASH_A)
-    await complete(repo, user_id, request_id)
-    await clean_db.execute(
-        "UPDATE ai_experience_request SET updated_at = now() - interval '31 days' "
-        "WHERE user_id = $1",
-        int(user_id),
-    )
-
-    assert await repo.purge_old_completed_requests() >= 1
-    assert await repo.get_request(user_id, request_id) is None
-
-
-@pytest.mark.asyncio
-async def test_purge_keeps_recent_requests(repo, user_id):
-    session = await repo.get_or_create_session(user_id, "200")
-    request_id = new_request_id()
-    await repo.claim_request(user_id, session.session_id, request_id, HASH_A)
-    await complete(repo, user_id, request_id)
-
-    await repo.purge_old_completed_requests()
-
-    assert await repo.get_request(user_id, request_id) is not None
 
 
 # ===== 재시도 원자성 (Codex 리뷰 1·3) =====

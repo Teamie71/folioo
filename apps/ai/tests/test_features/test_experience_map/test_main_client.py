@@ -1,4 +1,17 @@
-"""경험정리 메인 서버 커밋 API 클라이언트 테스트"""
+"""프로그램 설명: 경험정리 커밋·결과 조회 클라이언트 검증
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 폐기한 사용량 복구 전용 테스트 제거 |
+
+경험정리 메인 서버 커밋 API 클라이언트 테스트
+"""
 
 import httpx
 import pytest
@@ -12,7 +25,6 @@ from features.experience_map.errors import (
 from features.experience_map.main_client import (
     COMMIT_PATH,
     COMMIT_RECOVERY_PATH,
-    USAGE_FAILED_PATH,
     ExperienceMapMainClient,
 )
 from features.experience_map.schemas import CommitAddItem
@@ -276,34 +288,6 @@ async def test_get_commit_reports_not_committed():
 
     assert result.committed is False
     assert result.result is None
-
-
-@pytest.mark.asyncio
-async def test_report_failed_usage_posts_user_id_and_request_id():
-    """메인 서버가 티켓 발급 시 선차감한 사용량을 되돌릴 수 있게 rid·sub를 그대로 보낸다."""
-    calls: list[tuple[str, str, dict]] = []
-
-    async def request(method, path, **kwargs):
-        calls.append((method, path, kwargs["json"]))
-        return response(200, {})
-
-    client = ExperienceMapMainClient(request=request, catalog_client=CatalogStub())
-
-    await client.report_failed_usage(user_id="123", request_id="req-1")
-
-    assert calls == [("POST", USAGE_FAILED_PATH, {"user_id": "123", "request_id": "req-1"})]
-
-
-@pytest.mark.asyncio
-async def test_report_failed_usage_swallows_errors():
-    """실패 보고 자체가 실패해도 예외를 올리지 않는다 — 사용자 오류 이벤트를 놓치면 안 된다."""
-
-    async def request(method, path, **kwargs):
-        return response(500, {"message": "메인 서버 오류"})
-
-    client = ExperienceMapMainClient(request=request, catalog_client=CatalogStub())
-
-    await client.report_failed_usage(user_id="123", request_id="req-1")  # 예외 없이 끝나야 한다
 
 
 @pytest.mark.asyncio
