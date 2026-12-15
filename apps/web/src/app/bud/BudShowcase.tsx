@@ -26,11 +26,14 @@ import { AccordionExamples } from './AccordionExamples';
 import { ActionMenuExamples } from './ActionMenuExamples';
 import { ToastExamples } from './ToastExamples';
 import { TooltipExamples } from './TooltipExamples';
+import { SnackbarExamples } from './SnackbarExamples';
 
 const FIGMA_TOAST =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14888-416';
 const FIGMA_TOOLTIP =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14888-280';
+const FIGMA_SNACKBAR =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14888-635';
 
 const FIGMA_ACTION_BUTTON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14655-1213';
@@ -731,6 +734,7 @@ const nav = [
       { id: 'spinner', label: 'Spinner' },
       { id: 'tooltip', label: 'Tooltip' },
       { id: 'toast', label: 'Toast' },
+      { id: 'snackbar', label: 'Snackbar' },
     ],
   },
   {
@@ -913,6 +917,32 @@ export function BudShowcase() {
             description='표면 bg/secondary · border/divider · radius-lg · 패딩 16/32. 액션은 TextButton(m · primary · underline), 주의 아이콘은 ErrorIcon(color="primary")을 사용한다.'
           >
             <ToastExamples />
+          </Section>
+        </article>
+
+        <article
+          id='snackbar'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Alert
+            </span>
+            <h2 className={text.header.h3}>Snackbar</h2>
+            <a
+              href={FIGMA_SNACKBAR}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Snackbar
+            </a>
+          </div>
+
+          <Section id='snackbar-examples' title='로그인 안내'>
+            <SnackbarExamples />
           </Section>
         </article>
 
