@@ -24,6 +24,8 @@ export { CorrectionPortfolioIcon } from '@bud-design/icons';
 export { ErrorIcon } from '@bud-design/icons';
 /** 경험 정리 워크스페이스의 나의 경험 목록 열기·닫기 아이콘 */
 export { ExperienceListIcon } from '@bud-design/icons';
+/** FileUploadIcon 아이콘 */
+export { FileUploadIcon } from '@bud-design/icons';
 /** 카카오 소셜 로그인·채널 아이콘 */
 export { KakaoIcon } from '@bud-design/icons';
 /** 항목별 추가 동작을 여는 세로 더보기 아이콘 */

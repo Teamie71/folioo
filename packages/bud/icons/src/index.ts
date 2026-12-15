@@ -11,6 +11,7 @@ export { CloseIcon } from './icons/CloseIcon';
 export { CorrectionPortfolioIcon } from './icons/CorrectionPortfolioIcon';
 export { ErrorIcon } from './icons/ErrorIcon';
 export { ExperienceListIcon } from './icons/ExperienceListIcon';
+export { FileUploadIcon } from './icons/FileUploadIcon';
 export { KakaoIcon } from './icons/KakaoIcon';
 export { KebabMenuIcon } from './icons/KebabMenuIcon';
 export { LightbulbIcon } from './icons/LightbulbIcon';

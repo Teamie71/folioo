@@ -24,6 +24,7 @@ import { ToggleExamples } from './ToggleExamples';
 import { TabsExamples } from './TabsExamples';
 import { AccordionExamples } from './AccordionExamples';
 import { ActionMenuExamples } from './ActionMenuExamples';
+import { FilePickerExamples } from './FilePickerExamples';
 
 const FIGMA_ACTION_BUTTON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14655-1213';
@@ -726,7 +727,7 @@ const nav = [
   },
   { category: 'Card', items: [] },
   { category: 'Content', items: [] },
-  { category: 'Files', items: [] },
+  { category: 'Files', items: [{ id: 'file-picker', label: 'FilePicker' }] },
   { category: 'Modal', items: modalShowcaseItems },
   { category: 'Navigation', items: [] },
   {
@@ -1144,6 +1145,29 @@ export function BudShowcase() {
           >
             <ActionMenuExamples />
           </Section>
+        </article>
+
+        <article
+          id='file-picker'
+          className='flex scroll-mt-[2rem] flex-col gap-[1rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Files
+            </span>
+            <h2 className={text.header.h3}>FilePicker</h2>
+            <a
+              href='https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14792-282'
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma FilePicker
+            </a>
+          </div>
+          <FilePickerExamples />
         </article>
       </main>
     </div>
