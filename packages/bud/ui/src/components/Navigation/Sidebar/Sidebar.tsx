@@ -244,19 +244,24 @@ export function Sidebar(props: SidebarProps) {
     target?.focus();
   }, [isExpanded]);
 
-  // 접힌 상태에서 현재 토큰 색상으로 커스텀 펼침 커서를 생성해 주입한다.
-  useEffect(() => {
-    if (isExpanded) return;
-    const aside = asideRef.current;
+  const syncExpandCursor = useCallback((aside: HTMLElement | null) => {
     if (!aside) return;
 
     const cursor = buildSidebarExpandCursor(aside);
     if (cursor) {
-      aside.style.setProperty('--bud-sidebar-expand-cursor', cursor);
+      if (aside.style.getPropertyValue('--bud-sidebar-expand-cursor') !== cursor) {
+        aside.style.setProperty('--bud-sidebar-expand-cursor', cursor);
+      }
     } else {
       aside.style.removeProperty('--bud-sidebar-expand-cursor');
     }
-  }, [isExpanded]);
+  }, []);
+
+  // 접힌 상태에서 현재 토큰 색상으로 커스텀 펼침 커서를 생성해 주입한다.
+  useEffect(() => {
+    if (isExpanded) return;
+    syncExpandCursor(asideRef.current);
+  }, [isExpanded, syncExpandCursor]);
 
   // 펼친 상태에서 바깥을 클릭하면 외부 클릭 대상의 동작을 유지하면서 사이드바를 접는다.
   useEffect(() => {
@@ -446,6 +451,11 @@ export function Sidebar(props: SidebarProps) {
         assignRef(ref, node);
       }}
       aria-label={sidebarLabel}
+      onPointerEnter={(event) => {
+        if (!isExpanded) syncExpandCursor(asideRef.current);
+        const onPointerEnter = (asideRest as HTMLAttributes<HTMLElement>).onPointerEnter;
+        onPointerEnter?.(event);
+      }}
       onClick={(event) => {
         handleCollapsedBackgroundClick(event);
         const onClick = (asideRest as HTMLAttributes<HTMLElement>).onClick;
@@ -480,7 +490,7 @@ export function Sidebar(props: SidebarProps) {
                 aria-expanded={true}
                 onClick={() => handleToggleFromButton(false)}
                 className={styles.collapseTrigger}
-                icon={<SidebarPanelIcon color="default" width={20} height={20} focusable={false} />}
+                icon={<SidebarPanelIcon width={20} height={20} focusable={false} />}
               />
             </div>
 
@@ -552,7 +562,7 @@ export function Sidebar(props: SidebarProps) {
                       />
                     </span>
                     <span className={styles.brandToggleLayer} aria-hidden="true">
-                      <SidebarPanelIcon color="default" width={20} height={20} focusable={false} />
+                      <SidebarPanelIcon width={20} height={20} focusable={false} />
                     </span>
                   </button>
                 )}

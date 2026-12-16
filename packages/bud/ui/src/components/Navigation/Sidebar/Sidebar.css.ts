@@ -150,7 +150,18 @@ export const brandLogo = style({
   },
 });
 
-export const collapseTrigger = style({});
+export const collapseTrigger = style({
+  '@layer': {
+    [componentLayer]: {
+      selectors: {
+        '&&:focus-visible': {
+          outline: `1.5px solid ${color.border.focus}`,
+          outlineOffset: spacing['3xs'],
+        },
+      },
+    },
+  },
+});
 
 globalStyle(`${collapseTrigger} svg`, {
   '@layer': {
@@ -206,14 +217,16 @@ export const expandTrigger = style([
         border: 'none',
         borderRadius: radius.sm,
         backgroundColor: 'transparent',
+        color: color.icon.default,
         cursor: 'pointer',
         WebkitTapHighlightColor: 'transparent',
-        transition: `background-color 120ms ease-out, ${pressTransition}`,
+        transition: `background-color 120ms ease-out, color 120ms ease-out, ${pressTransition}`,
         selectors: {
           '&:focus-visible': {
             outline: `1.5px solid ${color.border.focus}`,
             outlineOffset: spacing['3xs'],
             backgroundColor: color.bg.hover,
+            color: color.icon.defaultHover,
           },
           [`&[${pressedAttribute}]`]: {
             backgroundColor: color.bg.pressed,
@@ -224,6 +237,7 @@ export const expandTrigger = style([
             selectors: {
               '&:hover': {
                 backgroundColor: color.bg.hover,
+                color: color.icon.defaultHover,
               },
             },
           },
@@ -397,7 +411,6 @@ export const unavailableCollapsedItem = style({
       blockSize: spacing['3xl'],
       borderRadius: radius.md,
       cursor: 'default',
-      opacity: 0.5,
     },
   },
 });
