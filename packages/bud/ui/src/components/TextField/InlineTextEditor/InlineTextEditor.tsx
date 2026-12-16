@@ -1,9 +1,4 @@
-import {
-  InlineDoneIcon,
-  InlineDoneMobileIcon,
-  InlineEditIcon,
-  InlineEditMobileIcon,
-} from '@bud-design/icons';
+import { EditIcon, RewardCheckIcon } from '@bud-design/icons';
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 
 import { cx } from '../../../utils/cx';
@@ -58,7 +53,6 @@ function EditControl({
   const nextValue = draft.trim();
   const canSave =
     nextValue.length > 0 && (maxLength === undefined || nextValue.length <= maxLength);
-  const DoneIcon = device === 'mobile' ? InlineDoneMobileIcon : InlineDoneIcon;
 
   useLayoutEffect(() => {
     inputRef.current?.focus({ preventScroll: true });
@@ -156,7 +150,7 @@ function EditControl({
         size="hug"
         className={cx(styles.button[device], styles.doneButton)}
         aria-label={`${label} 저장`}
-        icon={<DoneIcon />}
+        icon={<RewardCheckIcon className={styles.doneIcon} />}
         disabled={!canSave || isSaving}
         onClick={() => void save()}
       />
@@ -183,7 +177,6 @@ export function InlineTextEditor({
   const hug = width === 'hug';
   const layout = device === 'mobile' ? 'mobile' : width;
   const rowClassName = cx(styles.row, styles.size[size], styles.layout[layout], className);
-  const EditIcon = device === 'mobile' ? InlineEditMobileIcon : InlineEditIcon;
 
   function changeMode(nextMode: InlineTextEditorMode) {
     if (mode === undefined) setInternalMode(nextMode);

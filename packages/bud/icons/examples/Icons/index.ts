@@ -21,8 +21,6 @@ export { ChevronRightIcon } from '@bud-design/icons';
 export { CloseIcon } from '@bud-design/icons';
 /** 포트폴리오 첨삭 메뉴/카드 아이콘 */
 export { CorrectionPortfolioIcon } from '@bud-design/icons';
-/** 항목 삭제 아이콘 */
-export { DeleteIcon } from '@bud-design/icons';
 /** EditIcon 아이콘 */
 export { EditIcon } from '@bud-design/icons';
 /** 오류·경고 상태 표시 아이콘 */
@@ -35,14 +33,6 @@ export { ExperienceListIcon } from '@bud-design/icons';
 export { FeedbackIcon } from '@bud-design/icons';
 /** 파일 업로드 아이콘 */
 export { FileUploadIcon } from '@bud-design/icons';
-/** InlineDoneIcon 아이콘 */
-export { InlineDoneIcon } from '@bud-design/icons';
-/** InlineDoneMobileIcon 아이콘 */
-export { InlineDoneMobileIcon } from '@bud-design/icons';
-/** InlineEditIcon 아이콘 */
-export { InlineEditIcon } from '@bud-design/icons';
-/** InlineEditMobileIcon 아이콘 */
-export { InlineEditMobileIcon } from '@bud-design/icons';
 /** 푸터 SNS 링크용 인스타그램 아이콘 */
 export { InstagramIcon } from '@bud-design/icons';
 /** 직무 찾기 메뉴 아이콘 */
@@ -101,5 +91,7 @@ export { SearchIcon } from '@bud-design/icons';
 export { ShareIcon } from '@bud-design/icons';
 /** 앱 사이드바 열기·닫기 아이콘 */
 export { SidebarPanelIcon } from '@bud-design/icons';
+/** 항목 삭제 아이콘 */
+export { TrashIcon } from '@bud-design/icons';
 /** 실행 취소 아이콘 */
 export { UndoIcon } from '@bud-design/icons';

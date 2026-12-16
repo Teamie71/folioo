@@ -1,5 +1,5 @@
 import { text, vars } from '@bud-design/tokens';
-import { style, styleVariants } from '@vanilla-extract/css';
+import { globalStyle, style, styleVariants } from '@vanilla-extract/css';
 
 import { componentLayer } from '../../../layers.css';
 
@@ -174,12 +174,32 @@ export const doneButton = style({
   },
 });
 
+export const doneIcon = style({
+  '@layer': {
+    [componentLayer]: {
+      position: 'absolute',
+      insetBlockStart: '8.333333%',
+      insetInlineStart: '8.333333%',
+      inlineSize: '83.333333%',
+      blockSize: '83.333333%',
+    },
+  },
+});
+
+globalStyle(`${doneIcon} > path`, {
+  '@layer': {
+    [componentLayer]: { fill: 'currentColor' },
+  },
+});
+
 export const pencil = style({
   '@layer': {
     [componentLayer]: {
       position: 'absolute',
       top: '15.15%',
       left: '12.8%',
+      inlineSize: '72.05%',
+      blockSize: '84.07%',
     },
   },
 });

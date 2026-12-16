@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { ChevronLeftIcon, DeleteIcon } from '@bud-design/icons';
+import { ChevronLeftIcon, TrashIcon } from '@bud-design/icons';
 import { color, radius, text } from '@bud-design/tokens';
 import {
   Accordion,
@@ -135,7 +135,9 @@ function CorrectionTitlePreview({ result }: { result?: boolean }) {
             variant='ghost'
             className={`ml-auto ${styles.correctionDelete}`}
             icon={
-              <DeleteIcon
+              <TrashIcon
+                width={24}
+                height={24}
                 color='default'
                 aria-hidden='true'
                 focusable={false}
