@@ -20,6 +20,16 @@ export const root = style({
   },
 });
 
+export const editor = style({
+  '@layer': {
+    [componentLayer]: {
+      position: 'relative',
+      display: 'flex',
+      marginBlockEnd: vars.spacing['2xs'],
+    },
+  },
+});
+
 export const percentInput = style([
   text.caption.caption1.regular,
   {
@@ -28,7 +38,6 @@ export const percentInput = style([
         boxSizing: 'border-box',
         inlineSize: '3.3125rem',
         minInlineSize: 0,
-        marginBlockEnd: vars.spacing['2xs'],
         paddingBlock: vars.spacing['3xs'],
         paddingInline: vars.spacing.xs,
         border: `1px solid ${vars.color.border.button}`,
@@ -44,6 +53,17 @@ export const percentInput = style([
     },
   },
 ]);
+
+export const applyButton = style({
+  '@layer': {
+    [componentLayer]: {
+      position: 'absolute',
+      insetInlineStart: 0,
+      insetBlockEnd: `calc(100% + ${vars.spacing.xs})`,
+      whiteSpace: 'nowrap',
+    },
+  },
+});
 
 export const controls = style({
   '@layer': {

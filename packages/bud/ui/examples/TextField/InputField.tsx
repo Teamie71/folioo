@@ -7,7 +7,8 @@
  * - showValue는 입력 대신 값을 표시한다. 조회 화면은 required={false}를 사용한다.
  * - appearance="zoom"은 25~200% 확대율을 조절한다. value와 onValueChange로
  *   제어하거나 defaultValue로 비제어 초기값을 지정한다. 기본값은 100이다.
- * - 확대율은 Enter로 적용한다. Escape 또는 포커스 이탈 시 마지막으로 적용한 값을 표시한다.
+ * - 확대율은 Enter 또는 적용 버튼으로 확정한다. Escape를 누르거나 입력 영역을 벗어나면
+ *   마지막으로 적용한 값을 표시한다.
  *
  * @example 첨삭 지원 정보와 경험 맵 확대율
  * ```tsx

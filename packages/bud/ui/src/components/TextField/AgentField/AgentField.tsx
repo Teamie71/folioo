@@ -36,13 +36,16 @@ export function AgentField({
 }: AgentFieldProps) {
   const [draft, setDraft] = useState('');
   const [attachment, setAttachment] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [isSending, setIsSending] = useState(false);
+  const [isStopping, setIsStopping] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string>();
   const fileInput = useRef<HTMLInputElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const composing = useRef(false);
-  const actionPending = useRef(false);
+  const sendPending = useRef(false);
+  const stopPending = useRef(false);
 
+  const busy = isSending || isStopping;
   const usesNativePicker = filePicker !== false && !('onClick' in filePicker);
   const canSend = !disabled && !busy && !isGenerating && Boolean(draft.trim() || attachment);
 
@@ -56,12 +59,15 @@ export function AgentField({
   }
 
   async function runAction(action: 'send' | 'stop') {
-    if (actionPending.current || disabled) return;
-    if (action === 'send' && (!canSend || composing.current)) return;
+    const pending = action === 'send' ? sendPending : stopPending;
+    const setPending = action === 'send' ? setIsSending : setIsStopping;
+
+    if (disabled || pending.current) return;
+    if (action === 'send' && (!canSend || stopPending.current || composing.current)) return;
     if (action === 'stop' && (!isGenerating || !onStop)) return;
 
-    actionPending.current = true;
-    setBusy(true);
+    pending.current = true;
+    setPending(true);
     setErrorMessage(undefined);
 
     try {
@@ -83,8 +89,8 @@ export function AgentField({
           : '응답 생성을 중지하지 못했어요. 다시 시도해 주세요.',
       );
     } finally {
-      actionPending.current = false;
-      setBusy(false);
+      pending.current = false;
+      setPending(false);
     }
   }
 
@@ -185,7 +191,7 @@ export function AgentField({
               preset="send"
               aria-label="응답 생성 중지"
               icon={<span className={styles.stop} />}
-              disabled={disabled || busy || !onStop}
+              disabled={disabled || isStopping || !onStop}
               onClick={(event) => {
                 event.preventDefault();
                 void runAction('stop');

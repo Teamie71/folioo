@@ -287,7 +287,9 @@ function AgentChat(props: ChatSheetProps) {
   const fieldProps: Pick<AgentFieldProps, 'onSend' | 'filePicker'> = props.onSend
     ? { onSend: props.onSend, filePicker: props.filePicker }
     : {
-        onSend: ({ text }) => props.onSendMessage(text),
+        onSend: ({ text }) => {
+          props.onSendMessage(text);
+        },
         filePicker: props.onAttach ? { onClick: props.onAttach } : false,
       };
 

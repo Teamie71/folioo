@@ -1,12 +1,15 @@
 'use client';
 
 import { useRef } from 'react';
+import { text } from '@bud-design/tokens';
 import { ActionButton, InputField } from '@bud-design/ui';
 import {
   TextFieldExampleCard as Card,
   TextFieldExampleGrid as Grid,
 } from './TextFieldExampleGrid';
-import { legacySingleBox } from './TextFieldExamples.css';
+import { legacyField, legacySingleBox } from './TextFieldExamples.css';
+
+const singleBoxClassName = `flex max-w-[32.25rem] flex-col gap-2 [&>div]:contents [&_label]:sr-only [&_p]:order-1 [&_input]:[line-height:inherit] ${text.textfield} ${legacyField} ${legacySingleBox}`;
 
 const applicationFields = [
   {
@@ -93,7 +96,7 @@ export function InputFieldExamples() {
       <Grid title='이전 가이드 · Single Box'>
         <Card title='Default'>
           <InputField
-            className={legacySingleBox}
+            className={singleBoxClassName}
             label={company.label}
             required={false}
             placeholder={company.placeholder}
@@ -101,7 +104,7 @@ export function InputFieldExamples() {
         </Card>
         <Card title='Focus'>
           <InputField
-            className={legacySingleBox}
+            className={singleBoxClassName}
             ref={focusExample}
             label='기업명'
             required={false}
@@ -117,7 +120,7 @@ export function InputFieldExamples() {
         </Card>
         <Card title='Error'>
           <InputField
-            className={legacySingleBox}
+            className={singleBoxClassName}
             label={company.label}
             required={false}
             state='invalid'

@@ -73,6 +73,9 @@ function EditorPreview({
   );
 }
 
+const legacyProfileClassName = `w-full max-w-[33rem] px-7 py-6 ${radius['2xl']} ${styles.legacyProfile}`;
+const legacyInlineClassName = `flex max-w-[24.5625rem] flex-col gap-2 [&>div]:contents [&_label]:sr-only [&_p]:order-1 [&_input]:min-h-[2.4375rem] [&_input]:px-[0.6875rem] [&_input]:py-[0.4375rem] [&_input]:[font:inherit] ${text.header.h5} ${styles.legacyField}`;
+
 const longName = '일이삼사오육칠팔구십일이삼사오육칠팔구십일이삼사오';
 const correctionTitle = '새로운 포트폴리오 첨삭';
 const period = '진행 기간: 2023.09 ~ 2023.12 (4개월)';
@@ -133,7 +136,7 @@ function CorrectionTitlePreview({ result }: { result?: boolean }) {
           <ActionButton
             size='s'
             variant='ghost'
-            className={`ml-auto ${styles.correctionDelete}`}
+            className='ml-auto gap-x-1'
             icon={
               <TrashIcon
                 width={24}
@@ -145,7 +148,7 @@ function CorrectionTitlePreview({ result }: { result?: boolean }) {
             }
             onClick={() => setConfirm(true)}
           >
-            삭제
+            <span className={text.body.body2.regular}>삭제</span>
           </ActionButton>
         )}
       </div>
@@ -168,11 +171,13 @@ function BareField({
   placeholder: string;
 }) {
   return (
-    <TextField.Input
-      aria-label={label}
-      placeholder={placeholder}
-      className={styles.bareBody}
-    />
+    <div className={text.body.body2.regular}>
+      <TextField.Input
+        aria-label={label}
+        placeholder={placeholder}
+        className='[font:inherit]'
+      />
+    </div>
   );
 }
 
@@ -212,7 +217,7 @@ function MapField({
 }) {
   return (
     <div
-      className={`self-start ${styles.mapBlock} ${preview ? styles.mapBlockState[preview] : ''}`}
+      className={`box-border max-w-full self-start border px-[0.6875rem] py-[0.4375rem] ${radius.md} ${color.border.divider} ${color.bg.default} ${styles.mapBlock} ${preview ? styles.mapBlockState[preview] : ''}`}
       style={{ inlineSize: width }}
     >
       <TextField.Input
@@ -269,11 +274,11 @@ export function InlineTextEditorExamples() {
             initialValue={longName}
             maxLength={25}
             editExample
-            editClassName={styles.profileModalEdit}
+            editClassName='w-[29.5rem] gap-x-5 [&>div]:px-3 [&>div]:py-2'
           />
         </Card>
         <Card title='PC 이전 시안 · 표시'>
-          <div className={styles.legacyProfile}>
+          <div className={legacyProfileClassName}>
             <EditorPreview
               label='프로필 이름'
               initialValue={longName}
@@ -284,7 +289,7 @@ export function InlineTextEditorExamples() {
           </div>
         </Card>
         <Card title='PC 이전 시안 · 편집'>
-          <div className={styles.legacyProfile}>
+          <div className={legacyProfileClassName}>
             <EditorPreview
               label='프로필 이름'
               initialValue='이름이름이름'
@@ -467,7 +472,7 @@ export function InlineTextEditorExamples() {
         </Card>
         <Card title='Focus'>
           <InputField
-            className={styles.legacyInline}
+            className={legacyInlineClassName}
             label='편집 중인 텍스트'
             defaultValue='텍스트 수정 중'
             required={false}
@@ -475,7 +480,7 @@ export function InlineTextEditorExamples() {
         </Card>
         <Card title='Error'>
           <InputField
-            className={styles.legacyInline}
+            className={legacyInlineClassName}
             label='오류가 있는 텍스트'
             defaultValue='텍스트 수정 중'
             required={false}

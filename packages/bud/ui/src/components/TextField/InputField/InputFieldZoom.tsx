@@ -1,7 +1,8 @@
 import { MapZoomInIcon, MapZoomOutIcon } from '@bud-design/icons';
-import { type ComponentProps, type KeyboardEvent, type PointerEvent, useId, useState } from 'react';
+import { type ComponentProps, type KeyboardEvent, type PointerEvent, useId, useRef, useState } from 'react';
 
 import { cx } from '../../../utils/cx';
+import { ActionButton } from '../../Button/ActionButton/ActionButton';
 import { IconButton } from '../../Button/IconButton/IconButton';
 import * as styles from './InputFieldZoom.css';
 
@@ -71,10 +72,17 @@ export function InputFieldZoom({
 }: InputFieldZoomProps) {
   const generatedId = useId();
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue);
+  const sliderRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const currentValue = value ?? uncontrolledValue;
   const zoom = Number.isFinite(currentValue) ? clampZoom(currentValue) : 100;
   const shownZoom = Math.floor(zoom + 1e-9);
+  const parsedDraft = draft?.trim() ? Number(draft) : NaN;
+
+  function applyDraft() {
+    if (Number.isFinite(parsedDraft)) updateZoom(Math.round(parsedDraft));
+    setDraft(null);
+  }
 
   function updateZoom(next: number) {
     const clamped = clampZoom(next);
@@ -128,36 +136,70 @@ export function InputFieldZoom({
 
   return (
     <div className={cx(styles.root, className)}>
-      <input
-        id={id ?? generatedId}
-        ref={ref}
-        className={styles.percentInput}
-        aria-label={label}
-        aria-describedby={describedBy}
-        disabled={disabled}
-        inputMode="numeric"
-        value={`${draft ?? shownZoom}%`}
-        onFocus={(event) => {
-          const digits = String(shownZoom);
-          setDraft(digits);
-          event.currentTarget.setSelectionRange(0, digits.length);
+      <div
+        className={styles.editor}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setDraft(null);
         }}
-        onChange={(event) => setDraft(event.currentTarget.value.replace(/%/g, ''))}
-        onBlur={() => setDraft(null)}
         onKeyDown={(event) => {
-          if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) {
-            return;
-          }
+          if (event.key !== 'Escape' || event.nativeEvent.isComposing || draft === null) return;
 
           event.preventDefault();
           event.stopPropagation();
-          if (event.key === 'Enter' && draft?.trim()) {
-            const next = Number(draft);
-            if (Number.isFinite(next)) updateZoom(Math.round(next));
+          if (event.target instanceof HTMLInputElement) {
+            event.target.blur();
+          } else {
+            sliderRef.current?.focus({ preventScroll: true });
           }
-          event.currentTarget.blur();
+          setDraft(null);
         }}
-      />
+      >
+        <input
+          id={id ?? generatedId}
+          ref={ref}
+          className={styles.percentInput}
+          aria-label={label}
+          aria-describedby={describedBy}
+          disabled={disabled}
+          inputMode="numeric"
+          enterKeyHint="done"
+          value={`${draft ?? shownZoom}%`}
+          onFocus={(event) => {
+            if (draft !== null) return;
+
+            const digits = String(shownZoom);
+            setDraft(digits);
+            event.currentTarget.setSelectionRange(0, digits.length);
+          }}
+          onChange={(event) => setDraft(event.currentTarget.value.replace(/%/g, ''))}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+
+            event.preventDefault();
+            event.stopPropagation();
+            applyDraft();
+            event.currentTarget.blur();
+          }}
+        />
+        {!disabled && Number.isFinite(parsedDraft) && draft !== String(shownZoom) && (
+          <ActionButton
+            variant="brandOutline"
+            size="s"
+            className={styles.applyButton}
+            aria-label={`${label} 적용`}
+            onPointerDown={(event) => {
+              // 버튼을 탭할 때 입력창 blur가 먼저 실행되면 적용할 초안이 사라진다.
+              if (event.isPrimary && event.button === 0) event.preventDefault();
+            }}
+            onClick={() => {
+              applyDraft();
+              sliderRef.current?.focus({ preventScroll: true });
+            }}
+          >
+            적용
+          </ActionButton>
+        )}
+      </div>
       <div className={styles.controls}>
         <IconButton
           className={styles.zoomButton}
@@ -168,6 +210,7 @@ export function InputFieldZoom({
           onClick={() => step(1)}
         />
         <div
+          ref={sliderRef}
           role="slider"
           className={styles.slider}
           tabIndex={disabled ? -1 : 0}

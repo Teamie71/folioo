@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { FileUploadIcon, PlusIcon } from '@bud-design/icons';
-import { color, text } from '@bud-design/tokens';
+import { color, radius, text } from '@bud-design/tokens';
 import {
   ActionButton,
   Checkbox,
@@ -70,6 +70,11 @@ function FeedbackOther({ placeholder }: { placeholder: string }) {
   );
 }
 
+const pdfContentLayout = 'min-h-[24.6875rem] px-4 py-6 md:px-9';
+const jobDescriptionLayout = 'max-w-[66rem] [&>div]:gap-y-[0.375rem]';
+const feedbackResponseLayout =
+  'max-w-[64.75rem] gap-y-7 [&_textarea]:ms-5 [&_textarea]:w-[calc(100%-1.25rem)]';
+
 const pdfSections = ['상세정보', '담당업무', '문제해결', '배운 점'] as const;
 const pdfSteps = ['지원 정보', '포트폴리오 업로드', '기업 분석', '첨삭 결과'];
 const sampleBullet = '내용'.repeat(24);
@@ -88,25 +93,27 @@ function PdfBullets({
   const captionColor = length > limit ? color.text.error : color.text.secondary;
 
   return (
-    <div className={`flex min-w-0 flex-col gap-4 ${styles.pdfBullets}`}>
+    <div className={`flex min-w-0 flex-col gap-4 ${pdfContentLayout}`}>
       <ul className='flex flex-1 flex-col gap-2'>
         {bullets.map((bullet, index) => (
           <li key={index} className='flex items-start gap-2'>
             <span aria-hidden='true'>•</span>
-            <TextField.Input
-              aria-label={`${section} 불릿 ${index + 1}`}
-              placeholder='내용을 입력하세요.'
-              value={bullet}
-              onChange={(event) => {
-                const nextValue = event.currentTarget.value;
-                setBullets((current) =>
-                  current.map((value, position) =>
-                    position === index ? nextValue : value,
-                  ),
-                );
-              }}
-              className={`min-w-0 flex-1 ${styles.pdfBullet}`}
-            />
+            <div className={`min-w-0 flex-1 ${text.textfield}`}>
+              <TextField.Input
+                aria-label={`${section} 불릿 ${index + 1}`}
+                placeholder='내용을 입력하세요.'
+                value={bullet}
+                onChange={(event) => {
+                  const nextValue = event.currentTarget.value;
+                  setBullets((current) =>
+                    current.map((value, position) =>
+                      position === index ? nextValue : value,
+                    ),
+                  );
+                }}
+                className='[font:inherit]'
+              />
+            </div>
           </li>
         ))}
       </ul>
@@ -137,7 +144,7 @@ function PdfActivityEditor({
   const activities = streaming ? ['활동 B'] : ['활동 A', '활동 B', '활동 C'];
 
   return (
-    <div className={`relative ${styles.pdfCanvas}`}>
+    <div className='relative min-w-0 max-w-[66rem]'>
       <Tabs
         aria-label='PDF 활동'
         appearance='activity'
@@ -149,13 +156,13 @@ function PdfActivityEditor({
             <Tabs
               aria-label={`${activity} 항목`}
               appearance='category'
-              className={`${styles.pdfPanel} ${streaming ? styles.pdfStreaming : ''}`}
+              className={`overflow-hidden border [&>[role=tablist]]:self-stretch [&>[role=tablist]]:border-e [&_[role=tab]]:box-border [&_[role=tab]]:h-12 [&_[role=tab]]:w-[5.25rem] [&_[role=tab]]:px-1 md:[&_[role=tab]]:w-[7.5rem] ${color.border.divider} ${styles.pdfPanel} ${streaming ? styles.pdfStreaming : ''}`}
               items={pdfSections.map((section) => ({
                 value: section,
                 label: section,
                 panel: streaming ? (
                   <div
-                    className={`flex min-w-0 items-end justify-end ${styles.pdfBullets}`}
+                    className={`flex min-w-0 items-end justify-end ${pdfContentLayout}`}
                   >
                     <span
                       className={`${text.caption.caption1.regular} ${color.text.secondary}`}
@@ -212,7 +219,7 @@ function PdfSelection() {
   const [showExtractedText, setShowExtractedText] = useState(true);
 
   return (
-    <div className={`flex flex-col gap-6 ${styles.pdfCanvas}`}>
+    <div className='flex min-w-0 max-w-[66rem] flex-col gap-6'>
       <PdfTitle />
       <Stepper steps={pdfSteps} currentStep={2} />
       <section className='flex flex-col gap-3'>
@@ -220,7 +227,7 @@ function PdfSelection() {
           PDF 포트폴리오 업로드 <span className={color.text.error}>*</span>
         </h6>
         <div
-          className={`grid gap-4 border p-4 sm:grid-cols-2 ${styles.uploadPanel} ${color.border.divider}`}
+          className={`grid min-h-[13.625rem] gap-4 border p-4 sm:grid-cols-2 ${radius.xl} ${styles.uploadPanel} ${color.border.divider}`}
         >
           <div className='flex flex-col items-start justify-center gap-6 md:ps-10'>
             <p className={text.caption.caption1.regular}>
@@ -255,10 +262,12 @@ function PdfSelection() {
               size='s'
               variant='neutralOutline'
               width='fill'
-              className={styles.uploadButton}
+              className={`min-h-44 ${styles.uploadButton}`}
               onClick={() => picker.current?.click()}
             >
-              <span className='flex flex-col items-center gap-2'>
+              <span
+                className={`flex flex-col items-center gap-2 ${text.caption.caption1.regular} ${color.text.secondary}`}
+              >
                 <FileUploadIcon
                   color='default'
                   aria-hidden='true'
@@ -335,14 +344,14 @@ export function TextFieldExamples() {
         <Card title='채용 공고 JD' wide>
           <TextField
             {...jd}
-            className={styles.jobDescription}
+            className={jobDescriptionLayout}
             minHeight='23.625rem'
           />
         </Card>
         <Card title='채용 공고 JD · 미입력 오류 이전 시안' wide>
           <TextField
             {...jd}
-            className={`${styles.jobDescription} ${styles.legacyJobDescription}`}
+            className={`${jobDescriptionLayout} ${styles.legacyJobDescription}`}
             minHeight='23.625rem'
             state='invalid'
             errorMessage='Job Description을 입력해주세요.'
@@ -351,7 +360,7 @@ export function TextFieldExamples() {
         <Card title='강조 포인트' wide>
           <TextField
             {...emphasis}
-            className={styles.jobDescription}
+            className={jobDescriptionLayout}
             required={false}
           />
         </Card>
@@ -383,7 +392,7 @@ export function TextFieldExamples() {
             label='2-1. 그렇게 답변하신 주된 이유는 무엇인가요?'
             placeholder='이유를 자유롭게 입력해 주세요.'
             required={false}
-            className={`max-w-[64.75rem] ${styles.feedbackResponse}`}
+            className={feedbackResponseLayout}
           />
         </Card>
         <Card title='서술형 답변 · 의견' wide>
@@ -391,7 +400,7 @@ export function TextFieldExamples() {
             label='3-1. 위에서 선택한 내용에 대해 조금만 더 자세히 설명해주세요.'
             placeholder='의견을 자유롭게 입력해 주세요.'
             required={false}
-            className={`max-w-[64.75rem] ${styles.feedbackResponse}`}
+            className={feedbackResponseLayout}
           />
         </Card>
         <Card title='기타 경로'>
@@ -403,7 +412,7 @@ export function TextFieldExamples() {
         <Card title='탈퇴 · 기타 사유' wide>
           <TextField
             showLabel={false}
-            className={styles.withdrawalField}
+            className={`max-w-[64.25rem] [&_textarea]:px-[1.1875rem] [&_textarea]:py-[0.6875rem] ${styles.withdrawalField}`}
             aria-label='탈퇴 기타 사유'
             placeholder='이유를 알려주세요.'
             minHeight='6rem'
