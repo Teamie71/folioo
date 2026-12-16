@@ -20,6 +20,7 @@ export { KakaoIcon } from './icons/KakaoIcon';
 export { KebabMenuIcon } from './icons/KebabMenuIcon';
 export { LightbulbIcon } from './icons/LightbulbIcon';
 export { LoadingSpinnerIcon } from './icons/LoadingSpinnerIcon';
+export { LogoutIcon } from './icons/LogoutIcon';
 export { MainLogoIcon } from './icons/MainLogoIcon';
 export { MainLogoSymbolIcon } from './icons/MainLogoSymbolIcon';
 export { NaverIcon } from './icons/NaverIcon';

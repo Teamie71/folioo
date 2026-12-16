@@ -41,6 +41,8 @@ export { KebabMenuIcon } from '@bud-design/icons';
 export { LightbulbIcon } from '@bud-design/icons';
 /** 로딩 스피너 아이콘 */
 export { LoadingSpinnerIcon } from '@bud-design/icons';
+/** 사이드바 로그아웃 버튼 아이콘 */
+export { LogoutIcon } from '@bud-design/icons';
 /** Folioo 메인 워드마크 로고 아이콘 */
 export { MainLogoIcon } from '@bud-design/icons';
 /** Folioo 심볼 로고 아이콘 */
