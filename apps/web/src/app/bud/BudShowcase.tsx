@@ -35,7 +35,10 @@ import { ErrorStateExamples } from './ErrorStateExamples';
 import { ToastExamples } from './ToastExamples';
 import { TooltipExamples } from './TooltipExamples';
 import { SnackbarExamples } from './SnackbarExamples';
+import { NavigationItemExamples } from './NavigationItemExamples';
 
+const FIGMA_NAVIGATION_ITEM =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14997-856';
 const FIGMA_BANNER =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14889-248';
 const FIGMA_STEPPER =
@@ -782,7 +785,10 @@ const nav = [
   { category: 'Content', items: [] },
   { category: 'Files', items: [] },
   { category: 'Modal', items: modalShowcaseItems },
-  { category: 'Navigation', items: [] },
+  {
+    category: 'Navigation',
+    items: [{ id: 'navigation-item', label: 'NavigationItem' }],
+  },
   {
     category: 'Select',
     items: [
@@ -1374,6 +1380,30 @@ export function BudShowcase() {
             </Section>
           </article>
         ))}
+
+        <article
+          id='navigation-item'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <h2 className={text.header.h3}>NavigationItem</h2>
+            <a
+              href={FIGMA_NAVIGATION_ITEM}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma NavigationItem
+            </a>
+          </div>
+          <Section
+            id='navigation-item-examples'
+            title='상태와 사용 조합'
+            description='Tab으로 포커스 링과 아이콘 툴팁을 확인한다. Horizontal은 라벨이, Row는 배경색과 함께 라벨·아이콘이, Icon은 안쪽 아이콘이 눌리는 동안 줄어든다.'
+          >
+            <NavigationItemExamples />
+          </Section>
+        </article>
 
         <article
           id='select-dropdown'
