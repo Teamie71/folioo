@@ -38,6 +38,7 @@ import { SnackbarExamples } from './SnackbarExamples';
 import { NavigationItemExamples } from './NavigationItemExamples';
 import { NavbarExamples } from './NavbarExamples';
 import { SidebarExamples } from './SidebarExamples';
+import { MobileNavbarExamples } from './MobileNavbarExamples';
 
 const FIGMA_NAVIGATION_ITEM =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14997-856';
@@ -45,6 +46,8 @@ const FIGMA_NAVBAR =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14999-605';
 const FIGMA_SIDEBAR =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14999-908';
+const FIGMA_MOBILE_NAVBAR =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=15000-628';
 const FIGMA_BANNER =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14889-248';
 const FIGMA_STEPPER =
@@ -797,6 +800,7 @@ const nav = [
       { id: 'navigation-item', label: 'NavigationItem' },
       { id: 'navbar', label: 'Navbar' },
       { id: 'sidebar', label: 'Sidebar' },
+      { id: 'mobile-navbar', label: 'MobileNavbar' },
     ],
   },
   {
@@ -1470,6 +1474,35 @@ export function BudShowcase() {
             description='PC 작업 화면의 전역 메뉴이다. 기본 접힘 상태에서 호버·빈 영역 클릭으로 펼치고, 접기 버튼이나 바깥 클릭으로 접는다. 화면 높이가 부족하면 내부 스크롤로 겹침 없이 모든 항목에 접근한다.'
           >
             <SidebarExamples />
+          </Section>
+        </article>
+
+        <article
+          id='mobile-navbar'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Navigation
+            </span>
+            <h2 className={text.header.h3}>MobileNavbar</h2>
+            <a
+              href={FIGMA_MOBILE_NAVBAR}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma MobileNavbar
+            </a>
+          </div>
+          <Section
+            id='mobile-navbar-examples'
+            title='실제 사용 조합'
+            description='모바일 상단바(Home · Page · Profile · 독립 정책 페이지)와 오른쪽 햄버거 메뉴 패널을 한 조합으로 제공한다. 일반 닫기 시 햄버거 버튼으로 포커스가 복귀하고, 로그아웃 선택 시 패널을 닫은 뒤 ConfirmModal을 연다.'
+          >
+            <MobileNavbarExamples />
           </Section>
         </article>
 
