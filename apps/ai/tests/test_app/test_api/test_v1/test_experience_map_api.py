@@ -8,9 +8,8 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-246: 인증 기반과 분리된 세션·대화·요청 저장소를 사용하도록 연결 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진·업로드 참조 제거, 조회·실행 차단 검증 |
-
-
 """
 
 import json
@@ -25,8 +24,8 @@ import pytest_asyncio
 from fastapi import FastAPI
 
 from app.middleware.experience_map_ticket import ExperienceMapTicketMiddleware
+from features.experience_agent.storage import ExperienceRepository
 from features.experience_map import service as service_module
-from features.experience_map.repository import ExperienceMapRepository
 from features.experience_map.service import ExperienceMapService
 
 SECRET = "experience-map-api-test-secret-32bytes"
@@ -68,7 +67,7 @@ def turn_headers(user_id: str, session_id: str, request_id: str) -> dict:
 
 @pytest.fixture
 def service(clean_db):
-    return ExperienceMapService(repository=ExperienceMapRepository(clean_db))
+    return ExperienceMapService(repository=ExperienceRepository(clean_db))
 
 
 @pytest_asyncio.fixture
@@ -94,9 +93,7 @@ async def test_disabled_execution_does_not_claim_or_save_message(
     sid, _ = await service.create_session(user_id, "200")
     rid = str(uuid.uuid4())
     claim = AsyncMock(side_effect=AssertionError("요청을 접수하면 안 됨"))
-    save_message = AsyncMock(side_effect=AssertionError("대화를 저장하면 안 됨"))
-    monkeypatch.setattr(service.repository, "claim_request", claim)
-    monkeypatch.setattr(service.repository, "save_message", save_message)
+    monkeypatch.setattr(service.repository.requests, "claim_request", claim)
     kwargs = {"headers": turn_headers(user_id, sid, rid)}
     if operation == "chat":
         kwargs["data"] = {"request": json.dumps({"user_message": "경험 정리해줘"})}
@@ -107,9 +104,8 @@ async def test_disabled_execution_does_not_claim_or_save_message(
     assert response.status_code == 503
     assert response.headers["content-type"].startswith("application/json")
     assert response.json()["code"] == "experience_agent_unavailable"
-    assert await service.repository.get_request(user_id, rid) is None
+    assert await service.repository.requests.get_request(user_id, rid) is None
     claim.assert_not_awaited()
-    save_message.assert_not_awaited()
     assert (await service.get_messages(user_id, sid, cursor=None, limit=50)).messages == []
 
 
@@ -118,7 +114,7 @@ async def test_reads_and_cancel_respect_session_path(client, service, user_id):
     a, _ = await service.create_session(user_id, "200")
     b, _ = await service.create_session(user_id, "201")
     rid = str(uuid.uuid4())
-    await service.repository.claim_request(user_id, b, rid, "existing")
+    await service.repository.requests.claim_request(user_id, b, rid, "existing")
     headers = {"Authorization": f"Bearer {make_ticket(user_id, a, scope='read')}"}
     path = f"/api/v1/experience-map/sessions/{a}"
     for suffix in ["/state", "/messages"]:
@@ -159,11 +155,13 @@ async def test_session_creation_alias_and_history_cursor_validation(client, user
 
 
 @pytest.mark.asyncio
-async def test_completed_result_suggestion_and_messages_remain_readable(client, service, user_id):
+async def test_completed_result_suggestion_and_messages_remain_readable(
+    client, service, user_id, seed_experience_message
+):
     """옛 엔진의 저장 결과를 새 실행 없이 원래 버전·내용 그대로 반환한다."""
     sid, _ = await service.create_session(user_id, "200")
     rid = str(uuid.uuid4())
-    claimed = await service.repository.claim_request(user_id, sid, rid, "historical")
+    claimed = await service.repository.requests.claim_request(user_id, sid, rid, "historical")
     result = {
         "request_id": rid,
         "previous_version": 42,
@@ -185,7 +183,7 @@ async def test_completed_result_suggestion_and_messages_remain_readable(client, 
         },
         "message": "성과를 확인한 방법도 알려주세요.",
     }
-    await service.repository.mark_request_completed(
+    await service.repository.requests.mark_request_completed(
         user_id,
         rid,
         result=result,
@@ -193,7 +191,7 @@ async def test_completed_result_suggestion_and_messages_remain_readable(client, 
         committed_version=43,
         owner_token=claimed.request.owner_token,
     )
-    await service.repository.save_message(
+    await seed_experience_message(
         user_id,
         sid,
         rid,
@@ -203,7 +201,7 @@ async def test_completed_result_suggestion_and_messages_remain_readable(client, 
         can_revert=True,
         channel="KAKAO",
     )
-    before = await service.repository.get_request(user_id, rid)
+    before = await service.repository.requests.get_request(user_id, rid)
     headers = {"Authorization": f"Bearer {make_ticket(user_id, sid, scope='read')}"}
     base = f"/api/v1/experience-map/sessions/{sid}"
     response = await client.get(base + f"/requests/{rid}", headers=headers)
@@ -218,4 +216,4 @@ async def test_completed_result_suggestion_and_messages_remain_readable(client, 
     assert message["attachments"][0]["filename"] == "보고서.pdf"
     assert message["channel"] == "KAKAO"
     assert (await client.get(base + "/state", headers=headers)).json()["status"] == "ready"
-    assert await service.repository.get_request(user_id, rid) == before
+    assert await service.repository.requests.get_request(user_id, rid) == before

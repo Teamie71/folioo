@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
+| 2026.12.15 | 최진혁 | FO-246: 인증 기반과 분리된 세션·대화·요청 저장소를 사용하도록 연결 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 테스트 화면·메모리 실행기 등록 및 기존 카카오 복구 루프 제거 |
 """
 
@@ -170,10 +170,10 @@ async def lifespan(app: FastAPI):
     )
     from common.db.connection import close_pool, create_pool
     from common.http_client import close_http_client, get_http_client
-    from features.experience_map.repository import (
+    from features.experience_agent.storage import (
         init_repository as init_experience_map_repository,
     )
-    from features.experience_map.repository import set_repository as set_experience_map_repository
+    from features.experience_agent.storage import set_repository as set_experience_map_repository
 
     logger = logging.getLogger(__name__)
 

@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
+| 2026.12.15 | 최진혁 | FO-246: 인증 기반과 분리된 세션·대화·요청 저장소를 사용하도록 연결 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 
 새 엔진 연결 전까지 실행·복구 작업을 시작하지 않는다. 기존 기록 조회는 상태를 변경하지 않는다.
@@ -28,22 +28,23 @@ from features.experience_agent.errors import (
     RequestNotFoundError,
     SessionNotFoundError,
 )
-from features.experience_map.repository import ExperienceMapRepository, RequestRow, get_repository
+from features.experience_agent.storage import ExperienceRepository, get_repository
+from features.experience_agent.storage.models import RequestRow
 
 
 class ExperienceMapService:
     """저장된 기록 조회와 사용자 취소 표시만 담당한다."""
 
-    def __init__(self, repository: ExperienceMapRepository | None = None) -> None:
+    def __init__(self, repository: ExperienceRepository | None = None) -> None:
         self._repository = repository
 
     @property
-    def repository(self) -> ExperienceMapRepository:
+    def repository(self) -> ExperienceRepository:
         return self._repository or get_repository()
 
     async def require_session(self, user_id: str, session_id: str) -> None:
         """현재 사용자의 세션인지 확인한다."""
-        if await self.repository.get_session(user_id, session_id) is None:
+        if await self.repository.sessions.get_session(user_id, session_id) is None:
             raise SessionNotFoundError()
 
     async def require_execution_available(self, user_id: str, session_id: str) -> None:
@@ -52,15 +53,15 @@ class ExperienceMapService:
         raise AgentUnavailableError()
 
     async def create_session(self, user_id: str, block_id: str) -> tuple[str, str]:
-        session = await self.repository.get_or_create_session(user_id, block_id)
-        latest = await self.repository.get_latest_request(user_id, session.session_id)
+        session = await self.repository.sessions.get_or_create_session(user_id, block_id)
+        latest = await self.repository.requests.get_latest_request(user_id, session.session_id)
         status = latest.status if latest and latest.status in {"running", "failed"} else "ready"
         return session.session_id, status
 
     async def get_session_state(self, user_id: str, session_id: str) -> SessionStateResponse:
         """과거 실행 상태를 읽는다. 만료 요청 자동 복구나 재실행은 하지 않는다."""
         await self.require_session(user_id, session_id)
-        latest = await self.repository.get_latest_request(user_id, session_id)
+        latest = await self.repository.requests.get_latest_request(user_id, session_id)
         if latest is None:
             return SessionStateResponse(session_id=session_id, status="ready")
         return SessionStateResponse(
@@ -75,7 +76,7 @@ class ExperienceMapService:
         self, user_id: str, session_id: str, request_id: str
     ) -> RequestRow:
         await self.require_session(user_id, session_id)
-        row = await self.repository.get_request(user_id, request_id)
+        row = await self.repository.requests.get_request(user_id, request_id)
         if row is None or row.session_id != session_id:
             raise RequestNotFoundError()
         return row
@@ -88,7 +89,7 @@ class ExperienceMapService:
     async def cancel_request(self, user_id: str, session_id: str, request_id: str) -> None:
         """기존 취소 플래그만 기록한다. 실행 종료를 보장하는 API가 아니다."""
         await self._request_in_session(user_id, session_id, request_id)
-        if not await self.repository.request_cancellation(user_id, request_id):
+        if not await self.repository.requests.request_cancellation(user_id, request_id):
             raise RequestNotFoundError()
 
     async def get_messages(
@@ -108,7 +109,7 @@ class ExperienceMapService:
             except ValueError as exc:
                 raise InvalidRequestError("cursor 형식이 올바르지 않습니다.") from exc
 
-        rows, next_cursor = await self.repository.list_messages(
+        rows, next_cursor = await self.repository.messages.list_messages(
             user_id, session_id, cursor=parsed_cursor, limit=limit
         )
         return MessagesResponse(

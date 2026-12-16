@@ -8,10 +8,8 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
+| 2026.12.15 | 최진혁 | FO-246: 인증 기반과 분리된 세션·대화·요청 저장소를 사용하도록 연결 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
-
-
 """
 
 import uuid
@@ -24,7 +22,7 @@ from features.experience_agent.errors import (
     RequestNotFoundError,
     SessionNotFoundError,
 )
-from features.experience_map.repository import ExperienceMapRepository
+from features.experience_agent.storage import ExperienceRepository
 from features.experience_map.service import ExperienceMapService
 
 pytestmark = pytest.mark.asyncio
@@ -32,7 +30,7 @@ pytestmark = pytest.mark.asyncio
 
 @pytest.fixture
 def service(clean_db):
-    return ExperienceMapService(repository=ExperienceMapRepository(clean_db))
+    return ExperienceMapService(repository=ExperienceRepository(clean_db))
 
 
 async def test_sessions_are_activity_scoped(service, user_id):
@@ -47,28 +45,28 @@ async def test_execution_rejection_does_not_claim_request(service, user_id):
     sid, _ = await service.create_session(user_id, "200")
     with pytest.raises(AgentUnavailableError):
         await service.require_execution_available(user_id, sid)
-    assert await service.repository.get_latest_request(user_id, sid) is None
+    assert await service.repository.requests.get_latest_request(user_id, sid) is None
 
 
 async def test_reads_do_not_recover_stale_request(service, clean_db, user_id):
     sid, _ = await service.create_session(user_id, "200")
     rid = str(uuid.uuid4())
-    await service.repository.claim_request(user_id, sid, rid, "original")
+    await service.repository.requests.claim_request(user_id, sid, rid, "original")
     await clean_db.execute(
         "UPDATE ai_experience_request SET lease_expires_at = now() - interval '1 hour' WHERE request_id=$1",
         uuid.UUID(rid),
     )
-    before = await service.repository.get_request(user_id, rid)
+    before = await service.repository.requests.get_request(user_id, rid)
     assert (await service.get_session_state(user_id, sid)).status == "running"
     assert (await service.get_request_state(user_id, sid, rid)).status == "running"
-    assert await service.repository.get_request(user_id, rid) == before
+    assert await service.repository.requests.get_request(user_id, rid) == before
 
 
 async def test_failed_request_is_readable_but_retry_disabled(service, user_id):
     sid, _ = await service.create_session(user_id, "200")
     rid = str(uuid.uuid4())
-    claimed = await service.repository.claim_request(user_id, sid, rid, "failed")
-    await service.repository.mark_request_failed(
+    claimed = await service.repository.requests.claim_request(user_id, sid, rid, "failed")
+    await service.repository.requests.mark_request_failed(
         user_id,
         rid,
         owner_token=claimed.request.owner_token,
@@ -80,7 +78,7 @@ async def test_failed_request_is_readable_but_retry_disabled(service, user_id):
     result = await service.get_request_state(user_id, sid, rid)
     assert state.status == "failed" and not state.retryable
     assert result.error.message == "기존 실행 실패" and not result.error.retryable
-    assert (await service.repository.get_request(user_id, rid)).retryable is True
+    assert (await service.repository.requests.get_request(user_id, rid)).retryable is True
 
 
 async def test_request_cannot_be_read_or_cancelled_through_other_session(
@@ -89,11 +87,11 @@ async def test_request_cannot_be_read_or_cancelled_through_other_session(
     a, _ = await service.create_session(user_id, "200")
     b, _ = await service.create_session(user_id, "201")
     rid = str(uuid.uuid4())
-    await service.repository.claim_request(user_id, b, rid, "other-activity")
+    await service.repository.requests.claim_request(user_id, b, rid, "other-activity")
     for operation in [service.get_request_state, service.cancel_request]:
         with pytest.raises(RequestNotFoundError):
             await operation(user_id, a, rid)
-    row = await service.repository.get_request(user_id, rid)
+    row = await service.repository.requests.get_request(user_id, rid)
     assert row.status == "running"
     assert not await clean_db.fetchval(
         "SELECT cancel_requested FROM ai_experience_request WHERE request_id=$1",
@@ -113,10 +111,10 @@ async def test_other_user_and_unknown_session_cannot_read(service, user_id):
             await service.get_messages(other_user, other_sid, cursor=None, limit=50)
 
 
-async def test_messages_preserve_content_and_paging(service, user_id):
+async def test_messages_preserve_content_and_paging(service, user_id, seed_experience_message):
     sid, _ = await service.create_session(user_id, "200")
     for index in range(2):
-        await service.repository.save_message(
+        await seed_experience_message(
             user_id,
             sid,
             str(uuid.uuid4()),
