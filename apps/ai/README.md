@@ -2,7 +2,7 @@
 
 수정자: 최진혁
 
-최근 수정일: 2026-12-16
+최근 수정일: 2026-12-17
 
 ## 수정 이력
 
@@ -10,11 +10,12 @@
 |---|---|---|
 | 2026-12-16 | 최진혁 | 신규 에이전트 이관·저장 계약 반영 [FO-246] |
 | 2026-12-16 | 최진혁 | 요청·대화 선저장과 DB 적용 순서 안내 [FO-247] |
+| 2026-12-17 | 최진혁 | 요청별 LangGraph 상태·checkpoint 복구 검사·수동 DB 준비 안내 [FO-247] |
 | 2026-12-15 | 최진혁 | 인증·기록 저장소 이관 [FO-246] |
 | 2026-12-15 | 최진혁 | FO-245: 옛 코드 정리 및 신규 에이전트 폴더 구조 준비 |
 | 2026-10-30 | 최진혁 | AI 이관 후 문서 정리·현행 안내 반영 |
 
-> 기준일: 2026-12-16
+> 기준일: 2026-12-17
 
 Folioo AI는 대화와 파일 입력으로 경험맵을 정리하고, 포트폴리오 첨삭·RAG·PDF 추출을 제공하는 AI 백엔드입니다. FastAPI와 LangGraph를 사용하며 메인 NestJS 백엔드와 연동됩니다.
 
@@ -40,6 +41,8 @@ DB 테이블·기존 기록은 유지하며 API는 역할별 저장소를 사용
 옛 자동 재시도·일괄 만료 실패·완료 후 대화 저장 함수는 가져오지 않았습니다.
 원문 선저장과 답변 갱신은 `storage/turns.py`에서 요청 상태와 함께 원자적으로 처리합니다.
 HTTP/그래프 실행 연결과 새 재시도·복구·독립 취소 처리는 후속 구현입니다.
+요청별 상태와 최신 checkpoint 복구 조건 검사는 `state.py`·`checkpoint.py`로 구현했습니다.
+자동 실행 재개·실제 commit 결과 조회·채팅 API 연결은 후속 구현입니다.
 맵 조회·트리 변환은 새 `integrations/map_reader.py`·`map_context.py`로 이관했습니다.
 기존 조회 SQL·반환 형식을 유지하며, 활동 버전 연결과 버전·내용을 같은 시점에 읽는 처리는 후속 구현입니다.
 템플릿 자료형·조회·캐시는 새 `integrations/templates.py`로 이관했으며 기존 조회·캐시 정책을 유지합니다.
@@ -96,6 +99,26 @@ uv run --locked --project apps/ai --group local-db python apps/ai/scripts/experi
 ```
 
 출력된 `DATABASE_URL`·`CHECKPOINT_DATABASE_URL`을 `.env`에 설정하고 두 DB는 분리합니다.
+서버는 checkpoint 테이블을 자동 생성·변경하지 않습니다. 이미 준비된 DB는 그대로 사용하며,
+빈 checkpoint DB는 사용자가 한 번 아래 초기화를 실행합니다. 이 명령은 해당 DB의 테이블·migration 이력을 변경합니다.
+
+```bash
+uv run --locked --project apps/ai python - <<'PY'
+import asyncio
+import os
+from dotenv import load_dotenv
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+
+load_dotenv('apps/ai/.env')
+
+async def prepare():
+    async with AsyncPostgresSaver.from_conn_string(os.environ['CHECKPOINT_DATABASE_URL']) as saver:
+        await saver.setup()
+
+asyncio.run(prepare())
+PY
+```
+
 클러스터는 Git에서 제외된 `apps/ai/.local/pgdata/`에 저장됩니다. 관리 명령은
 위 명령의 `init`을 `start`·`stop`·`status`·`psql expmap`·`psql checkpoint`로 바꿔 사용합니다.
 
