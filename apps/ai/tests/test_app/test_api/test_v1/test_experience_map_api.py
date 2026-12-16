@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.16 | 최진혁 | FO-246 1-4: API 검증의 조회 서비스 주입·참조를 신규 패키지로 전환 |
 | 2026.12.16 | 최진혁 | FO-246 1-3: 과거·신규 저장 결과의 활동 버전 조회 호환 검증 |
 | 2026.12.15 | 최진혁 | FO-246: 인증 기반과 분리된 세션·대화·요청 저장소를 사용하도록 연결 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진·업로드 참조 제거, 조회·실행 차단 검증 |
@@ -25,9 +26,9 @@ import pytest_asyncio
 from fastapi import FastAPI
 
 from app.middleware.experience_map_ticket import ExperienceMapTicketMiddleware
+from features.experience_agent import service as service_module
+from features.experience_agent.service import ExperienceMapService
 from features.experience_agent.storage import ExperienceRepository
-from features.experience_map import service as service_module
-from features.experience_map.service import ExperienceMapService
 
 SECRET = "experience-map-api-test-secret-32bytes"
 

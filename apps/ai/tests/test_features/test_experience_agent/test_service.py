@@ -2,12 +2,13 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.16
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.16 | 최진혁 | FO-246 1-4: 기존 조회 서비스 검증을 신규 service 참조로 이관 |
 | 2026.12.15 | 최진혁 | FO-246: 인증 기반과 분리된 세션·대화·요청 저장소를 사용하도록 연결 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 """
@@ -22,8 +23,8 @@ from features.experience_agent.errors import (
     RequestNotFoundError,
     SessionNotFoundError,
 )
+from features.experience_agent.service import ExperienceMapService
 from features.experience_agent.storage import ExperienceRepository
-from features.experience_map.service import ExperienceMapService
 
 pytestmark = pytest.mark.asyncio
 

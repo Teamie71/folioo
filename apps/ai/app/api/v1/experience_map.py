@@ -2,12 +2,13 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.16
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.16 | 최진혁 | FO-246 1-4: 조회·실행 차단 서비스 참조를 신규 패키지로 전환 |
 | 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 
@@ -43,7 +44,7 @@ from features.experience_agent.errors import (
     SessionForbiddenError,
     TicketInvalidError,
 )
-from features.experience_map.service import get_service
+from features.experience_agent.service import get_service
 
 logger = logging.getLogger(__name__)
 
