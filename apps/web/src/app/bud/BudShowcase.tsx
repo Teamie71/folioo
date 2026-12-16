@@ -1,6 +1,14 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import {
   ActionButton,
   type ActionButtonSize,
@@ -40,6 +48,7 @@ import { NavbarExamples } from './NavbarExamples';
 import { SidebarExamples } from './SidebarExamples';
 import { MobileNavbarExamples } from './MobileNavbarExamples';
 import { FooterExamples } from './FooterExamples';
+import * as showcaseStyles from './BudShowcase.css';
 
 const FIGMA_NAVIGATION_ITEM =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14997-856';
@@ -822,40 +831,253 @@ const nav = [
   { category: 'TextField', items: [] },
 ];
 
+const navItemIds = nav.flatMap(({ items }) => items.map((item) => item.id));
+
 export function BudShowcase() {
+  const [activeId, setActiveId] = useState<string>(navItemIds[0] ?? 'spinner');
+  const sidebarRef = useRef<HTMLElement>(null);
+  const navListRef = useRef<HTMLDivElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const indicatorRef = useRef<HTMLSpanElement>(null);
+  const linkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
+  const hasPositionedIndicatorRef = useRef(false);
+  const programmaticScrollRef = useRef(false);
+  const scrollIdleTimerRef = useRef<number | null>(null);
+
+  const syncIndicator = useCallback((id: string, instant = false) => {
+    const indicator = indicatorRef.current;
+    const navList = navListRef.current;
+    const link = linkRefs.current[id];
+    if (!indicator || !navList || !link) return;
+
+    const listRect = navList.getBoundingClientRect();
+    const linkRect = link.getBoundingClientRect();
+    const top = linkRect.top - listRect.top;
+    const height = linkRect.height;
+
+    if (instant || !hasPositionedIndicatorRef.current) {
+      indicator.classList.add(showcaseStyles.activeIndicatorInstant);
+      indicator.style.transform = `translateY(${top}px)`;
+      indicator.style.height = `${height}px`;
+      indicator.style.opacity = '1';
+      void indicator.offsetHeight;
+      indicator.classList.remove(showcaseStyles.activeIndicatorInstant);
+      hasPositionedIndicatorRef.current = true;
+      return;
+    }
+
+    indicator.style.transform = `translateY(${top}px)`;
+    indicator.style.height = `${height}px`;
+    indicator.style.opacity = '1';
+  }, []);
+
+  useLayoutEffect(() => {
+    syncIndicator(activeId);
+  }, [activeId, syncIndicator]);
+
+  useEffect(() => {
+    const sidebar = sidebarRef.current;
+    const link = linkRefs.current[activeId];
+    if (!sidebar || !link) return;
+
+    const sidebarRect = sidebar.getBoundingClientRect();
+    if (sidebarRect.height === 0) return;
+
+    const linkRect = link.getBoundingClientRect();
+    const margin = 48;
+    const reduced = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+
+    if (linkRect.top < sidebarRect.top + margin) {
+      sidebar.scrollBy({
+        top: linkRect.top - (sidebarRect.top + margin),
+        behavior: reduced ? 'auto' : 'smooth',
+      });
+    } else if (linkRect.bottom > sidebarRect.bottom - margin) {
+      sidebar.scrollBy({
+        top: linkRect.bottom - (sidebarRect.bottom - margin),
+        behavior: reduced ? 'auto' : 'smooth',
+      });
+    }
+  }, [activeId]);
+
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!main) return;
+
+    const resolveActiveId = () => {
+      const isMainScrollable =
+        main.scrollHeight > main.clientHeight + 2 &&
+        window.getComputedStyle(main).overflowY !== 'visible';
+
+      const containerTop = isMainScrollable
+        ? main.getBoundingClientRect().top
+        : 0;
+      const atBottom = isMainScrollable
+        ? main.scrollTop + main.clientHeight >= main.scrollHeight - 16
+        : window.scrollY + window.innerHeight >=
+          document.documentElement.scrollHeight - 16;
+
+      if (atBottom) {
+        const lastId = navItemIds[navItemIds.length - 1];
+        if (lastId) return lastId;
+      }
+
+      const readingLine = containerTop + 120;
+      let current = navItemIds[0] ?? 'spinner';
+
+      for (const id of navItemIds) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        if (el.getBoundingClientRect().top <= readingLine) {
+          current = id;
+        } else {
+          break;
+        }
+      }
+      return current;
+    };
+
+    let rafId = 0;
+    const stopProgrammaticLock = () => {
+      programmaticScrollRef.current = false;
+      if (scrollIdleTimerRef.current !== null) {
+        window.clearTimeout(scrollIdleTimerRef.current);
+        scrollIdleTimerRef.current = null;
+      }
+    };
+
+    const scheduleProgrammaticRelease = () => {
+      if (scrollIdleTimerRef.current !== null) {
+        window.clearTimeout(scrollIdleTimerRef.current);
+      }
+      scrollIdleTimerRef.current = window.setTimeout(stopProgrammaticLock, 150);
+    };
+
+    const onScroll = () => {
+      if (programmaticScrollRef.current) {
+        scheduleProgrammaticRelease();
+        return;
+      }
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        const next = resolveActiveId();
+        setActiveId((prev) => (prev === next ? prev : next));
+      });
+    };
+
+    const onResize = () => {
+      syncIndicator(resolveActiveId(), true);
+      onScroll();
+    };
+
+    const syncFromHash = () => {
+      const hash = window.location.hash.replace(/^#/, '');
+      if (hash && navItemIds.includes(hash)) {
+        setActiveId(hash);
+      } else {
+        setActiveId(resolveActiveId());
+      }
+    };
+
+    const initRaf = window.requestAnimationFrame(syncFromHash);
+    main.addEventListener('scroll', onScroll, { passive: true });
+    main.addEventListener('scrollend', stopProgrammaticLock, { passive: true });
+    main.addEventListener('wheel', stopProgrammaticLock, { passive: true });
+    main.addEventListener('touchstart', stopProgrammaticLock, {
+      passive: true,
+    });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('scrollend', stopProgrammaticLock, {
+      passive: true,
+    });
+    window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('hashchange', syncFromHash);
+
+    return () => {
+      window.cancelAnimationFrame(initRaf);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      stopProgrammaticLock();
+      main.removeEventListener('scroll', onScroll);
+      main.removeEventListener('scrollend', stopProgrammaticLock);
+      main.removeEventListener('wheel', stopProgrammaticLock);
+      main.removeEventListener('touchstart', stopProgrammaticLock);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('scrollend', stopProgrammaticLock);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('hashchange', syncFromHash);
+    };
+  }, [syncIndicator]);
+
+  const handleNavClick =
+    (id: string) => (event: MouseEvent<HTMLAnchorElement>) => {
+      const target = document.getElementById(id);
+      if (!target) return;
+
+      event.preventDefault();
+      setActiveId(id);
+      programmaticScrollRef.current = true;
+      if (scrollIdleTimerRef.current !== null) {
+        window.clearTimeout(scrollIdleTimerRef.current);
+      }
+      scrollIdleTimerRef.current = window.setTimeout(() => {
+        programmaticScrollRef.current = false;
+        scrollIdleTimerRef.current = null;
+      }, 200);
+
+      const reduced = window.matchMedia(
+        '(prefers-reduced-motion: reduce)',
+      ).matches;
+      target.scrollIntoView({
+        behavior: reduced ? 'auto' : 'smooth',
+        block: 'start',
+      });
+      window.history.replaceState(null, '', `#${id}`);
+    };
+
   return (
-    <div className='mx-auto flex w-full max-w-[90rem] gap-[3rem] px-[1rem] py-[3rem] md:px-[2rem]'>
-      <nav className='sticky top-[3rem] hidden h-fit w-[12rem] shrink-0 flex-col gap-[1.25rem] lg:flex'>
-        <span className={text.header.h5}>BUD</span>
-        {nav.map(({ category, items }) => (
-          <div key={category} className='flex flex-col gap-[0.25rem]'>
-            <span
-              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
-            >
-              {category}
-            </span>
-            {items.length ? (
-              items.map((item) => (
-                <a
-                  key={item.id}
-                  href={`#${item.id}`}
-                  className={text.body.body2.regular}
-                >
-                  {item.label}
-                </a>
-              ))
-            ) : (
-              <span
-                className={`${text.body.body2.regular} ${color.text.unactive}`}
-              >
-                예정
-              </span>
-            )}
-          </div>
-        ))}
+    <div className={showcaseStyles.shell}>
+      <nav
+        ref={sidebarRef}
+        aria-label='BUD 컴포넌트 목차'
+        className={showcaseStyles.sidebar}
+      >
+        <span className={showcaseStyles.sidebarTitle}>BUD</span>
+        <div ref={navListRef} className={showcaseStyles.navList}>
+          <span
+            ref={indicatorRef}
+            aria-hidden='true'
+            className={showcaseStyles.activeIndicator}
+          />
+          {nav.map(({ category, items }) => (
+            <div key={category} className={showcaseStyles.categoryGroup}>
+              <span className={showcaseStyles.categoryLabel}>{category}</span>
+              {items.length ? (
+                items.map((item) => (
+                  <a
+                    key={item.id}
+                    ref={(node) => {
+                      linkRefs.current[item.id] = node;
+                    }}
+                    href={`#${item.id}`}
+                    aria-current={activeId === item.id ? 'location' : undefined}
+                    onClick={handleNavClick(item.id)}
+                    className={showcaseStyles.navLink}
+                  >
+                    {item.label}
+                  </a>
+                ))
+              ) : (
+                <span className={showcaseStyles.navEmpty}>예정</span>
+              )}
+            </div>
+          ))}
+        </div>
       </nav>
 
-      <main className='flex min-w-0 flex-1 flex-col gap-[3rem]'>
+      <main ref={mainRef} className={showcaseStyles.main}>
         <header className='flex flex-col gap-[0.5rem]'>
           <h1 className={text.header.h2}>BUD 컴포넌트 확인</h1>
           <p className={`${text.body.body2.regular} ${color.text.secondary}`}>
