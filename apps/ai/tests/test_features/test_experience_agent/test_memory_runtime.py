@@ -2,20 +2,22 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.16
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.16 | 최진혁 | 메모리 대역 테스트 이관 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 
-경험정리 수동 테스트 UI 전용 맵 런타임 테스트
+이관 출처: test_experience_map/test_test_runtime.py. 원본 작성자·최초 작성일은 미확인이다.
+메모리 대역의 기존 템플릿·추가·수정·경로 동작을 검증한다. 실제 서비스 실행기는 아니다.
 """
 
 import pytest
 
-from features.experience_map.test_runtime import (
+from .memory_runtime import (
     InMemoryTestMapStore,
     _blank_initial_rows,
     create_test_template_catalog_client,
@@ -24,7 +26,7 @@ from features.experience_map.test_runtime import (
 
 @pytest.mark.asyncio
 async def test_test_template_catalog_is_available_without_main_server():
-    """테스트 UI는 메인 서버 없이도 구조화 카탈로그를 읽을 수 있어야 한다."""
+    """메인 서버 없이도 구조화 카탈로그를 읽을 수 있어야 한다."""
     catalog = await create_test_template_catalog_client().get_catalog()
 
     assert catalog.version == "agent-doc-3-0"
@@ -65,7 +67,7 @@ async def test_test_template_catalog_matches_agent_doc_3_0():
 
 @pytest.mark.asyncio
 async def test_blank_test_map_has_only_required_root_and_activity():
-    """실제 테스트 콘솔은 샘플 내용 없이 에이전트가 쓸 최소 위계만 제공한다."""
+    """빈 맵 대역은 샘플 내용 없이 루트·활동의 최소 위계만 제공한다."""
     store = InMemoryTestMapStore(initial_rows_factory=_blank_initial_rows)
 
     snapshot = await store.snapshot("9000010")

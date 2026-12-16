@@ -8,12 +8,12 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.16 | 최진혁 | FO-246 1-3: 메모리 맵 작업·결과 형식 참조를 신규 contracts로 전환 |
-| 2026.12.16 | 최진혁 | FO-246 1-2: 메모리 템플릿 대역의 참조를 신규 integrations로 전환 |
-| 2026.12.16 | 최진혁 | FO-246 1-1: 메모리 맵 대역의 트리 변환 참조를 신규 integrations로 전환 |
+| 2026.12.16 | 최진혁 | 메모리 맵·템플릿·파일 대역을 테스트로 이관 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 
-
+이관 출처: experience_map/test_runtime.py. 원본 작성자·최초 작성일은 미확인이다.
+테스트 전용이며 서비스 실행·실제 백엔드·GCS에 연결하지 않는다.
+메모리 맵은 기존 add·update 계약용이며 새 이동·활동 버전·권한·원자적 저장 검증을 대체하지 않는다.
 """
 
 import asyncio
@@ -70,7 +70,7 @@ def _initial_rows() -> list[MapBlockRow]:
 
 
 def _blank_initial_rows() -> list[MapBlockRow]:
-    """테스트 콘솔이 빈 경험에서 시작할 수 있는 최소 위계만 만든다.
+    """테스트가 빈 경험에서 시작할 수 있는 최소 위계만 만든다.
 
     에이전트는 권한상 level 1·2를 생성할 수 없으므로 루트와 활동 하나는
     시스템 구조로 둔다. 샘플 카테고리·내용 블록은 넣지 않는다.
@@ -332,7 +332,7 @@ async def _test_template_catalog() -> dict[str, Any]:
     """에이전트 문서 3-0~3-4 의 확정 카탈로그(38개)를 그대로 반환한다.
 
     메인 서버 없이도 실제 구조화 흐름(카테고리 생성 → 앵커 → 하위 템플릿)을
-    테스트 콘솔에서 볼 수 있게 한다.
+    외부 호출 없이 확인할 수 있게 한다.
     """
     return {
         "version": "agent-doc-3-0",
@@ -443,7 +443,7 @@ async def _test_template_catalog() -> dict[str, Any]:
 
 
 def create_test_template_catalog_client() -> TemplateCatalogClient:
-    """테스트 UI 전용 카탈로그 클라이언트를 생성한다."""
+    """외부 호출 없는 테스트 전용 카탈로그 클라이언트를 생성한다."""
     return TemplateCatalogClient(_test_template_catalog)
 
 

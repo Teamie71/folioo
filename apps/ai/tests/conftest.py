@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.15 | 최진혁 | FO-246: 공통 테스트 DB fixture 유지, 과거 대화 조회용 기록 준비 fixture 분리 |
+| 2026.12.15 | 최진혁 | 공통 DB fixture 유지·대화 기록 준비 분리 [FO-246] |
 
 경험정리 DB fixture 는 `tests/test_features` 와 `tests/test_app` 양쪽에서 쓰므로
 루트 conftest 에 둔다.
