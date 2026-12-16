@@ -19,6 +19,7 @@
   "ProgressBar": ["Alert/ProgressBar.tsx"],
   "RadioGroup": ["Select/RadioGroup.tsx"],
   "SelectDropdown": ["Select/SelectDropdown.tsx"],
+  "Sidebar": ["Navigation/Sidebar.tsx"],
   "Skeleton": ["Alert/Skeleton.tsx"],
   "Snackbar": ["Alert/Snackbar.tsx"],
   "SocialLoginButton": ["Button/SocialLoginButton.tsx"],
