@@ -1,8 +1,20 @@
-"""카톡 턴의 메인 서버 호출 (완료 통지·실패 한도 복구)
+"""프로그램 설명: 카카오 턴 완료 통지 클라이언트
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 폐기한 실패 사용량 복구 호출 제거 |
+
+카톡 턴의 메인 서버 완료 통지
 
 호출 성공 판정은 HTTP 상태와 `CommonResponse.isSuccess` 를 **함께** 본다. 실패해도
 예외를 올리지 않고 `False` 를 돌려준다 — 호출자가 영속 재시도 대상으로 남긴다.
-두 API 모두 멱등이라 여러 번 불러도 안전하다.
+완료 통지 재전달의 성공 여부를 호출자에게 반환한다.
 """
 
 import logging
@@ -12,7 +24,6 @@ from typing import Any
 import httpx
 
 from common.http_client import get_http_client
-from features.experience_map.main_client import USAGE_FAILED_PATH
 
 logger = logging.getLogger(__name__)
 
@@ -26,12 +37,6 @@ class KakaoMainNotifier:
 
     def __init__(self, *, request: HttpRequest | None = None) -> None:
         self._request = request
-
-    async def report_failed_usage(self, *, user_id: str, request_id: str) -> bool:
-        """선차감한 사용량을 되돌린다. 성공 여부만 돌려준다."""
-        return await self._post(
-            USAGE_FAILED_PATH, {"user_id": user_id, "request_id": request_id}, request_id
-        )
 
     async def notify_turn_complete(
         self, *, user_id: str, request_id: str, outcome: str, delivery_status: str

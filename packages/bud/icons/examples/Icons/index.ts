@@ -1,4 +1,5 @@
 // BUD(@bud-design/icons)에서 관리되는 아이콘입니다. 추가·수정은 @bud-design/icons 패키지에서 진행하세요.
+export type { IconColor, IconProps } from '@bud-design/icons';
 
 /** 활동 미리보기 이동 화살표 아이콘 */
 export { ActivityPreviewArrowIcon } from '@bud-design/icons';
@@ -20,6 +21,8 @@ export { ChevronRightIcon } from '@bud-design/icons';
 export { CloseIcon } from '@bud-design/icons';
 /** 포트폴리오 첨삭 메뉴/카드 아이콘 */
 export { CorrectionPortfolioIcon } from '@bud-design/icons';
+/** EditIcon 아이콘 */
+export { EditIcon } from '@bud-design/icons';
 /** 오류·경고 상태 표시 아이콘 */
 export { ErrorIcon } from '@bud-design/icons';
 /** 경험 정리 워크스페이스의 나의 경험 목록 열기·닫기 아이콘 */

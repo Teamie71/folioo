@@ -5,6 +5,7 @@ import { componentLayer } from '../../../layers.css';
 const desktop = 'screen and (min-width: 48rem)';
 export const mobile = 'screen and (width < 48rem)';
 const mobileTitle = vars.typography.body.body2.semibold;
+export const modalPanelShadow = `0 8px 20px 0 ${vars.shadowColor.overlay}`;
 
 export const overlay = style({
   '@layer': {
@@ -22,6 +23,11 @@ export const overlay = style({
   },
 });
 
+export const modalOverlay = style([
+  overlay,
+  { '@layer': { [componentLayer]: { backgroundColor: vars.shadowColor.overlay } } },
+]);
+
 export const panel = style({
   '@layer': {
     [componentLayer]: {
@@ -36,7 +42,7 @@ export const panel = style({
       paddingInline: vars.spacing.xl,
       borderRadius: vars.radius.xl,
       backgroundColor: vars.color.bg.default,
-      boxShadow: vars.shadow.modal,
+      boxShadow: modalPanelShadow,
       textAlign: 'center',
       '@media': {
         [desktop]: {
@@ -54,7 +60,7 @@ export const panel = style({
 export const title = style({
   '@layer': {
     [componentLayer]: {
-      margin: 0,
+      margin: vars.spacing.none,
       color: vars.color.text.default,
       fontFamily: `${vars.typography.font.default}, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif`,
       fontSize: vars.typography.header.h5.size,
@@ -80,7 +86,7 @@ export const description = style([
   {
     '@layer': {
       [componentLayer]: {
-        margin: 0,
+        margin: vars.spacing.none,
         color: vars.color.text.secondary,
         overflowWrap: 'anywhere',
         whiteSpace: 'pre-line',
@@ -97,20 +103,18 @@ export const close = style({
       right: vars.spacing.sm,
       width: vars.spacing.xl,
       height: vars.spacing.xl,
-      padding: 0,
+      padding: vars.spacing.none,
       border: 0,
       borderRadius: vars.radius.xs,
       display: 'grid',
       placeItems: 'center',
       background: 'transparent',
       color: vars.color.icon.strong,
-      fontSize: '1.5rem',
-      lineHeight: 1,
       cursor: 'pointer',
       selectors: {
         '&:focus-visible': {
           outline: `2px solid ${vars.color.border.focus}`,
-          outlineOffset: 2,
+          outlineOffset: vars.spacing['3xs'],
         },
       },
     },

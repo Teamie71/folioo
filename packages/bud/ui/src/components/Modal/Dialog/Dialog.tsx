@@ -28,6 +28,8 @@ export function Dialog({
   children,
   footer,
 }: DialogProps) {
+  const overlayClassName =
+    layout === 'kakao-connect' ? `${overlay} ${styles.kakaoConnectOverlay}` : overlay;
   const previousFocus = useRef<HTMLElement | null>(null);
   const headerRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
@@ -70,7 +72,7 @@ export function Dialog({
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
-        <RadixDialog.Overlay className={overlay}>
+        <RadixDialog.Overlay className={overlayClassName}>
           <RadixDialog.Content
             ref={observePanel}
             className={`${styles.panel} ${styles.layouts[layout]}`}

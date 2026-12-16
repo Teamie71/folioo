@@ -13,8 +13,11 @@ pnpm add @bud-design/icons
 ```tsx
 import { CloseIcon, ErrorIcon } from '@bud-design/icons';
 
-<CloseIcon aria-hidden="true" focusable={false} />;
+<CloseIcon color="default" aria-hidden="true" focusable={false} />;
+<ErrorIcon color="primary" aria-hidden="true" focusable={false} />;
 ```
+
+모든 아이콘은 공통 `color?: IconColor` 속성(`'default' | 'defaultHover' | 'strong' | 'inverse' | 'selected' | 'primary' | 'error'`)으로 `@bud-design/tokens` 색상을 선택할 수 있습니다. `color`를 생략하면 부모의 `currentColor`를 상속합니다.
 
 `bud-design` CLI로 프로젝트에 아이콘 진입점(`src/components/bud/Icons/index.ts`)을 한 번에 설치하려면 CLI를 제공하는 `@bud-design/ui`도 함께 설치해야 합니다.
 
@@ -37,8 +40,8 @@ import { CloseIcon, ErrorIcon } from '@/components/bud/Icons';
 
 1. `svg/` 디렉토리에 PascalCase 파일명(예: `SearchIcon.svg`)으로 원본 SVG를 추가·수정합니다.
    - 기존 아이콘과 도형이 같으면 재사용합니다. 닫기와 파일 제거는 공통 `CloseIcon`을 쓰고, 접근 가능한 이름과 버튼 외형은 사용처에서 지정합니다.
-   - 단색 아이콘은 `currentColor`를 사용합니다.
-   - 토큰 CSS 변수와 연결할 다색·그라데이션 색상은 `scripts/generate-icons.mjs`의 `TOKEN_COLOR_MAP`에 등록합니다.
+   - 단색 아이콘은 `currentColor`를 사용합니다. 생성된 컴포넌트가 공통 `color?: IconColor` 토큰 속성을 자동으로 지원합니다.
+   - 토큰 CSS 변수와 연결할 다색·그라데이션·내부 반전 색상은 `scripts/generate-icons.mjs`의 `TOKEN_COLOR_MAP`에 등록합니다.
 2. 아래 명령으로 `src/icons/*.tsx`, `src/index.ts`, `examples/Icons/index.ts`를 자동 생성·동기화합니다.
 
 ```sh

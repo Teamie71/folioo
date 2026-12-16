@@ -1,4 +1,16 @@
-"""경험정리 에이전트 설정
+"""프로그램 설명: 경험정리 에이전트 설정
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 옛 데모·엔진·업로드 및 요청 기록의 30일 삭제 설정 제거 |
+
+## 상세 설명
 
 환경변수는 API 명세 8절을 따른다. DB 연결(`DATABASE_URL`·`CHECKPOINT_DATABASE_URL`)은
 `common/db`·`common/checkpointer`가 소유하므로 여기서 다루지 않는다.
@@ -27,94 +39,17 @@ from features.experience_map.rate_limit import DEFAULT_MAX_REQUESTS
 
 logger = logging.getLogger(__name__)
 
-# ===== 첨부 파일 제한 (API 명세 5절) =====
-MAX_UPLOAD_FILES = 1
-MAX_UPLOAD_FILE_BYTES = 5 * 1024 * 1024
-"""프론트 요청(2026-09-20)으로 10MB에서 5MB로 낮췄다."""
-
-PARSER_MIME_TYPES: dict[str, tuple[str, ...]] = {
-    "text/plain": (".txt",),
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": (".docx",),
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation": (".pptx",),
-}
-OCR_MIME_TYPES: dict[str, tuple[str, ...]] = {
-    "application/pdf": (".pdf",),
-    "image/png": (".png",),
-    "image/jpeg": (".jpg", ".jpeg"),
-}
-ALLOWED_MIME_TYPES: dict[str, tuple[str, ...]] = {**PARSER_MIME_TYPES, **OCR_MIME_TYPES}
-
-# ===== 파일 추출 =====
-MAX_FILE_TEXT_CHARS = 40_000
-"""파일 하나에서 가져올 최대 글자 수. 넘으면 앞부분만 쓰고 잘렸다고 알린다."""
-
-MAX_TOTAL_TEXT_CHARS = 80_000
-"""요청 전체 추출 텍스트 상한. 프롬프트 토큰과 비용을 묶어 둔다."""
-
-MAX_PDF_PAGES = 10
-"""PDF에서 OCR할 최대 페이지 수. 넘으면 앞쪽 페이지만 쓴다."""
-
-PDF_RENDER_SCALE = 2.0
-"""PDF→이미지 렌더링 배율. 한글처럼 획이 많은 글자가 뭉개지지 않을 정도로 키운다."""
-
-PDF_OCR_CONCURRENCY = 3
-"""PDF의 페이지별 OCR 최대 동시 호출 수."""
-
 # ===== 블록 제약 (API 명세 4-2) =====
 MAX_CONTENT_LENGTH = 500
 MIN_CONTENT_LENGTH = 1
 MAX_BLOCK_LEVEL = 5
 
-# ===== 재시도·보정 (API 명세 2-4) =====
-NODE_MAX_ATTEMPTS = 2
-"""LangGraph RetryPolicy. 1회 자동 재시도를 의미한다."""
-
-MAX_SOURCE_ITEMS_PER_STRUCTURE_BATCH = 2
-"""구조화 노드가 LLM 한 번에 배정을 맡기는 최대 원문 item 수.
-
-채팅 원문은 짧은 문장 여러 개가 한 주제를 구성하는 경우가 많아 여러 개를 함께
-배정한다. 파일 원문은 아래의 더 작은 별도 한도를 적용한다.
-
-원래 3이었는데, 실제 Gemini 호출로 재현된 경우다 — 한 배치에 서로 다른
-문제해결 에피소드처럼 이질적인 원문 3개가 섞이면 모델이 그중 일부를 통째로
-빠뜨리는 빈도가 눈에 띄게 높았다(1차 시도와 좁힌 복구 재시도 모두 실패).
-파일 원문에서 이미 같은 이유로 1개까지 줄인 전례를 따라 2로 낮췄다."""
-
-MAX_FILE_SOURCE_ITEMS_PER_STRUCTURE_BATCH = 1
-"""PDF·문서에서 추출한 원문을 구조화 LLM 한 번에 맡기는 최대 item 수.
-
-파일 원문을 2~3개씩 맡기면 서로 다른 카테고리·하위 템플릿 판단이 한 응답에
-섞이면서 60초 제한을 넘거나 계약을 어기는 경우가 반복돼 하나씩 처리한다."""
-
-MAX_SOURCE_ITEM_CHARS = MAX_CONTENT_LENGTH
-"""구조화에 넘기는 원문 item 하나의 최대 글자 수.
-
-PDF OCR 결과처럼 긴 문단 하나가 통째로 분류되면 item 개수 제한만으로는 구조화
-프롬프트와 structured output 크기를 제어할 수 없다. 최종 블록의 500자 제한과
-같은 크기로 원문을 나누되, 내용은 고치지 않고 문장·줄바꿈 경계만 사용한다.
-"""
-
-MAX_SOURCE_CHARS_PER_STRUCTURE_BATCH = 1_200
-"""구조화 LLM 한 번에 전달하는 원문 text 총 글자 수 상한."""
-
-MAX_FILE_SOURCE_CHARS_PER_STRUCTURE_BATCH = MAX_SOURCE_ITEM_CHARS
-"""파일 원문 구조화 호출의 text 총 글자 수 상한."""
-
-MAX_VALIDATION_REPAIRS = 2
-"""validate → structure/refine 회귀 최대 횟수."""
-
-COMMIT_MAX_ATTEMPTS = 3
-COMMIT_BACKOFF_SECONDS = (1, 2, 3)
-
-LLM_MAX_RETRIES = 0
-"""LLM client 내장 retry. 0으로 고정해 LangGraph RetryPolicy와 중복되지 않게 한다."""
-
+# ===== 실행권·템플릿 캐시 =====
 LEASE_RENEW_INTERVAL_SECONDS = 30
-SSE_HEARTBEAT_INTERVAL_SECONDS = 10
-TEMPLATE_CACHE_TTL_SECONDS = 3600
-COMPLETED_REQUEST_RETENTION_DAYS = 30
+"""Repository 실행권 대역·기존 저장 계약의 갱신 주기."""
 
-CHECKPOINT_NAMESPACE = "experience_map"
+TEMPLATE_CACHE_TTL_SECONDS = 3600
+
 
 # HS256 서명 키 최소 길이. RFC 7518 3.2는 해시 출력 길이(32바이트) 이상을 요구한다.
 MIN_TICKET_SECRET_BYTES = 32
@@ -157,14 +92,6 @@ def _env_positive_int(name: str, default: int) -> int:
     return value
 
 
-class NodeTimeouts(BaseModel):
-    """노드별 제한 시간 (초)"""
-
-    llm: int = Field(120, description="일반 LLM 노드")
-    file: int = Field(120, description="파일처리 (파서·OCR)")
-    gap: int = Field(30, description="gap 분석과 제안 생성")
-
-
 class ExperienceMapSettings(BaseModel):
     """경험정리 기능 설정"""
 
@@ -176,31 +103,13 @@ class ExperienceMapSettings(BaseModel):
         None, description="아웃바운드 전용 (AI → 메인). MAIN_BACKEND_API_KEY"
     )
     ticket_secret: str | None = Field(None, description="티켓 HS256 서명 키. 위 두 키와 모두 별도")
-    upload_bucket: str | None = Field(None, description="임시 첨부 파일 GCS bucket")
-
     retry_ttl_seconds: int = Field(1800, description="사용자 재시도 허용 시간")
-    file_ttl_seconds: int = Field(3600, description="추출 실패 파일 보관 시간")
     request_lease_seconds: int = Field(300, description="요청 실행 lease")
     rate_limit_per_minute: int = Field(
         DEFAULT_MAX_REQUESTS, description="티켓 sub 단위 분당 요청 수"
     )
-    timeouts: NodeTimeouts = Field(default_factory=NodeTimeouts)
 
     enabled: bool = Field(False, description="기능 노출 여부 (EXPERIENCE_MAP_ENABLED)")
-    demo_mode: bool = Field(
-        False, description="로컬 Swagger 데모 노출 여부 (EXPERIENCE_MAP_DEMO_MODE)"
-    )
-    test_ui_enabled: bool = Field(
-        False,
-        description="내부 수동 테스트 UI 노출 여부 (EXPERIENCE_MAP_TEST_UI_ENABLED)",
-    )
-    file_pipeline_enabled: bool = Field(
-        True,
-        description=(
-            "첨부 파일을 파일 전용 경로(줄 나누기 → 칸 배정 → 코드 트리)로 처리 "
-            "(EXPMAP_FILE_PIPELINE, 0이면 예전 채팅 경로)"
-        ),
-    )
 
     @property
     def ticket_secret_is_distinct(self) -> bool:
@@ -234,24 +143,12 @@ def load_settings() -> ExperienceMapSettings:
         service_api_key=os.getenv("AI_SERVICE_API_KEY") or None,
         main_backend_api_key=os.getenv("MAIN_BACKEND_API_KEY") or None,
         ticket_secret=os.getenv("EXPMAP_TICKET_SECRET") or None,
-        upload_bucket=os.getenv("EXPMAP_UPLOAD_BUCKET") or None,
         retry_ttl_seconds=_env_int("EXPMAP_RETRY_TTL_SECONDS", 1800),
-        file_ttl_seconds=_env_int("EXPMAP_FILE_TTL_SECONDS", 3600),
         request_lease_seconds=_env_int("EXPMAP_REQUEST_LEASE_SECONDS", 300),
         rate_limit_per_minute=_env_positive_int(
             "EXPMAP_RATE_LIMIT_PER_MINUTE", DEFAULT_MAX_REQUESTS
         ),
-        timeouts=NodeTimeouts(
-            llm=_env_int("EXPMAP_LLM_TIMEOUT_SECONDS", 120),
-            file=_env_int("EXPMAP_FILE_TIMEOUT_SECONDS", 120),
-            gap=_env_int("EXPMAP_GAP_TIMEOUT_SECONDS", 30),
-        ),
         enabled=os.getenv("EXPERIENCE_MAP_ENABLED", "").strip().lower() in {"1", "true", "yes"},
-        demo_mode=os.getenv("EXPERIENCE_MAP_DEMO_MODE", "").strip().lower() in {"1", "true", "yes"},
-        test_ui_enabled=os.getenv("EXPERIENCE_MAP_TEST_UI_ENABLED", "").strip().lower()
-        in {"1", "true", "yes"},
-        file_pipeline_enabled=os.getenv("EXPMAP_FILE_PIPELINE", "1").strip().lower()
-        not in {"0", "false", "no"},
     )
 
 

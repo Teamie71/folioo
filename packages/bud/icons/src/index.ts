@@ -1,4 +1,5 @@
 // 이 파일은 scripts/generate-icons.mjs가 svg/에서 생성했습니다. 직접 수정하지 마세요.
+export { ICON_COLOR, type IconColor, type IconProps } from './icon';
 export { ActivityPreviewArrowIcon } from './icons/ActivityPreviewArrowIcon';
 export { ChatAttachmentIcon } from './icons/ChatAttachmentIcon';
 export { ChatSendArrowIcon } from './icons/ChatSendArrowIcon';
@@ -9,6 +10,7 @@ export { ChevronLeftIcon } from './icons/ChevronLeftIcon';
 export { ChevronRightIcon } from './icons/ChevronRightIcon';
 export { CloseIcon } from './icons/CloseIcon';
 export { CorrectionPortfolioIcon } from './icons/CorrectionPortfolioIcon';
+export { EditIcon } from './icons/EditIcon';
 export { ErrorIcon } from './icons/ErrorIcon';
 export { ExperienceListIcon } from './icons/ExperienceListIcon';
 export { FileRemoveRowIcon } from './icons/FileRemoveRowIcon';

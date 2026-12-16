@@ -1,4 +1,17 @@
-"""카톡 턴 API 라우터 테스트 (서비스 대역)"""
+"""프로그램 설명: 카카오 상태 조회·실행 불가 응답의 API 계약 검증
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
+
+카톡 턴 API 라우터 테스트 (서비스 대역)
+"""
 
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -8,7 +21,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.v1.kakao import kakao_router
-from features.experience_map.errors import IdempotencyKeyReusedError, InvalidRequestError
+from features.experience_map.errors import (
+    AgentUnavailableError,
+    IdempotencyKeyReusedError,
+    InvalidRequestError,
+)
 from features.experience_map.kakao import set_kakao_service
 from features.experience_map.kakao.schemas import KakaoTurnStatusResponse
 from features.experience_map.kakao.store import TurnRow
@@ -75,14 +92,12 @@ def _body(**overrides) -> dict:
     return {**data, **overrides}
 
 
-def test_accept_returns_202(client, stub):
-    body = _body()
-
-    response = client.post(f"/sessions/{SESSION_ID}/kakao/turns", json=body)
-
-    assert response.status_code == 202
-    assert response.json() == {"request_id": body["request_id"], "state": "ACCEPTED"}
-    assert stub.accepted[0][0] == SESSION_ID
+def test_accept_unavailable_is_503(client, stub):
+    stub.error = AgentUnavailableError()
+    response = client.post(f"/sessions/{SESSION_ID}/kakao/turns", json=_body())
+    assert response.status_code == 503
+    assert response.json()["code"] == "experience_agent_unavailable"
+    assert stub.accepted == []
 
 
 def test_accept_conflict_is_409(client, stub):

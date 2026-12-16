@@ -1,6 +1,6 @@
 {
   "name": "@bud-design/icons",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "SVG icons for BUD Design",
   "license": "MIT",
   "type": "module",
@@ -30,7 +30,10 @@
     "generate:icons": "node scripts/generate-icons.mjs",
     "build": "tsup",
     "check-types": "tsc --noEmit",
-    "prepack": "pnpm --filter @bud-design/icons run build"
+    "prepack": "pnpm --filter @bud-design/icons... run build"
+  },
+  "dependencies": {
+    "@bud-design/tokens": "workspace:^"
   },
   "peerDependencies": {
     "react": "^19.0.0"

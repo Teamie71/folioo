@@ -1,12 +1,35 @@
-"""경험 맵 조회 결과를 LLM 안전 컨텍스트로 바꾼다.
+"""프로그램 설명: 경험맵 조회 결과의 트리·별칭 변환
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
+
+경험 맵 조회 결과를 LLM 안전 컨텍스트로 바꾼다.
 
 DB 조회는 메인 서버 DDL이 확정된 뒤 Repository에 붙인다. 이 모듈은 그 조회 결과의
 순수 변환만 담당한다. 실제 block ID는 절대 렌더링하거나 LLM에 전달하지 않는다.
+
 """
 
 from dataclasses import dataclass, field
+from typing import TypedDict
 
-from features.experience_map.state import AliasBlockMetadata
+
+class AliasBlockMetadata(TypedDict):
+    """조회한 블록의 별칭과 실제 블록 메타데이터."""
+
+    block_id: str
+    parent_alias: str | None
+    level: int
+    kind: str
+    placeholder: str | None
+    is_text_editable: bool
 
 
 @dataclass(frozen=True)

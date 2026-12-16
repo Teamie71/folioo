@@ -1,4 +1,16 @@
-"""경험정리 오류 정의와 HTTP/SSE 매핑
+"""프로그램 설명: 경험정리 인증·조회·저장소 오류와 실행 불가 응답
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 옛 엔진·업로드 전용 미사용 오류 제거, 유지 계약 분리 |
+
+경험정리 오류 정의와 HTTP/SSE 매핑
 
 두 경로가 있다 (API 명세 2-3).
 
@@ -6,6 +18,7 @@
 - 스트림 **시작 후** 오류 → `error` SSE 이벤트 (`to_sse_error()`)
 
 같은 예외가 시점에 따라 다른 형태로 나가므로 한 곳에서 정의한다.
+
 """
 
 from typing import Literal
@@ -22,7 +35,7 @@ SseErrorCode = Literal[
     "cancelled",
 ]
 
-# SSE error code별 사용자 재시도 가능 여부 (API 명세 6절)
+# 과거 오류 payload 호환과 유지한 커밋 오류의 SSE 변환 계약. 삭제한 실행기를 뜻하지 않는다.
 SSE_RETRYABLE: dict[str, bool] = {
     "validation_failed": True,
     "commit_conflict": True,
@@ -197,19 +210,7 @@ class RetryExpiredError(ExperienceMapError):
     message = "재시도 가능 시간이 지났습니다."
 
 
-# ===== 413 / 415 / 422 업로드와 입력 =====
-
-
-class FileTooLargeError(ExperienceMapError):
-    status_code = 413
-    code = "file_too_large"
-    message = "파일 크기가 제한을 초과했습니다."
-
-
-class UnsupportedFileTypeError(ExperienceMapError):
-    status_code = 415
-    code = "unsupported_file_type"
-    message = "지원하지 않는 파일 형식입니다."
+# ===== 422 입력 =====
 
 
 class InvalidRequestError(ExperienceMapError):
@@ -221,17 +222,8 @@ class InvalidRequestError(ExperienceMapError):
 # ===== 스트림 진행 중 실패 (SSE error 이벤트) =====
 
 
-class ValidationFailedError(ExperienceMapError):
-    """validate 보정 한도를 넘겨 요청 전체가 실패"""
-
-    status_code = 422
-    code = "validation_failed"
-    sse_code = "validation_failed"
-    message = "정리 결과 검증에 실패했습니다."
-
-
 class CommitConflictError(ExperienceMapError):
-    """map version 충돌 재구성이 두 번째로 실패"""
+    """커밋 충돌을 표현하는 공통 오류. 재조회·보정 횟수는 실행 계층이 결정한다."""
 
     status_code = 409
     code = "commit_conflict"
@@ -242,8 +234,7 @@ class CommitConflictError(ExperienceMapError):
 class MapVersionConflictError(CommitConflictError):
     """메인 서버의 현재 맵 버전과 커밋 기준 버전이 다르다.
 
-    재구성 범위 판단은 3.18 coordinator가 한다. 이 클라이언트는 현재 버전을
-    보존한 채 타입 있는 예외로만 올린다.
+    클라이언트는 현재 버전을 보존해 전달한다. 변경안 재작성 여부는 호출자가 결정한다.
     """
 
     code = "map_version_conflict"
@@ -267,73 +258,9 @@ class UnknownSlotIdError(ExperienceMapError):
     message = "템플릿 카탈로그가 최신 상태가 아닙니다."
 
 
-class LlmError(ExperienceMapError):
-    """LLM 호출 실패"""
+class AgentUnavailableError(ExperienceMapError):
+    """경험정리 엔진 제거 후 신규 엔진 연결 전까지 실행을 차단한다."""
 
-    status_code = 502
-    code = "llm_error"
-    sse_code = "llm_error"
-    message = "AI 처리 중 오류가 발생했습니다."
-
-
-class NodeTimeoutError(ExperienceMapError):
-    """노드 제한 시간 초과"""
-
-    status_code = 504
-    code = "node_timeout"
-    sse_code = "node_timeout"
-    message = "처리 시간이 초과되었습니다."
-
-
-class StreamError(ExperienceMapError):
-    """graph 밖 SSE 전달·직렬화 계층의 예기치 못한 실패"""
-
-    status_code = 500
-    code = "stream_error"
-    sse_code = "stream_error"
-    message = "응답 스트림 처리 중 오류가 발생했습니다. 다시 시도해 주세요."
-
-
-class LeaseLostError(ExperienceMapError):
-    """실행 중 요청의 실행권을 잃었다.
-
-    다른 worker 가 같은 요청을 가져갔거나 만료 정리에 걸렸다는 뜻이다.
-    **이 오류를 만난 worker 는 DB 상태를 건드리지 않는다** — 이제 주인이 아니다.
-    상태는 이미 다른 경로가 정리했으므로 사용자는 재시도할 수 있다.
-
-    > API 명세 6절 SSE 오류표에 없는 코드다. 명세 갱신이 필요하다.
-    """
-
-    status_code = 409
-    code = "lease_lost"
-    message = "요청 처리가 중단되었습니다. 다시 시도해 주세요."
-
-    @property
-    def retryable(self) -> bool:
-        return True
-
-
-class RequestCancelledError(ExperienceMapError):
-    """사용자가 진행 중인 요청을 명시적으로 중지시켰다 (프론트 요청, 2026-09-20).
-
-    `LeaseLostError`와 달리 우리가 여전히 이 요청의 주인이다 — DB 상태를
-    직접 실패로 정리해야 한다(`service._fail`을 그대로 탄다). 커밋이 이미
-    메인 서버에 전송된 뒤라면 되돌릴 수 없으므로, 취소 요청은 `commit_changes`
-    가 `asyncio.shield`로 보호하는 구간 이후에는 반영되지 않는다 — 다음
-    lease 갱신 주기에 확인하기 때문에 최대 `LEASE_RENEW_INTERVAL_SECONDS`
-    만큼 늦게 반영될 수 있다.
-    """
-
-    status_code = 409
-    code = "cancelled"
-    sse_code = "cancelled"
-    message = "사용자 요청으로 처리가 중단되었습니다."
-
-
-class DbConstraintViolationError(ExperienceMapError):
-    """DB 제약 위반. 재시도해도 같은 결과라 재시도 버튼을 노출하지 않는다."""
-
-    status_code = 500
-    code = "db_constraint_violation"
-    sse_code = "db_constraint_violation"
-    message = "데이터 제약 조건을 위반했습니다."
+    status_code = 503
+    code = "experience_agent_unavailable"
+    message = "경험정리 에이전트를 재개발 중이어서 현재 실행할 수 없습니다."

@@ -2,12 +2,23 @@ import { text, vars } from '@bud-design/tokens';
 import { style, styleVariants } from '@vanilla-extract/css';
 
 import { componentLayer } from '../../../layers.css';
+import { modalPanelShadow } from '../Modal/Modal.css';
 
 const desktop = 'screen and (min-width: 48rem)';
 const mobile = 'screen and (width < 48rem)';
 const panelHeight = `calc(100dvh - ${vars.spacing.md} - ${vars.spacing.md})`;
+const profileCloseSize = `calc(${vars.spacing.xl} + ${vars.spacing['2xs']})`;
 const desktopTitle = vars.typography.header.h5;
 const mobileTraitsTitle = vars.typography.body.body2.bold;
+
+export const kakaoConnectOverlay = style({
+  '@layer': {
+    [componentLayer]: {
+      maxWidth: '100dvw',
+      gridTemplateColumns: 'minmax(0, 1fr)',
+    },
+  },
+});
 
 export const panel = style({
   '@layer': {
@@ -29,7 +40,7 @@ export const panel = style({
       borderRadius: vars.radius['2xl'],
       backgroundColor: vars.color.bg.default,
       color: vars.color.text.default,
-      boxShadow: vars.shadow.modal,
+      boxShadow: modalPanelShadow,
     },
   },
 });
@@ -55,7 +66,6 @@ export const layouts = styleVariants({
         height: '28.25rem',
         padding: vars.spacing.lg,
         gap: vars.spacing.md,
-        borderRadius: '1.5rem',
         '@media': {
           [desktop]: {
             maxWidth: '43.125rem',
@@ -69,6 +79,7 @@ export const layouts = styleVariants({
     '@layer': {
       [componentLayer]: {
         maxWidth: '40rem',
+        gap: `calc(${vars.spacing.xl} + ${vars.spacing['2xs']})`,
         paddingInline: vars.spacing.xl,
         paddingBlock: `min(${vars.spacing['3xl']}, 12dvh)`,
         textAlign: 'center',
@@ -87,9 +98,9 @@ export const layouts = styleVariants({
         width: 'max-content',
         minWidth: 'min(100%, 30.125rem)',
         maxWidth: 'min(100%, 31.5rem)',
-        paddingInline: '1.75rem',
-        paddingBlock: `min(${vars.spacing['4xl']}, 12dvh)`,
-        borderRadius: '1.75rem',
+        gap: vars.spacing.lg,
+        paddingInline: vars.spacing['5xl'],
+        paddingBlock: vars.spacing['4xl'],
         textAlign: 'center',
       },
     },
@@ -128,7 +139,7 @@ export const heading = style({
 export const title = style({
   '@layer': {
     [componentLayer]: {
-      margin: 0,
+      margin: vars.spacing.none,
       overflowWrap: 'anywhere',
       whiteSpace: 'pre-line',
     },
@@ -198,7 +209,7 @@ export const description = style([
   {
     '@layer': {
       [componentLayer]: {
-        margin: 0,
+        margin: vars.spacing.none,
         color: vars.color.text.secondary,
         overflowWrap: 'anywhere',
         whiteSpace: 'pre-line',
@@ -223,7 +234,7 @@ export const body = style({
         },
         '&:focus-visible': {
           outline: `2px solid ${vars.color.border.focus}`,
-          outlineOffset: -2,
+          outlineOffset: `calc(-1 * ${vars.spacing['3xs']})`,
         },
       },
     },
@@ -276,8 +287,8 @@ export const closeButtons = styleVariants({
       [componentLayer]: {
         top: vars.spacing.md,
         right: vars.spacing.md,
-        width: '1.75rem',
-        height: '1.75rem',
+        width: profileCloseSize,
+        height: profileCloseSize,
       },
     },
   },

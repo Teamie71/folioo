@@ -13,7 +13,7 @@ export interface ModalProps {
   dismiss?: 'default' | 'auto';
 }
 
-const AUTO_DISMISS_MS = 1000;
+const AUTO_DISMISS_MS = 2000;
 
 export function Modal({
   open,
@@ -46,7 +46,7 @@ export function Modal({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay ref={overlayRef} className={styles.overlay}>
+        <Dialog.Overlay ref={overlayRef} className={styles.modalOverlay}>
           <Dialog.Content
             className={styles.panel}
             {...(!hasDescription && { 'aria-describedby': undefined })}

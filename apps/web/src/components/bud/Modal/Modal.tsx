@@ -8,7 +8,7 @@
  * - title           : string                      (필수)
  * - showDescription : boolean                     (기본 false)
  * - description     : string
- * - dismiss         : 'default' | 'auto'          (기본 'default', 'auto'는 1초 후 자동 닫힘)
+ * - dismiss         : 'default' | 'auto'          (기본 'default', 'auto'는 2초 후 자동 닫힘)
  *
  * @example 조합
  * ```tsx

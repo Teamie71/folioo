@@ -1,9 +1,0 @@
-{
-    "dependencies": [
-        "."
-    ],
-    "graphs": {
-        "experience-map-agent": "features.experience_map.graph:graph"
-    },
-    "env": ".env"
-}

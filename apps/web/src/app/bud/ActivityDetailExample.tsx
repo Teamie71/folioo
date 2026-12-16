@@ -1,11 +1,10 @@
 'use client';
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { color, radius, text, vars } from '@bud-design/tokens';
+import { color, radius, text } from '@bud-design/tokens';
 import { IconButton } from '@/components/bud/Button/IconButton';
 import { KebabMenuIcon } from '@/components/bud/Icons';
 import { Accordion } from '@/components/bud/Select/Accordion';
-import { Icon } from '@/components/ui/icon';
 import * as styles from './ActivityDetailExample.css';
 
 type Section = {
@@ -114,13 +113,7 @@ function SectionAction({
         aria-label={`${section.title} 더보기`}
         aria-controls={id}
         aria-expanded={view !== null}
-        icon={
-          <Icon
-            svg={<KebabMenuIcon />}
-            className={styles.moreIcon}
-            color={vars.color.icon.default}
-          />
-        }
+        icon={<KebabMenuIcon color='default' className={styles.moreIcon} />}
         onClick={() => setView((current) => (current ? null : 'menu'))}
       />
       <div

@@ -1,4 +1,15 @@
-"""서비스 간 API Key 인증 미들웨어"""
+"""프로그램 설명: 서비스 간 API Key 인증 미들웨어
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 삭제한 테스트 화면의 API 키 인증 예외 제거 |
+"""
 
 import logging
 import os
@@ -13,10 +24,6 @@ logger = logging.getLogger(__name__)
 PUBLIC_EXEMPT_PATHS = {
     "/health",
     "/openapi.json",
-    # 내부 테스트 UI는 라우터 자체가 EXPERIENCE_MAP_TEST_UI_ENABLED일 때만 등록된다.
-    # 세션 생성 요청은 페이지 전용 엔드포인트에서 X-API-Key를 별도 검증한다.
-    "/experience-map/test",
-    "/experience-map/test/session",
 }
 
 DOCS_EXEMPT_PATHS = {

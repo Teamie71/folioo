@@ -1,5 +1,17 @@
-"""API Key 인증 미들웨어 테스트"""
+"""프로그램 설명: API Key 인증 미들웨어 테스트
 
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | FO-245: 옛 테스트 화면 경로의 인증 예외 제거 검증 추가 |
+"""
+
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -119,3 +131,13 @@ def test_options_request_is_exempt_from_api_key(monkeypatch):
 
     assert response.status_code == 200
     assert response.json() == {"ok": True}
+
+
+@pytest.mark.parametrize("path", ["/experience-map/test", "/experience-map/test/session"])
+def test_retired_test_ui_paths_are_not_auth_exempt(monkeypatch, path):
+    """삭제한 테스트 화면 경로에 공통 인증 예외를 남기지 않는다."""
+    monkeypatch.setenv("AI_SERVICE_API_KEY", "shared-secret-key")
+    client = _create_client()
+
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers={"X-API-Key": "shared-secret-key"}).status_code == 404
