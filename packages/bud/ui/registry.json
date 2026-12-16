@@ -26,6 +26,7 @@
   "StatusIndicator": ["Alert/StatusIndicator.tsx"],
   "Stepper": ["Alert/Stepper.tsx"],
   "Tabs": ["Select/Tabs.tsx"],
+  "Tag": ["Card/Tag.tsx"],
   "TextButton": ["Button/TextButton.tsx"],
   "Toast": ["Alert/Toast.tsx"],
   "Tooltip": ["Alert/Tooltip.tsx"],
