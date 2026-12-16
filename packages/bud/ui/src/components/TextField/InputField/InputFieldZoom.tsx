@@ -1,5 +1,12 @@
 import { MapZoomInIcon, MapZoomOutIcon } from '@bud-design/icons';
-import { type ComponentProps, type KeyboardEvent, type PointerEvent, useId, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  type KeyboardEvent,
+  type PointerEvent,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 
 import { cx } from '../../../utils/cx';
 import { ActionButton } from '../../Button/ActionButton/ActionButton';

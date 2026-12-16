@@ -144,7 +144,7 @@ function PdfActivityEditor({
   const activities = streaming ? ['활동 B'] : ['활동 A', '활동 B', '활동 C'];
 
   return (
-    <div className='relative min-w-0 max-w-[66rem]'>
+    <div className='relative max-w-[66rem] min-w-0'>
       <Tabs
         aria-label='PDF 활동'
         appearance='activity'
@@ -156,7 +156,7 @@ function PdfActivityEditor({
             <Tabs
               aria-label={`${activity} 항목`}
               appearance='category'
-              className={`overflow-hidden border [&>[role=tablist]]:self-stretch [&>[role=tablist]]:border-e [&_[role=tab]]:box-border [&_[role=tab]]:h-12 [&_[role=tab]]:w-[5.25rem] [&_[role=tab]]:px-1 md:[&_[role=tab]]:w-[7.5rem] ${color.border.divider} ${styles.pdfPanel} ${streaming ? styles.pdfStreaming : ''}`}
+              className={`overflow-hidden border [&_[role=tab]]:box-border [&_[role=tab]]:h-12 [&_[role=tab]]:w-[5.25rem] [&_[role=tab]]:px-1 md:[&_[role=tab]]:w-[7.5rem] [&>[role=tablist]]:self-stretch [&>[role=tablist]]:border-e ${color.border.divider} ${styles.pdfPanel} ${streaming ? styles.pdfStreaming : ''}`}
               items={pdfSections.map((section) => ({
                 value: section,
                 label: section,
@@ -219,7 +219,7 @@ function PdfSelection() {
   const [showExtractedText, setShowExtractedText] = useState(true);
 
   return (
-    <div className='flex min-w-0 max-w-[66rem] flex-col gap-6'>
+    <div className='flex max-w-[66rem] min-w-0 flex-col gap-6'>
       <PdfTitle />
       <Stepper steps={pdfSteps} currentStep={2} />
       <section className='flex flex-col gap-3'>
