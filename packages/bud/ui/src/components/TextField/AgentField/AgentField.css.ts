@@ -48,6 +48,8 @@ export const input = style({
   '@layer': {
     [componentLayer]: {
       alignSelf: 'center',
+      fontSize: vars.typography.body.body2.regular.size,
+      lineHeight: vars.typography.body.body2.regular.lineHeight,
       maxBlockSize: '8rem',
       borderRadius: vars.radius.xs,
     },

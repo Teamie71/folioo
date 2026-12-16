@@ -50,6 +50,11 @@ import { MobileNavbarExamples } from './MobileNavbarExamples';
 import { FooterExamples } from './FooterExamples';
 import { RichTextExamples } from './RichTextExamples';
 import { VideoExamples } from './VideoExamples';
+import { InputFieldExamples } from './InputFieldExamples';
+import { TextFieldExamples } from './TextFieldExamples';
+import { SearchFieldExamples } from './SearchFieldExamples';
+import { InlineTextEditorExamples } from './InlineTextEditorExamples';
+import { AgentFieldExamples } from './AgentFieldExamples';
 import * as showcaseStyles from './BudShowcase.css';
 
 const FIGMA_NAVIGATION_ITEM =
@@ -780,6 +785,39 @@ function SpinnerLabel() {
   );
 }
 
+const textFieldShowcaseItems = [
+  {
+    id: 'input-field',
+    label: 'InputField',
+    figmaNode: '14597-209',
+    Examples: InputFieldExamples,
+  },
+  {
+    id: 'text-field',
+    label: 'TextField',
+    figmaNode: '14598-209',
+    Examples: TextFieldExamples,
+  },
+  {
+    id: 'agent-field',
+    label: 'AgentField',
+    figmaNode: '14598-1256',
+    Examples: AgentFieldExamples,
+  },
+  {
+    id: 'search-field',
+    label: 'SearchField',
+    figmaNode: '14599-241',
+    Examples: SearchFieldExamples,
+  },
+  {
+    id: 'inline-text-editor',
+    label: 'InlineTextEditor',
+    figmaNode: '14599-725',
+    Examples: InlineTextEditorExamples,
+  },
+] as const;
+
 // Figma 카테고리 페이지 순서. 아직 만들지 않은 카테고리는 비활성으로 표시한다.
 const nav = [
   {
@@ -840,7 +878,7 @@ const nav = [
       { id: 'action-menu', label: 'ActionMenu' },
     ],
   },
-  { category: 'TextField', items: [] },
+  { category: 'TextField', items: textFieldShowcaseItems },
 ];
 
 const navItemIds = nav.flatMap(({ items }) => items.map((item) => item.id));
@@ -1236,13 +1274,27 @@ export function BudShowcase() {
           <h1 className={text.header.h2}>BUD 컴포넌트 확인</h1>
           <p className={`${text.body.body2.regular} ${color.text.secondary}`}>
             <code>@bud-design/ui</code>의 공개 API로 렌더링한다. Hover·Pressed는
-            마우스로, Focus visible은 Tab 키로 확인한다. 개발 서버에서만 열린다.
+            마우스로, Focus visible은 Tab 키로 확인한다.
           </p>
           <nav
             aria-label='Modal 쇼케이스 바로가기'
             className='flex flex-wrap gap-x-3 gap-y-2 lg:hidden'
           >
             {modalShowcaseItems.map(({ id, label }) => (
+              <a
+                key={id}
+                href={`#${id}`}
+                className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
+          <nav
+            aria-label='TextField 쇼케이스 바로가기'
+            className='flex flex-wrap gap-x-3 gap-y-2 lg:hidden'
+          >
+            {textFieldShowcaseItems.map(({ id, label }) => (
               <a
                 key={id}
                 href={`#${id}`}
@@ -2113,6 +2165,34 @@ export function BudShowcase() {
             <ActionMenuExamples />
           </Section>
         </article>
+
+        {textFieldShowcaseItems.map(({ id, label, figmaNode, Examples }) => (
+          <article
+            key={id}
+            id={id}
+            className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+          >
+            <div className='flex flex-col gap-[0.25rem]'>
+              <span
+                className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+              >
+                TextField
+              </span>
+              <h2 className={text.header.h3}>{label}</h2>
+              <a
+                href={`https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=${figmaNode}`}
+                target='_blank'
+                rel='noreferrer'
+                className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+              >
+                Figma {label}
+              </a>
+            </div>
+            <Section id={`${id}-examples`} title='상태와 사용 조합'>
+              <Examples />
+            </Section>
+          </article>
+        ))}
       </main>
     </div>
   );

@@ -21,6 +21,8 @@ export { ChevronRightIcon } from '@bud-design/icons';
 export { CloseIcon } from '@bud-design/icons';
 /** 포트폴리오 첨삭 메뉴/카드 아이콘 */
 export { CorrectionPortfolioIcon } from '@bud-design/icons';
+/** 항목 삭제 아이콘 */
+export { DeleteIcon } from '@bud-design/icons';
 /** EditIcon 아이콘 */
 export { EditIcon } from '@bud-design/icons';
 /** 오류·경고 상태 표시 아이콘 */
@@ -31,6 +33,8 @@ export { ExperienceIcon } from '@bud-design/icons';
 export { ExperienceListIcon } from '@bud-design/icons';
 /** 피드백 메뉴 아이콘 */
 export { FeedbackIcon } from '@bud-design/icons';
+/** 파일 업로드 아이콘 */
+export { FileUploadIcon } from '@bud-design/icons';
 /** InlineDoneIcon 아이콘 */
 export { InlineDoneIcon } from '@bud-design/icons';
 /** InlineDoneMobileIcon 아이콘 */
@@ -57,6 +61,10 @@ export { LogoutIcon } from '@bud-design/icons';
 export { MainLogoIcon } from '@bud-design/icons';
 /** Folioo 심볼 로고 아이콘 */
 export { MainLogoSymbolIcon } from '@bud-design/icons';
+/** MapZoomInIcon 아이콘 */
+export { MapZoomInIcon } from '@bud-design/icons';
+/** MapZoomOutIcon 아이콘 */
+export { MapZoomOutIcon } from '@bud-design/icons';
 /** 모바일 상단바 메뉴 열기(햄버거) 아이콘 */
 export { MenuIcon } from '@bud-design/icons';
 /** 네이버 소셜 로그인 아이콘 */
