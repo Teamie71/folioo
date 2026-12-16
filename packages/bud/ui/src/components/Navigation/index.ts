@@ -1,3 +1,11 @@
+export { Footer } from './Footer';
+export type {
+  FooterCompanyInfoItem,
+  FooterLayout,
+  FooterLinkItem,
+  FooterPolicyLinkItem,
+  FooterProps,
+} from './Footer';
 export { MobileNavbar } from './MobileNavbar';
 export type {
   MobileNavbarAccountState,
