@@ -81,6 +81,7 @@ export function NavbarExamples() {
   const commonBarProps = {
     items: navItems,
     onBrandClick: preventAnd('/', 'Folioo 홈'),
+    feedbackHref: '/feedback',
     feedbackCurrent: isPathActive(activePath, '/feedback'),
     onFeedbackClick: preventAnd('/feedback', '피드백'),
   };

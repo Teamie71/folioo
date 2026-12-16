@@ -28,11 +28,11 @@ type NavbarCommonProps = {
   onBrandClick?: MouseEventHandler<HTMLAnchorElement>;
   /** 주요 서비스 링크 `<nav>`의 접근 가능한 이름 @default '주요 메뉴' */
   navigationLabel?: string;
-  /** 오른쪽에 피드백 링크를 표시한다. @default true */
+  /** 오른쪽에 피드백 링크를 표시한다 (`feedbackHref`와 함께 전달 시 노출). @default true */
   showFeedback?: boolean;
   /** @default '피드백' */
   feedbackLabel?: string;
-  /** @default '/feedback' */
+  /** 피드백 링크 이동 경로 (사용 화면에서 연결) */
   feedbackHref?: string;
   feedbackCurrent?: boolean;
   onFeedbackClick?: MouseEventHandler<HTMLAnchorElement>;
@@ -118,7 +118,7 @@ export function Navbar(props: NavbarProps) {
     navigationLabel = '주요 메뉴',
     showFeedback = true,
     feedbackLabel = '피드백',
-    feedbackHref = '/feedback',
+    feedbackHref,
     feedbackCurrent,
     onFeedbackClick,
     accountState = 'signedOut',
@@ -269,7 +269,7 @@ export function Navbar(props: NavbarProps) {
         </div>
 
         <div className={styles.utilityArea}>
-          {showFeedback && (
+          {showFeedback && feedbackHref && (
             <NavigationItem
               layout="horizontal"
               label={feedbackLabel}

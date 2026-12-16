@@ -2,7 +2,6 @@ import { InstagramIcon, MainLogoIcon } from '@bud-design/icons';
 import {
   type AnchorHTMLAttributes,
   type CSSProperties,
-  Fragment,
   type HTMLAttributes,
   type MouseEventHandler,
   type ReactNode,
@@ -45,11 +44,11 @@ type FooterOwnProps = {
   serviceNavLabel?: string;
   /** 서비스 화면으로 이동하는 링크 목록 */
   serviceLinks: readonly FooterLinkItem[];
-  /** 피드백 CTA 노출 여부 @default true */
+  /** 피드백 CTA 노출 여부 (`feedbackHref`와 함께 전달 시 표시) @default true */
   showFeedback?: boolean;
   /** 피드백 CTA 라벨 @default '서비스 피드백 남기기' */
   feedbackLabel?: string;
-  /** 피드백 CTA 이동 경로 @default '/feedback' */
+  /** 피드백 CTA 이동 경로 (사용 화면에서 연결) */
   feedbackHref?: string;
   onFeedbackClick?: MouseEventHandler<HTMLAnchorElement>;
   /** 브랜드 홈 로고 이동 경로 @default '/' */
@@ -57,9 +56,9 @@ type FooterOwnProps = {
   /** 브랜드 홈 로고 링크의 접근 가능한 이름 @default 'Folioo 홈으로 이동' */
   brandLabel?: string;
   onBrandClick?: MouseEventHandler<HTMLAnchorElement>;
-  /** SNS 링크 노출 여부 @default true */
+  /** SNS 링크 노출 여부 (`socialHref`와 함께 전달 시 표시) @default true */
   showSocialLink?: boolean;
-  /** SNS 이동 주소 @default 'https://www.instagram.com/folioo_ai' */
+  /** SNS 이동 주소 (사용 화면에서 연결) */
   socialHref?: string;
   /** SNS 링크의 접근 가능한 이름 @default 'Folioo 인스타그램' */
   socialLabel?: string;
@@ -127,13 +126,13 @@ export function Footer({
   serviceLinks,
   showFeedback = true,
   feedbackLabel = '서비스 피드백 남기기',
-  feedbackHref = '/feedback',
+  feedbackHref,
   onFeedbackClick,
   brandHref = '/',
   brandLabel = 'Folioo 홈으로 이동',
   onBrandClick,
   showSocialLink = true,
-  socialHref = 'https://www.instagram.com/folioo_ai',
+  socialHref,
   socialLabel = 'Folioo 인스타그램',
   socialIcon,
   onSocialClick,
@@ -181,7 +180,7 @@ export function Footer({
             ))}
           </nav>
 
-          {showFeedback && (
+          {showFeedback && feedbackHref && (
             <div className={styles.feedbackSlot}>
               <ActionButton
                 size="m"
@@ -214,7 +213,7 @@ export function Footer({
               />
             </a>
 
-            {showSocialLink && (
+            {showSocialLink && socialHref && (
               <a
                 href={socialHref}
                 target="_blank"
@@ -251,21 +250,22 @@ export function Footer({
 
         <div className={styles.policyArea}>
           <nav aria-label={policyNavLabel} className={styles.policyNav}>
-            {policyLinks.map((item, index) => (
-              <Fragment key={item.href}>
-                {index > 0 && <span aria-hidden="true" className={styles.policySeparator} />}
-                <a
-                  href={item.href}
-                  onClick={item.onClick}
-                  target={item.target}
-                  rel={item.rel}
-                  {...pressEvents({})}
-                  className={cx(styles.textLink, item.emphasis && styles.policyLinkEmphasis)}
-                >
-                  {item.label}
-                </a>
-              </Fragment>
-            ))}
+            <ul className={styles.policyList}>
+              {policyLinks.map((item) => (
+                <li key={item.href} className={styles.policyItem}>
+                  <a
+                    href={item.href}
+                    onClick={item.onClick}
+                    target={item.target}
+                    rel={item.rel}
+                    {...pressEvents({})}
+                    className={cx(styles.textLink, item.emphasis && styles.policyLinkEmphasis)}
+                  >
+                    {item.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
           </nav>
           <p className={styles.copyright}>{copyright}</p>
         </div>

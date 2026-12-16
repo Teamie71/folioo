@@ -402,17 +402,68 @@ export const policyArea = style({
 export const policyNav = style({
   '@layer': {
     [componentLayer]: {
+      overflow: 'hidden',
+      // 포커스 링(outline 1.5px + offset 2px)은 보존하고, 줄 맨 앞 항목의 가상 구분선만 클리핑한다.
+      padding: spacing['2xs'],
+      margin: `calc(${spacing['2xs']} * -1)`,
+    },
+  },
+});
+
+export const policyList = style({
+  '@layer': {
+    [componentLayer]: {
+      listStyle: 'none',
+      margin: 0,
+      padding: 0,
       display: 'flex',
       flexWrap: 'wrap',
       alignItems: 'center',
-      columnGap: spacing.sm,
+      columnGap: `calc(${spacing.sm} * 2 + 1px)`,
       rowGap: spacing.xs,
       ...typo(typography.caption.caption2),
       ...onDesktop({
-        columnGap: spacing.lg,
+        columnGap: `calc(${spacing.lg} * 2 + 1px)`,
         rowGap: spacing.xs,
         ...typo(typography.body.body2.regular),
       }),
+    },
+  },
+});
+
+export const policyItem = style({
+  '@layer': {
+    [componentLayer]: {
+      position: 'relative',
+      display: 'inline-flex',
+      alignItems: 'center',
+      selectors: {
+        '&::before': {
+          content: '""',
+          position: 'absolute',
+          insetInlineStart: `calc((${spacing.sm} + 0.5px) * -1)`,
+          top: '50%',
+          transform: 'translateY(-50%)',
+          inlineSize: '1px',
+          blockSize: typography.caption.caption1.regular.size,
+          backgroundColor: color.border.divider,
+          pointerEvents: 'none',
+        },
+        [`${layout.desktop} &::before`]: {
+          insetInlineStart: `calc((${spacing.lg} + 0.5px) * -1)`,
+          blockSize: spacing.lg,
+        },
+      },
+      '@media': {
+        [DESKTOP_MEDIA]: {
+          selectors: {
+            [`${layout.responsive} &::before`]: {
+              insetInlineStart: `calc((${spacing.lg} + 0.5px) * -1)`,
+              blockSize: spacing.lg,
+            },
+          },
+        },
+      },
     },
   },
 });
@@ -423,20 +474,6 @@ export const policyLinkEmphasis = style({
       fontWeight: typography.caption.caption1.bold.weight,
       ...onDesktop({
         fontWeight: typography.body.body2.bold.weight,
-      }),
-    },
-  },
-});
-
-export const policySeparator = style({
-  '@layer': {
-    [componentLayer]: {
-      inlineSize: '1px',
-      blockSize: typography.caption.caption1.regular.size,
-      flexShrink: 0,
-      backgroundColor: color.border.divider,
-      ...onDesktop({
-        blockSize: spacing.lg,
       }),
     },
   },

@@ -9,7 +9,8 @@
  * Props:
  * - items                   : NavbarNavItem[]                      (필수 · 주요 서비스 링크)
  * - accountState            : 'signedOut' | 'signedIn' | 'restoring' (기본 'signedOut')
- * - showFeedback            : boolean                              (기본 true · 우측 피드백 링크)
+ * - showFeedback            : boolean                              (기본 true · `feedbackHref` 전달 시 표시)
+ * - feedbackHref / feedbackLabel / feedbackCurrent / onFeedbackClick (우측 피드백 링크 · 사용 화면에서 경로 연결)
  * - brandHref / onBrandClick                                       (기본 '/')
  * - loginHref / onLoginClick / loginLabel                          (signedOut 전용)
  * - accountMenuItems / accountLabel / accountMenuOpen / onAccountMenuOpenChange (signedIn 전용)
@@ -22,6 +23,7 @@
  *     { label: '경험 정리', href: '/experience/workspace' },
  *     { label: '포트폴리오 첨삭', href: '/correction' },
  *   ]}
+ *   feedbackHref="/feedback"
  *   accountState="signedOut"
  *   loginHref="/login"
  * />
@@ -31,6 +33,7 @@
  * ```tsx
  * <Navbar
  *   items={serviceItems}
+ *   feedbackHref="/feedback"
  *   accountState="signedIn"
  *   accountMenuItems={[
  *     { value: 'profile', label: '프로필', onSelect: openProfileModal },
@@ -41,7 +44,7 @@
  *
  * @example 세션 복원 중 (투명 자리 확보)
  * ```tsx
- * <Navbar items={serviceItems} accountState="restoring" />
+ * <Navbar items={serviceItems} feedbackHref="/feedback" accountState="restoring" />
  * ```
  */
 export { Navbar } from '@bud-design/ui';

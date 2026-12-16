@@ -108,7 +108,9 @@ export function FooterExamples() {
   const sharedProps = {
     serviceLinks,
     showFeedback,
+    feedbackHref: '/feedback',
     showSocialLink,
+    socialHref: 'https://www.instagram.com/folioo_ai',
     companyInfoRows: COMPANY_INFO_DESKTOP,
     mobileCompanyInfoRows: COMPANY_INFO_MOBILE,
     policyLinks,

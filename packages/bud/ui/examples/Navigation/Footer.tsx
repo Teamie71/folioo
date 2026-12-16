@@ -11,6 +11,8 @@
  *     { label: '경험 정리', href: '/experience/workspace' },
  *     { label: '포트폴리오 첨삭', href: '/correction' },
  *   ]}
+ *   feedbackHref="/feedback"
+ *   socialHref="https://www.instagram.com/folioo_ai"
  *   companyInfoRows={[
  *     [
  *       { label: '상호명: 티미(Teamie)' },
