@@ -23,6 +23,7 @@ export { LoadingSpinnerIcon } from './icons/LoadingSpinnerIcon';
 export { LogoutIcon } from './icons/LogoutIcon';
 export { MainLogoIcon } from './icons/MainLogoIcon';
 export { MainLogoSymbolIcon } from './icons/MainLogoSymbolIcon';
+export { MenuIcon } from './icons/MenuIcon';
 export { NaverIcon } from './icons/NaverIcon';
 export { NumberBadge1Icon } from './icons/NumberBadge1Icon';
 export { NumberBadge2Icon } from './icons/NumberBadge2Icon';

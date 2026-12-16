@@ -47,6 +47,8 @@ export { LogoutIcon } from '@bud-design/icons';
 export { MainLogoIcon } from '@bud-design/icons';
 /** Folioo 심볼 로고 아이콘 */
 export { MainLogoSymbolIcon } from '@bud-design/icons';
+/** 모바일 상단바 메뉴 열기(햄버거) 아이콘 */
+export { MenuIcon } from '@bud-design/icons';
 /** 네이버 소셜 로그인 아이콘 */
 export { NaverIcon } from '@bud-design/icons';
 /** 원형 숫자 1 배지 */
