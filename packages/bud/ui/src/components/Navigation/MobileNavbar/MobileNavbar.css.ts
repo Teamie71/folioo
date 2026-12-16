@@ -160,6 +160,8 @@ export const iconActionButton = style([
 globalStyle(`${iconActionButton} > svg`, {
   '@layer': {
     [componentLayer]: {
+      inlineSize: spacing.xl,
+      blockSize: spacing.xl,
       transformOrigin: 'center',
       transition: iconHoverRestTransition,
       '@media': {

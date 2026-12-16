@@ -437,13 +437,7 @@ export function MobileNavbar(props: MobileNavbarProps) {
                 {...pressEvents({})}
                 className={styles.iconActionButton}
               >
-                <ChevronLeftIcon
-                  color="strong"
-                  width={24}
-                  height={24}
-                  aria-hidden="true"
-                  focusable={false}
-                />
+                <ChevronLeftIcon color="strong" aria-hidden="true" focusable={false} />
               </button>
               {pageTitle && <span className={styles.pageTitle}>{pageTitle}</span>}
             </>
@@ -457,7 +451,7 @@ export function MobileNavbar(props: MobileNavbarProps) {
             {...pressEvents({})}
             className={styles.iconActionButton}
           >
-            <MenuIcon color="strong" width={24} height={24} aria-hidden="true" focusable={false} />
+            <MenuIcon color="strong" aria-hidden="true" focusable={false} />
           </button>
         </Dialog.Trigger>
       </nav>
@@ -503,13 +497,7 @@ export function MobileNavbar(props: MobileNavbarProps) {
                 {...pressEvents({})}
                 className={styles.panelCloseButton}
               >
-                <CloseIcon
-                  color="strong"
-                  width={24}
-                  height={24}
-                  aria-hidden="true"
-                  focusable={false}
-                />
+                <CloseIcon color="strong" aria-hidden="true" focusable={false} />
               </button>
             </Dialog.Close>
           </div>
