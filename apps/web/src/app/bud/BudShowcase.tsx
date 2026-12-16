@@ -37,11 +37,14 @@ import { TooltipExamples } from './TooltipExamples';
 import { SnackbarExamples } from './SnackbarExamples';
 import { NavigationItemExamples } from './NavigationItemExamples';
 import { NavbarExamples } from './NavbarExamples';
+import { SidebarExamples } from './SidebarExamples';
 
 const FIGMA_NAVIGATION_ITEM =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14997-856';
 const FIGMA_NAVBAR =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14999-605';
+const FIGMA_SIDEBAR =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14999-908';
 const FIGMA_BANNER =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14889-248';
 const FIGMA_STEPPER =
@@ -793,6 +796,7 @@ const nav = [
     items: [
       { id: 'navigation-item', label: 'NavigationItem' },
       { id: 'navbar', label: 'Navbar' },
+      { id: 'sidebar', label: 'Sidebar' },
     ],
   },
   {
@@ -1437,6 +1441,35 @@ export function BudShowcase() {
             description='PC 홈 상단의 전역 이동 영역이다. 왼쪽에 로고와 Horizontal NavigationItem, 오른쪽에 피드백과 계정 진입(로그인 · MY ActionMenu · 세션 복원 중 투명 자리 확보)을 배치한다.'
           >
             <NavbarExamples />
+          </Section>
+        </article>
+
+        <article
+          id='sidebar'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Navigation
+            </span>
+            <h2 className={text.header.h3}>Sidebar</h2>
+            <a
+              href={FIGMA_SIDEBAR}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Sidebar
+            </a>
+          </div>
+          <Section
+            id='sidebar-examples'
+            title='실제 사용 조합'
+            description='PC 작업 화면의 전역 메뉴이다. 기본 접힘 상태에서 호버·빈 영역 클릭으로 펼치고, 접기 버튼이나 바깥 클릭으로 접는다. 화면 높이가 부족하면 내부 스크롤로 겹침 없이 모든 항목에 접근한다.'
+          >
+            <SidebarExamples />
           </Section>
         </article>
 
