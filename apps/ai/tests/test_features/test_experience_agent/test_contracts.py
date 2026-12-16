@@ -2,12 +2,13 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.16
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.16 | 최진혁 | FO-246 1-3: 계약 검증 이관 및 새 작업·배치·메시지 근거·버전 요청 검증 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 
 경험정리 내부 스키마 테스트
@@ -16,12 +17,15 @@
 import pytest
 from pydantic import ValidationError
 
-from features.experience_map.schemas import (
+from features.experience_agent.integrations.contracts import (
     AppliedItem,
     CommitAddItem,
     CommitDeleteItem,
+    CommitMoveItem,
+    CommitRequest,
     CommitResult,
     CommitUpdateItem,
+    ExplicitRequest,
     StructuredItem,
 )
 
@@ -207,3 +211,164 @@ def test_commit_result_carries_dropped_items():
 
     assert result.dropped[0].reason == "validation_retry_exceeded"
     assert result.applied[0].path == "교내 커머스 리뉴얼 > 문제해결"
+
+
+# ===== 새 메인 서버 DTO와 요청 조건 =====
+
+
+def new_request(items, **kwargs):
+    return CommitRequest(
+        user_id="123",
+        request_id="550e8400-e29b-41d4-a716-446655440000",
+        base_map_version=42,
+        activity_id="200",
+        base_activity_version=7,
+        items=items,
+        **kwargs,
+    )
+
+
+@pytest.mark.parametrize(
+    "message_id", ["01", "0", "-1", "9223372036854775808", "message-uuid", 1024]
+)
+def test_explicit_request_requires_backend_bigint_string(message_id):
+    with pytest.raises(ValidationError):
+        ExplicitRequest(message_id=message_id, quote="옮겨줘")
+
+
+def test_explicit_request_preserves_original_quote_and_rejects_blank():
+    assert ExplicitRequest(message_id="1024", quote="  옮겨줘  ").quote == "  옮겨줘  "
+    with pytest.raises(ValidationError):
+        ExplicitRequest(message_id="1024", quote="   ")
+
+
+@pytest.mark.parametrize("placement,after_id", [("after", None), ("first", "401"), ("last", "401")])
+def test_placement_rejects_inconsistent_reference(placement, after_id):
+    with pytest.raises(ValidationError):
+        CommitAddItem(
+            item_id="it_1", parent_id="300", content="내용", placement=placement, after_id=after_id
+        )
+
+
+def test_default_placement_keeps_append_and_legacy_after_id_semantics():
+    append = CommitAddItem(item_id="it_1", parent_id="300", content="내용")
+    legacy_after = CommitAddItem(item_id="it_2", parent_id="300", content="내용", after_id="401")
+    assert append.placement is None and append.after_id is None
+    assert legacy_after.placement is None and legacy_after.after_id == "401"
+
+
+def test_category_name_uses_content_and_rejects_unrecognized_field():
+    category = CommitAddItem(
+        item_id="category", parent_id="200", content="협업 경험", placement="last"
+    )
+    assert new_request([category]).items[0].content == "협업 경험"
+    with pytest.raises(ValidationError):
+        CommitAddItem(item_id="category", parent_id="200", category_name="협업 경험")
+
+
+@pytest.mark.parametrize(
+    "items",
+    [
+        [],
+        [
+            {"item_id": "same", "action": "add", "parent_id": "300"},
+            {"item_id": "same", "action": "add", "parent_id": "300"},
+        ],
+        [
+            {"item_id": "child", "action": "add", "parent_item_id": "later"},
+            {"item_id": "later", "action": "add", "parent_id": "300"},
+        ],
+        [
+            {"item_id": "not_parent", "action": "update", "target_id": "401", "content": "내용"},
+            {"item_id": "child", "action": "add", "parent_item_id": "not_parent"},
+        ],
+    ],
+)
+def test_request_rejects_empty_duplicate_or_invalid_dependency(items):
+    with pytest.raises(ValidationError):
+        new_request(items)
+
+
+def test_request_accepts_parent_before_child_and_move_to_new_parent():
+    request = new_request(
+        [
+            CommitAddItem(item_id="parent", parent_id="200", content="협업 경험"),
+            CommitAddItem(item_id="child", parent_item_id="parent", content="조율 경험"),
+            CommitMoveItem(
+                item_id="move",
+                target_id="401",
+                parent_item_id="parent",
+                explicit_request=ExplicitRequest(
+                    message_id="1024", quote="협업 경험 아래로 옮겨줘"
+                ),
+            ),
+        ]
+    )
+    assert (
+        request.model_dump(mode="json", exclude_none=True)["items"][2]["parent_item_id"] == "parent"
+    )
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"item_id": "delete", "action": "delete", "target_id": "401"},
+        {"item_id": "rename", "action": "update", "target_id": "200", "content": "인턴"},
+        {"item_id": "move", "action": "move", "target_id": "401", "parent_id": "300"},
+    ],
+)
+def test_new_sensitive_operations_require_explicit_request(item):
+    with pytest.raises(ValidationError):
+        new_request([item])
+
+
+def test_activity_rename_limit_and_raw_content_limit_match_backend():
+    evidence = ExplicitRequest(message_id="1024", quote="활동명을 바꿔줘")
+    with pytest.raises(ValidationError, match="20자"):
+        new_request(
+            [
+                CommitUpdateItem(
+                    item_id="rename", target_id="200", content="가" * 21, explicit_request=evidence
+                )
+            ]
+        )
+    with pytest.raises(ValidationError, match="공백 포함"):
+        new_request([CommitAddItem(item_id="content", parent_id="300", content=" " + "가" * 500)])
+
+
+def test_new_result_preserves_move_and_activity_versions_without_changing_map_meaning():
+    result = CommitResult(
+        request_id="550e8400-e29b-41d4-a716-446655440000",
+        previous_version=42,
+        map_version=43,
+        activity_id="200",
+        previous_activity_version=7,
+        activity_version=8,
+        revert_to_version=42,
+        can_revert=False,
+        applied=[
+            {
+                "item_id": "move",
+                "action": "move",
+                "block_id": "401",
+                "path": "프로젝트 > 활동 > 담당업무",
+            }
+        ],
+    )
+    raw = result.model_dump()
+    assert raw["previous_version"] == 42 and raw["previous_activity_version"] == 7
+    assert raw["revert_to_version"] == 42 and raw["activity_version"] == 8
+
+
+def test_name_and_content_emoji_limits_follow_backend_utf16_length():
+    evidence = ExplicitRequest(message_id="1024", quote="이름 바꿔줘")
+    with pytest.raises(ValidationError, match="20자"):
+        new_request(
+            [
+                CommitUpdateItem(
+                    item_id="rename", target_id="200", content="😀" * 11, explicit_request=evidence
+                )
+            ]
+        )
+    with pytest.raises(ValidationError, match="공백 포함"):
+        new_request([CommitAddItem(item_id="content", parent_id="300", content="😀" * 251)])

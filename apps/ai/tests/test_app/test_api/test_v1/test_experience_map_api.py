@@ -2,12 +2,13 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.16
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.16 | 최진혁 | FO-246 1-3: 과거·신규 저장 결과의 활동 버전 조회 호환 검증 |
 | 2026.12.15 | 최진혁 | FO-246: 인증 기반과 분리된 세션·대화·요청 저장소를 사용하도록 연결 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진·업로드 참조 제거, 조회·실행 차단 검증 |
 """
@@ -155,8 +156,12 @@ async def test_session_creation_alias_and_history_cursor_validation(client, user
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "activity_fields",
+    [{}, {"activity_id": "200", "previous_activity_version": 7, "activity_version": 8}],
+)
 async def test_completed_result_suggestion_and_messages_remain_readable(
-    client, service, user_id, seed_experience_message
+    client, service, user_id, seed_experience_message, activity_fields
 ):
     """옛 엔진의 저장 결과를 새 실행 없이 원래 버전·내용 그대로 반환한다."""
     sid, _ = await service.create_session(user_id, "200")
@@ -164,6 +169,7 @@ async def test_completed_result_suggestion_and_messages_remain_readable(
     claimed = await service.repository.requests.claim_request(user_id, sid, rid, "historical")
     result = {
         "request_id": rid,
+        **activity_fields,
         "previous_version": 42,
         "map_version": 43,
         "revert_to_version": 42,
