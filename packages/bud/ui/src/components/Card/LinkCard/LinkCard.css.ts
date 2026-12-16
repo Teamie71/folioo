@@ -19,7 +19,6 @@ export const root = style({
       textDecoration: 'none',
       ':focus-visible': {
         outline: `2px solid ${color.border.focus}`,
-        outlineOffset: spacing['3xs'],
       },
       '@media': {
         '(forced-colors: active)': { border: '1px solid LinkText' },
