@@ -59,6 +59,8 @@ export { NumberBadge4Icon } from '@bud-design/icons';
 export { NumberBadge5Icon } from '@bud-design/icons';
 /** 항목 추가(+) 아이콘 */
 export { PlusIcon } from '@bud-design/icons';
+/** 상단바 MY 계정 진입 프로필 아이콘 */
+export { ProfileIcon } from '@bud-design/icons';
 /** 다시 실행 아이콘 */
 export { RedoIcon } from '@bud-design/icons';
 /** 목록의 항목을 제거하는 원형 마이너스 아이콘 */

@@ -29,6 +29,7 @@ export { NumberBadge3Icon } from './icons/NumberBadge3Icon';
 export { NumberBadge4Icon } from './icons/NumberBadge4Icon';
 export { NumberBadge5Icon } from './icons/NumberBadge5Icon';
 export { PlusIcon } from './icons/PlusIcon';
+export { ProfileIcon } from './icons/ProfileIcon';
 export { RedoIcon } from './icons/RedoIcon';
 export { RemoveCircleIcon } from './icons/RemoveCircleIcon';
 export { ReplayIcon } from './icons/ReplayIcon';
