@@ -9,13 +9,67 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
+| 2026.12.15 | 최진혁 | 대화 조회 저장소 이관 [FO-246] |
 
 ## 역할
 
-원문 선저장, 메시지 ID 반환, 답변 갱신, 대화 조회를 담당할 위치다.
-현행 save_message()를 그대로 복사하지 않고 상태·중복 방지·DB 제약을 확인한 뒤 구현한다.
+사용자·세션별 기존 대화 기록을 순서와 다음 커서를 유지해 조회한다.
 
 ## 구현 상태
 
-구조 준비 단계. 실행 함수·자료형·서버 연결은 아직 구현하지 않았다.
+조회만 이관했다. 기존 save_message는 가져오지 않으며 원문 선저장·ID 반환·답변 갱신은 DB 계약 확인 후 구현한다.
+
+이관 출처: experience_map/repository.py. 원본 작성자·최초 작성일은 미확인이다.
+원본 FO-245 정리 및 FO-246 인증 참조 전환 이력을 유지한 기반이다.
 """
+
+import uuid
+
+import asyncpg
+
+from features.experience_agent.storage.models import MessageRow
+
+
+class MessageRepository:
+    """기존 대화의 원문·답변·첨부 참조를 읽는다."""
+
+    def __init__(self, pool: asyncpg.Pool) -> None:
+        self._pool = pool
+
+    async def list_messages(
+        self,
+        user_id: str,
+        session_id: str,
+        *,
+        cursor: int | None,
+        limit: int,
+    ) -> tuple[list[MessageRow], int | None]:
+        """세션의 대화 메시지를 `id` 오름차순으로 커서 페이징해 반환한다.
+
+        Returns:
+            (조회된 행, 다음 커서). `limit`보다 1개 더 가져와 실제로 다음
+            페이지가 있는지 확인한다 — 단순히 이번 페이지가 `limit`만큼
+            꽉 찼는지만 보면, 마지막 페이지가 우연히 `limit`과 같은 개수로
+            끝날 때도 존재하지 않는 다음 페이지를 가리키는 커서를 돌려주게
+            된다.
+        """
+        if limit < 1:
+            raise ValueError("limit은 1 이상이어야 합니다.")
+        records = await self._pool.fetch(
+            """
+            SELECT id, request_id, user_message, ai_responses,
+                   attachments, status, can_revert, channel, created_at
+              FROM ai_experience_message
+             WHERE user_id = $1 AND session_id = $2
+               AND ($3::bigint IS NULL OR id > $3)
+             ORDER BY id ASC
+             LIMIT $4
+            """,
+            int(user_id),
+            uuid.UUID(session_id),
+            cursor,
+            limit + 1,
+        )
+        rows = [MessageRow.from_record(record) for record in records[:limit]]
+        next_cursor = rows[-1].id if len(records) > limit else None
+        return rows, next_cursor

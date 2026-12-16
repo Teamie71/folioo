@@ -2,12 +2,14 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.16
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.16 | 최진혁 | 카카오 API 연결 이관 [FO-246] |
+| 2026.12.15 | 최진혁 | 카카오 API 연결 이관 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 
 카카오톡 대화 턴 API (메인 서버 → AI 서버, `X-API-Key` 인증)
@@ -23,13 +25,13 @@ import uuid
 from fastapi import APIRouter, status
 from fastapi.responses import JSONResponse
 
-from features.experience_map.errors import ExperienceMapError, RequestNotFoundError
-from features.experience_map.kakao import get_kakao_service
-from features.experience_map.kakao.schemas import (
+from features.experience_agent.channels.kakao import get_kakao_service
+from features.experience_agent.channels.kakao.schemas import (
     KakaoTurnAcceptedResponse,
     KakaoTurnRequest,
     KakaoTurnStatusResponse,
 )
+from features.experience_agent.errors import ExperienceMapError, RequestNotFoundError
 
 logger = logging.getLogger(__name__)
 

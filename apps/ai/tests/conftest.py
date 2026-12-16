@@ -1,4 +1,14 @@
-"""테스트 공용 fixture
+"""프로그램 설명: 테스트 공용 fixture
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.15
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.15 | 최진혁 | 공통 DB fixture 유지·대화 기록 준비 분리 [FO-246] |
 
 경험정리 DB fixture 는 `tests/test_features` 와 `tests/test_app` 양쪽에서 쓰므로
 루트 conftest 에 둔다.
@@ -17,17 +27,18 @@ DB 주소는 `EXPMAP_TEST_DATABASE_URL`로 명시해야 합니다. 미설정 시
 
 풀은 테스트마다 새로 엽니다. pytest-asyncio의 이벤트 루프가 테스트 단위라
 session 스코프 풀을 공유하면 커넥션이 다른 루프에 묶입니다.
+
 """
 
+import json
 import os
 import pathlib
-from typing import NoReturn
+import uuid
+from typing import Any, NoReturn
 
 import asyncpg
 import pytest
 import pytest_asyncio
-
-from features.experience_map.map_context import ExperienceMapSnapshot, build_map_snapshot
 
 try:
     from dotenv import load_dotenv
@@ -176,10 +187,38 @@ def user_id(request) -> str:
 
 
 @pytest.fixture
-def repository_snapshot():
-    """메인 서버 소유 block DDL 없이 쓸 수 있는 읽기 전용 맵 snapshot fixture."""
+def seed_experience_message(clean_db):
+    """신규 메시지 쓰기 구현과 분리해 과거 대화 행을 테스트 DB에 준비한다."""
 
-    async def _get_map_snapshot(_repository, _user_id: str) -> ExperienceMapSnapshot:
-        return build_map_snapshot([], map_version=1)
+    async def seed(
+        user_id: str,
+        session_id: str,
+        request_id: str,
+        *,
+        user_message: str | None,
+        ai_responses: list[str],
+        attachments: list[dict[str, Any]] | None = None,
+        status: str = "completed",
+        can_revert: bool | None = None,
+        channel: str = "WEB",
+    ) -> int:
+        return await clean_db.fetchval(
+            """
+            INSERT INTO ai_experience_message
+                (user_id, session_id, request_id, user_message, ai_responses,
+                 attachments, status, can_revert, channel)
+            VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, $8, $9)
+            RETURNING id
+            """,
+            int(user_id),
+            uuid.UUID(session_id),
+            uuid.UUID(request_id),
+            user_message,
+            json.dumps(ai_responses, ensure_ascii=False),
+            json.dumps(attachments or [], ensure_ascii=False),
+            status,
+            can_revert,
+            channel,
+        )
 
-    return _get_map_snapshot
+    return seed

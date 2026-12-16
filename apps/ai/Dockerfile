@@ -1,3 +1,13 @@
+# 프로그램 설명: 첨삭·신규 경험정리 에이전트 AI 서버 배포 이미지
+# 작성자: 미확인
+# 최초 작성일: 미확인
+# 최근 수정일: 2026.12.16
+#
+# 수정 이력
+# | 날짜 | 수정자 | 수정 내용 |
+# | --- | --- | --- |
+# | 2026.12.16 | 최진혁 | 신규 에이전트 복사 경로 반영 [FO-246] |
+
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1
@@ -25,7 +35,7 @@ RUN python -c "import pypdfium2 as pdfium; pdf = pdfium.PdfDocument.new(); page 
 COPY app/ ./app/
 COPY common/ ./common/
 COPY features/correction/ ./features/correction/
-COPY features/experience_map/ ./features/experience_map/
+COPY features/experience_agent/ ./features/experience_agent/
 COPY features/portfolio/ ./features/portfolio/
 COPY main.py ./
 
