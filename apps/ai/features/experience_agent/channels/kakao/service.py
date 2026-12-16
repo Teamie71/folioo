@@ -2,21 +2,26 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.16
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.16 | 최진혁 | FO-246 1-5: 카카오 조회·전달 기반을 신규 패키지로 이관 |
 | 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 
-
+이관 출처: experience_map/kakao/service.py. 원본 작성자·최초 작성일은 미확인이다.
+현재는 기존 상태 조회만 연결한다. 새 엔진 연결 전 접수는 503으로 차단한다.
 """
 
+from features.experience_agent.channels.kakao.schemas import (
+    KakaoTurnRequest,
+    KakaoTurnStatusResponse,
+)
 from features.experience_agent.errors import AgentUnavailableError
-from features.experience_map.kakao.schemas import KakaoTurnRequest, KakaoTurnStatusResponse
-from features.experience_map.kakao.store import KakaoTurnStore, TurnRow, get_store
+from features.experience_agent.storage.kakao import KakaoTurnStore, TurnRow, get_store
 
 
 class KakaoTurnService:

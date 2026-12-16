@@ -1,10 +1,23 @@
-"""카카오 콜백 본문 구성·URL 검증·전송 판정 테스트"""
+"""프로그램 설명: 카카오 콜백 본문 구성·URL 검증·전송 판정 테스트
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.16
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.16 | 최진혁 | FO-246 1-5: 카카오 검증을 신규 채널·저장소 참조로 이관 |
+
+카카오 콜백 본문 구성·URL 검증·전송 판정 테스트
+"""
 
 import httpx
 import pytest
 
-from features.experience_map.kakao import callback
-from features.experience_map.kakao.schemas import KakaoTurnRequest
+from features.experience_agent.channels.kakao import callback
+from features.experience_agent.channels.kakao.schemas import KakaoTurnRequest
 
 WEB_URL = "https://folioo.example/experience-map"
 VALID_URL = "https://bot-api.kakao.com/v1/callback/abc"

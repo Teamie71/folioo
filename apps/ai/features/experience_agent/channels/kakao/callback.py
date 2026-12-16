@@ -1,6 +1,18 @@
-"""카카오 최종 콜백 본문 구성과 전송
+"""프로그램 설명: 카카오 최종 콜백 본문 구성과 전송
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.16
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.16 | 최진혁 | FO-246 1-5: 카카오 조회·전달 기반을 신규 패키지로 이관 |
 
 콜백 URL은 1회용 비밀이다. 로그·예외 메시지에 URL을 싣지 않는다.
+
+이관 출처: experience_map/kakao/callback.py. 원본 작성자·최초 작성일은 미확인이다.
 """
 
 import logging
@@ -9,11 +21,11 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from features.experience_map.kakao.config import (
+from features.experience_agent.channels.kakao.config import (
     CALLBACK_SEND_TIMEOUT_SECONDS,
     get_allowed_callback_hosts,
 )
-from features.experience_map.kakao.schemas import DeliveryStatus
+from features.experience_agent.channels.kakao.schemas import DeliveryStatus
 
 logger = logging.getLogger(__name__)
 

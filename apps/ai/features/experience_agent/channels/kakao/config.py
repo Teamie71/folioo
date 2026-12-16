@@ -2,18 +2,21 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.16
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.16 | 최진혁 | FO-246 1-5: 카카오 조회·전달 기반을 신규 패키지로 이관 |
 | 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 | 2026.12.15 | 최진혁 | FO-245: 호출처 없는 옛 실행기·복구 루프 설정 제거 |
 
 카카오톡 턴 설정
 
 경험정리 공용 설정(`features/experience_agent/config.py`)과 분리해 카톡 전용 값만 읽는다.
+
+이관 출처: experience_map/kakao/config.py. 원본 작성자·최초 작성일은 미확인이다.
 """
 
 import os
@@ -24,14 +27,6 @@ DEFAULT_CALLBACK_HOSTS = ("bot-api.kakao.com",)
 
 CALLBACK_SEND_TIMEOUT_SECONDS = 4.0
 """콜백 한 번에 기다리는 최대 시간. 기한 안에 끝내야 하므로 짧게 둔다."""
-
-
-WORKER_LEASE_SECONDS = 60
-"""카톡 worker 실행권. 죽은 worker 의 턴을 복구 루프가 이어받는 기준"""
-
-
-RETENTION_HOURS = 48
-"""종결된 턴 기록 보존 시간 (명세: 최소 24시간)"""
 
 
 def get_web_experience_url() -> str:

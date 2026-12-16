@@ -2,12 +2,13 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.16
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.16 | 최진혁 | FO-246 1-5: 카카오 API·저장소 초기화 참조를 신규 패키지로 전환 |
 | 2026.12.15 | 최진혁 | FO-246: 인증 기반과 분리된 세션·대화·요청 저장소를 사용하도록 연결 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 테스트 화면·메모리 실행기 등록 및 기존 카카오 복구 루프 제거 |
 """
@@ -184,7 +185,7 @@ async def lifespan(app: FastAPI):
         init_experience_map_repository(pool)
         logger.info("경험 맵 DB 커넥션 풀 초기화 완료")
         if get_experience_map_settings().enabled:
-            from features.experience_map.kakao.store import init_store as init_kakao_store
+            from features.experience_agent.storage.kakao import init_store as init_kakao_store
 
             # 기존 카카오 상태 조회를 위한 저장소만 연결한다. 실행·복구 작업은 시작하지 않는다.
             init_kakao_store(pool)
@@ -246,7 +247,7 @@ async def lifespan(app: FastAPI):
                 logger.exception("포트폴리오 클라이언트 정리 실패")
 
         try:
-            from features.experience_map.kakao.store import set_store as set_kakao_store
+            from features.experience_agent.storage.kakao import set_store as set_kakao_store
 
             set_kakao_store(None)
             # 풀이 닫힌 뒤 Repository 가 남아 있으면 죽은 커넥션을 쓰게 된다.

@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 |---|---|---|
+| 2026-12-16 | 최진혁 | FO-246 1-5: 카카오 조회·전달·저장소 이관 및 실제 채널 설정 후속 범위 명시 |
 | 2026-12-16 | 최진혁 | FO-246 1-4: 기존 조회 서비스·API 참조 이관 및 남은 카카오·대역 범위 명시 |
 | 2026-12-16 | 최진혁 | FO-246 1-3: 백엔드 이관 및 활동 버전·이동·요청 근거·구조화 오류 계약 반영 |
 | 2026-12-16 | 최진혁 | FO-246 1-2: 템플릿 조회·캐시 기반의 신규 경로 명시 |
@@ -28,7 +29,7 @@
 | `app/schemas/` | API 요청·응답 스키마 |
 | `common/` | LLM·HTTP 클라이언트, DB 연결, checkpointer |
 | `features/experience_agent/` | 인증·기록 저장소·맵·템플릿 조회·백엔드 호출·기존 조회 서비스 이관. 메인 에이전트·도구 실행은 미구현 |
-| `features/experience_map/` | 아직 이관하지 않은 카카오·테스트 대역 |
+| `features/experience_map/` | 아직 이관하지 않은 테스트 대역 |
 | `features/correction/` | 기업 분석(RAG)·첨삭 생성 |
 | `features/portfolio/pdf_extraction/` | 첨삭용 PDF 추출·구조화 |
 | `scripts/experience_map/` | 로컬 DB·티켓 도구 |
@@ -44,6 +45,9 @@ PPTX 생성 워커와 구형 인터뷰·포트폴리오 생성 API는 제거했�
 세션·기록 조회와 기존 취소 플래그는 `experience_agent/storage`를 사용합니다.
 기존 경험정리 API는 새 `experience_agent/service.py`의 조회·취소 표시·실행 차단을 사용합니다.
 새 에이전트 실행·저장 흐름을 활성화한 것은 아닙니다.
+카카오 API·초기화는 `experience_agent/channels/kakao`·`storage/kakao.py`를 사용합니다.
+콜백 전송·완료 통지 기반은 이관하되 새 실행·복구 루프는 시작하지 않습니다.
+옛 48시간 기록 삭제 함수는 가져오지 않으며, dev 채널 생성·Test URL·실제 연결 설정은 추후 진행합니다.
 맵 읽기·트리 변환은 `experience_agent/integrations`로 이관했습니다. 기존 조회 동작을
 유지하며, 활동 버전 연결과 버전·내용의 일관된 시점 조회는 별도 구현합니다.
 템플릿 조회·캐시도 `experience_agent/integrations/templates.py`를 사용합니다.

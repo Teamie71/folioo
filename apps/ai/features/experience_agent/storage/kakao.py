@@ -2,18 +2,25 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.16
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.16 | 최진혁 | FO-246 1-5: 카카오 조회·전달 기반을 신규 패키지로 이관 |
 | 2026.12.15 | 최진혁 | FO-245: 사용량 복구 전용 조건·갱신 제거, 과거 DB 기록 호환 유지 |
 
 카톡 턴 접수·실행 상태 저장소 (`ai_kakao_turn`)
 
 모든 상태 전이는 **조건부 UPDATE 하나**로 처리한다. 접수 중복, worker 실행권, 콜백
 전송 소유권 모두 DB가 경합을 가린다 — 프로세스 메모리에는 상태를 두지 않는다.
+
+
+이관 출처: experience_map/kakao/store.py. 원본 작성자·최초 작성일은 미확인이다.
+기존 DB 기록·조회·전달 상태 기반은 유지한다. 미사용 기간별 삭제 함수는 이관하지 않는다.
+접수·실행권·완료 통지 상태 함수는 후속 실행 연결용 기반이며 자동 실행하지 않는다.
+새 실행에서 사용하기 전 취소·기한·실행권 갱신 정책을 검증한다.
 """
 
 import json
@@ -26,9 +33,10 @@ from typing import Any
 
 import asyncpg
 
-from features.experience_map.kakao.config import RETENTION_HOURS, WORKER_LEASE_SECONDS
-
 logger = logging.getLogger(__name__)
+
+WORKER_LEASE_SECONDS = 60
+"""저장소 실행권 함수의 기존 기본값. 실행·복구 루프를 시작하는 설정이 아니다."""
 
 TURN_COLUMNS = """
     request_id, user_id, session_id, block_id, request_hash, utterance, callback_url,
@@ -339,19 +347,6 @@ class KakaoTurnStore:
             limit,
         )
         return [str(r["request_id"]) for r in records]
-
-    async def purge_old(self) -> int:
-        """보존 기간이 지난 종결 기록을 지운다. 정리가 끝난 것만 지운다."""
-        result = await self._pool.execute(
-            """
-            DELETE FROM ai_kakao_turn
-             WHERE complete_notified = true
-               AND state IN ('SUCCEEDED', 'FAILED', 'EXPIRED')
-               AND updated_at < now() - make_interval(hours => $1)
-            """,
-            RETENTION_HOURS,
-        )
-        return int(result.split()[-1])
 
 
 _store: KakaoTurnStore | None = None

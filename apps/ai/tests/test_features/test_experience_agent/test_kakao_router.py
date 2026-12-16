@@ -2,12 +2,13 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.16
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.16 | 최진혁 | FO-246 1-5: 카카오 검증을 신규 채널·저장소 참조로 이관 |
 | 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 
@@ -22,14 +23,14 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.v1.kakao import kakao_router
+from features.experience_agent.channels.kakao import set_kakao_service
+from features.experience_agent.channels.kakao.schemas import KakaoTurnStatusResponse
 from features.experience_agent.errors import (
     AgentUnavailableError,
     IdempotencyKeyReusedError,
     InvalidRequestError,
 )
-from features.experience_map.kakao import set_kakao_service
-from features.experience_map.kakao.schemas import KakaoTurnStatusResponse
-from features.experience_map.kakao.store import TurnRow
+from features.experience_agent.storage.kakao import TurnRow
 
 SESSION_ID = str(uuid.uuid4())
 
