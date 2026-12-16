@@ -241,6 +241,7 @@ export function Navbar(props: NavbarProps) {
             href={brandHref}
             onClick={onBrandClick}
             aria-label={brandLabel}
+            {...pressEvents({})}
             className={styles.brandLink}
           >
             <MainLogoIcon

@@ -418,6 +418,7 @@ export function MobileNavbar(props: MobileNavbarProps) {
               href={brandHref}
               onClick={onBrandClick}
               aria-label={brandLabel}
+              {...pressEvents({})}
               className={styles.homeBrandLink}
             >
               <MainLogoIcon
@@ -484,6 +485,7 @@ export function MobileNavbar(props: MobileNavbarProps) {
                 if (closeOnNavigate) closeForTransition();
               }}
               aria-label={brandLabel}
+              {...pressEvents({})}
               className={styles.panelBrandLink}
             >
               <MainLogoIcon

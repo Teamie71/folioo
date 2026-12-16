@@ -462,6 +462,7 @@ export function Sidebar(props: SidebarProps) {
                 href={brandHref}
                 onClick={onBrandClick}
                 aria-label={brandLabel}
+                {...pressEvents({})}
                 className={styles.brandLink}
               >
                 <MainLogoIcon

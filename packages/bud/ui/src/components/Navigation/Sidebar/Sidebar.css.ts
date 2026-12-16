@@ -117,23 +117,28 @@ export const brandAreaExpanded = style({
   },
 });
 
-export const brandLink = style({
-  '@layer': {
-    [componentLayer]: {
-      display: 'inline-flex',
-      alignItems: 'center',
-      flexShrink: 0,
-      borderRadius: radius.xs,
-      textDecoration: 'none',
-      selectors: {
-        '&:focus-visible': {
-          outline: `1.5px solid ${color.border.focus}`,
-          outlineOffset: spacing['3xs'],
+export const brandLink = style([
+  pressable,
+  {
+    '@layer': {
+      [componentLayer]: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        flexShrink: 0,
+        borderRadius: radius.xs,
+        textDecoration: 'none',
+        WebkitTapHighlightColor: 'transparent',
+        transition: pressTransition,
+        selectors: {
+          '&:focus-visible': {
+            outline: `1.5px solid ${color.border.focus}`,
+            outlineOffset: spacing['3xs'],
+          },
         },
       },
     },
   },
-});
+]);
 
 export const brandLogo = style({
   '@layer': {

@@ -57,25 +57,30 @@ export const topBarLeft = style({
   },
 });
 
-export const homeBrandLink = style({
-  '@layer': {
-    [componentLayer]: {
-      display: 'inline-flex',
-      alignItems: 'center',
-      blockSize: spacing['3xl'],
-      paddingInlineStart: spacing.xs,
-      borderRadius: radius.xs,
-      textDecoration: 'none',
-      flexShrink: 0,
-      selectors: {
-        '&:focus-visible': {
-          outline: `1.5px solid ${color.border.focus}`,
-          outlineOffset: spacing['3xs'],
+export const homeBrandLink = style([
+  pressable,
+  {
+    '@layer': {
+      [componentLayer]: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        blockSize: spacing['3xl'],
+        paddingInlineStart: spacing.xs,
+        borderRadius: radius.xs,
+        textDecoration: 'none',
+        flexShrink: 0,
+        WebkitTapHighlightColor: 'transparent',
+        transition: pressTransition,
+        selectors: {
+          '&:focus-visible': {
+            outline: `1.5px solid ${color.border.focus}`,
+            outlineOffset: spacing['3xs'],
+          },
         },
       },
     },
   },
-});
+]);
 
 export const homeLogo = style({
   '@layer': {
@@ -228,23 +233,28 @@ export const panelHeader = style({
   },
 });
 
-export const panelBrandLink = style({
-  '@layer': {
-    [componentLayer]: {
-      display: 'inline-flex',
-      alignItems: 'center',
-      flexShrink: 0,
-      borderRadius: radius.xs,
-      textDecoration: 'none',
-      selectors: {
-        '&:focus-visible': {
-          outline: `1.5px solid ${color.border.focus}`,
-          outlineOffset: spacing['3xs'],
+export const panelBrandLink = style([
+  pressable,
+  {
+    '@layer': {
+      [componentLayer]: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        flexShrink: 0,
+        borderRadius: radius.xs,
+        textDecoration: 'none',
+        WebkitTapHighlightColor: 'transparent',
+        transition: pressTransition,
+        selectors: {
+          '&:focus-visible': {
+            outline: `1.5px solid ${color.border.focus}`,
+            outlineOffset: spacing['3xs'],
+          },
         },
       },
     },
   },
-});
+]);
 
 export const panelLogo = style({
   '@layer': {
