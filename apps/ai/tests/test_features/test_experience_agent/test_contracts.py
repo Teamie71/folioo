@@ -14,6 +14,8 @@
 경험정리 내부 스키마 테스트
 """
 
+from typing import Any
+
 import pytest
 from pydantic import ValidationError
 
@@ -21,7 +23,9 @@ from features.experience_agent.integrations.contracts import (
     AppliedItem,
     CommitAddItem,
     CommitDeleteItem,
+    CommitItem,
     CommitMoveItem,
+    CommitPlacement,
     CommitRequest,
     CommitResult,
     CommitUpdateItem,
@@ -216,7 +220,8 @@ def test_commit_result_carries_dropped_items():
 # ===== 새 메인 서버 DTO와 요청 조건 =====
 
 
-def new_request(items, **kwargs):
+def new_request(items: list[CommitItem | dict[str, Any]], **kwargs: Any) -> CommitRequest:
+    """현재 활동·버전이 포함된 새 계약의 테스트 요청을 만든다."""
     return CommitRequest(
         user_id="123",
         request_id="550e8400-e29b-41d4-a716-446655440000",
@@ -231,33 +236,40 @@ def new_request(items, **kwargs):
 @pytest.mark.parametrize(
     "message_id", ["01", "0", "-1", "9223372036854775808", "message-uuid", 1024]
 )
-def test_explicit_request_requires_backend_bigint_string(message_id):
+def test_explicit_request_requires_backend_bigint_string(message_id: str | int) -> None:
+    """원문 메시지 ID는 범위 안의 양의 정수 문자열이어야 한다."""
     with pytest.raises(ValidationError):
         ExplicitRequest(message_id=message_id, quote="옮겨줘")
 
 
-def test_explicit_request_preserves_original_quote_and_rejects_blank():
+def test_explicit_request_preserves_original_quote_and_rejects_blank() -> None:
+    """인용문의 원문 공백은 보존하되 공백만 있는 근거는 거절한다."""
     assert ExplicitRequest(message_id="1024", quote="  옮겨줘  ").quote == "  옮겨줘  "
     with pytest.raises(ValidationError):
         ExplicitRequest(message_id="1024", quote="   ")
 
 
 @pytest.mark.parametrize("placement,after_id", [("after", None), ("first", "401"), ("last", "401")])
-def test_placement_rejects_inconsistent_reference(placement, after_id):
+def test_placement_rejects_inconsistent_reference(
+    placement: CommitPlacement, after_id: str | None
+) -> None:
+    """배치 위치와 기준 형제 ID가 맞지 않는 조합은 거절한다."""
     with pytest.raises(ValidationError):
         CommitAddItem(
             item_id="it_1", parent_id="300", content="내용", placement=placement, after_id=after_id
         )
 
 
-def test_default_placement_keeps_append_and_legacy_after_id_semantics():
+def test_default_placement_keeps_append_and_legacy_after_id_semantics() -> None:
+    """위치 생략과 기존 after_id 전달 방식을 유지한다."""
     append = CommitAddItem(item_id="it_1", parent_id="300", content="내용")
     legacy_after = CommitAddItem(item_id="it_2", parent_id="300", content="내용", after_id="401")
     assert append.placement is None and append.after_id is None
     assert legacy_after.placement is None and legacy_after.after_id == "401"
 
 
-def test_category_name_uses_content_and_rejects_unrecognized_field():
+def test_category_name_uses_content_and_rejects_unrecognized_field() -> None:
+    """사용자 카테고리명은 content로 보내고 별도 이름 필드는 거절한다."""
     category = CommitAddItem(
         item_id="category", parent_id="200", content="협업 경험", placement="last"
     )
@@ -284,12 +296,16 @@ def test_category_name_uses_content_and_rejects_unrecognized_field():
         ],
     ],
 )
-def test_request_rejects_empty_duplicate_or_invalid_dependency(items):
+def test_request_rejects_empty_duplicate_or_invalid_dependency(
+    items: list[dict[str, Any]],
+) -> None:
+    """빈 작업·중복 ID·생성 순서에 맞지 않는 부모 참조는 거절한다."""
     with pytest.raises(ValidationError):
         new_request(items)
 
 
-def test_request_accepts_parent_before_child_and_move_to_new_parent():
+def test_request_accepts_parent_before_child_and_move_to_new_parent() -> None:
+    """앞서 생성한 부모 아래에 자식을 만들거나 기존 블록을 옮길 수 있다."""
     request = new_request(
         [
             CommitAddItem(item_id="parent", parent_id="200", content="협업 경험"),
@@ -317,12 +333,14 @@ def test_request_accepts_parent_before_child_and_move_to_new_parent():
         {"item_id": "move", "action": "move", "target_id": "401", "parent_id": "300"},
     ],
 )
-def test_new_sensitive_operations_require_explicit_request(item):
+def test_new_sensitive_operations_require_explicit_request(item: dict[str, str]) -> None:
+    """삭제·활동명 변경·이동에는 사용자 원문 근거가 필요하다."""
     with pytest.raises(ValidationError):
         new_request([item])
 
 
-def test_activity_rename_limit_and_raw_content_limit_match_backend():
+def test_activity_rename_limit_and_raw_content_limit_match_backend() -> None:
+    """활동명 20자와 공백 포함 내용 500자 제한을 검사한다."""
     evidence = ExplicitRequest(message_id="1024", quote="활동명을 바꿔줘")
     with pytest.raises(ValidationError, match="20자"):
         new_request(
@@ -336,7 +354,8 @@ def test_activity_rename_limit_and_raw_content_limit_match_backend():
         new_request([CommitAddItem(item_id="content", parent_id="300", content=" " + "가" * 500)])
 
 
-def test_new_result_preserves_move_and_activity_versions_without_changing_map_meaning():
+def test_new_result_preserves_move_and_activity_versions_without_changing_map_meaning() -> None:
+    """이동 결과와 활동 버전을 전체 맵 버전과 구분해 보존한다."""
     result = CommitResult(
         request_id="550e8400-e29b-41d4-a716-446655440000",
         previous_version=42,
@@ -360,7 +379,8 @@ def test_new_result_preserves_move_and_activity_versions_without_changing_map_me
     assert raw["revert_to_version"] == 42 and raw["activity_version"] == 8
 
 
-def test_name_and_content_emoji_limits_follow_backend_utf16_length():
+def test_name_and_content_emoji_limits_follow_backend_utf16_length() -> None:
+    """이모지 길이도 백엔드와 같은 UTF-16 단위로 검사한다."""
     evidence = ExplicitRequest(message_id="1024", quote="이름 바꿔줘")
     with pytest.raises(ValidationError, match="20자"):
         new_request(

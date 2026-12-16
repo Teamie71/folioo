@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.16 | 최진혁 | 백엔드 호출 이관·활동 버전 및 저장 계약 반영 [FO-246] |
+| 2026.12.16 | 최진혁 | 백엔드 이관·활동 버전 계약·UUID 비교 보완 [FO-246] |
 | 2026.12.15 | 최진혁 | 인증·설정 참조 전환 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.15 | 최진혁 | FO-245: 폐기한 실패 사용량 복구 호출 제거 |
@@ -26,6 +26,7 @@
 import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
+from uuid import UUID
 
 import httpx
 from pydantic import ValidationError
@@ -275,11 +276,16 @@ def _error_body(body: Any) -> dict[str, Any]:
 
 def _to_commit_result(raw: dict[str, Any], request_id: str) -> CommitResult:
     """메인 응답에 SSE 전용 되돌리기 필드를 보완한다."""
-    if raw.get("request_id", request_id) != request_id:
+    returned_request_id = raw.get("request_id", request_id)
+    try:
+        same_request = UUID(returned_request_id) == UUID(request_id)
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise MainServerError(502, "커밋 응답의 요청 ID 형식이 올바르지 않습니다.") from exc
+    if not same_request:
         raise MainServerError(502, "커밋 응답의 요청 ID가 일치하지 않습니다.")
     payload = {
         **raw,
-        "request_id": raw.get("request_id", request_id),
+        "request_id": returned_request_id,
         "revert_to_version": raw.get("revert_to_version", raw.get("previous_version")),
         # 새 저장 결과의 현재 되돌리기 가능 여부는 별도 확인이 필요하다.
         "can_revert": raw.get("can_revert", "activity_id" not in raw),

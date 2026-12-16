@@ -21,7 +21,9 @@ from features.experience_agent.integrations.map_reader import ExperienceMapRepos
 
 
 @pytest.mark.asyncio
-async def test_retired_test_ui_flag_does_not_redirect_map_reads(monkeypatch):
+async def test_retired_test_ui_flag_does_not_redirect_map_reads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """옛 화면 설정이 남아 있어도 메모리 맵 대신 DB snapshot을 읽는다."""
     monkeypatch.setenv("EXPERIENCE_MAP_TEST_UI_ENABLED", "true")
     pool = AsyncMock()

@@ -8,12 +8,15 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.16 | 최진혁 | 백엔드 검증 이관·새 저장 계약 호환 검증 [FO-246] |
+| 2026.12.16 | 최진혁 | 백엔드 검증 이관·UUID 복구·오류 원인별 검사 보완 [FO-246] |
 | 2026.12.15 | 최진혁 | 인증·설정 검증 참조 전환 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 폐기한 사용량 복구 전용 테스트 제거 |
 
 경험정리 메인 서버 커밋 API 클라이언트 테스트
 """
+
+from typing import Any
+from uuid import UUID
 
 import httpx
 import pytest
@@ -340,6 +343,15 @@ def new_commit_payload() -> dict:
     }
 
 
+def new_add_commit_payload() -> dict[str, Any]:
+    """it_1 추가 요청과 일치하는 정상 반영 응답을 만든다."""
+    payload = new_commit_payload()
+    payload["applied"] = [
+        {"item_id": "it_1", "action": "add", "block_id": "3701", "path": "경험 > 문제해결"}
+    ]
+    return payload
+
+
 def failure_details(code: str, recovery: str, item_id: str | None = "it_1") -> dict:
     return {
         "item_id": item_id,
@@ -625,18 +637,23 @@ async def test_commit_lookup_keeps_saved_versions_and_handles_historical_missing
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "mutation",
+    ("mutation", "message"),
     [
-        {"request_id": "other-request"},
-        {"activity_id": "999"},
-        {"activity_version": None},
+        ({"request_id": "550e8400-e29b-41d4-a716-446655440001"}, "요청 ID가 일치"),
+        ({"activity_id": "999"}, "활동 ID·활동 버전"),
+        ({"previous_activity_version": None}, "활동 ID·활동 버전"),
+        ({"activity_version": None}, "활동 ID·활동 버전"),
     ],
 )
-async def test_new_commit_rejects_mismatched_or_missing_identity_versions(mutation):
-    async def request(*args, **kwargs):
-        return response(200, {**new_commit_payload(), **mutation})
+async def test_new_commit_rejects_mismatched_or_missing_identity_versions(
+    mutation: dict[str, Any], message: str
+) -> None:
+    """정상 applied를 유지한 채 변조한 ID·버전의 원인으로만 실패해야 한다."""
 
-    with pytest.raises(MainServerError) as exc:
+    async def request(*args: Any, **kwargs: Any) -> httpx.Response:
+        return response(200, {**new_add_commit_payload(), **mutation})
+
+    with pytest.raises(MainServerError, match=message) as exc:
         await ExperienceMapMainClient(request=request, catalog_client=CatalogStub()).commit(
             user_id="123",
             request_id=commit_payload()["request_id"],
@@ -645,6 +662,103 @@ async def test_new_commit_rejects_mismatched_or_missing_identity_versions(mutati
             base_activity_version=7,
             items=[commit_item()],
         )
+    assert exc.value.status_code == 502
+
+
+@pytest.mark.asyncio
+async def test_new_commit_accepts_matching_identity_versions_and_applied() -> None:
+    """변조 전 기준 응답은 같은 추가 요청에 정상적으로 성공해야 한다."""
+
+    async def request(*args: Any, **kwargs: Any) -> httpx.Response:
+        return response(200, new_add_commit_payload())
+
+    result = await ExperienceMapMainClient(request=request, catalog_client=CatalogStub()).commit(
+        user_id="123",
+        request_id=commit_payload()["request_id"],
+        base_map_version=42,
+        activity_id="200",
+        base_activity_version=7,
+        items=[commit_item()],
+    )
+    assert result.request_id == commit_payload()["request_id"]
+    assert result.activity_id == "200"
+    assert result.previous_activity_version == 7 and result.activity_version == 8
+    assert [(item.item_id, item.action) for item in result.applied] == [("it_1", "add")]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("requested_id", "returned_id"),
+    [
+        ("550E8400-E29B-41D4-A716-446655440000", "550e8400-e29b-41d4-a716-446655440000"),
+        ("550e8400-e29b-41d4-a716-446655440000", "550E8400-E29B-41D4-A716-446655440000"),
+        ("550E8400-E29B-41D4-A716-446655440000", None),
+    ],
+)
+async def test_commit_and_lookup_accept_equivalent_uuid_representations(
+    requested_id: str, returned_id: str | None
+) -> None:
+    """대소문자가 다른 동일 UUID와 과거 응답의 ID 생략을 저장·복구에서 허용한다."""
+    calls: list[str] = []
+
+    async def request(method: str, path: str, **kwargs: Any) -> httpx.Response:
+        calls.append(method)
+        payload = new_add_commit_payload()
+        if returned_id is None:
+            payload.pop("request_id")
+        else:
+            payload["request_id"] = returned_id
+        if method == "GET":
+            assert path == COMMIT_RECOVERY_PATH.format(request_id=requested_id)
+            return response(200, {"committed": True, "result": payload})
+        assert method == "POST" and path == COMMIT_PATH
+        assert kwargs["json"]["request_id"] == str(UUID(requested_id))
+        return response(200, payload)
+
+    client = ExperienceMapMainClient(request=request, catalog_client=CatalogStub())
+    saved = await client.commit(
+        user_id="123",
+        request_id=requested_id,
+        base_map_version=42,
+        activity_id="200",
+        base_activity_version=7,
+        items=[commit_item()],
+    )
+    recovered = await client.get_commit(requested_id)
+    assert recovered.committed is True and recovered.result is not None
+    assert UUID(saved.request_id) == UUID(recovered.result.request_id) == UUID(requested_id)
+    assert saved.activity_version == recovered.result.activity_version == 8
+    assert saved.map_version == recovered.result.map_version == 43
+    assert calls == ["POST", "GET"]
+
+
+@pytest.mark.asyncio
+async def test_commit_lookup_rejects_a_different_uuid() -> None:
+    """UUID를 정규화해도 다른 요청의 저장 결과는 받아들이지 않는다."""
+
+    async def request(*args: Any, **kwargs: Any) -> httpx.Response:
+        payload = new_add_commit_payload()
+        payload["request_id"] = "550e8400-e29b-41d4-a716-446655440001"
+        return response(200, {"committed": True, "result": payload})
+
+    client = ExperienceMapMainClient(request=request, catalog_client=CatalogStub())
+    with pytest.raises(MainServerError, match="요청 ID가 일치") as exc:
+        await client.get_commit(commit_payload()["request_id"].upper())
+    assert exc.value.status_code == 502
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("returned_id", ["invalid-uuid", None, 123, [], {}])
+async def test_commit_lookup_rejects_malformed_response_uuid(returned_id: Any) -> None:
+    """잘못된 응답 ID는 UUID 파싱 예외를 노출하지 않고 502로 처리한다."""
+
+    async def request(*args: Any, **kwargs: Any) -> httpx.Response:
+        payload = {**new_add_commit_payload(), "request_id": returned_id}
+        return response(200, {"committed": True, "result": payload})
+
+    client = ExperienceMapMainClient(request=request, catalog_client=CatalogStub())
+    with pytest.raises(MainServerError, match="요청 ID 형식") as exc:
+        await client.get_commit(commit_payload()["request_id"])
     assert exc.value.status_code == 502
 
 
