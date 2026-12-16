@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.16
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.15 | 최진혁 | 대화 조회 저장소 이관 [FO-246] |
+| 2026.12.16 | 최진혁 | Context용 직전 1턴 조회 추가 [FO-247] |
 
 ## 역할
 
@@ -35,6 +36,48 @@ class MessageRepository:
 
     def __init__(self, pool: asyncpg.Pool) -> None:
         self._pool = pool
+
+    async def get_previous_turn(
+        self,
+        user_id: str,
+        session_id: str,
+        *,
+        activity_id: str,
+        before_message_id: int,
+        exclude_request_id: str,
+    ) -> MessageRow | None:
+        """현재 메시지 소속을 확인하고 그 이전의 종료 턴 한 건만 읽는다."""
+        if before_message_id < 1:
+            raise ValueError("before_message_id는 1 이상이어야 합니다.")
+        record = await self._pool.fetchrow(
+            """
+            SELECT previous_turn.*
+              FROM ai_experience_message AS current_turn
+              JOIN ai_experience_session AS s
+                ON s.user_id = current_turn.user_id AND s.session_id = current_turn.session_id
+              LEFT JOIN LATERAL (
+                  SELECT m.id, m.request_id, m.user_message, m.ai_responses,
+                         m.attachments, m.status, m.can_revert, m.channel, m.created_at
+                    FROM ai_experience_message AS m
+                   WHERE m.user_id = current_turn.user_id
+                     AND m.session_id = current_turn.session_id
+                     AND m.id < current_turn.id AND m.request_id <> current_turn.request_id
+                     AND m.status IN ('completed', 'failed')
+                   ORDER BY m.id DESC
+                   LIMIT 1
+              ) AS previous_turn ON true
+             WHERE current_turn.user_id = $1 AND current_turn.session_id = $2
+               AND s.block_id = $3 AND current_turn.id = $4 AND current_turn.request_id = $5
+            """,
+            int(user_id),
+            uuid.UUID(session_id),
+            int(activity_id),
+            before_message_id,
+            uuid.UUID(exclude_request_id),
+        )
+        if record is None:
+            raise ValueError("현재 메시지의 사용자·세션·활동·요청 연결이 일치하지 않습니다.")
+        return MessageRow.from_record(record) if record["id"] is not None else None
 
     async def list_messages(
         self,
