@@ -1,0 +1,149 @@
+import { ChevronRightIcon, type IconProps } from '@bud-design/icons';
+import type { AnchorHTMLAttributes, ComponentType } from 'react';
+import { pressEvents } from '../../../interactions/Press/PressEvents';
+import { cx } from '../../../utils/cx';
+import { Tooltip } from '../../Alert/Tooltip/Tooltip';
+import * as styles from './NavigationItem.css';
+
+export type NavigationItemLayout = 'horizontal' | 'row' | 'icon';
+
+type CommonProps = {
+  label: string;
+  className?: string;
+};
+
+type AvailableProps = Pick<
+  AnchorHTMLAttributes<HTMLAnchorElement>,
+  'onClick' | 'target' | 'rel'
+> & {
+  availability?: 'available';
+  href: string;
+  /** 상위 메뉴가 현재 경로를 판정한 결과를 전달한다. */
+  current?: boolean;
+  statusLabel?: never;
+};
+
+type AvailableLayout =
+  | { layout: 'horizontal'; leadingIcon?: never; iconSize?: never; showTrailingIcon?: never }
+  | {
+      layout?: 'row';
+      leadingIcon: ComponentType<IconProps>;
+      iconSize?: never;
+      showTrailingIcon?: boolean;
+    }
+  | {
+      layout: 'icon';
+      leadingIcon: ComponentType<IconProps>;
+      /** 40px 영역 안에 배치하는 아이콘의 크기(px). */
+      iconSize: number;
+      showTrailingIcon?: never;
+    };
+
+type UnavailableProps = {
+  layout?: 'row';
+  availability: 'unavailable';
+  leadingIcon: ComponentType<IconProps>;
+  /** 준비중 문구를 화면에 표시할 때 지정한다. */
+  statusLabel?: string;
+  href?: never;
+  current?: never;
+  onClick?: never;
+  target?: never;
+  rel?: never;
+  iconSize?: never;
+  showTrailingIcon?: never;
+};
+
+export type NavigationItemProps = CommonProps &
+  ((AvailableProps & AvailableLayout) | UnavailableProps);
+
+export function NavigationItem(props: NavigationItemProps) {
+  const { label, className } = props;
+
+  if (props.availability === 'unavailable') {
+    const { leadingIcon: LeadingIcon, statusLabel } = props;
+
+    return (
+      <span className={cx(styles.surface, styles.row, styles.unavailable, className)}>
+        <span className={styles.rowIcon}>
+          <LeadingIcon color="default" aria-hidden focusable={false} />
+        </span>
+        <span className={styles.rowLabel}>{label}</span>
+        {statusLabel ? (
+          <span className={styles.statusLabel}>{statusLabel}</span>
+        ) : (
+          <span className={styles.visuallyHidden}>준비중</span>
+        )}
+      </span>
+    );
+  }
+
+  const { href, current, onClick, target, rel } = props;
+  const linkProps = {
+    href,
+    onClick,
+    target,
+    rel,
+    'aria-current': current ? ('page' as const) : undefined,
+  };
+
+  if (props.layout === 'horizontal') {
+    return (
+      <a
+        {...linkProps}
+        {...pressEvents({})}
+        className={cx(styles.surface, styles.horizontal, className)}
+      >
+        <span className={styles.horizontalReserve} aria-hidden>
+          {label}
+        </span>
+        <span className={styles.horizontalLabel}>{label}</span>
+      </a>
+    );
+  }
+
+  const LeadingIcon = props.leadingIcon;
+  const iconColor = current ? 'selected' : 'default';
+
+  if (props.layout === 'icon') {
+    return (
+      <Tooltip
+        label={label}
+        trigger={({ 'aria-describedby': _description, ...triggerProps }) => (
+          <a
+            {...triggerProps}
+            {...linkProps}
+            {...pressEvents(triggerProps)}
+            aria-label={label}
+            className={cx(styles.surface, styles.icon, className)}
+          >
+            <span className={styles.iconArtwork} aria-hidden>
+              <LeadingIcon
+                color={iconColor}
+                width={props.iconSize}
+                height={props.iconSize}
+                focusable={false}
+              />
+            </span>
+          </a>
+        )}
+      />
+    );
+  }
+
+  return (
+    <a {...linkProps} {...pressEvents({})} className={cx(styles.surface, styles.row, className)}>
+      <span className={cx(styles.rowIcon, styles.pressArtwork)}>
+        <LeadingIcon color={iconColor} aria-hidden focusable={false} />
+      </span>
+      <span className={styles.rowLabel}>
+        <span className={styles.rowLabelArtwork}>{label}</span>
+      </span>
+      {props.showTrailingIcon !== false && (
+        <span className={cx(styles.rowIcon, styles.pressArtwork)}>
+          <ChevronRightIcon color="default" aria-hidden focusable={false} />
+        </span>
+      )}
+    </a>
+  );
+}
