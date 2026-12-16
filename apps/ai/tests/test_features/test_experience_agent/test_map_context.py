@@ -1,8 +1,19 @@
-"""경험 맵 LLM 컨텍스트 변환 테스트"""
+"""프로그램 설명: 경험맵 트리·별칭 변환 검증
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.16
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.16 | 최진혁 | FO-246 1-1: 기존 맵 구조 검증을 신규 integrations 참조로 이관 |
+"""
 
 import pytest
 
-from features.experience_map.map_context import MapBlockRow, build_map_snapshot
+from features.experience_agent.integrations.map_context import MapBlockRow, build_map_snapshot
 
 
 def row(
