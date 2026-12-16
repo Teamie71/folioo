@@ -753,6 +753,11 @@ function SpinnerLabel() {
 }
 
 // Figma 카테고리 페이지 순서. 아직 만들지 않은 카테고리는 비활성으로 표시한다.
+const fileShowcaseItems = [
+  { id: 'file-picker', label: 'FilePicker' },
+  { id: 'file-item', label: 'FileItem' },
+];
+
 const nav = [
   {
     category: 'Alert',
@@ -784,10 +789,7 @@ const nav = [
   { category: 'Content', items: [] },
   {
     category: 'Files',
-    items: [
-      { id: 'file-picker', label: 'FilePicker' },
-      { id: 'file-item', label: 'FileItem' },
-    ],
+    items: fileShowcaseItems,
   },
   { category: 'Modal', items: modalShowcaseItems },
   { category: 'Navigation', items: [] },
@@ -847,18 +849,20 @@ export function BudShowcase() {
             마우스로, Focus visible은 Tab 키로 확인한다. 개발 서버에서만 열린다.
           </p>
           <nav
-            aria-label='Modal 쇼케이스 바로가기'
+            aria-label='Files · Modal 쇼케이스 바로가기'
             className='flex flex-wrap gap-x-3 gap-y-2 lg:hidden'
           >
-            {modalShowcaseItems.map(({ id, label }) => (
-              <a
-                key={id}
-                href={`#${id}`}
-                className={`${text.caption.caption1.regular} ${color.text.link} underline`}
-              >
-                {label}
-              </a>
-            ))}
+            {[...fileShowcaseItems, ...modalShowcaseItems].map(
+              ({ id, label }) => (
+                <a
+                  key={id}
+                  href={`#${id}`}
+                  className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+                >
+                  {label}
+                </a>
+              ),
+            )}
           </nav>
         </header>
 
