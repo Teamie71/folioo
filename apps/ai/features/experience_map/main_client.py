@@ -2,12 +2,13 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.16
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.16 | 최진혁 | FO-246 1-2: 템플릿 카탈로그 참조를 신규 integrations로 전환 |
 | 2026.12.15 | 최진혁 | FO-246: 인증·설정·오류 참조를 신규 에이전트 경로로 전환 |
 | 2026.12.15 | 최진혁 | FO-245: 폐기한 실패 사용량 복구 호출 제거 |
 
@@ -30,8 +31,11 @@ from features.experience_agent.errors import (
     MapVersionConflictError,
     UnknownSlotIdError,
 )
+from features.experience_agent.integrations.templates import (
+    TemplateCatalogClient,
+    get_template_catalog_client,
+)
 from features.experience_map.schemas import CommitItem, CommitResult
-from features.experience_map.templates import TemplateCatalogClient, get_template_catalog_client
 
 logger = logging.getLogger(__name__)
 

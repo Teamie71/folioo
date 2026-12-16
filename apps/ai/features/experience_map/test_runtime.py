@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.16 | 최진혁 | FO-246 1-2: 메모리 템플릿 대역의 참조를 신규 integrations로 전환 |
 | 2026.12.16 | 최진혁 | FO-246 1-1: 메모리 맵 대역의 트리 변환 참조를 신규 integrations로 전환 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 
@@ -25,13 +26,13 @@ from features.experience_agent.integrations.map_context import (
     MapBlockRow,
     build_map_snapshot,
 )
+from features.experience_agent.integrations.templates import TemplateCatalogClient
 from features.experience_map.schemas import (
     SECTION_LABELS,
     AppliedItem,
     CommitResult,
     StructuredItem,
 )
-from features.experience_map.templates import TemplateCatalogClient
 
 
 def _initial_rows() -> list[MapBlockRow]:

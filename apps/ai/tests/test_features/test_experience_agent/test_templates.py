@@ -1,11 +1,22 @@
-"""템플릿 카탈로그 클라이언트 테스트"""
+"""프로그램 설명: 템플릿 카탈로그 조회·검증·캐시 테스트
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.16
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.16 | 최진혁 | FO-246 1-2: 기존 템플릿 검증을 신규 integrations 참조로 이관 |
+"""
 
 import asyncio
 
 import pytest
 from pydantic import ValidationError
 
-from features.experience_map.templates import TemplateCatalog, TemplateCatalogClient
+from features.experience_agent.integrations.templates import TemplateCatalog, TemplateCatalogClient
 
 
 def sample_catalog(*, version: str = "2026-08-09") -> dict:
