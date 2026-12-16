@@ -25,8 +25,14 @@ export { CorrectionPortfolioIcon } from '@bud-design/icons';
 export { EditIcon } from '@bud-design/icons';
 /** 오류·경고 상태 표시 아이콘 */
 export { ErrorIcon } from '@bud-design/icons';
+/** 경험 정리 메뉴 아이콘 */
+export { ExperienceIcon } from '@bud-design/icons';
 /** 경험 정리 워크스페이스의 나의 경험 목록 열기·닫기 아이콘 */
 export { ExperienceListIcon } from '@bud-design/icons';
+/** 피드백 메뉴 아이콘 */
+export { FeedbackIcon } from '@bud-design/icons';
+/** 직무 찾기 메뉴 아이콘 */
+export { JobSearchIcon } from '@bud-design/icons';
 /** 카카오 소셜 로그인·채널 아이콘 */
 export { KakaoIcon } from '@bud-design/icons';
 /** 항목별 추가 동작을 여는 세로 더보기 아이콘 */
