@@ -9,6 +9,7 @@ import {
   type PointerEventHandler,
   type ReactElement,
 } from 'react';
+import { cx } from '../../../utils/cx';
 import * as styles from './Tooltip.css';
 
 export type TooltipPlacement = 'top' | 'bottom';
@@ -34,6 +35,12 @@ export type TooltipProps = {
   align?: TooltipAlign;
   /** 지도 조작이나 연결된 메뉴가 열려 있을 때 표시를 멈춘다. */
   disabled?: boolean;
+  /**
+   * 말풍선 위로 포인터를 옮겼을 때 표시를 유지할지 여부.
+   * 세로로 밀집된 아이콘 레일처럼 말풍선이 인접 트리거와 겹칠 때는 `false`로 두어 포인터를 통과시킨다.
+   * @default true
+   */
+  interactive?: boolean;
   /** 트리거에 연결된 기존 설명 ID가 있으면 함께 전달한다. */
   'aria-describedby'?: string;
 };
@@ -101,6 +108,7 @@ export function Tooltip({
   placement = 'top',
   align = 'center',
   disabled = false,
+  interactive = true,
   'aria-describedby': describedBy,
 }: TooltipProps) {
   const id = useId();
@@ -182,7 +190,7 @@ export function Tooltip({
   const onPointerLeave = (event: PointerEvent<HTMLElement>) => {
     if (
       !contains(anchor, event.relatedTarget) &&
-      !contains(bubbleRef.current, event.relatedTarget)
+      (!interactive || !contains(bubbleRef.current, event.relatedTarget))
     ) {
       setHovered(false);
     }
@@ -208,10 +216,10 @@ export function Tooltip({
         role="tooltip"
         popover="manual"
         hidden={!open}
-        className={styles.root}
-        onPointerEnter={onPointerEnter}
-        onPointerLeave={onPointerLeave}
-        onPointerCancel={onPointerCancel}
+        className={cx(styles.root, !interactive && styles.nonInteractive)}
+        onPointerEnter={interactive ? onPointerEnter : undefined}
+        onPointerLeave={interactive ? onPointerLeave : undefined}
+        onPointerCancel={interactive ? onPointerCancel : undefined}
       >
         {label}
       </span>
