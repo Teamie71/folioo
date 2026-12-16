@@ -7,3 +7,4 @@ export {
   type CardSize,
   type CardSurface,
 } from './Card/Card';
+export { LinkCard, type LinkCardProps, type LinkCardSize } from './LinkCard/LinkCard';
