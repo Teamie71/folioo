@@ -8,6 +8,12 @@ import {
   pressTransition,
 } from '../../../interactions/Press/Press.css';
 import { componentLayer } from '../../../layers.css';
+import {
+  chevronNudgeTransition,
+  iconHoverLiftStyle,
+  iconHoverMedia,
+  iconHoverRestTransition,
+} from './Interaction/NavigationIconMotion.css';
 
 const { color, radius, spacing, typography } = vars;
 const rowPressedBackground = createVar();
@@ -118,11 +124,64 @@ export const rowIcon = style({
   flexShrink: 0,
 });
 
+export const rowLeadingIcon = style([rowIcon]);
+
+export const rowTrailingIcon = style([rowIcon]);
+
 globalStyle(`${rowIcon} > svg`, {
   '@layer': {
     [componentLayer]: {
       inlineSize: '100%',
       blockSize: '100%',
+      transformOrigin: 'center',
+    },
+  },
+});
+
+globalStyle(`${rowLeadingIcon} > svg`, {
+  '@layer': {
+    [componentLayer]: {
+      transition: iconHoverRestTransition,
+      '@media': {
+        '(prefers-reduced-motion: reduce)': {
+          transition: 'none',
+        },
+      },
+    },
+  },
+});
+
+globalStyle(`${rowTrailingIcon} > svg`, {
+  '@layer': {
+    [componentLayer]: {
+      transition: chevronNudgeTransition,
+      '@media': {
+        '(prefers-reduced-motion: reduce)': {
+          transition: 'none',
+        },
+      },
+    },
+  },
+});
+
+globalStyle(`${row}:any-link:hover ${rowLeadingIcon} > svg`, {
+  '@layer': {
+    [componentLayer]: {
+      '@media': {
+        [iconHoverMedia]: iconHoverLiftStyle,
+      },
+    },
+  },
+});
+
+globalStyle(`${row}:any-link:hover ${rowTrailingIcon} > svg`, {
+  '@layer': {
+    [componentLayer]: {
+      '@media': {
+        [iconHoverMedia]: {
+          transform: `translateX(${spacing['3xs']})`,
+        },
+      },
     },
   },
 });
@@ -171,6 +230,30 @@ export const rowLabelArtwork = style([
 ]);
 
 export const iconArtwork = style([pressArtwork, { display: 'grid', placeItems: 'center' }]);
+
+globalStyle(`${iconArtwork} > svg`, {
+  '@layer': {
+    [componentLayer]: {
+      transformOrigin: 'center',
+      transition: iconHoverRestTransition,
+      '@media': {
+        '(prefers-reduced-motion: reduce)': {
+          transition: 'none',
+        },
+      },
+    },
+  },
+});
+
+globalStyle(`${icon}:any-link:hover ${iconArtwork} > svg`, {
+  '@layer': {
+    [componentLayer]: {
+      '@media': {
+        [iconHoverMedia]: iconHoverLiftStyle,
+      },
+    },
+  },
+});
 
 export const unavailable = style({
   '@layer': { [componentLayer]: { color: color.text.secondary } },

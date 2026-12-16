@@ -2,7 +2,7 @@ import { ChevronRightIcon, type IconProps } from '@bud-design/icons';
 import type { AnchorHTMLAttributes, ComponentType } from 'react';
 import { pressEvents } from '../../../interactions/Press/PressEvents';
 import { cx } from '../../../utils/cx';
-import { Tooltip } from '../../Alert/Tooltip/Tooltip';
+import { Tooltip, type TooltipAlign } from '../../Alert/Tooltip/Tooltip';
 import * as styles from './NavigationItem.css';
 
 export type NavigationItemLayout = 'horizontal' | 'row' | 'icon';
@@ -24,12 +24,21 @@ type AvailableProps = Pick<
 };
 
 type AvailableLayout =
-  | { layout: 'horizontal'; leadingIcon?: never; iconSize?: never; showTrailingIcon?: never }
+  | {
+      layout: 'horizontal';
+      leadingIcon?: never;
+      iconSize?: never;
+      showTrailingIcon?: never;
+      tooltipAlign?: never;
+      tooltipInteractive?: never;
+    }
   | {
       layout?: 'row';
       leadingIcon: ComponentType<IconProps>;
       iconSize?: never;
       showTrailingIcon?: boolean;
+      tooltipAlign?: never;
+      tooltipInteractive?: never;
     }
   | {
       layout: 'icon';
@@ -37,6 +46,10 @@ type AvailableLayout =
       /** 40px 영역 안에 배치하는 아이콘의 크기(px). */
       iconSize: number;
       showTrailingIcon?: never;
+      /** 툴팁 가로 정렬. @default 'start' */
+      tooltipAlign?: TooltipAlign;
+      /** 툴팁 위 호버 유지 여부. 세로 아이콘 레일 겹침을 막기 위해 기본 false. @default false */
+      tooltipInteractive?: boolean;
     };
 
 type UnavailableProps = {
@@ -109,6 +122,8 @@ export function NavigationItem(props: NavigationItemProps) {
     return (
       <Tooltip
         label={label}
+        align={props.tooltipAlign ?? 'start'}
+        interactive={props.tooltipInteractive ?? false}
         trigger={({ 'aria-describedby': _description, ...triggerProps }) => (
           <a
             {...triggerProps}
@@ -133,14 +148,14 @@ export function NavigationItem(props: NavigationItemProps) {
 
   return (
     <a {...linkProps} {...pressEvents({})} className={cx(styles.surface, styles.row, className)}>
-      <span className={cx(styles.rowIcon, styles.pressArtwork)}>
+      <span className={cx(styles.rowLeadingIcon, styles.pressArtwork)}>
         <LeadingIcon color={iconColor} aria-hidden focusable={false} />
       </span>
       <span className={styles.rowLabel}>
         <span className={styles.rowLabelArtwork}>{label}</span>
       </span>
       {props.showTrailingIcon !== false && (
-        <span className={cx(styles.rowIcon, styles.pressArtwork)}>
+        <span className={cx(styles.rowTrailingIcon, styles.pressArtwork)}>
           <ChevronRightIcon color="default" aria-hidden focusable={false} />
         </span>
       )}
