@@ -13,6 +13,7 @@
   "IconButton": ["Button/IconButton.tsx"],
   "Icons": ["Icons/index.ts"],
   "InlineNotice": ["Alert/InlineNotice.tsx"],
+  "MobileNavbar": ["Navigation/MobileNavbar.tsx"],
   "Modal": ["Modal/Modal.tsx"],
   "Navbar": ["Navigation/Navbar.tsx"],
   "NavigationItem": ["Navigation/NavigationItem.tsx"],
