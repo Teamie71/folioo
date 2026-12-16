@@ -1,5 +1,6 @@
 import { useId, type ComponentPropsWithoutRef } from 'react';
 import { cx } from '../../../utils/cx';
+import { Tag } from '../Tag/Tag';
 import * as styles from './LinkCard.css';
 
 export type LinkCardSize = 'default' | 'compact';
@@ -14,10 +15,6 @@ export type LinkCardProps = Omit<
   tag: string;
   date: string;
 };
-
-function Tag({ label }: { label: string }) {
-  return <span className={styles.tag}>{label}</span>;
-}
 
 export function LinkCard({
   href,

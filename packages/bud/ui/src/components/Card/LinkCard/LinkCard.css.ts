@@ -67,22 +67,6 @@ export const title = {
   compact: text.body.body2.semibold,
 };
 
-export const tag = style([
-  text.caption.caption1.regular,
-  {
-    '@layer': {
-      [componentLayer]: {
-        boxSizing: 'border-box',
-        maxWidth: '100%',
-        padding: `${spacing['2xs']} ${spacing.sm}`,
-        borderRadius: radius.full,
-        backgroundColor: color.bg.default,
-        boxShadow: outline,
-      },
-    },
-  },
-]);
-
 const dateBase = style({
   '@layer': {
     [componentLayer]: { color: color.text.secondary, whiteSpace: 'nowrap' },
