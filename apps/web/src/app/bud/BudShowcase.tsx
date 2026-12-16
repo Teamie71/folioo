@@ -20,6 +20,7 @@ import {
 import { CheckboxExamples, CheckboxStateTable } from './CheckboxExamples';
 import { SelectDropdownExamples } from './SelectDropdownExamples';
 import { RadioGroupExamples } from './RadioGroupExamples';
+import { CardExamples } from './CardExamples';
 import { ToggleExamples } from './ToggleExamples';
 import { TabsExamples } from './TabsExamples';
 import { AccordionExamples } from './AccordionExamples';
@@ -778,7 +779,7 @@ const nav = [
       { id: 'social-login-button', label: 'SocialLoginButton' },
     ],
   },
-  { category: 'Card', items: [] },
+  { category: 'Card', items: [{ id: 'card', label: 'Card' }] },
   { category: 'Content', items: [] },
   { category: 'Files', items: [] },
   { category: 'Modal', items: modalShowcaseItems },
@@ -1352,6 +1353,26 @@ export function BudShowcase() {
           </Section>
         </article>
 
+        <article
+          id='card'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-1'>
+            <h2 className={text.header.h3}>Card</h2>
+            <a
+              href='https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14956-624'
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Card
+            </a>
+            <code>pnpm bud add Card</code>
+          </div>
+          <Section id='card-examples' title='사용 조합'>
+            <CardExamples />
+          </Section>
+        </article>
         {modalShowcaseItems.map(({ id, label, figmaNode, Examples }) => (
           <article
             key={id}

@@ -5,6 +5,7 @@
   "ActivityPreview": ["Modal/ActivityPreview.tsx"],
   "Banner": ["Alert/Banner.tsx"],
   "BottomSheet": ["Modal/BottomSheet.tsx"],
+  "Card": ["Card/Card.tsx"],
   "Checkbox": ["Select/Checkbox.tsx"],
   "ConfirmModal": ["Modal/ConfirmModal.tsx"],
   "Dialog": ["Modal/Dialog.tsx"],
