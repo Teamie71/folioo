@@ -3,10 +3,6 @@ import { style, styleVariants } from '@vanilla-extract/css';
 
 import { componentLayer } from '../../../layers.css';
 
-const borderWidth = '0.0625rem';
-const paddingInline = `calc(${vars.spacing.sm} - ${borderWidth})`;
-const paddingBlock = `calc(${vars.spacing.xs} - ${borderWidth})`;
-
 export const row = style({
   '@layer': {
     [componentLayer]: {
@@ -81,9 +77,9 @@ export const field = style({
       position: 'relative',
       boxSizing: 'border-box',
       minInlineSize: 0,
-      paddingInline,
-      paddingBlock,
-      border: `${borderWidth} solid ${vars.color.border.placeholder}`,
+      paddingInline: vars.spacing.sm,
+      paddingBlock: vars.spacing.xs,
+      border: `1px solid ${vars.color.border.placeholder}`,
       borderRadius: vars.radius.md,
       backgroundColor: vars.color.bg.default,
       selectors: {
@@ -133,8 +129,8 @@ export const hugInput = style({
       position: 'absolute',
       inset: 0,
       blockSize: '100%',
-      paddingInline,
-      paddingBlock,
+      paddingInline: vars.spacing.sm,
+      paddingBlock: vars.spacing.xs,
     },
   },
 });

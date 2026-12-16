@@ -3,8 +3,6 @@ import { style } from '@vanilla-extract/css';
 
 import { componentLayer } from '../../../layers.css';
 
-const borderWidth = '0.0625rem';
-
 export const field = style({
   '@layer': {
     [componentLayer]: {
@@ -15,9 +13,9 @@ export const field = style({
       minInlineSize: 0,
       minBlockSize: '3rem',
       gap: vars.spacing.xs,
-      paddingInline: `calc(${vars.spacing.lg} - ${borderWidth})`,
-      paddingBlock: `calc(${vars.spacing.sm} - ${borderWidth})`,
-      border: `${borderWidth} solid ${vars.color.border.placeholder}`,
+      paddingInline: vars.spacing.lg,
+      paddingBlock: vars.spacing.sm,
+      border: `1px solid ${vars.color.border.placeholder}`,
       borderRadius: vars.radius.full,
       backgroundColor: vars.color.bg.default,
       selectors: {

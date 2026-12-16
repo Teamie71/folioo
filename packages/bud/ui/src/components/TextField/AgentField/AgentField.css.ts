@@ -3,6 +3,8 @@ import { style } from '@vanilla-extract/css';
 
 import { componentLayer } from '../../../layers.css';
 
+const agentShadow = `0 1px 4px ${vars.shadowColor.default}, inset 0 2px 4px ${vars.shadowColor.chatInner}`;
+
 export const composer = style({
   '@layer': {
     [componentLayer]: {
@@ -17,7 +19,7 @@ export const composer = style({
       paddingInlineEnd: vars.spacing.sm,
       borderRadius: vars.radius['2xl'],
       backgroundColor: vars.color.bg.default,
-      boxShadow: `0 0.0625rem 0.25rem ${vars.shadowColor.default}, inset 0 0.125rem 0.25rem ${vars.shadowColor.chatInner}`,
+      boxShadow: agentShadow,
     },
   },
 });
@@ -110,7 +112,7 @@ export const attachment = style([
         maxInlineSize: '100%',
         paddingInline: vars.spacing.xs,
         paddingBlock: vars.spacing['2xs'],
-        border: `0.0625rem solid ${vars.color.border.placeholder}`,
+        border: `1px solid ${vars.color.border.placeholder}`,
         borderRadius: vars.radius.md,
         color: vars.color.text.default,
       },

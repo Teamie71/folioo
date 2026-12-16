@@ -3,8 +3,7 @@ import { style } from '@vanilla-extract/css';
 
 import { componentLayer } from '../../../layers.css';
 
-const borderWidth = '0.0625rem';
-const border = `${borderWidth} solid ${vars.color.border.placeholder}`;
+const border = `1px solid ${vars.color.border.placeholder}`;
 
 export { error, label, required } from '../InputField/InputField.css';
 
@@ -82,8 +81,8 @@ const box = style([
     '@layer': {
       [componentLayer]: {
         minBlockSize: '10.625rem',
-        paddingInline: `calc(${vars.spacing.xl} - ${borderWidth})`,
-        paddingBlock: `calc(${vars.spacing.lg} - ${borderWidth})`,
+        paddingInline: vars.spacing.xl,
+        paddingBlock: vars.spacing.lg,
         border,
         borderRadius: vars.radius['2xl'],
         backgroundColor: vars.color.bg.default,
@@ -145,7 +144,7 @@ export const line = style([
     '@layer': {
       [componentLayer]: {
         padding: vars.spacing.none,
-        paddingBlockEnd: `calc(${vars.spacing['2xs']} - ${borderWidth})`,
+        paddingBlockEnd: vars.spacing['2xs'],
         border: 0,
         borderBlockEnd: border,
         borderRadius: vars.radius.none,
