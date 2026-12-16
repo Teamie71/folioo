@@ -14,6 +14,7 @@
   "IconButton": ["Button/IconButton.tsx"],
   "Icons": ["Icons/index.ts"],
   "InlineNotice": ["Alert/InlineNotice.tsx"],
+  "LinkCard": ["Card/LinkCard.tsx"],
   "Modal": ["Modal/Modal.tsx"],
   "ProgressBar": ["Alert/ProgressBar.tsx"],
   "RadioGroup": ["Select/RadioGroup.tsx"],

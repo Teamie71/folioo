@@ -20,6 +20,7 @@ import {
 import { CheckboxExamples, CheckboxStateTable } from './CheckboxExamples';
 import { SelectDropdownExamples } from './SelectDropdownExamples';
 import { RadioGroupExamples } from './RadioGroupExamples';
+import { LinkCardExamples } from './LinkCardExamples';
 import { CardExamples } from './CardExamples';
 import { ToggleExamples } from './ToggleExamples';
 import { TabsExamples } from './TabsExamples';
@@ -779,7 +780,13 @@ const nav = [
       { id: 'social-login-button', label: 'SocialLoginButton' },
     ],
   },
-  { category: 'Card', items: [{ id: 'card', label: 'Card' }] },
+  {
+    category: 'Card',
+    items: [
+      { id: 'card', label: 'Card' },
+      { id: 'link-card', label: 'LinkCard' },
+    ],
+  },
   { category: 'Content', items: [] },
   { category: 'Files', items: [] },
   { category: 'Modal', items: modalShowcaseItems },
@@ -1371,6 +1378,30 @@ export function BudShowcase() {
           </div>
           <Section id='card-examples' title='사용 조합'>
             <CardExamples />
+          </Section>
+        </article>
+        <article
+          id='link-card'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-1'>
+            <h2 className={text.header.h3}>LinkCard</h2>
+            <a
+              href='https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14954-601'
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma LinkCard
+            </a>
+            <code>pnpm bud add LinkCard</code>
+          </div>
+          <Section
+            id='link-card-examples'
+            title='사용 조합'
+            description='Default에 마우스를 올려 그림자를 확인하세요. Tab으로 카드를 선택하고 Enter를 누르면 예시 상세가 열립니다.'
+          >
+            <LinkCardExamples />
           </Section>
         </article>
         {modalShowcaseItems.map(({ id, label, figmaNode, Examples }) => (
