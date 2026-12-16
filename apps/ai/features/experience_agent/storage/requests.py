@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.16
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.15 | 최진혁 | 요청 저장소 이관·실행권 보호 반영 [FO-246] |
+| 2026.12.16 | 최진혁 | 대화와의 원자적 저장·활동 버전 기록 지원 [FO-247] |
 
 ## 역할
 
@@ -45,7 +46,8 @@ logger = logging.getLogger(__name__)
 REQUEST_COLUMNS = """
     user_id, session_id, request_id, request_hash, status, failed_node,
     retryable, retry_expires_at, lease_expires_at, owner_token, cancel_requested,
-    base_map_version, committed_version, input_meta, result, suggestion, error,
+    base_map_version, committed_version, base_activity_version, committed_activity_version,
+    input_meta, result, suggestion, error,
     fallback_message, created_at, updated_at
 """
 
@@ -80,7 +82,9 @@ class ClaimResult:
 class RequestRepository:
     """요청 조회·중복 방지·유효한 실행권과 결과를 관리한다."""
 
-    def __init__(self, pool: asyncpg.Pool, *, lease_seconds: int | None = None) -> None:
+    def __init__(
+        self, pool: asyncpg.Pool | asyncpg.Connection, *, lease_seconds: int | None = None
+    ) -> None:
         self._pool = pool
         self._lease_seconds = (
             lease_seconds if lease_seconds is not None else get_settings().request_lease_seconds
@@ -102,33 +106,38 @@ class RequestRepository:
         existing = await self.get_request(user_id, request_id)
         if existing is not None:
             return self._existing_claim(existing, session_id, request_hash)
-        try:
-            record = await self._pool.fetchrow(
-                f"""
-                INSERT INTO ai_experience_request
-                    (user_id, session_id, request_id, request_hash, status,
-                     input_meta, lease_expires_at, owner_token)
-                SELECT user_id, session_id, $3, $4, 'running',
-                       $5::jsonb, now() + make_interval(secs => $6), $7
-                  FROM ai_experience_session
-                 WHERE user_id = $1 AND session_id = $2
-                RETURNING {REQUEST_COLUMNS}
-                """,
-                int(user_id),
-                uuid.UUID(session_id),
-                uuid.UUID(request_id),
-                request_hash,
-                json.dumps(input_meta or {}, ensure_ascii=False),
-                self._lease_seconds,
-                uuid.uuid4(),
-            )
-        except asyncpg.UniqueViolationError:
+        record = await self._pool.fetchrow(
+            f"""
+            INSERT INTO ai_experience_request
+                (user_id, session_id, request_id, request_hash, status,
+                 input_meta, lease_expires_at, owner_token)
+            SELECT user_id, session_id, $3, $4, 'running',
+                   $5::jsonb, clock_timestamp() + make_interval(secs => $6), $7
+              FROM ai_experience_session
+             WHERE user_id = $1 AND session_id = $2
+            ON CONFLICT DO NOTHING
+            RETURNING {REQUEST_COLUMNS}
+            """,
+            int(user_id),
+            uuid.UUID(session_id),
+            uuid.UUID(request_id),
+            request_hash,
+            json.dumps(input_meta or {}, ensure_ascii=False),
+            self._lease_seconds,
+            uuid.uuid4(),
+        )
+        if record is None:
             existing = await self.get_request(user_id, request_id)
             if existing is not None:
                 return self._existing_claim(existing, session_id, request_hash)
+            owned_session = await self._pool.fetchval(
+                "SELECT 1 FROM ai_experience_session WHERE user_id=$1 AND session_id=$2",
+                int(user_id),
+                uuid.UUID(session_id),
+            )
+            if owned_session is None:
+                raise SessionNotFoundError()
             return ClaimResult(ClaimOutcome.SESSION_BUSY)
-        if record is None:
-            raise SessionNotFoundError()
         return ClaimResult(ClaimOutcome.CLAIMED, RequestRow.from_record(record))
 
     @staticmethod
@@ -189,11 +198,11 @@ class RequestRepository:
         record = await self._pool.fetchrow(
             """
             UPDATE ai_experience_request
-               SET lease_expires_at = now() + make_interval(secs => $3),
+               SET lease_expires_at = clock_timestamp() + make_interval(secs => $3),
                    updated_at = now()
              WHERE user_id = $1 AND request_id = $2 AND status = 'running'
                AND owner_token = $4::uuid
-               AND lease_expires_at > now()
+               AND lease_expires_at > clock_timestamp()
          RETURNING cancel_requested
             """,
             int(user_id),
@@ -204,6 +213,34 @@ class RequestRepository:
         if record is None:
             return False, False
         return True, bool(record["cancel_requested"])
+
+    async def set_base_versions(
+        self,
+        user_id: str,
+        request_id: str,
+        *,
+        owner_token: str,
+        map_version: int,
+        activity_version: int,
+    ) -> bool:
+        """현재 실행자가 읽은 두 기준 버전을 저장하며 직접 버전을 증가시키지 않는다."""
+        if map_version < 0 or activity_version < 1:
+            raise ValueError("전체 맵 버전은 0 이상, 활동 버전은 1 이상이어야 합니다.")
+        result = await self._pool.execute(
+            """
+            UPDATE ai_experience_request
+               SET base_map_version=$3, base_activity_version=$4, updated_at=now()
+             WHERE user_id=$1 AND request_id=$2 AND status='running'
+               AND owner_token=$5 AND lease_expires_at > clock_timestamp()
+               AND NOT cancel_requested
+            """,
+            int(user_id),
+            uuid.UUID(request_id),
+            map_version,
+            activity_version,
+            _require_token(owner_token),
+        )
+        return result.endswith(" 1")
 
     async def request_cancellation(self, user_id: str, request_id: str) -> bool:
         """진행 중인 요청에 중지를 요청한다 (프론트 요청, 2026-09-20).
@@ -237,6 +274,7 @@ class RequestRepository:
         result: dict[str, Any] | None = None,
         suggestion: dict[str, Any] | None = None,
         committed_version: int | None = None,
+        committed_activity_version: int | None = None,
         fallback_message: str | None = None,
         owner_token: str,
     ) -> RequestRow | None:
@@ -260,6 +298,7 @@ class RequestRepository:
                    result = COALESCE($3::jsonb, result),
                    suggestion = COALESCE($4::jsonb, suggestion),
                    committed_version = COALESCE($5, committed_version),
+                   committed_activity_version = COALESCE($8, committed_activity_version),
                    fallback_message = COALESCE($7, fallback_message),
                    retryable = false,
                    lease_expires_at = NULL,
@@ -268,7 +307,7 @@ class RequestRepository:
              WHERE user_id = $1 AND request_id = $2
                AND status = 'running'
                AND owner_token = $6::uuid
-               AND lease_expires_at > now()
+               AND lease_expires_at > clock_timestamp()
                AND NOT cancel_requested
          RETURNING {REQUEST_COLUMNS}
             """,
@@ -279,6 +318,7 @@ class RequestRepository:
             committed_version,
             _require_token(owner_token),
             fallback_message,
+            committed_activity_version,
         )
         if record is None:
             logger.warning("완료 처리를 건너뜁니다 — 실행권이 없습니다 (request_id=%s)", request_id)
@@ -320,7 +360,7 @@ class RequestRepository:
              WHERE user_id = $1 AND request_id = $2
                AND status = 'running'
                AND owner_token = $6::uuid
-               AND lease_expires_at > now()
+               AND lease_expires_at > clock_timestamp()
          RETURNING {REQUEST_COLUMNS}
             """,
             int(user_id),

@@ -1,4 +1,12 @@
 -- 경험정리 로컬 개발용 스키마
+-- 작성자: 미확인
+-- 최초 작성일: 미확인
+-- 최근 수정일: 2026.12.17
+-- 수정 이력:
+-- | 날짜 | 수정자 | 수정 내용 |
+-- | --- | --- | --- |
+-- | 2026.12.16 | 최진혁 | 활동 버전·선저장 상태·요청별 메시지 유일성 반영 [FO-247] |
+-- | 2026.12.17 | 최진혁 | 요청별 단일 메시지·컬럼과 제약의 중복 선언 정리 [FO-247] |
 --
 -- 출처: docs/architecture/experience-map-api-spec.md 3-1 ~ 3-4
 --
@@ -109,6 +117,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_experience_request_running
 -- 이 파일에 나중에 추가됐으므로 별도로 보강한다.
 ALTER TABLE ai_experience_request ADD COLUMN IF NOT EXISTS fallback_message text;
 ALTER TABLE ai_experience_request ADD COLUMN IF NOT EXISTS cancel_requested boolean NOT NULL DEFAULT false;
+-- Supabase에 이미 있는 두 컬럼을 빈 로컬·테스트 DB에도 준비한다.
+ALTER TABLE ai_experience_request ADD COLUMN IF NOT EXISTS base_activity_version bigint;
+ALTER TABLE ai_experience_request ADD COLUMN IF NOT EXISTS committed_activity_version bigint;
 
 -- ===== 3-4. ai_commit_log =====
 -- 되돌리기용 역연산 기록. **메인 서버 단독 소유**이며 AI 서버 계정은 권한이 없다.
@@ -126,8 +137,8 @@ CREATE TABLE IF NOT EXISTS ai_commit_log (
 -- ===== 3-5. ai_experience_message =====
 -- 대화 히스토리. 다른 테이블과 달리 메인 서버 migration 과 대조할 필요가
 -- 없다 — AI 가 처음부터 끝까지 소유하는 테이블이다(2026-09-03 결정, 대화
--- 원문을 실제로 다루는 유일한 쪽이 AI 라서). `id` 는 세션 안에서의 커서
--- 페이징 전용이며, 이 파일의 다른 테이블과 달리 자연키가 없다.
+-- 원문을 실제로 다루는 유일한 쪽이 AI 라서). `id`는 PK·커서이고,
+-- 사용자·요청 ID 조합은 아래 유일 인덱스로 한 행만 허용한다.
 CREATE TABLE IF NOT EXISTS ai_experience_message (
   id            bigserial PRIMARY KEY,
   user_id       bigint NOT NULL,
@@ -135,11 +146,9 @@ CREATE TABLE IF NOT EXISTS ai_experience_message (
   request_id    uuid NOT NULL,
   user_message  text,
   ai_responses  jsonb NOT NULL DEFAULT '[]'::jsonb,
-  -- 프론트 요청(2026-09-20 공지 5항)으로 추가됐다. 첨부파일은 {filename,
-  -- content_type} 목록 — 파일 본문은 TTL 뒤 지워지므로 메타데이터만 남긴다.
+  -- 첨부 ID·파일명·형식만 남기며 원본은 메인 서버·GCS에서 별도로 관리한다.
   attachments   jsonb NOT NULL DEFAULT '[]'::jsonb,
-  -- 'completed' 또는 'failed'. 지금까지는 성공한 턴만 히스토리에 남아
-  -- 실패한 턴은 조회에서 통째로 사라졌다.
+  -- 선저장 중 running, 종료 후 completed 또는 failed. 허용값 제약은 아래에서 정의한다.
   status        varchar(16) NOT NULL DEFAULT 'completed',
   -- 커밋 당시(그 뒤 실제로 되돌렸는지가 아니라) 되돌리기가 가능했는지.
   -- 실제 되돌림 여부는 메인 서버(POST /revert)만 알고 있어 AI 서버에
@@ -147,14 +156,19 @@ CREATE TABLE IF NOT EXISTS ai_experience_message (
   can_revert    boolean,
   created_at    timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY (user_id, session_id)
-    REFERENCES ai_experience_session(user_id, session_id),
-  CHECK (status IN ('completed', 'failed'))
+    REFERENCES ai_experience_session(user_id, session_id)
 );
 
 -- CREATE TABLE IF NOT EXISTS는 이미 있는 테이블에 새 컬럼을 반영하지 않는다.
 ALTER TABLE ai_experience_message ADD COLUMN IF NOT EXISTS attachments jsonb NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE ai_experience_message ADD COLUMN IF NOT EXISTS status varchar(16) NOT NULL DEFAULT 'completed';
 ALTER TABLE ai_experience_message ADD COLUMN IF NOT EXISTS can_revert boolean;
+-- 원문 선저장 상태와 사용자·요청별 한 행을 강제한다.
+ALTER TABLE ai_experience_message DROP CONSTRAINT IF EXISTS ai_experience_message_status_check;
+ALTER TABLE ai_experience_message ADD CONSTRAINT ai_experience_message_status_check
+  CHECK (status IN ('running', 'completed', 'failed'));
+CREATE UNIQUE INDEX IF NOT EXISTS uq_ai_experience_message_request
+  ON ai_experience_message(user_id, request_id);
 
 -- 세션 안에서 id 순으로 훑는 조회(커서 페이징)의 인덱스.
 CREATE INDEX IF NOT EXISTS idx_ai_experience_message_session

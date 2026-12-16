@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.16
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.15 | 최진혁 | 역할별 저장소 연결 이관 [FO-246] |
+| 2026.12.16 | 최진혁 | 요청·대화 트랜잭션 저장소 연결 [FO-247] |
 
 ## 역할
 
@@ -28,15 +29,17 @@ import asyncpg
 from features.experience_agent.storage.messages import MessageRepository
 from features.experience_agent.storage.requests import RequestRepository
 from features.experience_agent.storage.sessions import SessionRepository
+from features.experience_agent.storage.turns import TurnRepository
 
 
 class ExperienceRepository:
-    """같은 공통 DB 풀을 사용하는 세 저장소의 연결점."""
+    """공통 DB 풀을 기록 저장소와 요청·대화 트랜잭션에 주입한다."""
 
     def __init__(self, pool: asyncpg.Pool, *, lease_seconds: int | None = None) -> None:
         self.sessions = SessionRepository(pool)
         self.messages = MessageRepository(pool)
         self.requests = RequestRepository(pool, lease_seconds=lease_seconds)
+        self.turns = TurnRepository(pool, lease_seconds=lease_seconds)
 
 
 _repository: ExperienceRepository | None = None

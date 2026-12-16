@@ -1,10 +1,20 @@
-"""경험정리 API 스키마 테스트"""
+"""프로그램 설명: 경험정리 API 입력·출력 스키마 검증
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.16
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.16 | 최진혁 | 원문 길이 무제한과 선저장 상태 검증 [FO-247] |
+"""
 
 import pytest
 from pydantic import ValidationError
 
 from app.schemas.experience_map import (
-    MAX_USER_MESSAGE_LENGTH,
     ChatStreamRequest,
     CommitResultEvent,
     CreateSessionRequest,
@@ -51,18 +61,14 @@ def test_chat_request_allows_null_experience_id():
     assert request.view is None
 
 
-def test_chat_request_allows_message_up_to_500_chars():
-    """프론트 요청(2026-09-20)으로 추가된 상한 — 정확히 500자는 통과한다."""
-    message = "가" * MAX_USER_MESSAGE_LENGTH
+@pytest.mark.parametrize("length", [500, 501, 40_000])
+def test_chat_request_preserves_long_original_message(length: int) -> None:
+    """채팅 원문은 블록의 500자 제한과 별개로 자르거나 거절하지 않는다."""
+    message = "가" * length
 
     request = ChatStreamRequest(user_message=message)
 
     assert request.user_message == message
-
-
-def test_chat_request_rejects_message_over_500_chars():
-    with pytest.raises(ValidationError, match="500자"):
-        ChatStreamRequest(user_message="가" * (MAX_USER_MESSAGE_LENGTH + 1))
 
 
 # ===== 조건부 필수: 메시지와 파일 =====

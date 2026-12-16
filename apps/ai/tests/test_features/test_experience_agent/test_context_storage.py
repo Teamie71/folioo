@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.16
-최근 수정일: 2026.12.16
+최근 수정일: 2026.12.17
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.16 | 최진혁 | 직전 대화 조회의 소유권·현재 요청·시간 경계 검증 [FO-247] |
+| 2026.12.17 | 최진혁 | 요청별 단일 메시지 제약에 맞춰 현재 턴 준비 [FO-247] |
 """
 
 from collections.abc import Awaitable, Callable
@@ -30,10 +31,10 @@ SeedMessage = Callable[..., Awaitable[int]]
 
 
 @pytest.mark.asyncio
-async def test_recent_turn_excludes_current_duplicates_and_later_messages(
+async def test_recent_turn_excludes_current_and_later_messages(
     repo: ExperienceRepository, user_id: str, seed_experience_message: SeedMessage
 ) -> None:
-    """현재 요청 중복 행과 이후 대화를 제외하고 직전 종료 턴만 가져온다."""
+    """실행 중인 현재 요청과 이후 대화를 제외하고 직전 종료 턴만 가져온다."""
     session = await repo.sessions.get_or_create_session(user_id, "200")
     current_request_id = str(uuid4())
     await seed_experience_message(
@@ -50,19 +51,13 @@ async def test_recent_turn_excludes_current_duplicates_and_later_messages(
         user_message="처리 시간 30% 단축",
         ai_responses=["성과 확인", "보완 질문"],
     )
-    await seed_experience_message(
-        user_id,
-        session.session_id,
-        current_request_id,
-        user_message="현재 요청 중복 행",
-        ai_responses=[],
-    )
     current_id = await seed_experience_message(
         user_id,
         session.session_id,
         current_request_id,
         user_message="그 성과를 추가",
         ai_responses=[],
+        status="running",
     )
     await seed_experience_message(
         user_id,
