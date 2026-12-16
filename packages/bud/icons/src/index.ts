@@ -15,6 +15,7 @@ export { ErrorIcon } from './icons/ErrorIcon';
 export { ExperienceIcon } from './icons/ExperienceIcon';
 export { ExperienceListIcon } from './icons/ExperienceListIcon';
 export { FeedbackIcon } from './icons/FeedbackIcon';
+export { InstagramIcon } from './icons/InstagramIcon';
 export { JobSearchIcon } from './icons/JobSearchIcon';
 export { KakaoIcon } from './icons/KakaoIcon';
 export { KebabMenuIcon } from './icons/KebabMenuIcon';
