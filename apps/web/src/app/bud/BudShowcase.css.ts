@@ -16,8 +16,6 @@ export const shell = style({
       paddingInline: spacing['2xl'],
     },
     [DESKTOP_BREAKPOINT]: {
-      blockSize: '100dvh',
-      overflow: 'hidden',
       gap: 0,
     },
   },
@@ -31,7 +29,6 @@ export const sidebar = style({
       flexDirection: 'column',
       flexShrink: 0,
       inlineSize: '13.5rem',
-      blockSize: '100%',
       overflowY: 'auto',
       overflowX: 'hidden',
       overscrollBehavior: 'contain',
@@ -164,10 +161,6 @@ export const main = style({
   paddingBlock: '3rem',
   '@media': {
     [DESKTOP_BREAKPOINT]: {
-      blockSize: '100%',
-      overflowY: 'auto',
-      overflowX: 'hidden',
-      overscrollBehavior: 'contain',
       paddingInlineStart: '3rem',
       paddingInlineEnd: spacing.xs,
     },

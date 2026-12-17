@@ -48,6 +48,8 @@ import { NavbarExamples } from './NavbarExamples';
 import { SidebarExamples } from './SidebarExamples';
 import { MobileNavbarExamples } from './MobileNavbarExamples';
 import { FooterExamples } from './FooterExamples';
+import { RichTextExamples } from './RichTextExamples';
+import { VideoExamples } from './VideoExamples';
 import * as showcaseStyles from './BudShowcase.css';
 
 const FIGMA_NAVIGATION_ITEM =
@@ -105,6 +107,10 @@ const FIGMA_ACCORDION =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14872-588';
 const FIGMA_ACTION_MENU =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14872-768';
+const FIGMA_VIDEO =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14974-475';
+const FIGMA_RICH_TEXT =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14974-936';
 
 const sizes: ActionButtonSize[] = ['s', 'm', 'l', 'xl', 'modal'];
 const variants: ActionButtonVariant[] = [
@@ -803,7 +809,13 @@ const nav = [
     ],
   },
   { category: 'Card', items: [] },
-  { category: 'Content', items: [] },
+  {
+    category: 'Content',
+    items: [
+      { id: 'video', label: 'Video' },
+      { id: 'rich-text', label: 'RichText' },
+    ],
+  },
   { category: 'Files', items: [] },
   { category: 'Modal', items: modalShowcaseItems },
   {
@@ -832,19 +844,89 @@ const nav = [
 ];
 
 const navItemIds = nav.flatMap(({ items }) => items.map((item) => item.id));
+const BUD_SCROLL_STORAGE_KEY = 'bud-showcase-scroll-v1';
+
+interface SavedShowcaseScroll {
+  windowScrollY: number;
+  sidebarScrollTop: number;
+  activeId: string;
+}
+
+function readSavedShowcaseScroll(): SavedShowcaseScroll | null {
+  try {
+    const raw = window.sessionStorage.getItem(BUD_SCROLL_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedShowcaseScroll>;
+    if (
+      typeof parsed.windowScrollY !== 'number' ||
+      typeof parsed.sidebarScrollTop !== 'number' ||
+      typeof parsed.activeId !== 'string'
+    ) {
+      return null;
+    }
+    return parsed as SavedShowcaseScroll;
+  } catch {
+    return null;
+  }
+}
+
+function writeSavedShowcaseScroll(state: SavedShowcaseScroll) {
+  try {
+    window.sessionStorage.setItem(
+      BUD_SCROLL_STORAGE_KEY,
+      JSON.stringify(state),
+    );
+  } catch {
+    // sessionStorage가 막힌 환경에서는 조용히 건너뛴다.
+  }
+}
+
+function isReloadNavigation(): boolean {
+  const entry = performance.getEntriesByType('navigation')[0] as
+    PerformanceNavigationTiming | undefined;
+  return entry?.type === 'reload';
+}
+
+function resolveCurrentSectionId(): string {
+  const atBottom =
+    window.scrollY + window.innerHeight >=
+    document.documentElement.scrollHeight - 16;
+
+  if (atBottom) {
+    const lastId = navItemIds[navItemIds.length - 1];
+    if (lastId) return lastId;
+  }
+
+  const readingLine = 120;
+  let current = navItemIds[0] ?? 'spinner';
+
+  for (const id of navItemIds) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    if (el.getBoundingClientRect().top <= readingLine) {
+      current = id;
+    } else {
+      break;
+    }
+  }
+  return current;
+}
 
 export function BudShowcase() {
-  const [activeId, setActiveId] = useState<string>(navItemIds[0] ?? 'spinner');
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const activeIdRef = useRef<string>(navItemIds[0] ?? 'spinner');
   const sidebarRef = useRef<HTMLElement>(null);
   const navListRef = useRef<HTMLDivElement>(null);
-  const mainRef = useRef<HTMLElement>(null);
   const indicatorRef = useRef<HTMLSpanElement>(null);
   const linkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
   const hasPositionedIndicatorRef = useRef(false);
+  const hasRestoredScrollRef = useRef(false);
+  const skipInitialSidebarRevealRef = useRef(false);
   const programmaticScrollRef = useRef(false);
   const scrollIdleTimerRef = useRef<number | null>(null);
 
-  const syncIndicator = useCallback((id: string, instant = false) => {
+  const syncIndicator = useCallback((id: string | null, instant = false) => {
+    if (!id) return;
     const indicator = indicatorRef.current;
     const navList = navListRef.current;
     const link = linkRefs.current[id];
@@ -872,10 +954,18 @@ export function BudShowcase() {
   }, []);
 
   useLayoutEffect(() => {
+    if (activeId) {
+      activeIdRef.current = activeId;
+    }
     syncIndicator(activeId);
   }, [activeId, syncIndicator]);
 
   useEffect(() => {
+    if (!activeId) return;
+    if (skipInitialSidebarRevealRef.current) {
+      skipInitialSidebarRevealRef.current = false;
+      return;
+    }
     const sidebar = sidebarRef.current;
     const link = linkRefs.current[activeId];
     if (!sidebar || !link) return;
@@ -902,41 +992,60 @@ export function BudShowcase() {
     }
   }, [activeId]);
 
-  useEffect(() => {
-    const main = mainRef.current;
-    if (!main) return;
+  useLayoutEffect(() => {
+    const persistScrollState = (overrideActiveId?: string) => {
+      if (!hasRestoredScrollRef.current) return;
+      writeSavedShowcaseScroll({
+        windowScrollY: window.scrollY,
+        sidebarScrollTop: sidebarRef.current?.scrollTop ?? 0,
+        activeId:
+          overrideActiveId ??
+          (programmaticScrollRef.current
+            ? activeIdRef.current
+            : resolveCurrentSectionId()),
+      });
+    };
 
-    const resolveActiveId = () => {
-      const isMainScrollable =
-        main.scrollHeight > main.clientHeight + 2 &&
-        window.getComputedStyle(main).overflowY !== 'visible';
+    const resolveInitialActiveId = (): string => {
+      const hash = window.location.hash.replace(/^#/, '');
+      const validHash = hash && navItemIds.includes(hash) ? hash : '';
+      const saved = readSavedShowcaseScroll();
 
-      const containerTop = isMainScrollable
-        ? main.getBoundingClientRect().top
-        : 0;
-      const atBottom = isMainScrollable
-        ? main.scrollTop + main.clientHeight >= main.scrollHeight - 16
-        : window.scrollY + window.innerHeight >=
-          document.documentElement.scrollHeight - 16;
-
-      if (atBottom) {
-        const lastId = navItemIds[navItemIds.length - 1];
-        if (lastId) return lastId;
-      }
-
-      const readingLine = containerTop + 120;
-      let current = navItemIds[0] ?? 'spinner';
-
-      for (const id of navItemIds) {
-        const el = document.getElementById(id);
-        if (!el) continue;
-        if (el.getBoundingClientRect().top <= readingLine) {
-          current = id;
-        } else {
-          break;
+      if (isReloadNavigation()) {
+        if (sidebarRef.current && saved) {
+          sidebarRef.current.scrollTop = saved.sidebarScrollTop;
+          skipInitialSidebarRevealRef.current = true;
         }
+        // 브라우저는 새로고침 시 window.scrollY를 페인트 전에 네이티브 복원한다.
+        // 복원되지 못한 예외 케이스에만 저장된 위치로 보정한다.
+        if (window.scrollY === 0 && saved && saved.windowScrollY > 0) {
+          window.scrollTo(0, saved.windowScrollY);
+        } else if (
+          window.scrollY === 0 &&
+          !saved &&
+          validHash &&
+          validHash !== navItemIds[0]
+        ) {
+          document.getElementById(validHash)?.scrollIntoView({
+            behavior: 'auto',
+            block: 'start',
+          });
+          return validHash;
+        }
+        return resolveCurrentSectionId();
       }
-      return current;
+
+      if (validHash) {
+        if (window.scrollY === 0 && validHash !== navItemIds[0]) {
+          document.getElementById(validHash)?.scrollIntoView({
+            behavior: 'auto',
+            block: 'start',
+          });
+        }
+        return validHash;
+      }
+
+      return resolveCurrentSectionId();
     };
 
     let rafId = 0;
@@ -946,6 +1055,7 @@ export function BudShowcase() {
         window.clearTimeout(scrollIdleTimerRef.current);
         scrollIdleTimerRef.current = null;
       }
+      persistScrollState();
     };
 
     const scheduleProgrammaticRelease = () => {
@@ -963,51 +1073,93 @@ export function BudShowcase() {
       if (rafId) return;
       rafId = window.requestAnimationFrame(() => {
         rafId = 0;
-        const next = resolveActiveId();
+        const next = resolveCurrentSectionId();
         setActiveId((prev) => (prev === next ? prev : next));
+        persistScrollState(next);
       });
     };
 
+    const onSidebarScroll = () => {
+      persistScrollState();
+    };
+
     const onResize = () => {
-      syncIndicator(resolveActiveId(), true);
+      syncIndicator(resolveCurrentSectionId(), true);
       onScroll();
     };
 
-    const syncFromHash = () => {
+    const onHashChange = () => {
       const hash = window.location.hash.replace(/^#/, '');
       if (hash && navItemIds.includes(hash)) {
+        programmaticScrollRef.current = true;
+        document.getElementById(hash)?.scrollIntoView({
+          behavior: 'auto',
+          block: 'start',
+        });
         setActiveId(hash);
+        scheduleProgrammaticRelease();
+        persistScrollState(hash);
       } else {
-        setActiveId(resolveActiveId());
+        const next = resolveCurrentSectionId();
+        setActiveId(next);
+        persistScrollState(next);
       }
     };
 
-    const initRaf = window.requestAnimationFrame(syncFromHash);
-    main.addEventListener('scroll', onScroll, { passive: true });
-    main.addEventListener('scrollend', stopProgrammaticLock, { passive: true });
-    main.addEventListener('wheel', stopProgrammaticLock, { passive: true });
-    main.addEventListener('touchstart', stopProgrammaticLock, {
-      passive: true,
+    const onBeforeUnload = () => {
+      persistScrollState();
+    };
+
+    const initialActiveId = resolveInitialActiveId();
+    hasRestoredScrollRef.current = true;
+    activeIdRef.current = initialActiveId;
+    syncIndicator(initialActiveId, true);
+    persistScrollState(initialActiveId);
+
+    const initRaf = window.requestAnimationFrame(() => {
+      const settled = resolveCurrentSectionId();
+      const hash = window.location.hash.replace(/^#/, '');
+      const targetId =
+        !isReloadNavigation() && hash && navItemIds.includes(hash)
+          ? hash
+          : settled;
+      setActiveId(targetId);
+      syncIndicator(targetId, true);
+      persistScrollState(targetId);
     });
+
+    const sidebar = sidebarRef.current;
+    sidebar?.addEventListener('scroll', onSidebarScroll, { passive: true });
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('scrollend', stopProgrammaticLock, {
       passive: true,
     });
+    window.addEventListener('wheel', stopProgrammaticLock, { passive: true });
+    window.addEventListener('touchstart', stopProgrammaticLock, {
+      passive: true,
+    });
     window.addEventListener('resize', onResize, { passive: true });
-    window.addEventListener('hashchange', syncFromHash);
+    window.addEventListener('hashchange', onHashChange);
+    window.addEventListener('pagehide', onBeforeUnload);
+    window.addEventListener('beforeunload', onBeforeUnload);
 
     return () => {
       window.cancelAnimationFrame(initRaf);
       if (rafId) window.cancelAnimationFrame(rafId);
-      stopProgrammaticLock();
-      main.removeEventListener('scroll', onScroll);
-      main.removeEventListener('scrollend', stopProgrammaticLock);
-      main.removeEventListener('wheel', stopProgrammaticLock);
-      main.removeEventListener('touchstart', stopProgrammaticLock);
+      if (scrollIdleTimerRef.current !== null) {
+        window.clearTimeout(scrollIdleTimerRef.current);
+        scrollIdleTimerRef.current = null;
+      }
+      programmaticScrollRef.current = false;
+      sidebar?.removeEventListener('scroll', onSidebarScroll);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('scrollend', stopProgrammaticLock);
+      window.removeEventListener('wheel', stopProgrammaticLock);
+      window.removeEventListener('touchstart', stopProgrammaticLock);
       window.removeEventListener('resize', onResize);
-      window.removeEventListener('hashchange', syncFromHash);
+      window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener('pagehide', onBeforeUnload);
+      window.removeEventListener('beforeunload', onBeforeUnload);
     };
   }, [syncIndicator]);
 
@@ -1018,6 +1170,7 @@ export function BudShowcase() {
 
       event.preventDefault();
       setActiveId(id);
+      activeIdRef.current = id;
       programmaticScrollRef.current = true;
       if (scrollIdleTimerRef.current !== null) {
         window.clearTimeout(scrollIdleTimerRef.current);
@@ -1038,11 +1191,12 @@ export function BudShowcase() {
     };
 
   return (
-    <div className={showcaseStyles.shell}>
+    <div className={`${showcaseStyles.shell} items-start`}>
       <nav
         ref={sidebarRef}
+        data-bud-sidebar=''
         aria-label='BUD 컴포넌트 목차'
-        className={showcaseStyles.sidebar}
+        className={`${showcaseStyles.sidebar} lg:sticky lg:top-0 lg:h-dvh`}
       >
         <span className={showcaseStyles.sidebarTitle}>BUD</span>
         <div ref={navListRef} className={showcaseStyles.navList}>
@@ -1077,7 +1231,7 @@ export function BudShowcase() {
         </div>
       </nav>
 
-      <main ref={mainRef} className={showcaseStyles.main}>
+      <main className={showcaseStyles.main}>
         <header className='flex flex-col gap-[0.5rem]'>
           <h1 className={text.header.h2}>BUD 컴포넌트 확인</h1>
           <p className={`${text.body.body2.regular} ${color.text.secondary}`}>
@@ -1595,6 +1749,54 @@ export function BudShowcase() {
           </Section>
           <Section id='social-login-button-examples' title='사용 조합'>
             <SocialLoginButtonExamples />
+          </Section>
+        </article>
+
+        <article
+          id='video'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <h2 className={text.header.h3}>Video</h2>
+            <a
+              href={FIGMA_VIDEO}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Video
+            </a>
+          </div>
+          <Section
+            id='video-examples'
+            title='사용 조합'
+            description='Figma Video · Content 지원 조합(랜딩 경험 정리 시연, 랜딩 첨삭 How It Works, 직무 추천 진입, 직무 추천 결과 시연, No source · Fallback, 모션 줄이기 · 재생 조작)을 실제 시연 영상으로 확인한다.'
+          >
+            <VideoExamples />
+          </Section>
+        </article>
+
+        <article
+          id='rich-text'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <h2 className={text.header.h3}>RichText</h2>
+            <a
+              href={FIGMA_RICH_TEXT}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma RichText
+            </a>
+          </div>
+          <Section
+            id='rich-text-examples'
+            title='사용 조합'
+            description='첨삭 결과 읽기용 Markdown(총평, 지원 정보 JD·기업 분석·강조 포인트, 활동 상세 원문 AST 인라인 강조, 원문·의견 없음 빈 상태, GFM·임의 HTML 차단·가로 스크롤 검증)을 확인한다. 첨삭은 PC 전용이다.'
+          >
+            <RichTextExamples />
           </Section>
         </article>
 
