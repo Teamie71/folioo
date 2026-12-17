@@ -9,7 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | PDF·이미지 페이지별 py-zerox 추출 [FO-248] |
-| 2026.12.18 | 최진혁 | 이미지 페이지 이중 호출 제거와 단일 호출 검증 [FO-248] |
+| 2026.12.18 | 최진혁 | 이미지 페이지 이중 호출 제거와 단일 호출 검증, 변환본 페이지 위치 [FO-248] |
 """
 
 import asyncio
@@ -148,7 +148,7 @@ async def _run_with_retry(path: Path, run: PageRunner, *, max_attempts: int = 2)
 
 
 def _unit(
-    number: int, location: Literal["original_page", "segment"], result: dict
+    number: int, location: Literal["original_page", "converted_page", "segment"], result: dict
 ) -> ExtractionUnit:
     """응답 누락·빈 문자열·잘못된 형식은 빈 페이지가 아닌 실패로 판정한다."""
     status, text = result.get("status"), result.get("text")
@@ -265,11 +265,14 @@ async def extract_visual_units(
     content_type: str,
     runner: PageRunner | None = None,
     existing_units: dict[int, ExtractionUnit] | None = None,
+    converted: bool = False,
 ) -> AsyncIterator[ExtractionUnit]:
-    """원본 PDF는 페이지별, PNG·JPEG는 한 구간으로 반환한다."""
+    """원본 PDF는 페이지별, PNG·JPEG는 한 구간, 변환한 PDF는 변환본 페이지로 반환한다."""
     mime = content_type.split(";", 1)[0].strip().lower()
     if mime not in ("application/pdf", *_IMAGE_FORMATS):
         raise VisualExtractionError("unsupported_content_type")
+    if converted and mime != "application/pdf":
+        raise ValueError("변환본 페이지는 PDF에만 사용합니다.")
     run = runner or _run_page
     with tempfile.TemporaryDirectory(prefix="folioo-visual-") as directory:
         root = Path(directory)
@@ -300,7 +303,11 @@ async def extract_visual_units(
             count = len(document)
             if count < 1:
                 raise VisualExtractionError("empty_document")
-            location = "original_page" if mime == "application/pdf" else "segment"
+            location = (
+                "converted_page"
+                if converted
+                else ("original_page" if mime == "application/pdf" else "segment")
+            )
             for index in range(count):
                 if existing_units and index + 1 in existing_units:
                     yield existing_units[index + 1]
