@@ -48,6 +48,7 @@ import { NavbarExamples } from './NavbarExamples';
 import { SidebarExamples } from './SidebarExamples';
 import { MobileNavbarExamples } from './MobileNavbarExamples';
 import { FooterExamples } from './FooterExamples';
+import { VideoExamples } from './VideoExamples';
 import * as showcaseStyles from './BudShowcase.css';
 
 const FIGMA_NAVIGATION_ITEM =
@@ -105,6 +106,8 @@ const FIGMA_ACCORDION =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14872-588';
 const FIGMA_ACTION_MENU =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14872-768';
+const FIGMA_VIDEO =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14974-475';
 
 const sizes: ActionButtonSize[] = ['s', 'm', 'l', 'xl', 'modal'];
 const variants: ActionButtonVariant[] = [
@@ -803,7 +806,10 @@ const nav = [
     ],
   },
   { category: 'Card', items: [] },
-  { category: 'Content', items: [] },
+  {
+    category: 'Content',
+    items: [{ id: 'video', label: 'Video' }],
+  },
   { category: 'Files', items: [] },
   { category: 'Modal', items: modalShowcaseItems },
   {
@@ -1595,6 +1601,30 @@ export function BudShowcase() {
           </Section>
           <Section id='social-login-button-examples' title='사용 조합'>
             <SocialLoginButtonExamples />
+          </Section>
+        </article>
+
+        <article
+          id='video'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <h2 className={text.header.h3}>Video</h2>
+            <a
+              href={FIGMA_VIDEO}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Video
+            </a>
+          </div>
+          <Section
+            id='video-examples'
+            title='사용 조합'
+            description='Figma Video · Content 지원 조합(랜딩 경험 정리 시연, 랜딩 첨삭 How It Works, 직무 추천 진입, 직무 추천 결과 시연, No source · Fallback, 모션 줄이기 · 재생 조작)을 실제 시연 영상으로 확인한다.'
+          >
+            <VideoExamples />
           </Section>
         </article>
 
