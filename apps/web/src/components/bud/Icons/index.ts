@@ -63,6 +63,10 @@ export { NumberBadge3Icon } from '@bud-design/icons';
 export { NumberBadge4Icon } from '@bud-design/icons';
 /** 원형 숫자 5 배지 */
 export { NumberBadge5Icon } from '@bud-design/icons';
+/** 영상 일시정지 아이콘 */
+export { PauseIcon } from '@bud-design/icons';
+/** 영상 재생 아이콘 */
+export { PlayIcon } from '@bud-design/icons';
 /** 항목 추가(+) 아이콘 */
 export { PlusIcon } from '@bud-design/icons';
 /** 상단바 MY 계정 진입 프로필 아이콘 */
