@@ -2,12 +2,12 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { color, radius, text, vars } from '@bud-design/tokens';
+import { InlineNotice } from '@/components/bud/Alert/InlineNotice';
 import { IconButton } from '@/components/bud/Button/IconButton';
 import { TextButton } from '@/components/bud/Button/TextButton';
 import { FileItem } from '@/components/bud/Files/FileItem';
 import {
   FilePicker,
-  validateFileSelection,
   type FilePickerError,
   type FilePickerHandle,
 } from '@/components/bud/Files/FilePicker';
@@ -22,21 +22,11 @@ import {
 import {
   correctionFileErrors,
   correctionFilePolicy,
+  validateCorrectionPdfSelection,
 } from './fileExamplePolicies';
 
 const draftName = '팀 프로젝트 사용자 조사 및 결과 발표 자료.pdf';
 const portfolioName = '프로젝트 경험과 결과를 정리한 2026년 포트폴리오.pdf';
-
-async function isPdf(file: File) {
-  if (!file.name.toLowerCase().endsWith('.pdf')) return false;
-  if (file.type && file.type !== 'application/pdf') return false;
-
-  try {
-    return (await file.slice(0, 5).text()) === '%PDF-';
-  } catch {
-    return false;
-  }
-}
 
 export function CorrectionPdfExample({
   initiallySelected = false,
@@ -66,12 +56,10 @@ export function CorrectionPdfExample({
 
   async function select(files: File[]) {
     const attempt = ++selection.current;
-    const validationError = validateFileSelection(files, correctionFilePolicy);
     const file = files[0];
     if (!file) return;
 
-    const reason =
-      validationError ?? ((await isPdf(file)) ? null : 'invalid_type');
+    const reason = await validateCorrectionPdfSelection(files);
     if (attempt !== selection.current) return;
 
     setError(reason ?? undefined);
@@ -101,14 +89,13 @@ export function CorrectionPdfExample({
             : '첨삭 PDF 업로드 · 선택 및 드롭'}
         </h3>
         {error && (
-          <p
+          <InlineNotice
             id={errorId}
-            role='alert'
-            className={`${text.caption.caption1.regular} ${color.text.error}`}
+            appearance='text'
+            size='s'
             style={{ marginTop: vars.spacing.xs }}
-          >
-            {correctionFileErrors[error]}
-          </p>
+            message={correctionFileErrors[error]}
+          />
         )}
       </div>
       {!initiallySelected && (

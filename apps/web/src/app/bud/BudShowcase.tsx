@@ -1414,7 +1414,7 @@ export function BudShowcase() {
           <Section
             id='inline-notice-examples'
             title='Callout · Text Error · 폼 오류'
-            description='Callout·Info(모바일 PC 전용 안내 · 흰 면/연보라 면), Text·Error(16px PDF 오류 · 14px 폼 오류), 선택 아이콘·TextButton 액션을 지원한다.'
+            description='Callout·Info(모바일 PC 전용 안내 · 흰 면/연보라 면), Text·Error(14px PDF·폼 오류 · 16px 아이콘과 액션 조합), 선택 아이콘·TextButton 액션을 지원한다.'
           >
             <InlineNoticeExamples />
           </Section>

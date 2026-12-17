@@ -1,6 +1,7 @@
-import type {
-  FilePickerError,
-  FilePickerPolicy,
+import {
+  validateFileSelection,
+  type FilePickerError,
+  type FilePickerPolicy,
 } from '@/components/bud/Files/FilePicker';
 
 const bytesPerMiB = 1024 ** 2;
@@ -12,6 +13,23 @@ export const correctionFilePolicy = {
   maxFiles: 1,
   maxSizeBytes: pdfLimit * bytesPerMiB,
 } satisfies FilePickerPolicy;
+
+export async function validateCorrectionPdfSelection(
+  files: readonly File[],
+): Promise<FilePickerError | null> {
+  const error = validateFileSelection(files, correctionFilePolicy);
+  if (error || !files.length) return error;
+
+  const [file] = files;
+  if (!file.name.toLowerCase().endsWith('.pdf')) return 'invalid_type';
+  if (file.type && file.type !== 'application/pdf') return 'invalid_type';
+
+  try {
+    return (await file.slice(0, 5).text()) === '%PDF-' ? null : 'invalid_type';
+  } catch {
+    return 'invalid_type';
+  }
+}
 
 const pdfTypeOrSizeError =
   '최대 ' + pdfLimit + 'MB의 PDF 파일만 업로드 가능해요.';

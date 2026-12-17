@@ -2,12 +2,14 @@
 
 import { useRef, useState } from 'react';
 import { color, radius, text, vars } from '@bud-design/tokens';
+import { InlineNotice } from '@/components/bud/Alert/InlineNotice';
 import { Toast } from '@/components/bud/Alert/Toast';
 import { IconButton } from '@/components/bud/Button/IconButton';
 import { TextButton } from '@/components/bud/Button/TextButton';
 import { FileItem } from '@/components/bud/Files/FileItem';
 import {
   FilePicker,
+  type FilePickerError,
   type FilePickerHandle,
 } from '@/components/bud/Files/FilePicker';
 import { ChatSendArrowIcon } from '@/components/bud/Icons';
@@ -21,16 +23,44 @@ import {
 import {
   agentFileErrors,
   agentFilePolicy,
+  correctionFileErrors,
   correctionFilePolicy,
+  validateCorrectionPdfSelection,
 } from './fileExamplePolicies';
 
 const examplePrompt = '이 자기소개서에서 사용한 소재를 경험으로 정리해줘.';
 
+type PickerAppearance = 'Area' | 'Icon';
+type PickerVariantResult =
+  | { fileName: string }
+  | { appearance: PickerAppearance; error: FilePickerError };
+
 function PickerVariants() {
-  const [fileName, setFileName] = useState('');
-  const props = {
+  const [result, setResult] = useState<PickerVariantResult>();
+  const selection = useRef(0);
+
+  function reject(appearance: PickerAppearance, error: FilePickerError) {
+    selection.current += 1;
+    setResult({ appearance, error });
+  }
+
+  async function selectArea(files: File[]) {
+    const file = files[0];
+    if (!file) return;
+    const attempt = ++selection.current;
+    const error = await validateCorrectionPdfSelection(files);
+    if (attempt !== selection.current) return;
+    if (error) setResult({ appearance: 'Area', error });
+    else setResult({ fileName: file.name });
+  }
+
+  const iconProps = {
     policy: agentFilePolicy,
-    onFilesSelect: ([file]: File[]) => setFileName(file.name),
+    onFilesSelect: ([file]: File[]) => {
+      selection.current += 1;
+      setResult({ fileName: file.name });
+    },
+    onValidationError: (error: FilePickerError) => reject('Icon', error),
   };
 
   return (
@@ -48,7 +78,8 @@ function PickerVariants() {
           <div className='w-full max-w-[29.75rem]'>
             <FilePicker
               policy={correctionFilePolicy}
-              onFilesSelect={props.onFilesSelect}
+              onFilesSelect={selectArea}
+              onValidationError={(error) => reject('Area', error)}
             />
           </div>
         </div>
@@ -56,21 +87,39 @@ function PickerVariants() {
           className={`${fileExampleCell} grid content-start justify-items-start gap-2`}
         >
           <h4 className={text.caption.caption1.semibold}>Icon · Default</h4>
-          <FilePicker appearance='Icon' {...props} />
+          <FilePicker appearance='Icon' {...iconProps} />
         </div>
         <div
           className={`${fileExampleCell} grid content-start justify-items-start gap-2`}
         >
           <h4 className={text.caption.caption1.semibold}>Icon · Hover</h4>
-          <FilePicker appearance='Icon' state='Hover' {...props} />
+          <FilePicker appearance='Icon' state='Hover' {...iconProps} />
         </div>
       </div>
-      {fileName && (
-        <output
-          className={`${text.caption.caption1.regular} ${color.text.secondary} block border-t wrap-anywhere ${color.border.divider} ${fileExampleCell}`}
-        >
-          {fileName}
-        </output>
+      {result && (
+        <div className={`${fileExampleCell} border-t ${color.border.divider}`}>
+          {'fileName' in result && (
+            <output
+              className={`${text.caption.caption1.regular} ${color.text.secondary} wrap-anywhere`}
+            >
+              {result.fileName}
+            </output>
+          )}
+          {'error' in result && result.appearance === 'Area' && (
+            <InlineNotice
+              appearance='text'
+              size='s'
+              message={correctionFileErrors[result.error]}
+            />
+          )}
+          {'error' in result && result.appearance === 'Icon' && (
+            <Toast
+              placement='inline'
+              showIcon
+              message={agentFileErrors[result.error]}
+            />
+          )}
+        </div>
       )}
     </div>
   );
@@ -83,10 +132,57 @@ function formatFileSize(bytes: number) {
   return (bytes / kibibyte ** 2).toFixed(1) + ' MB';
 }
 
+type AttachmentInfo = Pick<File, 'name' | 'size'>;
+
+function AgentAttachment({
+  file,
+  onRemove,
+}: {
+  file: AttachmentInfo;
+  onRemove?: () => void;
+}) {
+  const fileSize = formatFileSize(file.size);
+  if (file.name.toLowerCase().endsWith('.pdf')) {
+    const fileProps = { fileName: file.name, fileSize };
+    return onRemove ? (
+      <FileItem {...fileProps} showRemove onRemove={onRemove} />
+    ) : (
+      <FileItem {...fileProps} />
+    );
+  }
+
+  return (
+    <div className='flex min-w-0 flex-wrap items-center gap-2'>
+      <div className='min-w-0'>
+        <div
+          className={`${text.caption.caption1.regular} ${color.text.default} truncate`}
+          title={file.name}
+        >
+          {file.name}
+        </div>
+        <div className={`${text.caption.caption2} ${color.text.secondary}`}>
+          {fileSize}
+        </div>
+      </div>
+      {onRemove && (
+        <TextButton
+          aria-label={'첨부 파일 제거 (' + file.name + ')'}
+          onClick={onRemove}
+        >
+          첨부 파일 제거
+        </TextButton>
+      )}
+    </div>
+  );
+}
+
 function AgentPickerExample({ mobile = false }: { mobile?: boolean }) {
   const [input, setInput] = useState('');
   const [attachment, setAttachment] = useState<File>();
-  const [sent, setSent] = useState('');
+  const [sent, setSent] = useState<{
+    message: string;
+    file?: AttachmentInfo;
+  }>();
   const [working, setWorking] = useState(false);
   const [limitReached, setLimitReached] = useState(false);
   const [notice, setNotice] = useState({
@@ -98,7 +194,6 @@ function AgentPickerExample({ mobile = false }: { mobile?: boolean }) {
   const picker = useRef<FilePickerHandle>(null);
   const canSend =
     Boolean(input.trim() || attachment) && !working && !limitReached;
-  const isPdf = attachment?.name.toLowerCase().endsWith('.pdf');
 
   function showNotice(message: string) {
     setNotice((current) => ({
@@ -118,12 +213,18 @@ function AgentPickerExample({ mobile = false }: { mobile?: boolean }) {
         onSubmit={(event) => {
           event.preventDefault();
           if (!canSend) return;
-          setSent(attachment?.name || input.trim());
+          setSent({
+            message: input.trim(),
+            file: attachment
+              ? { name: attachment.name, size: attachment.size }
+              : undefined,
+          });
           setInput('');
           setAttachment(undefined);
         }}
         className={`relative mt-[1rem] grid w-full ${mobile ? 'max-w-[20.5625rem]' : 'max-w-[22.5rem]'} ${radius['2xl']} ${color.bg.default}`}
         style={{
+          rowGap: attachment ? vars.spacing.xs : undefined,
           boxShadow:
             '0 1px 4px ' +
             vars.shadowColor.default +
@@ -133,29 +234,14 @@ function AgentPickerExample({ mobile = false }: { mobile?: boolean }) {
       >
         {attachment && (
           <div className='min-w-0 pt-[0.5rem] pr-[0.75rem] pl-[1rem]'>
-            {isPdf ? (
-              <FileItem
-                fileName={attachment.name}
-                fileSize={formatFileSize(attachment.size)}
-                showRemove
-                onRemove={() => setAttachment(undefined)}
-              />
-            ) : (
-              <div className='flex min-w-0 flex-wrap items-center justify-between gap-[0.5rem]'>
-                <span
-                  className={`${text.caption.caption1.regular} max-w-full wrap-anywhere`}
-                >
-                  {attachment.name}
-                </span>
-                <TextButton onClick={() => setAttachment(undefined)}>
-                  첨부 파일 제거
-                </TextButton>
-              </div>
-            )}
+            <AgentAttachment
+              file={attachment}
+              onRemove={() => setAttachment(undefined)}
+            />
           </div>
         )}
         <div
-          className='flex min-h-[3rem] min-w-0 items-center'
+          className={`flex min-w-0 ${attachment ? 'items-start pb-2' : 'min-h-[3rem] items-center'}`}
           style={{
             paddingInline: mobile
               ? vars.spacing.xl + ' ' + vars.spacing.sm
@@ -238,11 +324,16 @@ function AgentPickerExample({ mobile = false }: { mobile?: boolean }) {
         </div>
       )}
       {sent && (
-        <output
-          className={`${text.caption.caption1.regular} ${color.text.secondary} mt-[0.5rem] block wrap-anywhere`}
-        >
-          보낸 내용 · {sent}
-        </output>
+        <section aria-label='보낸 내용' className='mt-3 grid gap-2'>
+          {sent.file && <AgentAttachment file={sent.file} />}
+          {sent.message && (
+            <p
+              className={`${text.caption.caption1.regular} ${color.text.default} wrap-anywhere`}
+            >
+              {sent.message}
+            </p>
+          )}
+        </section>
       )}
       <Toast
         key={notice.sequence}
