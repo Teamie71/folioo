@@ -2,6 +2,11 @@ import { text, vars } from '@bud-design/tokens';
 import { globalStyle, style } from '@vanilla-extract/css';
 
 import { componentLayer } from '../../../layers.css';
+import {
+  highlightFadeOut,
+  highlightWipeIn,
+  markColorVar,
+} from './Interaction/RichTextHighlightMotion.css';
 
 export const root = style([
   text.textfield,
@@ -351,12 +356,26 @@ export const tableCell = style([
 ]);
 
 // 첨삭 원문 강조 (<mark data-annotation="reduce|emphasize">)
+globalStyle(`${root} mark[data-annotation]`, {
+  '@layer': {
+    [componentLayer]: {
+      backgroundColor: 'transparent',
+      backgroundImage: `linear-gradient(90deg, ${markColorVar}, ${markColorVar})`,
+      backgroundRepeat: 'no-repeat',
+      backgroundPosition: '0 0',
+      backgroundSize: '100% 100%',
+      color: vars.color.text.default,
+      borderRadius: vars.radius['2xs'],
+    },
+  },
+});
+
 globalStyle(`${root} mark[data-annotation="reduce"]`, {
   '@layer': {
     [componentLayer]: {
-      backgroundColor: vars.color.bg.errorLight,
-      color: vars.color.text.default,
-      borderRadius: vars.radius['2xs'],
+      vars: {
+        [markColorVar]: vars.color.bg.errorLight,
+      },
     },
   },
 });
@@ -364,9 +383,37 @@ globalStyle(`${root} mark[data-annotation="reduce"]`, {
 globalStyle(`${root} mark[data-annotation="emphasize"]`, {
   '@layer': {
     [componentLayer]: {
-      backgroundColor: vars.color.bg.successLight,
-      color: vars.color.text.default,
-      borderRadius: vars.radius['2xs'],
+      vars: {
+        [markColorVar]: vars.color.bg.successLight,
+      },
+    },
+  },
+});
+
+globalStyle(`${root}[data-annotation-phase="entering"] mark[data-annotation]`, {
+  '@layer': {
+    [componentLayer]: {
+      '@media': {
+        '(prefers-reduced-motion: no-preference)': {
+          animation: `${highlightWipeIn} 320ms cubic-bezier(0.22, 1, 0.36, 1) both`,
+        },
+      },
+    },
+  },
+});
+
+globalStyle(`${root}[data-annotation-phase="exiting"] mark[data-annotation]`, {
+  '@layer': {
+    [componentLayer]: {
+      backgroundImage: 'none',
+      '@media': {
+        '(prefers-reduced-motion: no-preference)': {
+          animation: `${highlightFadeOut} 150ms ease-out forwards`,
+        },
+        '(prefers-reduced-motion: reduce)': {
+          backgroundColor: 'transparent',
+        },
+      },
     },
   },
 });

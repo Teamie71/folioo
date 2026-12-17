@@ -139,8 +139,10 @@ function findMatches(
         if (!overlaps) {
           accepted.push({ id: nextId++, start: idx, end, type: annotation.type });
           matchedAny = true;
+          cursor = end;
+        } else {
+          cursor = idx + 1;
         }
-        cursor = end;
       }
 
       if (matchedAny) break;
@@ -217,20 +219,37 @@ function applyMatchesToSegments(
   }
 }
 
-function collectInlineSegments(
-  node: HastElement | HastRoot,
-  segments: TextSegment[],
-  offsetRef: { value: number },
+interface SegmentRunBuilder {
+  segments: TextSegment[];
+  offset: number;
+}
+
+function collectInlineSegmentRuns(
+  parent: HastElement | HastRoot,
+  nodes: readonly HastNode[],
+  runs: TextSegment[][],
+  builder: SegmentRunBuilder,
 ): void {
-  for (const child of node.children) {
+  const splitRun = () => {
+    if (builder.segments.length > 0) {
+      runs.push(builder.segments);
+      builder.segments = [];
+      builder.offset = 0;
+    }
+  };
+
+  for (const child of nodes) {
     if (isText(child)) {
-      const start = offsetRef.value;
+      const start = builder.offset;
       const end = start + child.value.length;
-      offsetRef.value = end;
-      segments.push({ node: child, parent: node, start, end });
+      builder.offset = end;
+      builder.segments.push({ node: child, parent, start, end });
     } else if (isElement(child)) {
-      if (SKIP_TAGS.has(child.tagName) || BLOCK_TAGS.has(child.tagName)) continue;
-      collectInlineSegments(child, segments, offsetRef);
+      if (SKIP_TAGS.has(child.tagName) || BLOCK_TAGS.has(child.tagName)) {
+        splitRun();
+        continue;
+      }
+      collectInlineSegmentRuns(child, child.children, runs, builder);
     }
   }
 }
@@ -241,24 +260,22 @@ function highlightInlineRun(
   annotations: readonly RichTextAnnotation[],
   inListItem: boolean,
 ): void {
-  const segments: TextSegment[] = [];
-  const offsetRef = { value: 0 };
+  const runs: TextSegment[][] = [];
+  const builder: SegmentRunBuilder = { segments: [], offset: 0 };
 
-  for (const node of runNodes) {
-    if (isText(node)) {
-      const start = offsetRef.value;
-      const end = start + node.value.length;
-      offsetRef.value = end;
-      segments.push({ node, parent: container, start, end });
-    } else if (isElement(node) && !SKIP_TAGS.has(node.tagName)) {
-      collectInlineSegments(node, segments, offsetRef);
-    }
+  collectInlineSegmentRuns(container, runNodes, runs, builder);
+  if (builder.segments.length > 0) {
+    runs.push(builder.segments);
   }
 
-  if (segments.length === 0) return;
-  const combined = segments.map((s) => s.node.value).join('');
-  const matches = findMatches(combined, annotations, inListItem);
-  applyMatchesToSegments(segments, matches);
+  // 같은 parent 안에서 인덱스가 어긋나지 않도록 역순으로 적용한다.
+  for (let r = runs.length - 1; r >= 0; r -= 1) {
+    const segments = runs[r];
+    if (!segments || segments.length === 0) continue;
+    const combined = segments.map((s) => s.node.value).join('');
+    const matches = findMatches(combined, annotations, inListItem);
+    applyMatchesToSegments(segments, matches);
+  }
 }
 
 function walkContainer(
