@@ -43,7 +43,10 @@
   "dependencies": {
     "@bud-design/icons": "workspace:^",
     "@bud-design/tokens": "workspace:^",
-    "@radix-ui/react-dialog": "1.1.15"
+    "@radix-ui/react-dialog": "1.1.15",
+    "react-markdown": "^10.1.0",
+    "remark-breaks": "^4.0.0",
+    "remark-gfm": "^4.0.1"
   },
   "peerDependencies": {
     "react": "^19.0.0",

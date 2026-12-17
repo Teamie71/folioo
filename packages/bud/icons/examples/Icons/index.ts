@@ -25,8 +25,16 @@ export { CorrectionPortfolioIcon } from '@bud-design/icons';
 export { EditIcon } from '@bud-design/icons';
 /** 오류·경고 상태 표시 아이콘 */
 export { ErrorIcon } from '@bud-design/icons';
+/** 경험 정리 메뉴 아이콘 */
+export { ExperienceIcon } from '@bud-design/icons';
 /** 경험 정리 워크스페이스의 나의 경험 목록 열기·닫기 아이콘 */
 export { ExperienceListIcon } from '@bud-design/icons';
+/** 피드백 메뉴 아이콘 */
+export { FeedbackIcon } from '@bud-design/icons';
+/** 푸터 SNS 링크용 인스타그램 아이콘 */
+export { InstagramIcon } from '@bud-design/icons';
+/** 직무 찾기 메뉴 아이콘 */
+export { JobSearchIcon } from '@bud-design/icons';
 /** 카카오 소셜 로그인·채널 아이콘 */
 export { KakaoIcon } from '@bud-design/icons';
 /** 항목별 추가 동작을 여는 세로 더보기 아이콘 */
@@ -35,10 +43,14 @@ export { KebabMenuIcon } from '@bud-design/icons';
 export { LightbulbIcon } from '@bud-design/icons';
 /** 로딩 스피너 아이콘 */
 export { LoadingSpinnerIcon } from '@bud-design/icons';
+/** 사이드바 로그아웃 버튼 아이콘 */
+export { LogoutIcon } from '@bud-design/icons';
 /** Folioo 메인 워드마크 로고 아이콘 */
 export { MainLogoIcon } from '@bud-design/icons';
 /** Folioo 심볼 로고 아이콘 */
 export { MainLogoSymbolIcon } from '@bud-design/icons';
+/** 모바일 상단바 메뉴 열기(햄버거) 아이콘 */
+export { MenuIcon } from '@bud-design/icons';
 /** 네이버 소셜 로그인 아이콘 */
 export { NaverIcon } from '@bud-design/icons';
 /** 원형 숫자 1 배지 */
@@ -51,8 +63,14 @@ export { NumberBadge3Icon } from '@bud-design/icons';
 export { NumberBadge4Icon } from '@bud-design/icons';
 /** 원형 숫자 5 배지 */
 export { NumberBadge5Icon } from '@bud-design/icons';
+/** 영상 일시정지 아이콘 */
+export { PauseIcon } from '@bud-design/icons';
+/** 영상 재생 아이콘 */
+export { PlayIcon } from '@bud-design/icons';
 /** 항목 추가(+) 아이콘 */
 export { PlusIcon } from '@bud-design/icons';
+/** 상단바 MY 계정 진입 프로필 아이콘 */
+export { ProfileIcon } from '@bud-design/icons';
 /** 다시 실행 아이콘 */
 export { RedoIcon } from '@bud-design/icons';
 /** 목록의 항목을 제거하는 원형 마이너스 아이콘 */

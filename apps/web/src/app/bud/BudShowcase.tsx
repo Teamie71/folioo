@@ -1,6 +1,14 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from 'react';
 import {
   ActionButton,
   type ActionButtonSize,
@@ -9,7 +17,7 @@ import {
 } from '@/components/bud/Button/ActionButton';
 import { Spinner, type SpinnerSize } from '@/components/bud/Alert/Spinner';
 import { color, text } from '@bud-design/tokens';
-import { PlusIcon } from '@bud-design/icons';
+import { PlusIcon } from '@/components/bud/Icons';
 import { IconButtonExamples } from './IconButtonExamples';
 import { modalShowcaseItems } from './ModalExamples';
 import { TextButtonExamples, TextButtonStateTable } from './TextButtonExamples';
@@ -38,7 +46,25 @@ import { ErrorStateExamples } from './ErrorStateExamples';
 import { ToastExamples } from './ToastExamples';
 import { TooltipExamples } from './TooltipExamples';
 import { SnackbarExamples } from './SnackbarExamples';
+import { NavigationItemExamples } from './NavigationItemExamples';
+import { NavbarExamples } from './NavbarExamples';
+import { SidebarExamples } from './SidebarExamples';
+import { MobileNavbarExamples } from './MobileNavbarExamples';
+import { FooterExamples } from './FooterExamples';
+import { RichTextExamples } from './RichTextExamples';
+import { VideoExamples } from './VideoExamples';
+import * as showcaseStyles from './BudShowcase.css';
 
+const FIGMA_NAVIGATION_ITEM =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14997-856';
+const FIGMA_NAVBAR =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14999-605';
+const FIGMA_SIDEBAR =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14999-908';
+const FIGMA_MOBILE_NAVBAR =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=15000-628';
+const FIGMA_FOOTER =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=15000-1108';
 const FIGMA_BANNER =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14889-248';
 const FIGMA_STEPPER =
@@ -84,6 +110,10 @@ const FIGMA_ACCORDION =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14872-588';
 const FIGMA_ACTION_MENU =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14872-768';
+const FIGMA_VIDEO =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14974-475';
+const FIGMA_RICH_TEXT =
+  'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14974-936';
 
 const sizes: ActionButtonSize[] = ['s', 'm', 'l', 'xl', 'modal'];
 const variants: ActionButtonVariant[] = [
@@ -789,10 +819,25 @@ const nav = [
       { id: 'tag', label: 'Tag' },
     ],
   },
-  { category: 'Content', items: [] },
+  {
+    category: 'Content',
+    items: [
+      { id: 'video', label: 'Video' },
+      { id: 'rich-text', label: 'RichText' },
+    ],
+  },
   { category: 'Files', items: [] },
   { category: 'Modal', items: modalShowcaseItems },
-  { category: 'Navigation', items: [] },
+  {
+    category: 'Navigation',
+    items: [
+      { id: 'navigation-item', label: 'NavigationItem' },
+      { id: 'navbar', label: 'Navbar' },
+      { id: 'sidebar', label: 'Sidebar' },
+      { id: 'mobile-navbar', label: 'MobileNavbar' },
+      { id: 'footer', label: 'Footer' },
+    ],
+  },
   {
     category: 'Select',
     items: [
@@ -808,40 +853,395 @@ const nav = [
   { category: 'TextField', items: [] },
 ];
 
+const navItemIds = nav.flatMap(({ items }) => items.map((item) => item.id));
+const BUD_SCROLL_STORAGE_KEY = 'bud-showcase-scroll-v1';
+
+interface SavedShowcaseScroll {
+  windowScrollY: number;
+  sidebarScrollTop: number;
+  activeId: string;
+}
+
+function readSavedShowcaseScroll(): SavedShowcaseScroll | null {
+  try {
+    const raw = window.sessionStorage.getItem(BUD_SCROLL_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SavedShowcaseScroll>;
+    if (
+      typeof parsed.windowScrollY !== 'number' ||
+      typeof parsed.sidebarScrollTop !== 'number' ||
+      typeof parsed.activeId !== 'string'
+    ) {
+      return null;
+    }
+    return parsed as SavedShowcaseScroll;
+  } catch {
+    return null;
+  }
+}
+
+function writeSavedShowcaseScroll(state: SavedShowcaseScroll) {
+  try {
+    window.sessionStorage.setItem(
+      BUD_SCROLL_STORAGE_KEY,
+      JSON.stringify(state),
+    );
+  } catch {
+    // sessionStorage가 막힌 환경에서는 조용히 건너뛴다.
+  }
+}
+
+function isReloadNavigation(): boolean {
+  const entry = performance.getEntriesByType('navigation')[0] as
+    PerformanceNavigationTiming | undefined;
+  return entry?.type === 'reload';
+}
+
+function resolveCurrentSectionId(): string {
+  const atBottom =
+    window.scrollY + window.innerHeight >=
+    document.documentElement.scrollHeight - 16;
+
+  if (atBottom) {
+    const lastId = navItemIds[navItemIds.length - 1];
+    if (lastId) return lastId;
+  }
+
+  const readingLine = 120;
+  let current = navItemIds[0] ?? 'spinner';
+
+  for (const id of navItemIds) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    if (el.getBoundingClientRect().top <= readingLine) {
+      current = id;
+    } else {
+      break;
+    }
+  }
+  return current;
+}
+
 export function BudShowcase() {
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const activeIdRef = useRef<string>(navItemIds[0] ?? 'spinner');
+  const sidebarRef = useRef<HTMLElement>(null);
+  const navListRef = useRef<HTMLDivElement>(null);
+  const indicatorRef = useRef<HTMLSpanElement>(null);
+  const linkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
+  const hasPositionedIndicatorRef = useRef(false);
+  const hasRestoredScrollRef = useRef(false);
+  const skipInitialSidebarRevealRef = useRef(false);
+  const programmaticScrollRef = useRef(false);
+  const scrollIdleTimerRef = useRef<number | null>(null);
+
+  const syncIndicator = useCallback((id: string | null, instant = false) => {
+    if (!id) return;
+    const indicator = indicatorRef.current;
+    const navList = navListRef.current;
+    const link = linkRefs.current[id];
+    if (!indicator || !navList || !link) return;
+
+    const listRect = navList.getBoundingClientRect();
+    const linkRect = link.getBoundingClientRect();
+    const top = linkRect.top - listRect.top;
+    const height = linkRect.height;
+
+    if (instant || !hasPositionedIndicatorRef.current) {
+      indicator.classList.add(showcaseStyles.activeIndicatorInstant);
+      indicator.style.transform = `translateY(${top}px)`;
+      indicator.style.height = `${height}px`;
+      indicator.style.opacity = '1';
+      void indicator.offsetHeight;
+      indicator.classList.remove(showcaseStyles.activeIndicatorInstant);
+      hasPositionedIndicatorRef.current = true;
+      return;
+    }
+
+    indicator.style.transform = `translateY(${top}px)`;
+    indicator.style.height = `${height}px`;
+    indicator.style.opacity = '1';
+  }, []);
+
+  useLayoutEffect(() => {
+    if (activeId) {
+      activeIdRef.current = activeId;
+    }
+    syncIndicator(activeId);
+  }, [activeId, syncIndicator]);
+
+  useEffect(() => {
+    if (!activeId) return;
+    if (skipInitialSidebarRevealRef.current) {
+      skipInitialSidebarRevealRef.current = false;
+      return;
+    }
+    const sidebar = sidebarRef.current;
+    const link = linkRefs.current[activeId];
+    if (!sidebar || !link) return;
+
+    const sidebarRect = sidebar.getBoundingClientRect();
+    if (sidebarRect.height === 0) return;
+
+    const linkRect = link.getBoundingClientRect();
+    const margin = 48;
+    const reduced = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+
+    if (linkRect.top < sidebarRect.top + margin) {
+      sidebar.scrollBy({
+        top: linkRect.top - (sidebarRect.top + margin),
+        behavior: reduced ? 'auto' : 'smooth',
+      });
+    } else if (linkRect.bottom > sidebarRect.bottom - margin) {
+      sidebar.scrollBy({
+        top: linkRect.bottom - (sidebarRect.bottom - margin),
+        behavior: reduced ? 'auto' : 'smooth',
+      });
+    }
+  }, [activeId]);
+
+  useLayoutEffect(() => {
+    const persistScrollState = (overrideActiveId?: string) => {
+      if (!hasRestoredScrollRef.current) return;
+      writeSavedShowcaseScroll({
+        windowScrollY: window.scrollY,
+        sidebarScrollTop: sidebarRef.current?.scrollTop ?? 0,
+        activeId:
+          overrideActiveId ??
+          (programmaticScrollRef.current
+            ? activeIdRef.current
+            : resolveCurrentSectionId()),
+      });
+    };
+
+    const resolveInitialActiveId = (): string => {
+      const hash = window.location.hash.replace(/^#/, '');
+      const validHash = hash && navItemIds.includes(hash) ? hash : '';
+      const saved = readSavedShowcaseScroll();
+
+      if (isReloadNavigation()) {
+        if (sidebarRef.current && saved) {
+          sidebarRef.current.scrollTop = saved.sidebarScrollTop;
+          skipInitialSidebarRevealRef.current = true;
+        }
+        // 브라우저는 새로고침 시 window.scrollY를 페인트 전에 네이티브 복원한다.
+        // 복원되지 못한 예외 케이스에만 저장된 위치로 보정한다.
+        if (window.scrollY === 0 && saved && saved.windowScrollY > 0) {
+          window.scrollTo(0, saved.windowScrollY);
+        } else if (
+          window.scrollY === 0 &&
+          !saved &&
+          validHash &&
+          validHash !== navItemIds[0]
+        ) {
+          document.getElementById(validHash)?.scrollIntoView({
+            behavior: 'auto',
+            block: 'start',
+          });
+          return validHash;
+        }
+        return resolveCurrentSectionId();
+      }
+
+      if (validHash) {
+        if (window.scrollY === 0 && validHash !== navItemIds[0]) {
+          document.getElementById(validHash)?.scrollIntoView({
+            behavior: 'auto',
+            block: 'start',
+          });
+        }
+        return validHash;
+      }
+
+      return resolveCurrentSectionId();
+    };
+
+    let rafId = 0;
+    const stopProgrammaticLock = () => {
+      programmaticScrollRef.current = false;
+      if (scrollIdleTimerRef.current !== null) {
+        window.clearTimeout(scrollIdleTimerRef.current);
+        scrollIdleTimerRef.current = null;
+      }
+      persistScrollState();
+    };
+
+    const scheduleProgrammaticRelease = () => {
+      if (scrollIdleTimerRef.current !== null) {
+        window.clearTimeout(scrollIdleTimerRef.current);
+      }
+      scrollIdleTimerRef.current = window.setTimeout(stopProgrammaticLock, 150);
+    };
+
+    const onScroll = () => {
+      if (programmaticScrollRef.current) {
+        scheduleProgrammaticRelease();
+        return;
+      }
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        const next = resolveCurrentSectionId();
+        setActiveId((prev) => (prev === next ? prev : next));
+        persistScrollState(next);
+      });
+    };
+
+    const onSidebarScroll = () => {
+      persistScrollState();
+    };
+
+    const onResize = () => {
+      syncIndicator(resolveCurrentSectionId(), true);
+      onScroll();
+    };
+
+    const onHashChange = () => {
+      const hash = window.location.hash.replace(/^#/, '');
+      if (hash && navItemIds.includes(hash)) {
+        programmaticScrollRef.current = true;
+        document.getElementById(hash)?.scrollIntoView({
+          behavior: 'auto',
+          block: 'start',
+        });
+        setActiveId(hash);
+        scheduleProgrammaticRelease();
+        persistScrollState(hash);
+      } else {
+        const next = resolveCurrentSectionId();
+        setActiveId(next);
+        persistScrollState(next);
+      }
+    };
+
+    const onBeforeUnload = () => {
+      persistScrollState();
+    };
+
+    const initialActiveId = resolveInitialActiveId();
+    hasRestoredScrollRef.current = true;
+    activeIdRef.current = initialActiveId;
+    syncIndicator(initialActiveId, true);
+    persistScrollState(initialActiveId);
+
+    const initRaf = window.requestAnimationFrame(() => {
+      const settled = resolveCurrentSectionId();
+      const hash = window.location.hash.replace(/^#/, '');
+      const targetId =
+        !isReloadNavigation() && hash && navItemIds.includes(hash)
+          ? hash
+          : settled;
+      setActiveId(targetId);
+      syncIndicator(targetId, true);
+      persistScrollState(targetId);
+    });
+
+    const sidebar = sidebarRef.current;
+    sidebar?.addEventListener('scroll', onSidebarScroll, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('scrollend', stopProgrammaticLock, {
+      passive: true,
+    });
+    window.addEventListener('wheel', stopProgrammaticLock, { passive: true });
+    window.addEventListener('touchstart', stopProgrammaticLock, {
+      passive: true,
+    });
+    window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('hashchange', onHashChange);
+    window.addEventListener('pagehide', onBeforeUnload);
+    window.addEventListener('beforeunload', onBeforeUnload);
+
+    return () => {
+      window.cancelAnimationFrame(initRaf);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      if (scrollIdleTimerRef.current !== null) {
+        window.clearTimeout(scrollIdleTimerRef.current);
+        scrollIdleTimerRef.current = null;
+      }
+      programmaticScrollRef.current = false;
+      sidebar?.removeEventListener('scroll', onSidebarScroll);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('scrollend', stopProgrammaticLock);
+      window.removeEventListener('wheel', stopProgrammaticLock);
+      window.removeEventListener('touchstart', stopProgrammaticLock);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('hashchange', onHashChange);
+      window.removeEventListener('pagehide', onBeforeUnload);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+    };
+  }, [syncIndicator]);
+
+  const handleNavClick =
+    (id: string) => (event: MouseEvent<HTMLAnchorElement>) => {
+      const target = document.getElementById(id);
+      if (!target) return;
+
+      event.preventDefault();
+      setActiveId(id);
+      activeIdRef.current = id;
+      programmaticScrollRef.current = true;
+      if (scrollIdleTimerRef.current !== null) {
+        window.clearTimeout(scrollIdleTimerRef.current);
+      }
+      scrollIdleTimerRef.current = window.setTimeout(() => {
+        programmaticScrollRef.current = false;
+        scrollIdleTimerRef.current = null;
+      }, 200);
+
+      const reduced = window.matchMedia(
+        '(prefers-reduced-motion: reduce)',
+      ).matches;
+      target.scrollIntoView({
+        behavior: reduced ? 'auto' : 'smooth',
+        block: 'start',
+      });
+      window.history.replaceState(null, '', `#${id}`);
+    };
+
   return (
-    <div className='mx-auto flex w-full max-w-[90rem] gap-[3rem] px-[1rem] py-[3rem] md:px-[2rem]'>
-      <nav className='sticky top-[3rem] hidden h-fit w-[12rem] shrink-0 flex-col gap-[1.25rem] lg:flex'>
-        <span className={text.header.h5}>BUD</span>
-        {nav.map(({ category, items }) => (
-          <div key={category} className='flex flex-col gap-[0.25rem]'>
-            <span
-              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
-            >
-              {category}
-            </span>
-            {items.length ? (
-              items.map((item) => (
-                <a
-                  key={item.id}
-                  href={`#${item.id}`}
-                  className={text.body.body2.regular}
-                >
-                  {item.label}
-                </a>
-              ))
-            ) : (
-              <span
-                className={`${text.body.body2.regular} ${color.text.unactive}`}
-              >
-                예정
-              </span>
-            )}
-          </div>
-        ))}
+    <div className={`${showcaseStyles.shell} items-start`}>
+      <nav
+        ref={sidebarRef}
+        data-bud-sidebar=''
+        aria-label='BUD 컴포넌트 목차'
+        className={`${showcaseStyles.sidebar} lg:sticky lg:top-0 lg:h-dvh`}
+      >
+        <span className={showcaseStyles.sidebarTitle}>BUD</span>
+        <div ref={navListRef} className={showcaseStyles.navList}>
+          <span
+            ref={indicatorRef}
+            aria-hidden='true'
+            className={showcaseStyles.activeIndicator}
+          />
+          {nav.map(({ category, items }) => (
+            <div key={category} className={showcaseStyles.categoryGroup}>
+              <span className={showcaseStyles.categoryLabel}>{category}</span>
+              {items.length ? (
+                items.map((item) => (
+                  <a
+                    key={item.id}
+                    ref={(node) => {
+                      linkRefs.current[item.id] = node;
+                    }}
+                    href={`#${item.id}`}
+                    aria-current={activeId === item.id ? 'location' : undefined}
+                    onClick={handleNavClick(item.id)}
+                    className={showcaseStyles.navLink}
+                  >
+                    {item.label}
+                  </a>
+                ))
+              ) : (
+                <span className={showcaseStyles.navEmpty}>예정</span>
+              )}
+            </div>
+          ))}
+        </div>
       </nav>
 
-      <main className='flex min-w-0 flex-1 flex-col gap-[3rem]'>
+      <main className={showcaseStyles.main}>
         <header className='flex flex-col gap-[0.5rem]'>
           <h1 className={text.header.h2}>BUD 컴포넌트 확인</h1>
           <p className={`${text.body.body2.regular} ${color.text.secondary}`}>
@@ -1427,6 +1827,55 @@ export function BudShowcase() {
             <TagExamples />
           </Section>
         </article>
+
+        <article
+          id='video'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <h2 className={text.header.h3}>Video</h2>
+            <a
+              href={FIGMA_VIDEO}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Video
+            </a>
+          </div>
+          <Section
+            id='video-examples'
+            title='사용 조합'
+            description='Figma Video · Content 지원 조합(랜딩 경험 정리 시연, 랜딩 첨삭 How It Works, 직무 추천 진입, 직무 추천 결과 시연, No source · Fallback, 모션 줄이기 · 재생 조작)을 실제 시연 영상으로 확인한다.'
+          >
+            <VideoExamples />
+          </Section>
+        </article>
+
+        <article
+          id='rich-text'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <h2 className={text.header.h3}>RichText</h2>
+            <a
+              href={FIGMA_RICH_TEXT}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma RichText
+            </a>
+          </div>
+          <Section
+            id='rich-text-examples'
+            title='사용 조합'
+            description='첨삭 결과 읽기용 Markdown(총평, 지원 정보 JD·기업 분석·강조 포인트, 활동 상세 원문 AST 인라인 강조, 원문·의견 없음 빈 상태, GFM·임의 HTML 차단·가로 스크롤 검증)을 확인한다. 첨삭은 PC 전용이다.'
+          >
+            <RichTextExamples />
+          </Section>
+        </article>
+
         {modalShowcaseItems.map(({ id, label, figmaNode, Examples }) => (
           <article
             key={id}
@@ -1449,6 +1898,146 @@ export function BudShowcase() {
             </Section>
           </article>
         ))}
+
+        <article
+          id='navigation-item'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <h2 className={text.header.h3}>NavigationItem</h2>
+            <a
+              href={FIGMA_NAVIGATION_ITEM}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma NavigationItem
+            </a>
+          </div>
+          <Section
+            id='navigation-item-examples'
+            title='상태와 사용 조합'
+            description='Tab으로 포커스 링과 아이콘 툴팁을 확인한다. Horizontal은 라벨이, Row는 배경색과 함께 라벨·아이콘이, Icon은 안쪽 아이콘이 눌리는 동안 줄어든다.'
+          >
+            <NavigationItemExamples />
+          </Section>
+        </article>
+
+        <article
+          id='navbar'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Navigation
+            </span>
+            <h2 className={text.header.h3}>Navbar</h2>
+            <a
+              href={FIGMA_NAVBAR}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Navbar
+            </a>
+          </div>
+          <Section
+            id='navbar-examples'
+            title='실제 사용 조합'
+            description='PC 홈 상단의 전역 이동 영역이다. 왼쪽에 로고와 Horizontal NavigationItem, 오른쪽에 피드백과 계정 진입(로그인 · MY ActionMenu · 세션 복원 중 투명 자리 확보)을 배치한다.'
+          >
+            <NavbarExamples />
+          </Section>
+        </article>
+
+        <article
+          id='sidebar'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Navigation
+            </span>
+            <h2 className={text.header.h3}>Sidebar</h2>
+            <a
+              href={FIGMA_SIDEBAR}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Sidebar
+            </a>
+          </div>
+          <Section
+            id='sidebar-examples'
+            title='실제 사용 조합'
+            description='PC 작업 화면의 전역 메뉴이다. 기본 접힘 상태에서 호버·빈 영역 클릭으로 펼치고, 접기 버튼이나 바깥 클릭으로 접는다. 화면 높이가 부족하면 내부 스크롤로 겹침 없이 모든 항목에 접근한다.'
+          >
+            <SidebarExamples />
+          </Section>
+        </article>
+
+        <article
+          id='mobile-navbar'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Navigation
+            </span>
+            <h2 className={text.header.h3}>MobileNavbar</h2>
+            <a
+              href={FIGMA_MOBILE_NAVBAR}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma MobileNavbar
+            </a>
+          </div>
+          <Section
+            id='mobile-navbar-examples'
+            title='실제 사용 조합'
+            description='모바일 상단바(Home · Page · Profile · 독립 정책 페이지)와 오른쪽 햄버거 메뉴 패널을 한 조합으로 제공한다. 일반 닫기 시 햄버거 버튼으로 포커스가 복귀하고, 로그아웃 선택 시 패널을 닫은 뒤 ConfirmModal을 연다.'
+          >
+            <MobileNavbarExamples />
+          </Section>
+        </article>
+
+        <article
+          id='footer'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Navigation
+            </span>
+            <h2 className={text.header.h3}>Footer</h2>
+            <a
+              href={FIGMA_FOOTER}
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Footer
+            </a>
+          </div>
+          <Section
+            id='footer-examples'
+            title='실제 사용 조합'
+            description='랜딩과 독립 약관 페이지의 반응형 푸터이다. 서비스 링크, ActionButton(M · Neutral outline) 피드백 CTA, 회사 정보, Instagram SNS 링크, 정책 링크와 저작권을 PC·모바일 공통 규격으로 제공한다.'
+          >
+            <FooterExamples />
+          </Section>
+        </article>
 
         <article
           id='select-dropdown'

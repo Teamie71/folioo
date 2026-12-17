@@ -9,7 +9,7 @@ import {
   RemoveCircleIcon,
   SidebarPanelIcon,
   UndoIcon,
-} from '@bud-design/icons';
+} from '@/components/bud/Icons';
 import { color, radius, text } from '@bud-design/tokens';
 import { Tooltip, type TooltipProps } from '@/components/bud/Alert/Tooltip';
 import { ActionButton } from '@/components/bud/Button/ActionButton';
