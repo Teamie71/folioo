@@ -20,6 +20,7 @@
   "NavigationItem": ["Navigation/NavigationItem.tsx"],
   "ProgressBar": ["Alert/ProgressBar.tsx"],
   "RadioGroup": ["Select/RadioGroup.tsx"],
+  "RichText": ["Content/RichText.tsx"],
   "SelectDropdown": ["Select/SelectDropdown.tsx"],
   "Sidebar": ["Navigation/Sidebar.tsx"],
   "Skeleton": ["Alert/Skeleton.tsx"],
