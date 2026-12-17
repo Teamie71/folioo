@@ -6,7 +6,6 @@ import { InlineNotice } from '@/components/bud/Alert/InlineNotice';
 import { Toast } from '@/components/bud/Alert/Toast';
 import { IconButton } from '@/components/bud/Button/IconButton';
 import { TextButton } from '@/components/bud/Button/TextButton';
-import { FileItem } from '@/components/bud/Files/FileItem';
 import {
   FilePicker,
   type FilePickerError,
@@ -14,6 +13,11 @@ import {
 } from '@/components/bud/Files/FilePicker';
 import { ChatSendArrowIcon } from '@/components/bud/Icons';
 import { CorrectionPdfExample } from './FileItemExamples';
+import {
+  AgentAttachment,
+  AgentPromptExamples,
+  type AttachmentInfo,
+} from './FilesAgentSamples';
 import {
   fileExampleCell,
   fileExampleGrid,
@@ -27,8 +31,6 @@ import {
   correctionFilePolicy,
   validateCorrectionPdfSelection,
 } from './fileExamplePolicies';
-
-const examplePrompt = '이 자기소개서에서 사용한 소재를 경험으로 정리해줘.';
 
 type PickerAppearance = 'Area' | 'Icon';
 type PickerVariantResult =
@@ -120,57 +122,6 @@ function PickerVariants() {
             />
           )}
         </div>
-      )}
-    </div>
-  );
-}
-
-function formatFileSize(bytes: number) {
-  const kibibyte = 1024;
-  if (bytes < kibibyte) return bytes + ' B';
-  if (bytes < kibibyte ** 2) return (bytes / kibibyte).toFixed(1) + ' KB';
-  return (bytes / kibibyte ** 2).toFixed(1) + ' MB';
-}
-
-type AttachmentInfo = Pick<File, 'name' | 'size'>;
-
-function AgentAttachment({
-  file,
-  onRemove,
-}: {
-  file: AttachmentInfo;
-  onRemove?: () => void;
-}) {
-  const fileSize = formatFileSize(file.size);
-  if (file.name.toLowerCase().endsWith('.pdf')) {
-    const fileProps = { fileName: file.name, fileSize };
-    return onRemove ? (
-      <FileItem {...fileProps} showRemove onRemove={onRemove} />
-    ) : (
-      <FileItem {...fileProps} />
-    );
-  }
-
-  return (
-    <div className='flex min-w-0 flex-wrap items-center gap-2'>
-      <div className='min-w-0'>
-        <div
-          className={`${text.caption.caption1.regular} ${color.text.default} truncate`}
-          title={file.name}
-        >
-          {file.name}
-        </div>
-        <div className={`${text.caption.caption2} ${color.text.secondary}`}>
-          {fileSize}
-        </div>
-      </div>
-      {onRemove && (
-        <TextButton
-          aria-label={'첨부 파일 제거 (' + file.name + ')'}
-          onClick={onRemove}
-        >
-          첨부 파일 제거
-        </TextButton>
       )}
     </div>
   );
@@ -282,16 +233,14 @@ function AgentPickerExample({ mobile = false }: { mobile?: boolean }) {
         </div>
       </form>
       {!mobile && (
-        <div className='mt-[0.5rem] grid gap-[0.5rem]'>
+        <div className='mt-4 grid gap-3'>
+          <AgentPromptExamples
+            onSelect={(prompt, kind) => {
+              setInput(prompt);
+              if (kind === 'file') picker.current?.open();
+            }}
+          />
           <div className='flex flex-wrap gap-[1rem]'>
-            <TextButton
-              onClick={() => {
-                setInput(examplePrompt);
-                picker.current?.open();
-              }}
-            >
-              예시 문구로 파일 첨부
-            </TextButton>
             <TextButton
               onClick={() => showNotice(agentFileErrors.invalid_type)}
             >
@@ -357,6 +306,31 @@ export function FilePickerExamples() {
       <div className={`${fileExamplePanel} ${fileExampleGrid} md:grid-cols-2`}>
         <AgentPickerExample />
         <AgentPickerExample mobile />
+      </div>
+      <div className={`${fileExamplePanel} ${fileExampleCell} grid gap-3`}>
+        <h3 className={`${text.body.body2.semibold} ${fileExampleHeading}`}>
+          에이전트 · 파일 오류 안내
+        </h3>
+        <div className='grid justify-items-start gap-4 xl:grid-cols-2'>
+          <div className='grid gap-2'>
+            <h4 className={text.caption.caption1.semibold}>형식 안내</h4>
+            <Toast
+              placement='inline'
+              showIcon
+              message={agentFileErrors.invalid_type}
+              role='status'
+            />
+          </div>
+          <div className='grid gap-2'>
+            <h4 className={text.caption.caption1.semibold}>용량 안내</h4>
+            <Toast
+              placement='inline'
+              showIcon
+              message={agentFileErrors.too_large}
+              role='status'
+            />
+          </div>
+        </div>
       </div>
     </div>
   );
