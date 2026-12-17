@@ -1,0 +1,200 @@
+"""프로그램 설명: 메인 모델·도구 실행·종료를 연결하는 요청별 LangGraph
+
+작성자: 최진혁
+최초 작성일: 2026.12.17
+최근 수정일: 2026.12.17
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.17 | 최진혁 | 모델/도구 호출 기록·순차 실행·대기/종료·checkpoint 연결 [FO-247] |
+"""
+
+import json
+from datetime import UTC, datetime
+
+from langchain_core.messages import AIMessage, ToolMessage, messages_from_dict, messages_to_dict
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
+
+from features.experience_agent.agent import (
+    AgentExecutionContext,
+    ExecutionStoppedError,
+    invoke_agent,
+)
+from features.experience_agent.context import load_active_work
+from features.experience_agent.state import AgentState
+from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
+
+
+def pending_tool_calls(state: AgentState) -> list[dict]:
+    """현재 요청에서 아직 결과가 기록되지 않은 도구 호출을 원래 순서대로 반환한다."""
+    calls: dict[str, dict] = {}
+    for message in messages_from_dict(list(state.tool_messages)):
+        if isinstance(message, AIMessage):
+            calls.update((call["id"], call) for call in message.tool_calls)
+        else:
+            calls.pop(message.tool_call_id, None)
+    return list(calls.values())
+
+
+async def reserve_model(state: AgentState, runtime: Runtime[AgentExecutionContext]) -> dict:
+    """호출 횟수는 관측용으로 기록하며 상한을 적용하지 않는다."""
+    await runtime.context.guard()
+    return {"model_calls": state.model_calls + 1}
+
+
+async def agent_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) -> dict:
+    await runtime.context.guard()
+    return await invoke_agent(state, runtime.context)
+
+
+async def reserve_tool(state: AgentState, runtime: Runtime[AgentExecutionContext]) -> dict:
+    """도구 실행 횟수만 기록하며 상한을 적용하지 않는다."""
+    await runtime.context.guard()
+    return {"tool_calls": state.tool_calls + 1}
+
+
+async def tool_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) -> dict:
+    """한 번에 도구 하나만 실행해 이미 완료한 호출 결과를 checkpoint에 남긴다."""
+    execution = runtime.context
+    await execution.guard()
+    call = pending_tool_calls(state)[0]
+    context = ToolExecutionContext(
+        request=state.request.model_copy(deep=True),
+        activity=state.activity.model_copy(deep=True),
+        tool_call_id=call["id"],
+        sources=tuple(item.model_copy(deep=True) for item in state.sources),
+        draft=state.draft.model_copy(deep=True),
+    )
+    try:
+        result = await execution.tools.execute(call["name"], call["args"], context)
+    except ToolDispatchError as error:
+        await execution.guard()
+        message = ToolMessage(
+            content=json.dumps(
+                {"status": "error", "code": error.code, "message": error.message},
+                ensure_ascii=False,
+            ),
+            name=call["name"],
+            tool_call_id=call["id"],
+            status="error",
+        )
+        return {"tool_messages": [*state.tool_messages, *messages_to_dict([message])]}
+    except TimeoutError:
+        raise
+    except Exception:
+        raise ExecutionStoppedError(
+            "tool_execution_failed", "도구 처리에 실패했습니다. 다시 요청해주세요."
+        ) from None
+    await execution.guard()
+    sources = {item.source_id: item for item in state.sources}
+    for source in result.sources:
+        if source.source_id in sources and sources[source.source_id] != source:
+            raise ExecutionStoppedError(
+                "source_conflict", "같은 원문 참조에 서로 다른 내용이 있어 처리를 중단했습니다."
+            )
+        sources[source.source_id] = source
+    draft = result.draft or state.draft
+    if draft != state.draft and draft.version != state.draft.version + 1:
+        raise ExecutionStoppedError(
+            "draft_version_conflict", "변경안 버전이 맞지 않아 처리를 중단했습니다."
+        )
+    work = state.active_work if result.active_work is None else result.active_work
+    active = load_active_work(state.request, state.activity, work, now=datetime.now(UTC))
+    if result.requires_input and not any(item.kind in ("question", "selection") for item in active):
+        raise ExecutionStoppedError(
+            "invalid_wait_state", "사용자에게 확인할 질문·선택 정보를 확인하지 못했습니다."
+        )
+    payload = {
+        "status": "awaiting_input" if result.requires_input else "ok",
+        "data": result.data,
+        "sources": [source.model_dump(mode="json") for source in result.sources],
+        "draft": draft.model_dump(mode="json") if result.draft is not None else None,
+    }
+    messages = [
+        *state.tool_messages,
+        *messages_to_dict(
+            [
+                ToolMessage(
+                    content=json.dumps(payload, ensure_ascii=False),
+                    name=call["name"],
+                    tool_call_id=call["id"],
+                )
+            ]
+        ),
+    ]
+    if result.requires_input:
+        # 같은 묶음의 나머지는 실행하지 않고 대기 사유를 연결해 미완료 호출을 남기지 않는다.
+        for skipped in pending_tool_calls(state)[1:]:
+            messages.extend(
+                messages_to_dict(
+                    [
+                        ToolMessage(
+                            content=json.dumps({"status": "skipped", "code": "awaiting_input"}),
+                            name=skipped["name"],
+                            tool_call_id=skipped["id"],
+                            status="error",
+                        )
+                    ]
+                )
+            )
+    candidate = AgentState.model_validate(
+        {
+            **state.checkpoint_values(),
+            "sources": [source.model_dump(mode="json") for source in sources.values()],
+            "draft": draft.model_dump(mode="json"),
+            "active_work": [item.model_dump(mode="json") for item in active],
+            "tool_messages": messages,
+            "phase": "awaiting_input" if result.requires_input else "working",
+        }
+    )
+    return {
+        key: candidate.checkpoint_values()[key]
+        for key in ("sources", "draft", "active_work", "tool_messages", "phase")
+    }
+
+
+async def finalize(state: AgentState, runtime: Runtime[AgentExecutionContext]) -> dict:
+    """실제 commit 연결 전에는 변경안을 저장 완료로 처리하지 않는다."""
+    await runtime.context.guard()
+    if state.draft.items or state.commit_request is not None or state.commit_result is not None:
+        raise ExecutionStoppedError(
+            "commit_not_connected",
+            "변경안은 준비됐지만 저장 기능이 아직 연결되지 않아 맵에 반영하지 않았습니다.",
+        )
+    if pending_tool_calls(state) or not state.final_responses:
+        raise ExecutionStoppedError("incomplete_response", "처리 결과를 확인하지 못했습니다.")
+    return {"phase": "finished"}
+
+
+def build_agent_graph(checkpointer: BaseCheckpointSaver):
+    """실제 의존성은 invoke의 context로 받고 그래프에는 저장하지 않는다."""
+    graph = StateGraph(AgentState, context_schema=AgentExecutionContext)
+    for name, node in (
+        ("reserve_model", reserve_model),
+        ("agent", agent_node),
+        ("reserve_tool", reserve_tool),
+        ("tools", tool_node),
+        ("finalize", finalize),
+    ):
+        graph.add_node(name, node)
+    graph.add_edge(START, "reserve_model")
+    graph.add_edge("reserve_model", "agent")
+    graph.add_conditional_edges(
+        "agent",
+        lambda state: "reserve_tool" if pending_tool_calls(state) else "finalize",
+        {"reserve_tool": "reserve_tool", "finalize": "finalize"},
+    )
+    graph.add_edge("reserve_tool", "tools")
+    graph.add_conditional_edges(
+        "tools",
+        lambda state: END
+        if state.phase == "awaiting_input"
+        else ("reserve_tool" if pending_tool_calls(state) else "reserve_model"),
+        {END: END, "reserve_tool": "reserve_tool", "reserve_model": "reserve_model"},
+    )
+    graph.add_edge("finalize", END)
+    return graph.compile(checkpointer=checkpointer)

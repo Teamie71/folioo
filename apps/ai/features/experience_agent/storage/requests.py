@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.16
+최근 수정일: 2026.12.17
 
 ## 수정 이력
 
@@ -11,6 +11,7 @@
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.15 | 최진혁 | 요청 저장소 이관·실행권 보호 반영 [FO-246] |
 | 2026.12.16 | 최진혁 | 대화와의 원자적 저장·활동 버전 기록 지원 [FO-247] |
+| 2026.12.17 | 최진혁 | 유효 실행권의 원자적 교체로 중복 복구 차단 [FO-247] |
 
 ## 역할
 
@@ -171,6 +172,26 @@ class RequestRepository:
             "WHERE user_id = $1 AND session_id = $2 ORDER BY created_at DESC LIMIT 1",
             int(user_id),
             uuid.UUID(session_id),
+        )
+        return RequestRow.from_record(record) if record else None
+
+    async def claim_resume(
+        self, user_id: str, request_id: str, *, owner_token: str
+    ) -> RequestRow | None:
+        """현재 유효 키의 소유자만 키를 교체하며 같은 키의 동시 복구는 한 번만 허용한다."""
+        record = await self._pool.fetchrow(
+            f"""
+            UPDATE ai_experience_request
+               SET owner_token=$4, updated_at=now()
+             WHERE user_id=$1 AND request_id=$2 AND owner_token=$3
+               AND status='running' AND NOT cancel_requested
+               AND lease_expires_at > clock_timestamp()
+            RETURNING {REQUEST_COLUMNS}
+            """,
+            int(user_id),
+            uuid.UUID(request_id),
+            _require_token(owner_token),
+            uuid.uuid4(),
         )
         return RequestRow.from_record(record) if record else None
 
@@ -391,7 +412,7 @@ class LeaseRenewer:
         request_id: str,
         *,
         owner_token: str,
-        interval_seconds: int = LEASE_RENEW_INTERVAL_SECONDS,
+        interval_seconds: float = LEASE_RENEW_INTERVAL_SECONDS,
     ) -> None:
         self._repository = repository
         self._user_id = user_id

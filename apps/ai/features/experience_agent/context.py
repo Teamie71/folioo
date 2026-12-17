@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.16
+최근 수정일: 2026.12.17
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.16 | 최진혁 | 직전 1턴·현재 요청·유효한 작업·도구 결과 Context 구성 [FO-247] |
+| 2026.12.17 | 최진혁 | checkpoint의 도구 교환 복원과 보수적 입력량 계산 [FO-247] |
 """
 
 import json
@@ -19,7 +20,15 @@ from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import (
+    AIMessage,
+    BaseMessage,
+    HumanMessage,
+    SystemMessage,
+    ToolMessage,
+    messages_from_dict,
+    messages_to_dict,
+)
 from pydantic import (
     AwareDatetime,
     BaseModel,
@@ -198,6 +207,7 @@ def build_agent_context(
     budget: ContextBudget,
     count_tokens: TokenCounter,
     now: datetime | None = None,
+    available_tools: Sequence[str] | None = None,
 ) -> AgentContext:
     """고정 지침·실행 정보·직전 1턴·현재 원문을 역할별 메시지로 구성한다."""
     _validate_activity(request, activity)
@@ -217,6 +227,8 @@ def build_agent_context(
             "ai_responses": "대화 흐름 참고용이며 경험 사실의 근거가 아님",
         },
     }
+    if available_tools is not None:
+        runtime["available_tools"] = list(available_tools)
     messages: list[BaseMessage] = [
         SystemMessage(content=MAIN_AGENT_SYSTEM_PROMPT),
         HumanMessage(
@@ -307,6 +319,46 @@ def update_agent_context(
     return _checked_context(
         [*context.messages, assistant_message, *ordered_results], budget, count_tokens
     )
+
+
+def restore_tool_context(
+    context: AgentContext,
+    tool_messages: Sequence[dict[str, JsonValue]],
+    *,
+    budget: ContextBudget,
+    count_tokens: TokenCounter,
+) -> AgentContext:
+    """최신 지침·직전 1턴 뒤에 현재 요청의 완성된 도구 교환만 재구성한다."""
+    assistant = None
+    results: list[ToolMessage] = []
+    for message in messages_from_dict(list(tool_messages)):
+        if isinstance(message, AIMessage):
+            if assistant is not None:
+                raise ValueError("아직 결과를 받지 않은 도구 호출이 있습니다.")
+            assistant, results = message, []
+        elif isinstance(message, ToolMessage) and assistant is not None:
+            results.append(message)
+            if len(results) == len(assistant.tool_calls):
+                context = update_agent_context(
+                    context,
+                    assistant_message=assistant,
+                    tool_results=results,
+                    budget=budget,
+                    count_tokens=count_tokens,
+                )
+                assistant = None
+        else:
+            raise ValueError("도구 교환 메시지 순서가 올바르지 않습니다.")
+    if assistant is not None:
+        raise ValueError("대기 중인 도구를 먼저 실행해야 합니다.")
+    return context
+
+
+def conservative_token_count(messages: list[BaseMessage]) -> int:
+    """전용 tokenizer를 주입하지 않으면 UTF-8 바이트와 메시지 여유분으로 보수적으로 계산한다."""
+    return len(
+        json.dumps(messages_to_dict(messages), ensure_ascii=False).encode("utf-8")
+    ) + 32 * len(messages)
 
 
 def _validate_activity(request: ContextRequest, activity: CurrentActivity) -> None:

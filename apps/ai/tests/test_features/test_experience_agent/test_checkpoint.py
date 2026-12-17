@@ -12,8 +12,6 @@
 """
 
 import json
-import os
-from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
@@ -21,9 +19,7 @@ from uuid import UUID, uuid4
 import pytest
 import pytest_asyncio
 from langchain_core.messages import AIMessage, ToolMessage, messages_to_dict
-from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.graph import END, START, StateGraph
-from psycopg_pool import AsyncConnectionPool
 from pydantic import ValidationError
 
 from common.checkpointer.factory import _validate_schema
@@ -33,34 +29,6 @@ from features.experience_agent.context import ActiveWork, CurrentActivity, load_
 from features.experience_agent.integrations.contracts import CommitRequest, CommitResult
 from features.experience_agent.state import AgentState, create_initial_state
 from features.experience_agent.storage.turns import TurnAttachment, TurnInput
-
-
-@pytest_asyncio.fixture
-async def open_saver(clean_db):
-    """명시한 테스트 DB의 일회용 스키마에서만 라이브러리 DDL을 실행한다."""
-    schema = "fo247_checkpoint_" + uuid4().hex
-    await clean_db.execute(f'CREATE SCHEMA "{schema}"')
-
-    @asynccontextmanager
-    async def connect():
-        async with AsyncConnectionPool(
-            conninfo=os.environ["EXPMAP_TEST_DATABASE_URL"],
-            min_size=1,
-            max_size=3,
-            kwargs={
-                "autocommit": True,
-                "prepare_threshold": 0,
-                "options": f"-c search_path={schema}",
-            },
-        ) as pool:
-            yield pool, AsyncPostgresSaver(pool)
-
-    try:
-        async with connect() as (_, saver):
-            await saver.setup()
-        yield connect
-    finally:
-        await clean_db.execute(f'DROP SCHEMA "{schema}" CASCADE')
 
 
 @pytest_asyncio.fixture

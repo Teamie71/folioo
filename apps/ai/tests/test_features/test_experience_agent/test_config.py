@@ -2,19 +2,21 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.17
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | 설정 테스트 이관 [FO-246] |
+| 2026.12.17 | 최진혁 | 내부 에이전트 기본 모델·설정 검증 [FO-247] |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진·업로드 전용 검사 제거, 유지 설정 검증 |
 
 
 """
 
 import pytest
+from pydantic import ValidationError
 
 from features.experience_agent import config
 
@@ -27,6 +29,8 @@ ENV_VARS = (
     "EXPMAP_REQUEST_LEASE_SECONDS",
     "EXPMAP_RATE_LIMIT_PER_MINUTE",
     "EXPERIENCE_MAP_ENABLED",
+    "EXPMAP_AGENT_MODEL",
+    "LLM_MODEL_NAME",
 )
 
 
@@ -161,3 +165,37 @@ def test_rate_limit_warns_on_unusable_value(monkeypatch, caplog):
         config.load_settings()
 
     assert "EXPMAP_RATE_LIMIT_PER_MINUTE" in caplog.text
+
+
+def test_execution_settings_read_tunable_budgets(monkeypatch):
+    monkeypatch.setenv("EXPMAP_AGENT_MODEL", "test-model")
+    settings = config.load_execution_settings()
+    assert settings.model == "test-model"
+    assert not hasattr(settings, "max_model_calls")
+    assert not hasattr(settings, "max_tool_calls")
+    assert not hasattr(settings, "turn_timeout_seconds")
+
+
+def test_execution_model_defaults_to_gpt_41_mini():
+    assert config.AgentExecutionSettings().model == "openai/gpt-4.1-mini"
+    assert config.load_execution_settings().model == "openai/gpt-4.1-mini"
+
+
+def test_execution_model_override_takes_priority(monkeypatch):
+    monkeypatch.setenv("LLM_MODEL_NAME", "shared-model")
+    assert config.load_execution_settings().model == "shared-model"
+    monkeypatch.setenv("EXPMAP_AGENT_MODEL", "agent-model")
+    assert config.load_execution_settings().model == "agent-model"
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"context_tokens": 0},
+        {"output_tokens": -1},
+        {"context_tokens": 4096, "output_tokens": 4096},
+    ],
+)
+def test_invalid_execution_budget_is_rejected(values):
+    with pytest.raises(ValidationError):
+        config.AgentExecutionSettings(**values)
