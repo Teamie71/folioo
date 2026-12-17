@@ -1,7 +1,7 @@
 // 이 파일은 scripts/generate-icons.mjs가 svg/에서 생성했습니다. 직접 수정하지 마세요.
-import type { SVGProps } from 'react';
+import { type IconProps, resolveIconStyle } from '../icon';
 
-export function PdfFileTileIcon(props: SVGProps<SVGSVGElement>) {
+export function PdfFileTileIcon({ color, style, ...props }: IconProps) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -10,11 +10,9 @@ export function PdfFileTileIcon(props: SVGProps<SVGSVGElement>) {
       fill="none"
       overflow="visible"
       preserveAspectRatio="none"
-      style={{
-        display: 'block',
-      }}
       viewBox="0 0 64 64"
       {...props}
+      style={resolveIconStyle(color, style, { display: 'block' })}
     >
       <g fill="#EF5350">
         <path d="M22.045 39.147c-.49 0-.821.048-.992.096v3.141c.203.048.456.061.806.061 1.277 0 2.064-.645 2.064-1.736 0-.976-.678-1.562-1.878-1.562m9.299.032c-.533 0-.88.048-1.085.096v6.96c.205.048.536.048.834.048 2.179.016 3.598-1.184 3.598-3.723.016-2.213-1.278-3.381-3.347-3.381" />

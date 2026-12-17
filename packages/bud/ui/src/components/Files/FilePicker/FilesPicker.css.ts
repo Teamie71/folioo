@@ -15,7 +15,6 @@ export const root = style([
         padding: 0,
         border: 0,
         backgroundColor: 'transparent',
-        color: vars.color.icon.default,
         cursor: 'pointer',
         transition: pressTransition,
         selectors: { '&:disabled': { cursor: 'default' } },
@@ -58,6 +57,7 @@ export const icon = style({
   '@layer': {
     [componentLayer]: {
       flexShrink: 0,
+      color: vars.color.icon.default,
       '@media': {
         '(hover: hover)': {
           selectors: { '&:enabled:hover': { color: vars.color.icon.defaultHover } },

@@ -101,7 +101,7 @@ export function FilePicker({
       >
         {isArea ? (
           <>
-            <FileUploadIcon aria-hidden="true" focusable={false} />
+            <FileUploadIcon color="default" aria-hidden="true" focusable={false} />
             <span className={styles.label}>{label}</span>
           </>
         ) : (

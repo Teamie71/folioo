@@ -1,9 +1,4 @@
-import {
-  FileRemoveRowIcon,
-  FileRemoveTileIcon,
-  PdfFileRowIcon,
-  PdfFileTileIcon,
-} from '@bud-design/icons';
+import { CloseIcon, PdfFileRowIcon, PdfFileTileIcon } from '@bud-design/icons';
 import type { Ref } from 'react';
 import { pressEvents } from '../../../interactions/Press/PressEvents';
 import { cx } from '../../../utils/cx';
@@ -40,7 +35,6 @@ export function FileItem({
 }: FileItemProps) {
   const isTile = appearance === 'Tile';
   const PdfIcon = isTile ? PdfFileTileIcon : PdfFileRowIcon;
-  const RemoveIcon = isTile ? FileRemoveTileIcon : FileRemoveRowIcon;
 
   return (
     <div className={cx(styles.surface, isTile ? styles.tile : styles.row, className)}>
@@ -66,7 +60,12 @@ export function FileItem({
           }}
           {...pressEvents({})}
         >
-          <RemoveIcon aria-hidden="true" focusable={false} />
+          <CloseIcon
+            color="inverse"
+            className={isTile ? undefined : styles.rowRemoveIcon}
+            aria-hidden="true"
+            focusable={false}
+          />
         </button>
       )}
     </div>

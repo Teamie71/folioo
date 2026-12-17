@@ -1,7 +1,7 @@
 // 이 파일은 scripts/generate-icons.mjs가 svg/에서 생성했습니다. 직접 수정하지 마세요.
-import type { SVGProps } from 'react';
+import { type IconProps, resolveIconStyle } from '../icon';
 
-export function PdfFileRowIcon(props: SVGProps<SVGSVGElement>) {
+export function PdfFileRowIcon({ color, style, ...props }: IconProps) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -10,11 +10,9 @@ export function PdfFileRowIcon(props: SVGProps<SVGSVGElement>) {
       fill="none"
       overflow="visible"
       preserveAspectRatio="none"
-      style={{
-        display: 'block',
-      }}
       viewBox="0 0 40 40"
       {...props}
+      style={resolveIconStyle(color, style, { display: 'block' })}
     >
       <g fill="#EF5350">
         <path d="M13.778 24.467c-.306 0-.513.03-.62.06v1.963c.127.03.285.038.504.038.798 0 1.29-.403 1.29-1.085 0-.61-.424-.976-1.174-.976m5.812.02c-.333 0-.55.03-.678.06v4.35c.128.03.335.03.521.03 1.362.01 2.249-.74 2.249-2.327.01-1.383-.799-2.113-2.092-2.113" />

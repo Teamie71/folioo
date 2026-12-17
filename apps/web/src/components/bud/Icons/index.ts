@@ -31,16 +31,12 @@ export { ExperienceIcon } from '@bud-design/icons';
 export { ExperienceListIcon } from '@bud-design/icons';
 /** 피드백 메뉴 아이콘 */
 export { FeedbackIcon } from '@bud-design/icons';
+/** 첨삭 파일 선택 영역의 업로드 아이콘 */
+export { FileUploadIcon } from '@bud-design/icons';
 /** 푸터 SNS 링크용 인스타그램 아이콘 */
 export { InstagramIcon } from '@bud-design/icons';
 /** 직무 찾기 메뉴 아이콘 */
 export { JobSearchIcon } from '@bud-design/icons';
-/** FileRemoveRowIcon 아이콘 */
-export { FileRemoveRowIcon } from '@bud-design/icons';
-/** FileRemoveTileIcon 아이콘 */
-export { FileRemoveTileIcon } from '@bud-design/icons';
-/** FileUploadIcon 아이콘 */
-export { FileUploadIcon } from '@bud-design/icons';
 /** 카카오 소셜 로그인·채널 아이콘 */
 export { KakaoIcon } from '@bud-design/icons';
 /** 항목별 추가 동작을 여는 세로 더보기 아이콘 */
@@ -71,12 +67,12 @@ export { NumberBadge4Icon } from '@bud-design/icons';
 export { NumberBadge5Icon } from '@bud-design/icons';
 /** 영상 일시정지 아이콘 */
 export { PauseIcon } from '@bud-design/icons';
+/** 첨부 파일 Row에 사용하는 40px PDF 아이콘 */
+export { PdfFileRowIcon } from '@bud-design/icons';
+/** 첨삭 첨부 Tile에 사용하는 64px PDF 아이콘 */
+export { PdfFileTileIcon } from '@bud-design/icons';
 /** 영상 재생 아이콘 */
 export { PlayIcon } from '@bud-design/icons';
-/** PdfFileRowIcon 아이콘 */
-export { PdfFileRowIcon } from '@bud-design/icons';
-/** PdfFileTileIcon 아이콘 */
-export { PdfFileTileIcon } from '@bud-design/icons';
 /** 항목 추가(+) 아이콘 */
 export { PlusIcon } from '@bud-design/icons';
 /** 상단바 MY 계정 진입 프로필 아이콘 */

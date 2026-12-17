@@ -4,6 +4,7 @@ import { pressable, pressTransition } from '../../../interactions/Press/Press.cs
 import { componentLayer } from '../../../layers.css';
 
 const withinBorder = (spacing: string) => 'calc(' + spacing + ' - 1px)';
+const rowRemoveSize = '1.125rem';
 
 export const surface = style({
   '@layer': {
@@ -99,7 +100,6 @@ export const remove = style([
         border: 0,
         borderRadius: vars.radius.xs,
         backgroundColor: vars.color.icon.default,
-        color: vars.color.icon.inverse,
         cursor: 'pointer',
         transition: pressTransition,
         '@media': {
@@ -128,8 +128,17 @@ export const removeFromRow = style({
     [componentLayer]: {
       top: withinBorder(vars.spacing.xs),
       right: withinBorder(vars.spacing.xs),
-      width: '1.125rem',
-      height: '1.125rem',
+      width: rowRemoveSize,
+      height: rowRemoveSize,
+    },
+  },
+});
+
+export const rowRemoveIcon = style({
+  '@layer': {
+    [componentLayer]: {
+      width: rowRemoveSize,
+      height: rowRemoveSize,
     },
   },
 });
