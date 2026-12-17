@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.18
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 동시 확보·만료 인수·구간 재시도 검증 [FO-248] |
+| 2026.12.18 | 최진혁 | 실패 페이지 단일 재추출 검증 [FO-248] |
 """
 
 import asyncio
@@ -49,7 +50,11 @@ async def extraction(clean_db, user_id):
 
 def unit(number, *, status="completed", text="원문", code=None):
     return ExtractionUnit(
-        unit_no=number, location_type="segment", status=status, text=text, error_code=code
+        unit_no=number,
+        location_type="segment",
+        status=status,
+        text=text,
+        error_code=code,
     )
 
 
@@ -74,7 +79,8 @@ async def test_concurrent_claim_and_stale_owner(extraction):
         await repo.fail(old, code="late")
     assert (
         await db.fetchval(
-            "SELECT count(*) FROM ai_file_extraction_unit WHERE extraction_id=$1", old.extraction_id
+            "SELECT count(*) FROM ai_file_extraction_unit WHERE extraction_id=$1",
+            old.extraction_id,
         )
         == 0
     )
@@ -126,3 +132,120 @@ async def test_incomplete_failure_and_user_isolation(extraction):
         None,
     )
     assert await repo.claim(**{**params, "extractor": "pyzerox"}) is None
+
+
+@pytest.mark.asyncio
+async def test_visual_job_renews_and_retries_only_failed_page(extraction):
+    import io
+
+    import pypdfium2 as pdfium
+
+    from features.experience_agent.integrations.visual_extraction_job import (
+        run_visual_extraction_job,
+    )
+
+    repo, params, db = extraction
+    repo = FileExtractionRepository(db, lease_seconds=1)
+    params["extractor"] = "pyzerox"
+    lease = await repo.claim(**params)
+    await repo.save_unit(
+        lease,
+        ExtractionUnit(unit_no=1, location_type="original_page", status="completed", text="기존"),
+    )
+    await repo.save_unit(
+        lease,
+        ExtractionUnit(
+            unit_no=2,
+            location_type="original_page",
+            status="failed",
+            error_code="visual_timeout",
+        ),
+    )
+    assert await repo.finish(lease, unit_count=2) == "partial"
+    lease = await repo.claim(**params)
+    with pdfium.PdfDocument.new() as pdf:
+        pdf.new_page(30, 30).close()
+        pdf.new_page(30, 30).close()
+        source = io.BytesIO()
+        pdf.save(source)
+        source.seek(0)
+    calls = []
+
+    async def runner(path):
+        calls.append(path.name)
+        await asyncio.sleep(1.3)
+        return {"status": "completed", "text": "복구"}
+
+    assert (
+        await run_visual_extraction_job(
+            source,
+            content_type="application/pdf",
+            repository=repo,
+            lease=lease,
+            runner=runner,
+        )
+        == "completed"
+    )
+    assert calls == ["page-2.pdf"]
+    rows = await db.fetch(
+        "SELECT text FROM ai_file_extraction_unit WHERE extraction_id=$1 ORDER BY unit_no",
+        lease.extraction_id,
+    )
+    assert [r["text"] for r in rows] == ["기존", "복구"]
+
+
+@pytest.mark.asyncio
+async def test_visual_job_stops_when_lease_lost(extraction):
+    import io
+
+    import pypdfium2 as pdfium
+
+    from features.experience_agent.integrations.visual_extraction_job import (
+        run_visual_extraction_job,
+    )
+
+    repo, params, db = extraction
+    repo = FileExtractionRepository(db, lease_seconds=1)
+    params["extractor"] = "pyzerox"
+    lease = await repo.claim(**params)
+    with pdfium.PdfDocument.new() as pdf:
+        pdf.new_page(30, 30).close()
+        source = io.BytesIO()
+        pdf.save(source)
+        source.seek(0)
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def runner(path):
+        started.set()
+        try:
+            await asyncio.sleep(10)
+        finally:
+            cancelled.set()
+
+    task = asyncio.create_task(
+        run_visual_extraction_job(
+            source,
+            content_type="application/pdf",
+            repository=repo,
+            lease=lease,
+            runner=runner,
+        )
+    )
+    await started.wait()
+    await db.execute(
+        "UPDATE ai_file_extraction SET lease_expires_at=clock_timestamp()-interval '1 second' WHERE id=$1",
+        lease.extraction_id,
+    )
+    replacement = await repo.claim(**params)
+    with pytest.raises(ExtractionLeaseLostError):
+        await task
+    assert cancelled.is_set()
+    assert (
+        await db.fetchval(
+            "SELECT count(*) FROM ai_file_extraction_unit WHERE extraction_id=$1",
+            lease.extraction_id,
+        )
+        == 0
+    )
+    assert await repo.renew(replacement)

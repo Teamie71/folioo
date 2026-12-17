@@ -26,6 +26,7 @@ dependencies = [
     "pyjwt>=2.10.0",
     "pypdfium2>=5.13.0",
     "pillow>=11.0.0",
+    "py-zerox==0.0.7",
 ]
 
 [dependency-groups]

@@ -1,0 +1,443 @@
+"""프로그램 설명: PDF·이미지의 페이지별 시각 추출 검증
+
+작성자: 최진혁
+최초 작성일: 2026.12.17
+최근 수정일: 2026.12.18
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.17 | 최진혁 | 페이지별 처리·실패·격리와 실제 py-zerox 경로 검증 [FO-248] |
+| 2026.12.18 | 최진혁 | 이미지 페이지 단일 호출과 결정적 출력 설정 검증 [FO-248] |
+"""
+
+import asyncio
+import io
+from types import SimpleNamespace
+
+import pypdfium2 as pdfium
+import pytest
+from PIL import Image
+
+from features.experience_agent.integrations.visual_extraction import (
+    VisualExtractionError,
+    _run_page,
+    extract_visual_units,
+)
+from features.experience_agent.integrations.visual_worker import EMPTY_MARKER, main
+
+
+def pdf_bytes(count=3):
+    with pdfium.PdfDocument.new() as pdf:
+        for _ in range(count):
+            pdf.new_page(30, 30).close()
+        out = io.BytesIO()
+        pdf.save(out)
+        return out.getvalue()
+
+
+@pytest.mark.asyncio
+async def test_pdf_preserves_each_page_even_on_failure(tmp_path):
+    paths = []
+
+    async def runner(path):
+        paths.append(path)
+        with pdfium.PdfDocument(path) as doc:
+            assert len(doc) == 1
+        if path.name == "page-1.pdf":
+            return {"status": "completed", "text": "첫 페이지"}
+        if path.name == "page-2.pdf":
+            return {"status": "failed", "code": "visual_timeout"}
+        return {"status": "empty", "text": ""}
+
+    result = [
+        x
+        async for x in extract_visual_units(
+            io.BytesIO(pdf_bytes()), content_type="application/pdf", runner=runner
+        )
+    ]
+    assert [(x.unit_no, x.location_type, x.status, x.error_code) for x in result] == [
+        (1, "original_page", "completed", None),
+        (2, "original_page", "failed", "visual_timeout"),
+        (3, "original_page", "empty", None),
+    ]
+    assert result[0].text == "첫 페이지" and all(not p.exists() for p in paths)
+
+
+@pytest.mark.asyncio
+async def test_image_converts_to_pdf_and_uses_segment_location():
+    data = io.BytesIO()
+    Image.new("RGBA", (20, 20), (10, 20, 30, 100)).save(data, format="PNG")
+    data.seek(0)
+
+    async def runner(path):
+        with pdfium.PdfDocument(path) as pdf:
+            assert len(pdf) == 1
+        return {"status": "completed", "text": "이미지 원문"}
+
+    units = [x async for x in extract_visual_units(data, content_type="image/png", runner=runner)]
+    assert (
+        len(units) == 1 and units[0].location_type == "segment" and units[0].text == "이미지 원문"
+    )
+
+
+@pytest.mark.asyncio
+async def test_invalid_document_and_mismatched_image():
+    with pytest.raises(VisualExtractionError, match="invalid_document"):
+        _ = [
+            x
+            async for x in extract_visual_units(io.BytesIO(b"bad"), content_type="application/pdf")
+        ]
+    data = io.BytesIO()
+    Image.new("RGB", (5, 5)).save(data, format="PNG")
+    data.seek(0)
+    with pytest.raises(VisualExtractionError, match="invalid_image"):
+        _ = [x async for x in extract_visual_units(data, content_type="image/jpeg")]
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        None,
+        {},
+        {"status": "completed", "text": ""},
+        {"status": "empty"},
+        {"status": "failed", "code": []},
+    ],
+)
+@pytest.mark.asyncio
+async def test_missing_or_invalid_output_is_failure(response):
+    async def runner(path):
+        return response
+
+    units = [
+        x
+        async for x in extract_visual_units(
+            io.BytesIO(pdf_bytes(1)), content_type="application/pdf", runner=runner
+        )
+    ]
+    assert units[0].status == "failed" and units[0].error_code == "invalid_page_response"
+
+
+@pytest.mark.asyncio
+async def test_cancel_cleans_up_temporary_files():
+    paths = []
+
+    async def runner(path):
+        paths.append(path)
+        raise asyncio.CancelledError()
+
+    with pytest.raises(asyncio.CancelledError):
+        _ = [
+            x
+            async for x in extract_visual_units(
+                io.BytesIO(pdf_bytes(1)), content_type="application/pdf", runner=runner
+            )
+        ]
+    assert paths and not paths[0].exists() and not paths[0].parent.exists()
+
+
+@pytest.mark.parametrize(
+    "content,expected", [("", "failed"), (EMPTY_MARKER, "empty"), ("원문", "completed")]
+)
+@pytest.mark.asyncio
+async def test_real_pyzerox_pipeline_with_fake_model(tmp_path, monkeypatch, content, expected):
+    import importlib
+
+    mod = importlib.import_module("pyzerox.core.zerox")
+
+    class FakeModel:
+        def validate_access(self):
+            pass
+
+        def __init__(self, **kwargs):
+            pass
+
+        async def completion(self, **kwargs):
+            return SimpleNamespace(content=content, input_tokens=1, output_tokens=1)
+
+    monkeypatch.setattr(mod, "litellmmodel", FakeModel)
+    path = tmp_path / "page.pdf"
+    path.write_bytes(pdf_bytes(1))
+    result = await main(str(path))
+    assert result["status"] == expected
+
+
+@pytest.mark.asyncio
+async def test_worker_without_api_key_reports_failure(tmp_path, monkeypatch):
+    # litellm이 .env를 다시 읽으므로 삭제 대신 빈 값으로 덮어 실제 유료 호출을 막는다.
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+    path = tmp_path / "page.pdf"
+    path.write_bytes(pdf_bytes(1))
+    result = await _run_page(path, timeout_seconds=30)
+    # 인증 오류는 py-zerox가 빈 응답으로 바꾸므로 코드보다 실패 여부를 확인한다.
+    assert result["status"] == "failed"
+
+
+@pytest.mark.asyncio
+async def test_worker_rejects_truncated_model_output(tmp_path, monkeypatch):
+    import litellm
+    import pyzerox
+
+    async def completion(*args, **kwargs):
+        return {"choices": [{"finish_reason": "length"}]}
+
+    async def zerox(**kwargs):
+        await litellm.acompletion()
+        raise AssertionError("truncated response must not be accepted")
+
+    monkeypatch.setattr(litellm, "acompletion", completion)
+    monkeypatch.setattr(pyzerox, "zerox", zerox)
+    with pytest.raises(ValueError, match="incomplete_model_response"):
+        await main(str(tmp_path / "ignored.pdf"))
+
+
+@pytest.mark.asyncio
+async def test_timeout_kills_descendant_holding_stdout(tmp_path, monkeypatch):
+    import os
+    import time
+
+    from features.experience_agent.integrations import visual_extraction
+
+    worker = tmp_path / "fake_visual_worker.py"
+    worker.write_text(
+        "import subprocess, sys, time\n"
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+        "time.sleep(30)\n"
+    )
+    monkeypatch.setattr(visual_extraction, "_WORKER", "fake_visual_worker")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path) + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    start = time.monotonic()
+    result = await _run_page(tmp_path / "page.pdf", timeout_seconds=1)
+    assert result == {"status": "failed", "code": "visual_timeout"}
+    assert time.monotonic() - start < 5
+
+
+@pytest.mark.asyncio
+async def test_only_timeout_is_retried():
+    calls = []
+
+    async def runner(path):
+        calls.append(path.name)
+        if len(calls) == 1:
+            return {"status": "failed", "code": "visual_timeout"}
+        return {"status": "completed", "text": "복구"}
+
+    units = [
+        u
+        async for u in extract_visual_units(
+            io.BytesIO(pdf_bytes(1)), content_type="application/pdf", runner=runner
+        )
+    ]
+    assert calls == ["page-1.pdf", "page-1.pdf"]
+    assert units[0].status == "completed"
+
+
+@pytest.mark.asyncio
+async def test_non_timeout_failure_is_not_retried():
+    calls = []
+
+    async def runner(path):
+        calls.append(path)
+        return {"status": "failed", "code": "visual_worker_failed"}
+
+    units = [
+        u
+        async for u in extract_visual_units(
+            io.BytesIO(pdf_bytes(1)), content_type="application/pdf", runner=runner
+        )
+    ]
+    assert len(calls) == 1 and units[0].error_code == "visual_worker_failed"
+
+
+@pytest.mark.asyncio
+async def test_worker_stage_diagnostics_and_cancel_cleanup(tmp_path, monkeypatch, caplog):
+    import logging
+    import os
+
+    from features.experience_agent.integrations import visual_extraction
+
+    worker = tmp_path / "fake_diagnostic_worker.py"
+    worker.write_text(
+        "import subprocess, sys, time\n"
+        "open(sys.argv[2], 'w').write('conversion ' + str(time.monotonic()) + '\\n')\n"
+        "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
+        "time.sleep(30)\n"
+    )
+    monkeypatch.setattr(visual_extraction, "_WORKER", "fake_diagnostic_worker")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path) + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    caplog.set_level(logging.INFO, logger=visual_extraction.__name__)
+    task = asyncio.create_task(_run_page(tmp_path / "page.pdf", timeout_seconds=30))
+    for _ in range(100):
+        if (tmp_path / "page.stage").exists():
+            break
+        await asyncio.sleep(0.02)
+    assert (tmp_path / "page.stage").exists()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(task, timeout=3)
+    assert not (tmp_path / "page.stage").exists()
+    assert "stage=conversion" in caplog.text
+    assert str(tmp_path) not in caplog.text
+
+
+def test_native_text_comparison_detects_omission_and_generated_links():
+    from features.experience_agent.integrations.visual_extraction import _verify_visual_result
+
+    source = "표지 제목\n대외비\n2026-12-05"
+    assert (
+        _verify_visual_result({"status": "completed", "text": "표지 제목\n2026-12-05"}, source)[
+            "code"
+        ]
+        == "visual_text_mismatch"
+    )
+    assert (
+        _verify_visual_result(
+            {
+                "status": "completed",
+                "text": "표지 제목\n대외비\n2026-12-05\n![logo](https://example.com/a)",
+            },
+            source,
+        )["code"]
+        == "visual_generated_link"
+    )
+    assert (
+        _verify_visual_result(
+            {"status": "completed", "text": "표지 제목\n대외비\n2026-12-05\nhttps://example.com"},
+            source,
+        )["code"]
+        == "visual_generated_link"
+    )
+    assert (
+        _verify_visual_result(
+            {"status": "completed", "text": "표지 제목\n대외비\n2026-12-05"}, source
+        )["status"]
+        == "completed"
+    )
+    assert (
+        _verify_visual_result(
+            {"status": "completed", "text": "표지 제목\n대외비\n2026-12-05\n추가된 허구"}, source
+        )["code"]
+        == "visual_text_mismatch"
+    )
+
+
+@pytest.mark.asyncio
+async def test_worker_saves_provider_usage_including_failed_generation(tmp_path, monkeypatch):
+    import json
+
+    import litellm
+    import pyzerox
+
+    async def completion(*args, **kwargs):
+        return {
+            "usage": {"prompt_tokens": 100, "completion_tokens": 20, "cost": 0.000055},
+            "choices": [{"finish_reason": "length"}],
+        }
+
+    async def zerox(**kwargs):
+        assert kwargs["extra_body"] == {"usage": {"include": True}}
+        await litellm.acompletion()
+
+    monkeypatch.setattr(litellm, "acompletion", completion)
+    monkeypatch.setattr(pyzerox, "zerox", zerox)
+    stage = tmp_path / "page.stage"
+    with pytest.raises(ValueError, match="incomplete_model_response"):
+        await main(str(tmp_path / "page.pdf"), str(stage))
+    assert json.loads((tmp_path / "page.usage").read_text()) == {
+        "input_tokens": 100,
+        "output_tokens": 20,
+        "cost_usd": 0.000055,
+    }
+
+
+@pytest.mark.asyncio
+async def test_worker_usage_logged_without_content(tmp_path, monkeypatch, caplog):
+    import logging
+    import os
+
+    from features.experience_agent.integrations import visual_extraction
+
+    worker = tmp_path / "fake_usage_worker.py"
+    worker.write_text(
+        "import json, pathlib, sys\n"
+        "pathlib.Path(sys.argv[2]).with_suffix('.usage').write_text(json.dumps({'input_tokens': 10, 'output_tokens': 2, 'cost_usd': 0.0001}))\n"
+        "print(json.dumps({'status':'completed', 'text':'PRIVATE'}))\n"
+    )
+    monkeypatch.setattr(visual_extraction, "_WORKER", "fake_usage_worker")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path) + os.pathsep + os.environ.get("PYTHONPATH", ""))
+    caplog.set_level(logging.INFO, logger=visual_extraction.__name__)
+    assert (await _run_page(tmp_path / "page-1.pdf"))["status"] == "completed"
+    assert "input_tokens=10 output_tokens=2 cost_usd=0.0001" in caplog.text
+    assert "PRIVATE" not in caplog.text
+    assert not (tmp_path / "page-1.usage").exists()
+
+
+def test_native_correction_requires_safe_page_and_high_similarity():
+    from features.experience_agent.integrations.visual_extraction import _native_correction
+
+    native = "Meeting agenda " + "important content " * 12 + "SUNG HANBIN TZUYU"
+    model = native.replace("TZUYU", "TZUYUI")
+    result = {"status": "completed", "text": model}
+    assert _native_correction(result, native, text_only=True)["text"] == native
+    assert _native_correction(result, native, text_only=False)["text"] == model
+    assert _native_correction(result, native + "\ufffd", text_only=True)["text"] == model
+    assert (
+        _native_correction({"status": "completed", "text": "different"}, native, text_only=True)[
+            "text"
+        ]
+        == "different"
+    )
+
+
+def png_bytes():
+    data = io.BytesIO()
+    Image.new("RGB", (20, 20)).save(data, format="PNG")
+    data.seek(0)
+    return data
+
+
+@pytest.mark.asyncio
+async def test_image_page_is_read_once_and_kept():
+    calls = []
+
+    async def runner(path):
+        calls.append(path.name)
+        return {"status": "completed", "text": "그림 속 글자 https://example.com"}
+
+    units = [
+        u async for u in extract_visual_units(png_bytes(), content_type="image/png", runner=runner)
+    ]
+    assert calls == ["page-1.pdf"]
+    assert units[0].status == "completed"
+    assert units[0].text == "그림 속 글자 https://example.com"
+
+
+@pytest.mark.asyncio
+async def test_image_page_still_rejects_generated_image_link():
+    async def runner(path):
+        return {"status": "completed", "text": "글자 ![logo](https://example.com/a.png)"}
+
+    units = [
+        u async for u in extract_visual_units(png_bytes(), content_type="image/png", runner=runner)
+    ]
+    assert units[0].error_code == "visual_generated_link"
+
+
+@pytest.mark.asyncio
+async def test_worker_requests_deterministic_bounded_output(tmp_path, monkeypatch):
+    import pyzerox
+
+    from features.experience_agent.integrations.visual_worker import MAX_OUTPUT_TOKENS
+
+    seen = {}
+
+    async def zerox(**kwargs):
+        seen.update(kwargs)
+        return SimpleNamespace(pages=[SimpleNamespace(page=1, content="원문")])
+
+    monkeypatch.setattr(pyzerox, "zerox", zerox)
+    assert (await main(str(tmp_path / "page.pdf")))["status"] == "completed"
+    assert seen["temperature"] == 0
+    assert seen["max_tokens"] == MAX_OUTPUT_TOKENS

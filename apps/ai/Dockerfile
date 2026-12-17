@@ -7,6 +7,7 @@
 # | 날짜 | 수정자 | 수정 내용 |
 # | --- | --- | --- |
 # | 2026.12.16 | 최진혁 | 신규 에이전트 복사 경로 반영 [FO-246] |
+# | 2026.12.17 | 최진혁 | py-zerox PDF 변환에 poppler 설치 [FO-248] |
 
 FROM python:3.12-slim
 
@@ -26,6 +27,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.11.7 /uv /uvx /usr/local/bin/
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
+    poppler-utils \
     && rm -rf /var/lib/apt/lists/*
 
 COPY pyproject.toml uv.lock README.md ./

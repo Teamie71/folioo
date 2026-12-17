@@ -103,6 +103,23 @@ class FileExtractionRepository:
         )
         return ExtractionLease(row["id"], user_id, token) if row else None
 
+    @property
+    def lease_seconds(self) -> int:
+        """실행 중 갱신 주기를 계산한다."""
+        return self._lease_seconds
+
+    async def completed_units(self, lease: ExtractionLease) -> dict[int, ExtractionUnit]:
+        """현재 실행권을 확인하고 이미 완료한 구간만 가져온다."""
+        async with self._pool.acquire() as conn, conn.transaction():
+            await self._lock(conn, lease)
+            rows = await conn.fetch(
+                """SELECT unit_no,location_type,text,status FROM ai_file_extraction_unit
+                   WHERE extraction_id=$1 AND status IN ('completed','empty')""",
+                lease.extraction_id,
+            )
+            await self._lock(conn, lease)
+            return {r["unit_no"]: ExtractionUnit(**dict(r)) for r in rows}
+
     async def renew(self, lease: ExtractionLease) -> bool:
         """만료되지 않은 현재 실행권만 연장한다."""
         row = await self._pool.fetchrow(
