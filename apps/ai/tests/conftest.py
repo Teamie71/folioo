@@ -9,7 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | 공통 DB fixture 유지·대화 기록 준비 분리 [FO-246] |
-| 2026.12.17 | 최진혁 | LangSmith 추적 차단·로컬 `_test` DB 주소만 허용 [FO-247] |
+| 2026.12.17 | 최진혁 | LangSmith 추적 차단·로컬 `_test` DB 주소만 허용·주소 사용자 정보의 쉼표 허용 [FO-247] |
 
 경험정리 DB fixture 는 `tests/test_features` 와 `tests/test_app` 양쪽에서 쓰므로
 루트 conftest 에 둔다.
@@ -127,7 +127,7 @@ def _ensure_local_test_database(url: str) -> None:
     overrides = _TARGET_OVERRIDE_PARAMS & {key.lower() for key, _ in parse_qsl(parts.query)}
     if (
         parts.scheme not in ("postgres", "postgresql")
-        or "," in parts.netloc
+        or "," in parts.netloc.rsplit("@", 1)[-1]
         or host not in _LOCAL_HOSTS
         or "/" in database
         or not database.endswith("_test")

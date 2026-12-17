@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.17 | 최진혁 | 로컬 `_test` DB 외 주소 거절 검증 추가 [FO-247] |
+| 2026.12.17 | 최진혁 | 로컬 `_test` DB 외 주소 거절 검증 추가·사용자 정보에 쉼표가 있는 로컬 주소 검증 [FO-247] |
 """
 
 import os
@@ -48,6 +48,7 @@ def test_uses_explicit_test_database_url(monkeypatch, test_config):
     [
         "postgresql://postgres@127.0.0.1:55432/folioo_ai_test",
         "postgres://postgres:postgres@127.0.0.1:5432/folioo_ai_test",
+        "postgresql://postgres:pass,word@127.0.0.1:5432/folioo_ai_test",
         "postgresql://postgres@[::1]:55432/folioo_ai_test?sslmode=disable",
     ],
 )

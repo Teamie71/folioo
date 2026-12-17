@@ -8,13 +8,14 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.17 | 최진혁 | 동일 Runtime·실제 활동/대화·실행 결과 표시, 중단 요청 정리·실행 ID 필수·개발자 태그, 화면 입력 사용자·활동 선택 [FO-247] |
+| 2026.12.17 | 최진혁 | 동일 Runtime·실제 활동/대화·실행 결과 표시, 중단 요청 정리·실행 ID 필수·개발자 태그, 화면 입력 사용자·활동 선택·동일 소유권의 만료 취소 정리와 ID 정규화 [FO-247] |
 
 DB는 서버 설정으로 고정하고 사용자·활동은 화면 입력이 없으면 서버 설정값을 쓴다.
 활동 소유자를 DB를 쓰기 전에 확인한다. import 시에는 연결하지 않으며 자동 DDL은 없다.
 Studio 서버는 로컬에서만 실행한다. 이 모듈은 HTTP 서비스에서 import하지 않는다.
 """
 
+import logging
 import os
 import re
 from collections.abc import AsyncIterator, Callable
@@ -38,13 +39,15 @@ from features.experience_agent.runtime import AgentRuntime
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.turns import TurnInput
 
+logger = logging.getLogger(__name__)
+
 
 def _positive_id(value: str, label: str) -> str:
     """DB 정수 ID로 바꿀 수 있는 양의 십진 문자열만 받는다."""
     value = value.strip()
     if not value.isascii() or not value.isdecimal() or int(value) <= 0:
         raise ValueError(f"{label}는 양의 십진 문자열이어야 합니다.")
-    return value
+    return str(int(value))
 
 
 class StudioInput(BaseModel):
@@ -189,9 +192,6 @@ def _request_id(config: RunnableConfig) -> UUID:
     return uuid5(NAMESPACE_URL, f"folioo-studio:{key}")
 
 
-_CANCELLED_MESSAGE = "Studio 실행이 중단되었습니다. 다시 요청해주세요."
-
-
 # 팀이 같은 LangSmith 에이전트·환경을 공유하므로 실행 기록을 개발자별로 구분한다.
 _DEVELOPER_PATTERN = re.compile(r"[a-z][a-z0-9-]{0,39}")
 
@@ -253,14 +253,14 @@ def build_studio_graph(
 
             async def release_cancelled(claimed_turn: TurnInput, owner: UUID) -> None:
                 # 이 호출이 직접 확보한 실행권으로만 요청을 정리한다.
-                await runtime.repository.turns.fail_turn(
+                result = await runtime.repository.turns.fail_cancelled_turn(
                     claimed_turn.user_id,
                     str(claimed_turn.session_id),
                     str(claimed_turn.request_id),
                     owner_token=str(owner),
-                    ai_responses=[_CANCELLED_MESSAGE],
-                    error={"code": "cancelled", "message": _CANCELLED_MESSAGE},
                 )
+                if result is None:
+                    logger.warning("중단 요청을 정리하지 못했습니다: 실행권이 변경되었거나 종료됨")
 
             result = await runtime.run(turn, on_cancel_claimed=release_cancelled)
             state = result.state

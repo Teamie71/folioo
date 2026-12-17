@@ -11,7 +11,7 @@
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.15 | 최진혁 | 요청 저장소 이관·실행권 보호 반영 [FO-246] |
 | 2026.12.16 | 최진혁 | 대화와의 원자적 저장·활동 버전 기록 지원 [FO-247] |
-| 2026.12.17 | 최진혁 | 유효 실행권의 원자적 교체로 중복 복구 차단 [FO-247] |
+| 2026.12.17 | 최진혁 | 유효 실행권의 원자적 교체로 중복 복구 차단·동일 소유자 취소 정리와 갱신기 취소 전파 [FO-247] |
 
 ## 역할
 
@@ -355,6 +355,7 @@ class RequestRepository:
         failed_node: str | None = None,
         retryable: bool = False,
         owner_token: str,
+        allow_expired_lease: bool = False,
     ) -> RequestRow | None:
         """요청을 실패로 저장한다.
 
@@ -381,7 +382,7 @@ class RequestRepository:
              WHERE user_id = $1 AND request_id = $2
                AND status = 'running'
                AND owner_token = $6::uuid
-               AND lease_expires_at > clock_timestamp()
+               AND ($7::boolean OR lease_expires_at > clock_timestamp())
          RETURNING {REQUEST_COLUMNS}
             """,
             int(user_id),
@@ -390,6 +391,7 @@ class RequestRepository:
             failed_node,
             retryable,
             _require_token(owner_token),
+            allow_expired_lease,
         )
         if record is None:
             logger.warning("실패 처리를 건너뜁니다 — 실행권이 없습니다 (request_id=%s)", request_id)
@@ -433,10 +435,10 @@ class LeaseRenewer:
     async def __aexit__(self, *exc_info: object) -> None:
         if self._task is not None:
             self._task.cancel()
-            try:
-                await self._task
-            except asyncio.CancelledError:
-                pass
+            # 자식 취소만 결과로 받고 부모 취소는 gather가 그대로 전파한다.
+            (result,) = await asyncio.gather(self._task, return_exceptions=True)
+            if isinstance(result, BaseException) and not isinstance(result, asyncio.CancelledError):
+                raise result
 
     async def _loop(self) -> None:
         while True:

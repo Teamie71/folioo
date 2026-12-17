@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.17 | 최진혁 | 실행권·checkpoint·모델/도구·대화 종료·실제 Context 확인 연결 [FO-247] |
+| 2026.12.17 | 최진혁 | 실행권·checkpoint·모델/도구·대화 종료·실제 Context 확인 연결·취소·실패 저장 경계와 대기 만료 검증 [FO-247] |
 """
 
 import asyncio
@@ -37,6 +37,7 @@ from features.experience_agent.context import (
     TokenCounter,
     build_agent_context,
     conservative_token_count,
+    load_active_work,
     load_recent_turns,
 )
 from features.experience_agent.graph import build_agent_graph
@@ -159,7 +160,12 @@ class AgentRuntime:
                 await self._cleanup_cancelled(on_cancel_claimed, turn, owner)
             raise
         except Exception as error:
-            return await self._fail(turn, owner, error)
+            try:
+                return await self._fail(turn, owner, error)
+            except asyncio.CancelledError:
+                if on_cancel_claimed is not None:
+                    await self._cleanup_cancelled(on_cancel_claimed, turn, owner)
+                raise
 
     @staticmethod
     async def _await_cancelled_task(task: asyncio.Task):
@@ -176,8 +182,12 @@ class AgentRuntime:
         callback: Callable[[TurnInput, UUID], Awaitable[None]], turn: TurnInput, owner: UUID
     ) -> None:
         """취소 정리는 별도 작업에서 실행하며 오류가 원래 취소를 덮지 않게 한다."""
-        cleanup = asyncio.create_task(callback(turn, owner))
+
+        async def invoke_callback() -> None:
+            await callback(turn, owner)
+
         try:
+            cleanup = asyncio.create_task(invoke_callback())
             await AgentRuntime._await_cancelled_task(cleanup)
         except Exception:
             logger.exception("중단된 요청을 정리하지 못했습니다.")
@@ -352,6 +362,16 @@ class AgentRuntime:
             message = await self.repository.messages.get_message(
                 state.request.user_id, str(state.request.session_id), str(state.request.request_id)
             )
+            active_work = tuple(
+                load_active_work(
+                    state.request, state.activity, state.active_work, now=datetime.now(UTC)
+                )
+            )
+            if not any(item.kind in ("question", "selection") for item in active_work):
+                raise ExecutionStoppedError(
+                    "invalid_wait_state", "유효한 질문이나 선택 항목이 없어 처리를 중단했습니다."
+                )
+            state = state.model_copy(update={"active_work": active_work})
             return AgentRunResult("awaiting_input", request, message, state, context=base)
         if (
             state.phase != "finished"
@@ -371,6 +391,16 @@ class AgentRuntime:
             ai_responses=list(state.final_responses),
         )
         if finished is None:
+            current = await self.repository.requests.get_request(
+                state.request.user_id, str(state.request.request_id)
+            )
+            if (
+                current is not None
+                and current.status == "running"
+                and current.owner_token == str(owner)
+                and current.cancel_requested
+            ):
+                raise ExecutionStoppedError("cancelled", "요청이 중단되었습니다.")
             return AgentRunResult("blocked", code="finalization_rejected")
         return AgentRunResult("completed", finished.request, finished.message, state, context=base)
 
@@ -431,4 +461,10 @@ class AgentRuntime:
         if finished is None:
             return AgentRunResult("blocked", code=code)
         # 진행 내용은 checkpoint가 기준이며 접수 당시 상태를 최신으로 반환하지 않는다.
-        return AgentRunResult("failed", finished.request, finished.message, code=code)
+        stored_code = (finished.request.error or {}).get("code")
+        return AgentRunResult(
+            "failed",
+            finished.request,
+            finished.message,
+            code=stored_code if isinstance(stored_code, str) else code,
+        )

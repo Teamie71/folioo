@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.17 | 최진혁 | 요청 분리·소속·실행권·취소·저장 불확실성 검사 [FO-247] |
+| 2026.12.17 | 최진혁 | 요청 분리·소속·실행권·취소·저장 불확실성 검사·대기 질문·선택 만료 검증 [FO-247] |
 """
 
 from dataclasses import dataclass
@@ -173,7 +173,7 @@ async def load_turn_checkpoint(
     )
     state = state.model_copy(update={"active_work": active_work})
     if state.phase == "awaiting_input":
-        if not active_work:
+        if not any(item.kind in ("question", "selection") for item in active_work):
             return CheckpointRecovery("invalid")
         return CheckpointRecovery(
             "awaiting_input", state, resume_config, snapshot.next, active_work

@@ -179,6 +179,7 @@ class AgentExecutionSettings(BaseModel):
 
     @model_validator(mode="after")
     def require_input_room(self) -> Self:
+        """출력 예약량이 전체 Context 예산보다 작은지 검사한다."""
         if self.output_tokens >= self.context_tokens:
             raise ValueError("출력 예약량은 전체 Context 예산보다 작아야 합니다.")
         return self

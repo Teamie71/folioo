@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.17 | 최진혁 | 재연결 복구·소유권·취소·버전·중복 저장 방지 검증 [FO-247] |
+| 2026.12.17 | 최진혁 | 재연결 복구·소유권·취소·버전·중복 저장 방지 검증·변경안만 남은 대기 복구 차단 검증 [FO-247] |
 """
 
 import json
@@ -547,3 +547,31 @@ async def test_unfinished_tool_call_cannot_enter_commit_or_finish(started, phase
         values["final_responses"] = ["완료"]
     with pytest.raises(ValidationError, match="도구 결과"):
         AgentState.model_validate(values)
+
+
+@pytest.mark.asyncio
+async def test_expired_question_with_valid_draft_does_not_resume_wait(open_saver, started, repo):
+    """변경안만 유효하고 질문이 만료됐다면 입력 대기로 복구하지 않는다."""
+    state = started[2]
+    now = datetime.now(UTC)
+    common = dict(
+        user_id=state.request.user_id,
+        session_id=state.request.session_id,
+        activity_id=state.request.activity_id,
+        request_id=state.request.request_id,
+        activity_version=7,
+        status="active",
+        payload={},
+    )
+    question = ActiveWork(**common, kind="question", expires_at=now - timedelta(seconds=1))
+    draft = ActiveWork(**common, kind="draft", expires_at=None)
+    values = {
+        **state.checkpoint_values(),
+        "phase": "awaiting_input",
+        "active_work": [question.model_dump(mode="json"), draft.model_dump(mode="json")],
+    }
+    async with open_saver() as (_, saver):
+        graph = build_graph(saver)
+        await graph.ainvoke(values, checkpoint_config(state.request), durability="sync")
+        recovery = await load(graph, repo, started, now=now)
+        assert recovery.status == "invalid"

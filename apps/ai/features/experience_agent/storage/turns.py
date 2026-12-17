@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.16
-최근 수정일: 2026.12.16
+최근 수정일: 2026.12.17
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.16 | 최진혁 | 원문 선저장·중복 방지·요청과 대화의 종료 연결 [FO-247] |
+| 2026.12.17 | 최진혁 | 같은 소유자의 만료된 취소 요청 원자적 정리 [FO-247] |
 """
 
 import hashlib
@@ -190,6 +191,22 @@ class TurnRepository:
             failed_node=failed_node,
         )
 
+    async def fail_cancelled_turn(
+        self, user_id: str, session_id: str, request_id: str, *, owner_token: str
+    ) -> TurnFinishResult | None:
+        """만료된 lease라도 동일 토큰이 소유한 취소 요청만 원자적으로 종료한다."""
+        message = "Studio 실행이 중단되었습니다. 다시 요청해주세요."
+        return await self._finish_turn(
+            user_id,
+            session_id,
+            request_id,
+            owner_token=owner_token,
+            status="failed",
+            ai_responses=[message],
+            error={"code": "cancelled", "message": message},
+            allow_expired_lease=True,
+        )
+
     async def _finish_turn(
         self,
         user_id: str,
@@ -204,6 +221,7 @@ class TurnRepository:
         fallback_message: str | None = None,
         error: dict[str, Any] | None = None,
         failed_node: str | None = None,
+        allow_expired_lease: bool = False,
     ) -> TurnFinishResult | None:
         """소속·실행권을 확인하고 요청 종료와 답변 갱신 중 하나라도 실패하면 롤백한다."""
         _require_token(owner_token)
@@ -252,6 +270,7 @@ class TurnRepository:
                     owner_token=owner_token,
                     error=error or {},
                     failed_node=failed_node,
+                    allow_expired_lease=allow_expired_lease,
                 )
             if finished is None:
                 return None

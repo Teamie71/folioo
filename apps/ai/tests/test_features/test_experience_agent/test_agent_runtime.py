@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.17 | 최진혁 | 외부 호출 없는 모델·도구 대역과 실제 DB로 실행 흐름 검증 [FO-247] |
+| 2026.12.17 | 최진혁 | 외부 호출 없는 모델·도구 대역과 실제 DB로 실행 흐름 검증·취소 경계·대기 만료·실패 코드 검증 [FO-247] |
 """
 
 import asyncio
@@ -101,11 +101,21 @@ async def new_turn(repo, user_id, text="이 서비스는 어떻게 사용해?"):
 @pytest.mark.asyncio
 async def test_direct_answer_saves_same_row_and_replay_never_calls_model(open_saver, repo, user_id):
     turn = await new_turn(repo, user_id)
-    model = ScriptedModel([AIMessage(content="경험을 입력하면 정리할 수 있어요.")])
+    pending_ids = []
+
+    async def answer():
+        pending = await repo.messages.get_message(
+            user_id, str(turn.session_id), str(turn.request_id)
+        )
+        pending_ids.append(pending.id)
+        return AIMessage(content="경험을 입력하면 정리할 수 있어요.")
+
+    model = ScriptedModel([answer])
     async with open_saver() as (_, saver):
         runtime = AgentRuntime(repo, MemoryMapReader(user_id), saver, model=model)
         completed = await runtime.run(turn)
         assert completed.status == "completed"
+        assert completed.message.id == pending_ids[0]
         assert completed.message.user_message == turn.user_message
         assert completed.message.ai_responses == ["경험을 입력하면 정리할 수 있어요."]
         assert completed.state.phase == "finished" and completed.state.model_calls == 1
@@ -792,3 +802,177 @@ async def test_resume_claim_rejects_cancelled_expired_or_old_owner(repo, user_id
         )
         is None
     )
+
+
+@pytest.mark.asyncio
+async def test_cancel_after_last_guard_closes_request(open_saver, repo, user_id, monkeypatch):
+    """완료 직전에 취소되면 실행권을 확인하고 취소 상태로 끝낸다."""
+    turn = await new_turn(repo, user_id)
+    original = repo.turns.complete_turn
+
+    async def cancel_before_complete(*args, **kwargs):
+        await repo.requests.request_cancellation(user_id, str(turn.request_id))
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(repo.turns, "complete_turn", cancel_before_complete)
+    async with open_saver() as (_, saver):
+        result = await AgentRuntime(
+            repo, MemoryMapReader(user_id), saver, model=ScriptedModel([AIMessage(content="답변")])
+        ).run(turn)
+    assert result.status == "failed" and result.code == "cancelled"
+    assert result.request.error["code"] == "cancelled" and result.request.owner_token is None
+
+
+@pytest.mark.asyncio
+async def test_failure_result_uses_persisted_cancellation_code(
+    open_saver, repo, user_id, monkeypatch
+):
+    """실패 저장 직전 취소되면 실제 저장한 취소 원인을 반환한다."""
+    turn = await new_turn(repo, user_id)
+    original = repo.turns.fail_turn
+
+    async def cancel_before_failure(*args, **kwargs):
+        await repo.requests.request_cancellation(user_id, str(turn.request_id))
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(repo.turns, "fail_turn", cancel_before_failure)
+    async with open_saver() as (_, saver):
+        result = await AgentRuntime(
+            repo, MemoryMapReader(user_id), saver, model=ScriptedModel([RuntimeError("오류")])
+        ).run(turn)
+    assert result.status == "failed"
+    assert result.code == result.request.error["code"] == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_cancel_callback_accepts_future_and_reports_sync_error(caplog):
+    """Future 반환과 콜백의 동기 오류가 원래 취소를 덮지 않는다."""
+    done = asyncio.get_running_loop().create_future()
+    done.set_result(None)
+    await AgentRuntime._cleanup_cancelled(lambda turn, owner: done, None, uuid4())
+
+    def bad_callback(turn, owner):
+        raise ValueError("callback failure")
+
+    await AgentRuntime._cleanup_cancelled(bad_callback, None, uuid4())
+    assert "중단된 요청을 정리하지 못했습니다" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_renewer_parent_cancellation_is_not_swallowed():
+    """lease 갱신 작업 종료를 기다리는 부모 취소를 다시 전파한다."""
+    from features.experience_agent.storage.requests import LeaseRenewer
+
+    child_stopping = asyncio.Event()
+    finish_child = asyncio.Event()
+    renewer = LeaseRenewer(None, "1", str(uuid4()), owner_token=str(uuid4()))
+
+    async def child():
+        try:
+            await asyncio.Event().wait()
+        finally:
+            child_stopping.set()
+            await finish_child.wait()
+
+    renewer._task = asyncio.create_task(child())
+    await asyncio.sleep(0)
+    parent = asyncio.create_task(renewer.__aexit__(None, None, None))
+    await asyncio.wait_for(child_stopping.wait(), 5)
+    parent.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await parent
+    finish_child.set()
+
+
+@pytest.mark.asyncio
+async def test_waiting_selection_expires_before_return(open_saver, repo, user_id, monkeypatch):
+    """대기 반환 전 만료된 선택을 활성 대기로 반환하지 않는다."""
+    import features.experience_agent.runtime as runtime_module
+
+    turn = await new_turn(repo, user_id)
+    current_time = datetime.now(UTC)
+    created = False
+
+    class Clock:
+        @staticmethod
+        def now(tz):
+            return current_time
+
+    async def organize(args, context):
+        nonlocal created
+        created = True
+        work = ActiveWork(
+            user_id=user_id,
+            session_id=turn.session_id,
+            activity_id="200",
+            request_id=turn.request_id,
+            activity_version=7,
+            kind="selection",
+            status="active",
+            expires_at=current_time + timedelta(seconds=1),
+            payload={"candidates": ["A", "B"]},
+        )
+        return ToolResult(data={}, active_work=(work,), requires_input=True)
+
+    original_get_message = repo.messages.get_message
+
+    async def delayed_message(*args, **kwargs):
+        nonlocal current_time
+        row = await original_get_message(*args, **kwargs)
+        if created:
+            current_time += timedelta(seconds=2)
+        return row
+
+    async def choose():
+        message = await original_get_message(user_id, str(turn.session_id), str(turn.request_id))
+        return AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "id": "select",
+                    "name": "experience_organize",
+                    "args": {"instruction": "정리", "source_refs": [f"message:{message.id}"]},
+                }
+            ],
+        )
+
+    monkeypatch.setattr(runtime_module, "datetime", Clock)
+    monkeypatch.setattr(repo.messages, "get_message", delayed_message)
+    async with open_saver() as (_, saver):
+        result = await AgentRuntime(
+            repo,
+            MemoryMapReader(user_id),
+            saver,
+            model=ScriptedModel([choose]),
+            tools=ToolRegistry({"experience_organize": organize}),
+        ).run(turn)
+    assert result.status == "failed" and result.code == "invalid_wait_state"
+
+
+@pytest.mark.asyncio
+async def test_finalization_rejection_does_not_close_replaced_owner(
+    open_saver, repo, user_id, monkeypatch
+):
+    """완료 직전 실행권이 교체되면 취소 정리가 다른 소유자를 종료하지 않는다."""
+    turn = await new_turn(repo, user_id)
+    new_owner = uuid4()
+    original = repo.turns.complete_turn
+
+    async def replace_before_complete(*args, **kwargs):
+        await repo.requests._pool.execute(
+            "UPDATE ai_experience_request SET owner_token=$3,cancel_requested=true "
+            "WHERE user_id=$1 AND request_id=$2",
+            int(user_id),
+            turn.request_id,
+            new_owner,
+        )
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(repo.turns, "complete_turn", replace_before_complete)
+    async with open_saver() as (_, saver):
+        result = await AgentRuntime(
+            repo, MemoryMapReader(user_id), saver, model=ScriptedModel([AIMessage(content="답변")])
+        ).run(turn)
+    request = await repo.requests.get_request(user_id, str(turn.request_id))
+    assert result.status == "blocked" and result.code == "finalization_rejected"
+    assert request.status == "running" and request.owner_token == str(new_owner)

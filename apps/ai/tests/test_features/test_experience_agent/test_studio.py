@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.17 | 최진혁 | 일회용 DB에서 최근 1턴·저장·소속·재전송·실행 관측·중단 정리·개발자 태그·입력 사용자/활동 선택 검증 [FO-247] |
+| 2026.12.17 | 최진혁 | 일회용 DB에서 최근 1턴·저장·소속·재전송·실행 관측·중단 정리·개발자 태그·입력 사용자/활동 선택 검증·실행권 만료·실패 저장 중 취소 및 ID 정규화 검증 [FO-247] |
 """
 
 import asyncio
@@ -522,3 +522,93 @@ async def test_missing_scope_everywhere_is_rejected_before_session(studio_factor
         )
         == 0
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("replace_owner", [False, True])
+async def test_cancel_after_expired_lease_only_cleans_original_owner(
+    studio_factory, user_id, replace_owner
+):
+    """만료된 취소는 같은 토큰만 정리하고 교체된 실행권은 보호한다."""
+    create, repository, pool = studio_factory
+    started = asyncio.Event()
+
+    async def hang():
+        started.set()
+        await asyncio.Event().wait()
+
+    cfg = config()
+    task = asyncio.create_task(create(ScriptedModel([hang])).ainvoke({"user_message": "취소"}, cfg))
+    try:
+        await asyncio.wait_for(started.wait(), 5)
+        request_id = uuid5(
+            NAMESPACE_URL, f"folioo-studio:{cfg['configurable']['langgraph_request_id']}"
+        )
+        new_owner = uuid4()
+        await pool.execute(
+            "UPDATE ai_experience_request SET lease_expires_at=clock_timestamp()-interval '1 second', "
+            "owner_token=CASE WHEN $3 THEN $4 ELSE owner_token END WHERE user_id=$1 AND request_id=$2",
+            int(user_id),
+            request_id,
+            replace_owner,
+            new_owner,
+        )
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(task, 5)
+        row = await repository.requests.get_request(user_id, str(request_id))
+        if replace_owner:
+            assert row.status == "running" and row.owner_token == str(new_owner)
+        else:
+            assert row.status == "failed" and row.owner_token is None
+    finally:
+        if not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_cancel_during_failure_persistence_cleans_claim(studio_factory, user_id, monkeypatch):
+    """실패 저장을 기다리는 중 취소해도 확보한 요청을 정리한다."""
+    create, repository, _ = studio_factory
+    saving = asyncio.Event()
+    original = repository.turns.fail_turn
+
+    async def slow_failure(*args, **kwargs):
+        saving.set()
+        await asyncio.Event().wait()
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(repository.turns, "fail_turn", slow_failure)
+    cfg = config()
+    task = asyncio.create_task(
+        create(ScriptedModel([RuntimeError("모델 오류")])).ainvoke(
+            {"user_message": "실패할 요청"}, cfg
+        )
+    )
+    try:
+        await asyncio.wait_for(saving.wait(), 5)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(task, 5)
+        request_id = uuid5(
+            NAMESPACE_URL, f"folioo-studio:{cfg['configurable']['langgraph_request_id']}"
+        )
+        row = await repository.requests.get_request(user_id, str(request_id))
+        assert row.status == "failed" and row.error["code"] == "cancelled"
+    finally:
+        if not task.done():
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_studio_normalizes_ids_before_session_write(studio_factory, user_id):
+    """앞에 0이 있는 사용자·활동 ID를 같은 십진 ID로 처리한다."""
+    create, repository, _ = studio_factory
+    result = await create(ScriptedModel([AIMessage(content="완료")]), default_user=False).ainvoke(
+        {"user_message": "테스트", "user_id": "000" + user_id, "activity_id": "000200"}, config()
+    )
+    assert result["status"] == "completed"
+    assert result["user_id"] == user_id and result["activity_id"] == "200"
+    assert await repository.sessions.get_session(user_id, result["session_id"])

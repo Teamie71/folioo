@@ -10,7 +10,7 @@
 |---|---|---|
 | 2026-12-16 | 최진혁 | 신규 에이전트 이관·저장 계약 반영 [FO-246] |
 | 2026-12-16 | 최진혁 | 요청·대화 선저장과 DB 적용 순서 안내 [FO-247] |
-| 2026-12-17 | 최진혁 | LangGraph 실행·도구 등록·Studio 연결·수동 DB 준비, 테스트 DB 보호 규칙 안내 [FO-247] |
+| 2026-12-17 | 최진혁 | LangGraph 실행·도구 등록·Studio 연결·수동 DB 준비, 테스트 DB 보호 규칙 안내·checkpoint 초기화 대상 확인 안내 [FO-247] |
 | 2026-12-15 | 최진혁 | 인증·기록 저장소 이관 [FO-246] |
 | 2026-12-15 | 최진혁 | FO-245: 옛 코드 정리 및 신규 에이전트 폴더 구조 준비 |
 | 2026-10-30 | 최진혁 | AI 이관 후 문서 정리·현행 안내 반영 |
@@ -101,20 +101,44 @@ uv run --locked --project apps/ai --group local-db python apps/ai/scripts/experi
 ```
 
 출력된 `DATABASE_URL`·`CHECKPOINT_DATABASE_URL`을 `.env`에 설정하고 두 DB는 분리합니다.
-서버는 checkpoint 테이블을 자동 생성·변경하지 않습니다. 이미 준비된 DB는 그대로 사용하며,
-빈 checkpoint DB는 사용자가 한 번 아래 초기화를 실행합니다. 이 명령은 해당 DB의 테이블·migration 이력을 변경합니다.
+서버는 checkpoint 테이블을 자동 생성·변경하지 않습니다. 빈 checkpoint DB는 사용자가 한 번 초기화합니다.
+아래 명령은 지정한 DB의 테이블과 migration 이력을 생성·변경합니다. 표시된 접속 대상을 확인한 뒤 승인하세요.
+
+서비스용은 `CHECKPOINT_DATABASE_URL`, Studio용은 `STUDIO_CHECKPOINT_DATABASE_URL`을 지정합니다.
+두 주소가 같은 DB라면 한 번만 실행합니다. `apps/ai/.env`의 값을 직접 읽으며 셸의 같은 이름 설정은 사용하지 않습니다.
 
 ```bash
-uv run --locked --project apps/ai python - <<'PY'
+# Studio용은 마지막 인자를 STUDIO_CHECKPOINT_DATABASE_URL로 바꿔 실행
+uv run --locked --project apps/ai python - CHECKPOINT_DATABASE_URL <<'PY'
 import asyncio
 import os
-from dotenv import load_dotenv
+import sys
+from dotenv import dotenv_values
+from psycopg.conninfo import conninfo_to_dict
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 
-load_dotenv('apps/ai/.env')
+key = sys.argv[1]
+if key not in ('CHECKPOINT_DATABASE_URL', 'STUDIO_CHECKPOINT_DATABASE_URL'):
+    raise SystemExit('허용되지 않은 DB 설정입니다.')
+url = dotenv_values('apps/ai/.env').get(key)
+if not url:
+    raise SystemExit(f'{key}가 apps/ai/.env에 없습니다.')
+params = conninfo_to_dict(url)
+if not all(params.get(name) for name in ('host', 'port', 'dbname')) or params.get('service'):
+    raise SystemExit('호스트·포트·DB 이름이 명시된 주소가 필요합니다 (service 사용 불가).')
+print(f"초기화 대상: host={params['host']} hostaddr={params.get('hostaddr', '(없음)')} "
+      f"port={params['port']} dbname={params['dbname']}", flush=True)
+# libpq의 암묵적 연결 대상·초기 스키마 설정이 표시한 값을 바꾸지 않도록 제거한다.
+for name in ('PGHOSTADDR', 'PGSERVICE', 'PGSERVICEFILE', 'PGOPTIONS'):
+    os.environ.pop(name, None)
+with open('/dev/tty', 'r+') as tty:
+    tty.write('이 DB를 변경하려면 yes를 입력하세요: ')
+    tty.flush()
+    if tty.readline().strip() != 'yes':
+        raise SystemExit('초기화 취소')
 
 async def prepare():
-    async with AsyncPostgresSaver.from_conn_string(os.environ['CHECKPOINT_DATABASE_URL']) as saver:
+    async with AsyncPostgresSaver.from_conn_string(url) as saver:
         await saver.setup()
 
 asyncio.run(prepare())
