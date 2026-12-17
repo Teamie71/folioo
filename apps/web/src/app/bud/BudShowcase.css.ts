@@ -8,6 +8,7 @@ const DESKTOP_BREAKPOINT = '(min-width: 1024px)';
 export const shell = style({
   marginInline: 'auto',
   display: 'flex',
+  alignItems: 'flex-start',
   inlineSize: '100%',
   maxInlineSize: '90rem',
   paddingInline: spacing.md,
@@ -16,8 +17,6 @@ export const shell = style({
       paddingInline: spacing['2xl'],
     },
     [DESKTOP_BREAKPOINT]: {
-      blockSize: '100dvh',
-      overflow: 'hidden',
       gap: 0,
     },
   },
@@ -27,11 +26,13 @@ export const sidebar = style({
   display: 'none',
   '@media': {
     [DESKTOP_BREAKPOINT]: {
+      position: 'sticky',
+      top: 0,
       display: 'flex',
       flexDirection: 'column',
       flexShrink: 0,
       inlineSize: '13.5rem',
-      blockSize: '100%',
+      blockSize: '100dvh',
       overflowY: 'auto',
       overflowX: 'hidden',
       overscrollBehavior: 'contain',
@@ -164,10 +165,6 @@ export const main = style({
   paddingBlock: '3rem',
   '@media': {
     [DESKTOP_BREAKPOINT]: {
-      blockSize: '100%',
-      overflowY: 'auto',
-      overflowX: 'hidden',
-      overscrollBehavior: 'contain',
       paddingInlineStart: '3rem',
       paddingInlineEnd: spacing.xs,
     },
