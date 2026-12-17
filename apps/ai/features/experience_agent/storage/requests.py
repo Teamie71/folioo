@@ -9,13 +9,390 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
+| 2026.12.15 | 최진혁 | 요청 저장소 이관·실행권 보호 반영 [FO-246] |
 
 ## 역할
 
-요청 식별·중복 판정, 실행권 확보·갱신, 취소 상태와 처리 결과를 관리한다.
-토큰 검사 기반을 재사용하되 옛 재시도 정책과 시간만 보고 실패시키는 처리는 가져오지 않는다.
+요청 조회·중복 실행 방지·실행권 갱신·취소 표시·완료/실패 저장을 담당한다.
 
 ## 구현 상태
 
-구조 준비 단계. 실행 함수·자료형·서버 연결은 아직 구현하지 않았다.
+세션당 running 1건·토큰 검사를 재사용한다. 만료 실행권과 취소된 요청의 늦은 완료를 차단한다.
+옛 자동 재시도·TTL·일괄 만료 실패·자동 복구는 가져오지 않는다.
+취소 플래그는 기존 API 호환이며 독립된 활동 삭제 통지·즉시 실행 취소는 후속 구현이다.
+
+이관 출처: experience_map/repository.py. 원본 작성자·최초 작성일은 미확인이다.
+원본 FO-245 정리 및 FO-246 인증 참조 전환 이력을 유지한 기반이다.
 """
+
+import asyncio
+import json
+import logging
+import uuid
+from dataclasses import dataclass
+from enum import Enum
+from typing import Any
+
+import asyncpg
+
+from features.experience_agent.config import LEASE_RENEW_INTERVAL_SECONDS, get_settings
+from features.experience_agent.errors import SessionNotFoundError
+from features.experience_agent.storage.models import RequestRow
+
+logger = logging.getLogger(__name__)
+
+
+REQUEST_COLUMNS = """
+    user_id, session_id, request_id, request_hash, status, failed_node,
+    retryable, retry_expires_at, lease_expires_at, owner_token, cancel_requested,
+    base_map_version, committed_version, input_meta, result, suggestion, error,
+    fallback_message, created_at, updated_at
+"""
+
+
+def _require_token(owner_token: str | None) -> uuid.UUID:
+    """실행권 표식을 UUID 로 바꾼다. 없으면 거부한다.
+
+    **선택 인자로 두면 보호가 조용히 꺼진다.** 호출부가 실수로 빠뜨려도 테스트가
+    통과하고, 운영에서만 남의 결과를 덮는다.
+    """
+    if not owner_token:
+        raise ValueError("owner_token 이 필요합니다. 실행권 없이 상태를 바꿀 수 없습니다.")
+    return uuid.UUID(owner_token)
+
+
+class ClaimOutcome(Enum):
+    """새 요청 확보 또는 기존 요청 재사용 여부. 자동 재시도는 하지 않는다."""
+
+    CLAIMED = "claimed"
+    REPLAY = "replay"
+    SESSION_BUSY = "session_busy"
+    HASH_MISMATCH = "hash_mismatch"
+    RETRY_REQUIRED = "retry_required"
+
+
+@dataclass(frozen=True)
+class ClaimResult:
+    outcome: ClaimOutcome
+    request: RequestRow | None = None
+
+
+class RequestRepository:
+    """요청 조회·중복 방지·유효한 실행권과 결과를 관리한다."""
+
+    def __init__(self, pool: asyncpg.Pool, *, lease_seconds: int | None = None) -> None:
+        self._pool = pool
+        self._lease_seconds = (
+            lease_seconds if lease_seconds is not None else get_settings().request_lease_seconds
+        )
+
+    async def claim_request(
+        self,
+        user_id: str,
+        session_id: str,
+        request_id: str,
+        request_hash: str,
+        input_meta: dict[str, Any] | None = None,
+    ) -> ClaimResult:
+        """요청을 한 번만 확보한다. 같은 ID의 다른 세션·내용은 거절한다.
+
+        세션당 running 1건 제약은 기존 DB가 강제한다. 만료 요청의 자동 실패,
+        기존 실패 요청 재시도 비활성화, 실패 요청 재실행은 여기서 수행하지 않는다.
+        """
+        existing = await self.get_request(user_id, request_id)
+        if existing is not None:
+            return self._existing_claim(existing, session_id, request_hash)
+        try:
+            record = await self._pool.fetchrow(
+                f"""
+                INSERT INTO ai_experience_request
+                    (user_id, session_id, request_id, request_hash, status,
+                     input_meta, lease_expires_at, owner_token)
+                SELECT user_id, session_id, $3, $4, 'running',
+                       $5::jsonb, now() + make_interval(secs => $6), $7
+                  FROM ai_experience_session
+                 WHERE user_id = $1 AND session_id = $2
+                RETURNING {REQUEST_COLUMNS}
+                """,
+                int(user_id),
+                uuid.UUID(session_id),
+                uuid.UUID(request_id),
+                request_hash,
+                json.dumps(input_meta or {}, ensure_ascii=False),
+                self._lease_seconds,
+                uuid.uuid4(),
+            )
+        except asyncpg.UniqueViolationError:
+            existing = await self.get_request(user_id, request_id)
+            if existing is not None:
+                return self._existing_claim(existing, session_id, request_hash)
+            return ClaimResult(ClaimOutcome.SESSION_BUSY)
+        if record is None:
+            raise SessionNotFoundError()
+        return ClaimResult(ClaimOutcome.CLAIMED, RequestRow.from_record(record))
+
+    @staticmethod
+    def _existing_claim(existing: RequestRow, session_id: str, request_hash: str) -> ClaimResult:
+        """동시 요청 재조회에도 동일한 소속·내용·상태 판정을 적용한다."""
+        if (
+            existing.session_id != str(uuid.UUID(session_id))
+            or existing.request_hash != request_hash
+        ):
+            return ClaimResult(ClaimOutcome.HASH_MISMATCH)
+        if existing.status == "completed":
+            return ClaimResult(ClaimOutcome.REPLAY, existing)
+        if existing.status == "failed":
+            return ClaimResult(ClaimOutcome.RETRY_REQUIRED, existing)
+        return ClaimResult(ClaimOutcome.SESSION_BUSY, existing)
+
+    async def get_request(self, user_id: str, request_id: str) -> RequestRow | None:
+        """요청을 조회한다. **소유자가 아니면 `None`이다.**"""
+        record = await self._pool.fetchrow(
+            f"SELECT {REQUEST_COLUMNS} FROM ai_experience_request "
+            "WHERE user_id = $1 AND request_id = $2",
+            int(user_id),
+            uuid.UUID(request_id),
+        )
+        return RequestRow.from_record(record) if record else None
+
+    async def get_latest_request(self, user_id: str, session_id: str) -> RequestRow | None:
+        """세션의 마지막 요청. `GET /state`와 재시도 허용 판정에 쓴다."""
+        record = await self._pool.fetchrow(
+            f"SELECT {REQUEST_COLUMNS} FROM ai_experience_request "
+            "WHERE user_id = $1 AND session_id = $2 ORDER BY created_at DESC LIMIT 1",
+            int(user_id),
+            uuid.UUID(session_id),
+        )
+        return RequestRow.from_record(record) if record else None
+
+    async def renew_request_lease(
+        self, user_id: str, request_id: str, owner_token: str
+    ) -> tuple[bool, bool]:
+        """lease를 연장하고, 그 김에 작업 중지 요청 여부도 함께 확인한다.
+
+        **`owner_token` 은 필수다.** 행이 `running` 인 것과 내가 그 running 의
+        주인인 것은 다르다 — 만료 정리 뒤 다른 worker 가 재시도로 가져갔다면
+        행은 `running` 이지만 내 것이 아니다.
+
+        `cancel_requested`(프론트 요청, 2026-09-20)를 같은 조회에 얹는 이유는
+        별도 폴링 없이 이미 도는 lease 갱신 주기에 얹기 위해서다 — 취소는 그만큼
+        (최대 `LEASE_RENEW_INTERVAL_SECONDS`) 늦게 반영된다.
+
+        Returns:
+            tuple[bool, bool]: `(renewed, cancel_requested)`. `renewed`가
+                `False`면 호출자는 실행을 중단해야 한다(lease 상실).
+
+        Raises:
+            ValueError: `owner_token` 이 비어 있음
+        """
+        token = _require_token(owner_token)
+        record = await self._pool.fetchrow(
+            """
+            UPDATE ai_experience_request
+               SET lease_expires_at = now() + make_interval(secs => $3),
+                   updated_at = now()
+             WHERE user_id = $1 AND request_id = $2 AND status = 'running'
+               AND owner_token = $4::uuid
+               AND lease_expires_at > now()
+         RETURNING cancel_requested
+            """,
+            int(user_id),
+            uuid.UUID(request_id),
+            self._lease_seconds,
+            token,
+        )
+        if record is None:
+            return False, False
+        return True, bool(record["cancel_requested"])
+
+    async def request_cancellation(self, user_id: str, request_id: str) -> bool:
+        """진행 중인 요청에 중지를 요청한다 (프론트 요청, 2026-09-20).
+
+        실행 중인 worker가 알아채 스스로 멈추므로 여기서는 플래그만 세운다.
+        `owner_token`을 요구하지 않는다 — 이 API는 실행권을 바꾸지 않고, 세션
+        소유자(`user_id`)라면 누구나 자신의 진행 중인 요청을 멈출 수 있어야
+        한다.
+
+        Returns:
+            bool: 실행 중인 요청에 실제로 세웠으면 `True`. 이미 끝났거나
+                없는 요청이면 `False`.
+        """
+        result = await self._pool.execute(
+            """
+            UPDATE ai_experience_request
+               SET cancel_requested = true,
+                   updated_at = now()
+             WHERE user_id = $1 AND request_id = $2 AND status = 'running'
+            """,
+            int(user_id),
+            uuid.UUID(request_id),
+        )
+        return result.endswith(" 1")
+
+    async def mark_request_completed(
+        self,
+        user_id: str,
+        request_id: str,
+        *,
+        result: dict[str, Any] | None = None,
+        suggestion: dict[str, Any] | None = None,
+        committed_version: int | None = None,
+        fallback_message: str | None = None,
+        owner_token: str,
+    ) -> RequestRow | None:
+        """요청을 완료로 저장한다. lease를 비워 정리 대상에서 제외한다.
+
+        **실행권을 가진 worker 만 쓸 수 있다.** `owner_token` 이 맞지 않으면
+        `None` 을 돌려주고 아무것도 바꾸지 않는다. lease 를 잃은 worker 가 뒤늦게
+        끝나서 다른 worker 의 결과를 덮는 것을 막는다.
+
+        `fallback_message`는 result·suggestion이 모두 없는 fallback 완료 요청의
+        안내 문구다. 이걸 안 남기면 재연결·멱등 재생 시 fallback 안내가 사라지고
+        `processing_started → processing_complete`만 남는다.
+
+        Raises:
+            ValueError: `owner_token` 이 비어 있음
+        """
+        record = await self._pool.fetchrow(
+            f"""
+            UPDATE ai_experience_request
+               SET status = 'completed',
+                   result = COALESCE($3::jsonb, result),
+                   suggestion = COALESCE($4::jsonb, suggestion),
+                   committed_version = COALESCE($5, committed_version),
+                   fallback_message = COALESCE($7, fallback_message),
+                   retryable = false,
+                   lease_expires_at = NULL,
+                   owner_token = NULL,
+                   updated_at = now()
+             WHERE user_id = $1 AND request_id = $2
+               AND status = 'running'
+               AND owner_token = $6::uuid
+               AND lease_expires_at > now()
+               AND NOT cancel_requested
+         RETURNING {REQUEST_COLUMNS}
+            """,
+            int(user_id),
+            uuid.UUID(request_id),
+            json.dumps(result, ensure_ascii=False) if result is not None else None,
+            json.dumps(suggestion, ensure_ascii=False) if suggestion is not None else None,
+            committed_version,
+            _require_token(owner_token),
+            fallback_message,
+        )
+        if record is None:
+            logger.warning("완료 처리를 건너뜁니다 — 실행권이 없습니다 (request_id=%s)", request_id)
+            return None
+        return RequestRow.from_record(record)
+
+    async def mark_request_failed(
+        self,
+        user_id: str,
+        request_id: str,
+        *,
+        error: dict[str, Any],
+        failed_node: str | None = None,
+        retryable: bool = False,
+        owner_token: str,
+    ) -> RequestRow | None:
+        """요청을 실패로 저장한다.
+
+        재시도 허용 여부는 호출자가 정한다. 기본은 허용하지 않으며,
+        옛 30분 TTL은 자동 부여하지 않는다. 새 재시도 정책은 실행 계층에서 연결한다.
+
+        완료 처리와 같은 소유권 규칙을 따른다. `owner_token` 이 맞지 않으면
+        `None` 을 돌려주고 아무것도 바꾸지 않는다.
+
+        Raises:
+            ValueError: `owner_token` 이 비어 있음
+        """
+        record = await self._pool.fetchrow(
+            f"""
+            UPDATE ai_experience_request
+               SET status = 'failed',
+                   error = $3::jsonb,
+                   failed_node = $4,
+                   retryable = $5,
+                   retry_expires_at = NULL,
+                   lease_expires_at = NULL,
+                   owner_token = NULL,
+                   updated_at = now()
+             WHERE user_id = $1 AND request_id = $2
+               AND status = 'running'
+               AND owner_token = $6::uuid
+               AND lease_expires_at > now()
+         RETURNING {REQUEST_COLUMNS}
+            """,
+            int(user_id),
+            uuid.UUID(request_id),
+            json.dumps(error, ensure_ascii=False),
+            failed_node,
+            retryable,
+            _require_token(owner_token),
+        )
+        if record is None:
+            logger.warning("실패 처리를 건너뜁니다 — 실행권이 없습니다 (request_id=%s)", request_id)
+            return None
+        return RequestRow.from_record(record)
+
+
+class LeaseRenewer:
+    """실행 중인 요청의 lease를 주기적으로 갱신한다.
+
+    갱신에 실패하면 **그 요청은 더 이상 우리 것이 아니다.** 다른 worker가
+    가져갔거나 만료 정리에 걸린 것이므로 실행을 중단해야 한다. `lost`가 그
+    신호이며, 호출자가 이를 보고 작업을 취소한다 (9절 4번).
+    """
+
+    def __init__(
+        self,
+        repository: RequestRepository,
+        user_id: str,
+        request_id: str,
+        *,
+        owner_token: str,
+        interval_seconds: int = LEASE_RENEW_INTERVAL_SECONDS,
+    ) -> None:
+        self._repository = repository
+        self._user_id = user_id
+        self._request_id = request_id
+        self._owner_token = owner_token
+        self._interval = interval_seconds
+        self._task: asyncio.Task | None = None
+        self.lost = asyncio.Event()
+        self.cancelled = asyncio.Event()
+        """사용자가 작업 중지를 요청했다 (프론트 요청, 2026-09-20). `lost`와
+        달리 우리는 여전히 실행권을 갖고 있다 — 호출자의 취소·종료 정책에
+        따라 정리한다."""
+
+    async def __aenter__(self) -> "LeaseRenewer":
+        self._task = asyncio.create_task(self._loop())
+        return self
+
+    async def __aexit__(self, *exc_info: object) -> None:
+        if self._task is not None:
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+
+    async def _loop(self) -> None:
+        while True:
+            await asyncio.sleep(self._interval)
+            try:
+                renewed, cancel_requested = await self._repository.renew_request_lease(
+                    self._user_id, self._request_id, self._owner_token
+                )
+            except Exception:
+                logger.exception("lease 갱신 실패 (request_id=%s)", self._request_id)
+                self.lost.set()
+                return
+            if not renewed:
+                logger.warning("lease 를 잃었습니다 (request_id=%s)", self._request_id)
+                self.lost.set()
+                return
+            if cancel_requested:
+                logger.info("사용자 요청으로 중지합니다 (request_id=%s)", self._request_id)
+                self.cancelled.set()
+                return

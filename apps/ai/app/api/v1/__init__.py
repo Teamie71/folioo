@@ -8,12 +8,13 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.15 | 최진혁 | API 설정 참조 전환 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 고정 데모 API 라우터 등록 제거 |
 """
 
 from fastapi import APIRouter
 
-from features.experience_map.config import get_settings
+from features.experience_agent.config import get_settings
 
 from .correction import router as correction_router
 

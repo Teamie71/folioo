@@ -21,6 +21,7 @@ export const root = style([
         overflow: 'visible',
         overflowWrap: 'anywhere',
         wordBreak: 'keep-all',
+        cursor: 'default',
         pointerEvents: 'auto',
         visibility: 'hidden',
         selectors: {
@@ -38,3 +39,11 @@ export const root = style([
     },
   },
 ]);
+
+export const nonInteractive = style({
+  '@layer': {
+    [componentLayer]: {
+      pointerEvents: 'none',
+    },
+  },
+});

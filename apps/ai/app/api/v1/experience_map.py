@@ -2,12 +2,14 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.16
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.16 | 최진혁 | 조회 서비스 연결 이관 [FO-246] |
+| 2026.12.15 | 최진혁 | 인증·설정 참조 전환 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 
 경험정리 API
@@ -37,12 +39,12 @@ from app.schemas.experience_map import (
     RequestStateResponse,
     SessionStateResponse,
 )
-from features.experience_map.errors import (
+from features.experience_agent.errors import (
     ExperienceMapError,
     SessionForbiddenError,
     TicketInvalidError,
 )
-from features.experience_map.service import get_service
+from features.experience_agent.service import get_service
 
 logger = logging.getLogger(__name__)
 

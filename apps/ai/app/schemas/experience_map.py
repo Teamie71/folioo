@@ -1,4 +1,14 @@
-"""경험정리 API 스키마 정의
+"""프로그램 설명: 경험정리 API 스키마 정의
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.16
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.16 | 최진혁 | 결과 형식 이관·활동 버전 응답 반영 [FO-246] |
 
 경로와 payload는 API 명세 5절(AI 서버 API)과 6절(SSE 이벤트)을 따른다.
 """
@@ -8,7 +18,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, RootModel, field_validator
 
-from features.experience_map.schemas import (
+from features.experience_agent.integrations.contracts import (
     CommitResult,
     GapType,
     NodeName,

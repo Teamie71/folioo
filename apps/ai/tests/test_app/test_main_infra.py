@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.15 | 최진혁 | 서버 초기화 검증 참조 전환 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 옛 데모 경로 미노출·기존 API 보존 검증으로 변경 |
 """
 
@@ -20,7 +21,7 @@ from fastapi import FastAPI
 from app import main
 from app.middleware.auth import is_ticket_auth_path
 from app.middleware.experience_map_ticket import ExperienceMapTicketMiddleware
-from features.experience_map import config as experience_map_config
+from features.experience_agent import config as experience_map_config
 
 
 def test_load_allowed_origins_from_env(monkeypatch):
