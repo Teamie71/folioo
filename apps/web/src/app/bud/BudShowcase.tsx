@@ -1812,6 +1812,52 @@ export function BudShowcase() {
           </Section>
         </article>
 
+        <article
+          id='file-picker'
+          className='flex scroll-mt-[2rem] flex-col gap-[1rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Files
+            </span>
+            <h2 className={text.header.h3}>FilePicker</h2>
+            <a
+              href='https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14792-282'
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma FilePicker
+            </a>
+          </div>
+          <FilePickerExamples />
+        </article>
+
+        <article
+          id='file-item'
+          className='flex scroll-mt-[2rem] flex-col gap-[1rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Files
+            </span>
+            <h2 className={text.header.h3}>FileItem</h2>
+            <a
+              href='https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14792-308'
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma FileItem
+            </a>
+          </div>
+          <FileItemExamples />
+        </article>
+
         {modalShowcaseItems.map(({ id, label, figmaNode, Examples }) => (
           <article
             key={id}
@@ -2124,52 +2170,6 @@ export function BudShowcase() {
           >
             <ActionMenuExamples />
           </Section>
-        </article>
-
-        <article
-          id='file-picker'
-          className='flex scroll-mt-[2rem] flex-col gap-[1rem]'
-        >
-          <div className='flex flex-col gap-[0.25rem]'>
-            <span
-              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
-            >
-              Files
-            </span>
-            <h2 className={text.header.h3}>FilePicker</h2>
-            <a
-              href='https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14792-282'
-              target='_blank'
-              rel='noreferrer'
-              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
-            >
-              Figma FilePicker
-            </a>
-          </div>
-          <FilePickerExamples />
-        </article>
-
-        <article
-          id='file-item'
-          className='flex scroll-mt-[2rem] flex-col gap-[1rem]'
-        >
-          <div className='flex flex-col gap-[0.25rem]'>
-            <span
-              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
-            >
-              Files
-            </span>
-            <h2 className={text.header.h3}>FileItem</h2>
-            <a
-              href='https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14792-308'
-              target='_blank'
-              rel='noreferrer'
-              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
-            >
-              Figma FileItem
-            </a>
-          </div>
-          <FileItemExamples />
         </article>
       </main>
     </div>
