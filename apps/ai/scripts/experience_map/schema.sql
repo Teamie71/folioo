@@ -6,33 +6,20 @@
 -- | 날짜 | 수정자 | 수정 내용 |
 -- | --- | --- | --- |
 -- | 2026.12.16 | 최진혁 | 활동 버전·선저장 상태·요청별 메시지 유일성 반영 [FO-247] |
--- | 2026.12.17 | 최진혁 | 요청별 단일 메시지·컬럼과 제약의 중복 선언 정리 [FO-247] |
+-- | 2026.12.17 | 최진혁 | 요청별 단일 메시지·중복 선언 정리, 실제 DB(메인+AI migration) 구조와 맞춤 [FO-247] |
 --
 -- 출처: docs/architecture/experience-map-api-spec.md 3-1 ~ 3-4
 --
--- ⚠️ 이 파일은 **로컬 개발 전용**이다. 운영 스키마는 메인 서버 migration 이
--- 소유하며(외부-A), 이 파일은 그것을 대신하지 않는다. 메인 migration 이 나오면
--- 대조해서 차이를 없애야 한다.
+-- ⚠️ 이 파일은 **로컬 개발·테스트 전용**이다. 실제 DB 구조는 메인 서버의
+-- supabase/migrations 와 AI 의 app/db/migrations 가 정하며, 이 파일은 그것을 대신하지 않는다.
+-- 두 migration 을 날짜순으로 적용한 구조와 같게 유지한다(맨 아래 3-7 참고).
+-- 실제 개발 DB 가 migration 을 모두 적용했는지는 조회 전용 SQL 로 따로 확인한다(DB 를 바꾸지 않음).
 --
--- 운영 migration 과의 차이:
---   ai_experience_request.owner_token — 실행권 검증용 uuid 컬럼이 필요하다.
---   실행 종료 시 NULL로 해제하므로 nullable이어야 하며, 갱신·완료·실패는 token 일치 조건으로 검증한다.
---   메인 서버 migration 에 이 컬럼이 없으면 운영에서 UndefinedColumnError 가 난다.
---   ai_experience_request.fallback_message — 명세 3-3 에 없다. fallback 완료
---   요청은 지금까지 result·suggestion 이 둘 다 비어 재연결·멱등 재생 시 안내
---   문구가 사라졌다(SSE 재생은 `processing_started → processing_complete`만
---   보낸다) — 이 컬럼이 그 문구를 보존한다. 운영 migration 에 반드시 함께
---   넣어야 한다.
+-- 포함하지 않는 것: users, block, block_kind, experience_meta 등 메인 서버 테이블.
+--   이 파일은 AI 가 쓰는 테이블만 만든다. 맵 조회 테스트는 필요한 테이블을 임시 스키마에 따로 만든다.
 --
--- 포함하지 않는 것: block, block_kind
---   명세에 DDL 이 없고 조회 쿼리(4-1)와 제약(3-5)만 있다. 추측해서 만들면
---   실제 스키마와 어긋나므로 넣지 않는다. 3.05(경험 맵 Repository) 착수 전에
---   메인 서버에서 두 테이블 DDL 을 받아야 한다.
---
--- ai_experience_message 는 예외다 — 메인 서버 migration 과 대조할 대상이
--- 아니라 AI 가 직접 소유하는 테이블이다(2026-09-03 결정). 운영 DB에 이
--- 테이블을 실제로 반영하는 절차(누가 언제 이 DDL 을 돌릴지)는 아직 정해져
--- 있지 않다 — 이 저장소에는 자동 migration 러너가 없다.
+-- ai_experience_message·ai_kakao_turn 과 요청 테이블의 owner_token·fallback_message·
+-- cancel_requested 는 AI 소유이며 app/db/migrations 에 운영 반영 SQL 이 있다(사용자가 직접 적용).
 
 BEGIN;
 
@@ -75,7 +62,7 @@ CREATE TABLE IF NOT EXISTS ai_experience_request (
   session_id          uuid NOT NULL,
   request_id          uuid NOT NULL,
   request_hash        char(64) NOT NULL,
-  status              varchar(16) NOT NULL,
+  status              varchar(16) NOT NULL DEFAULT 'running',
   failed_node         varchar(64),
   retryable           boolean NOT NULL DEFAULT false,
   retry_expires_at    timestamptz,
@@ -90,7 +77,7 @@ CREATE TABLE IF NOT EXISTS ai_experience_request (
   owner_token         uuid,
   base_map_version    bigint,
   committed_version   bigint,
-  input_meta          jsonb NOT NULL DEFAULT '{}'::jsonb,
+  input_meta          jsonb,
   result              jsonb,
   suggestion          jsonb,
   error               jsonb,
@@ -103,8 +90,7 @@ CREATE TABLE IF NOT EXISTS ai_experience_request (
   updated_at          timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (user_id, request_id),
   FOREIGN KEY (user_id, session_id)
-    REFERENCES ai_experience_session(user_id, session_id),
-  CHECK (status IN ('running', 'completed', 'failed'))
+    REFERENCES ai_experience_session(user_id, session_id) ON DELETE CASCADE
 );
 
 -- 세션당 running 요청은 1건뿐이다. 동시 실행을 DB 가 막는다.
@@ -129,8 +115,9 @@ CREATE TABLE IF NOT EXISTS ai_commit_log (
   request_id        uuid NOT NULL,
   previous_version  bigint NOT NULL,
   committed_version bigint NOT NULL,
-  created_block_ids bigint[] NOT NULL,
-  updated_blocks    jsonb NOT NULL,
+  created_block_ids bigint[] NOT NULL DEFAULT '{}',
+  updated_blocks    jsonb,
+  deleted_blocks    jsonb,
   created_at        timestamptz NOT NULL DEFAULT now()
 );
 
@@ -156,7 +143,7 @@ CREATE TABLE IF NOT EXISTS ai_experience_message (
   can_revert    boolean,
   created_at    timestamptz NOT NULL DEFAULT now(),
   FOREIGN KEY (user_id, session_id)
-    REFERENCES ai_experience_session(user_id, session_id)
+    REFERENCES ai_experience_session(user_id, session_id) ON DELETE CASCADE
 );
 
 -- CREATE TABLE IF NOT EXISTS는 이미 있는 테이블에 새 컬럼을 반영하지 않는다.
@@ -249,5 +236,37 @@ CREATE INDEX IF NOT EXISTS idx_ai_kakao_turn_pending
   WHERE state IN ('ACCEPTED', 'RUNNING', 'COMMIT_UNKNOWN') OR complete_notified = false
      OR (outcome IN ('FAILED', 'EXPIRED') AND usage_reported = false);
 
+-- ===== 3-7. 실제 DB 구조와 맞춤 =====
+-- 기준: 메인 서버 supabase/migrations + app/db/migrations 를 날짜순으로 적용한 구조.
+-- 이미 만들어진 로컬·테스트 DB 도 위 정의와 같아지도록 보강한다 (여러 번 실행해도 같다).
+-- 맞추지 않는 것: users·block 테이블이 있어야 하는 외래키, 세션의 block_kind 컬럼,
+-- user_id 의 int 형(여기서는 bigint). 이 파일은 메인 서버 테이블을 만들지 않는다.
+ALTER TABLE ai_experience_request ALTER COLUMN status SET DEFAULT 'running';
+ALTER TABLE ai_experience_request DROP CONSTRAINT IF EXISTS ai_experience_request_status_check;
+ALTER TABLE ai_experience_request ALTER COLUMN input_meta DROP NOT NULL;
+ALTER TABLE ai_experience_request ALTER COLUMN input_meta DROP DEFAULT;
+
+-- 세션(활동)을 지우면 하위 요청·대화도 함께 지운다.
+ALTER TABLE ai_experience_request
+  DROP CONSTRAINT IF EXISTS ai_experience_request_user_id_session_id_fkey,
+  ADD CONSTRAINT ai_experience_request_user_id_session_id_fkey
+    FOREIGN KEY (user_id, session_id)
+    REFERENCES ai_experience_session(user_id, session_id) ON DELETE CASCADE;
+ALTER TABLE ai_experience_message
+  DROP CONSTRAINT IF EXISTS ai_experience_message_user_id_session_id_fkey,
+  ADD CONSTRAINT ai_experience_message_user_id_session_id_fkey
+    FOREIGN KEY (user_id, session_id)
+    REFERENCES ai_experience_session(user_id, session_id) ON DELETE CASCADE;
+
+CREATE INDEX IF NOT EXISTS idx_ai_experience_request_session
+  ON ai_experience_request(user_id, session_id);
+CREATE INDEX IF NOT EXISTS idx_ai_experience_request_hash
+  ON ai_experience_request(user_id, request_hash);
+CREATE INDEX IF NOT EXISTS idx_ai_experience_session_block_id
+  ON ai_experience_session(block_id);
+
+ALTER TABLE ai_commit_log ALTER COLUMN created_block_ids SET DEFAULT '{}';
+ALTER TABLE ai_commit_log ALTER COLUMN updated_blocks DROP NOT NULL;
+ALTER TABLE ai_commit_log ADD COLUMN IF NOT EXISTS deleted_blocks jsonb;
 
 COMMIT;

@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | 2026-12-16 | 최진혁 | 신규 에이전트 이관·저장 계약 반영 [FO-246] |
 | 2026-12-16 | 최진혁 | Context 구성·요청과 대화의 원자적 저장 추가 [FO-247] |
-| 2026-12-17 | 최진혁 | 요청 저장·checkpoint·메인 그래프·도구 등록과 모델 사용 방침 반영 [FO-247] |
+| 2026-12-17 | 최진혁 | 요청 저장·메인 그래프·도구 등록·Studio 연결(개발자 태그·중단 정리·입력 사용자/활동 선택)과 모델 방침 반영 [FO-247] |
 | 2026-12-15 | 최진혁 | 인증·기록 저장소 이관 [FO-246] |
 | 2026-12-15 | 최진혁 | FO-245: 새 폴더 구조와 파일별 역할 준비 |
 
@@ -179,7 +179,7 @@ API 접수·인증 → 요청 확보·원문 선저장 → Context 구성 → �
 
 1. 각 도구의 실제 핸들러를 구현하고 `ToolRegistry`에 연결합니다. 파일 추출 테이블·백엔드 원본 조회·추출·캐시 재사용은 별도 FO-248 범위입니다.
 2. 변경안 정책 검증·보정·최종 commit·실제 결과 확인 후 복구를 구현합니다.
-3. 사용자 선택 응답·독립 중단 API·실행권 인수 정책·HTTP/SSE·Studio 연결을 검증합니다.
+3. 사용자 선택 응답·독립 중단 API·실행권 인수 정책·HTTP/SSE 연결을 검증합니다.
 
 기반 이관·옛 폴더 제거와 내부 실행 흐름은 완료했습니다. HTTP 접수는 계속 503입니다.
 
@@ -234,11 +234,106 @@ AgentRuntime.run(서버가 인증·첨부 연결을 확인한 TurnInput)
 
 **실행 제한:** 메인 모델·도구 호출 횟수, 요청 전체 시간, 파일을 포함한 도구 실행 시간에 새 상한을 두지 않습니다. 실행기는 모델/도구 결과를 checkpoint에 기록하며 구간별로 이어 실행해 누적 그래프 step 수가 요청 횟수 제한으로 작동하지 않게 합니다. 취소·실행권 상실·작업 오류·완료/사용자 응답 대기 조건은 유지합니다. 기존 공통 LLM 클라이언트의 단일 네트워크 응답 제한은 그대로 사용합니다.
 
-**Context 예산:** `.env.example`의 모델·Context 설정은 유지합니다. 기본 입력/출력 합산 예산 32,768·출력 예약 4,096에서 도구 스키마 공간을 확보합니다. 원문을 임의로 잘라 저장하지 않으며 모델 입력이 예산을 넘으면 범위 조정을 요청합니다. 사용자 선택·질문의 개별 유효기간과 요청 실행권의 갱신 기한은 전체 처리 시간 제한과 별개입니다.
+**Context 예산:** 모델·Context 값은 코드 기본값을 쓰며 `EXPMAP_AGENT_*` 환경변수로 바꿀 수 있습니다. 기본 입력/출력 합산 예산 32,768·출력 예약 4,096에서 도구 스키마 공간을 확보합니다. 원문을 임의로 잘라 저장하지 않으며 모델 입력이 예산을 넘으면 범위 조정을 요청합니다. 사용자 선택·질문의 개별 유효기간과 요청 실행권의 갱신 기한은 전체 처리 시간 제한과 별개입니다.
 
-그래프 구조는 `runtime.graph.get_graph().draw_mermaid()`로 확인할 수 있습니다. 실제 Studio 서버·채널 연결과 운영 모델 호출은 아직 검증하지 않았습니다. 테스트는 모델/도구 대역과 분리된 PostgreSQL을 사용합니다.
+그래프 구조는 `runtime.graph.get_graph().draw_mermaid()`로 확인할 수 있습니다.
+Studio도 동일한 `AgentRuntime`을 사용합니다. HTTP·카카오 실행 연결과 운영 모델 응답 품질은 별도 검증 범위입니다.
+서비스 실행 테스트는 모델/도구 대역과 분리된 PostgreSQL을 사용합니다.
 
 `AgentRunResult`는 내부 DB 기록을 포함하므로 HTTP/SSE에 그대로 직렬화하지 않습니다. 공개 API를 연결할 때 기존 응답 DTO로 변환해 실행권 등 내부 값을 제외해야 합니다.
+
+## Studio에서 흐름 확인
+
+Studio는 서비스와 **같은 `AgentRuntime.run()`**을 실행합니다. 가짜 활동이나 실행권 검사 생략은 없습니다.
+메시지를 넣으면 직전 대화 1턴 조회 → 질문 선저장 → 실제 활동 조회 → 메인 그래프 → 답변 저장까지 실제로 돌아갑니다.
+여섯 도구의 실제 기능·맵 저장(commit)은 아직 연결 전이며, HTTP·카카오 실행 API는 계속 503입니다.
+
+### 1. `.env` 준비
+
+```dotenv
+# 누가 돌렸는지 (영문 소문자·숫자·하이픈). LangSmith에 developer:이름 태그로 붙는다.
+STUDIO_DEVELOPER=본인_이름
+
+# 대화를 저장하고 활동을 조회할 DB, 진행 기록(checkpoint) DB
+STUDIO_DATABASE_URL=개발_DB_주소
+STUDIO_CHECKPOINT_DATABASE_URL=checkpoint_DB_주소
+
+# 기본 테스트 사용자·활동 (숫자, 선택). Studio 입력에 없을 때 쓴다.
+STUDIO_USER_ID=테스트_사용자_ID
+STUDIO_ACTIVITY_ID=테스트_활동_ID
+```
+
+- `STUDIO_DEVELOPER`와 DB 주소 두 개는 필수입니다. `DATABASE_URL`·`CHECKPOINT_DATABASE_URL`을 대신 쓰지 않으므로 같은 주소라도 다시 적습니다.
+- Supabase는 Connect → Direct → Method **Session pooler** 주소(`...pooler.supabase.com:5432`)를 씁니다. Direct 주소는 IPv6 전용이라 대부분 접속되지 않습니다.
+  비밀번호에 `@`·`#`·`/`·`:`·`?`·`%`가 있으면 해당 문자를 `%40`·`%23`처럼 바꿔 적습니다.
+- macOS에서 `certificate is not standards compliant` 오류가 나면 `.env`에 `DISABLE_TRUSTSTORE=true`를 넣고 재시작합니다.
+  `langgraph dev`가 켜는 macOS 인증서 검사가 Supabase 인증서를 거부하기 때문이며, 끄면 서비스 서버와 같은 방식으로 접속합니다.
+- 로컬 DB(`local_db.py init`)에는 메인 서버의 활동 테이블(`block` 등)이 없습니다. 보통 **개발 DB**와 그 안의 **테스트용 사용자·활동**을 씁니다.
+  Studio로 보낸 질문·답변은 그 DB에 실제로 저장됩니다.
+- checkpoint DB는 테이블이 준비돼 있어야 합니다. 빈 DB라면 [AI README](../../README.md#시작하기)의 checkpoint 초기화를 한 번 실행합니다. 서버는 테이블을 자동으로 만들지 않습니다.
+- 사용자·활동은 Studio 입력에서 바로 바꿀 수 있습니다(아래 3). `.env` 값은 입력이 없을 때 쓰는 기본값입니다.
+
+### 2. LangSmith 기록 (선택)
+
+팀 공용 LangSmith 에이전트 `folioo-dev`의 **Local 환경**에 기록합니다.
+
+```dotenv
+LANGSMITH_API_KEY=실제_키
+LANGSMITH_TRACING=true
+LANGSMITH_AGENT_ID=folioo-dev
+LANGSMITH_AGENT_ENVIRONMENT=local
+```
+
+- `LANGSMITH_PROJECT`·`LANGCHAIN_PROJECT`·`LANGCHAIN_SESSION`은 위 설정과 충돌하므로 지웁니다.
+- 예전 이름 `LANGSMITH_TRACING_V2`·`LANGCHAIN_TRACING_V2`가 남아 있으면 `LANGSMITH_TRACING`보다 먼저 적용됩니다. 지우거나 같은 값으로 맞춥니다.
+- 팀원 기록이 한곳에 모입니다. LangSmith에서 태그 `developer:본인_이름`으로 내 기록만 거릅니다.
+- 켜면 직전 대화·현재 질문·답변이 LangSmith로 전송되고, 같은 워크스페이스 사람은 볼 수 있습니다. 테스트 문장만 씁니다.
+- 끄려면 `LANGSMITH_TRACING=false`. 자동 테스트(pytest)는 이 설정과 관계없이 항상 끕니다.
+
+### 3. 실행
+
+```bash
+cd apps/ai
+uv sync --dev
+uv run langgraph dev
+```
+
+터미널에 나온 Studio 링크 → `experience_agent` → Graph 모드에서 입력합니다.
+
+```json
+{"user_message": "나는 인턴 때 데이터 검수를 담당했어. 기억해줘."}
+```
+
+다른 사용자·활동으로 돌릴 때는 서버 재시작 없이 입력에 함께 적습니다. 하나만 적으면 나머지는 `.env` 기본값을 씁니다.
+
+```json
+{"user_message": "지금 활동 이름을 알려줘.", "user_id": "98", "activity_id": "2716"}
+```
+
+- 활동이 그 사용자 것이 아니면 대화를 저장하기 전에 거절합니다(`SessionNotFoundError`). 번호를 잘못 쳐도 다른 사람 활동에 쌓이지 않습니다.
+- 내 사용자·활동 ID는 개발 DB에서 조회합니다. 로그인 이메일은 `social_user.email`에 있습니다.
+- 실행한 사용자·활동은 결과의 `user_id`·`activity_id`와 LangSmith 메타데이터(`studio_user_id`·`studio_activity_id`)에 남습니다.
+
+이어서 `내가 방금 무슨 일을 맡았다고 했지?`, `지금 활동 이름을 알려줘.`로 직전 1턴·활동 조회를 확인합니다.
+
+| 결과 값 | 의미 |
+| --- | --- |
+| `status`, `final_responses` | 처리 결과와 DB에 저장된 답변. `completed`는 대화 처리 완료이며 맵 저장을 뜻하지 않습니다 |
+| `context_messages` | 모델에 실제로 들어간 입력 (직전 1턴 + 현재 질문) |
+| `activity` | DB에서 읽은 활동명·활동 버전·맵 버전 |
+| `executed_nodes` | 실제로 거친 단계 (`reserve_model → agent → finalize`) |
+| `model_calls`, `tool_calls`, `tool_messages` | 이번 요청의 모델·도구 호출 |
+| `user_id`, `activity_id` | 이번에 실행한 테스트 사용자·활동 |
+| `session_id`, `request_id` | 활동의 대화 세션과 이번 요청 |
+
+### 알아둘 점
+
+- **Studio Thread ≠ DB 세션.** 새 Thread를 열어도 같은 활동이면 이전 대화가 이어집니다. 새 대화로 보려면 입력에 다른 테스트 `activity_id`를 넣습니다.
+- **실행을 멈추면** (취소 버튼, 파일 저장으로 인한 자동 재시작) 그 요청은 "실패"로 정리되고 다음 요청은 정상 실행됩니다.
+- **강제 종료**(`Ctrl+C` 연타, 프로세스 kill)는 정리할 틈이 없어 요청이 "처리 중"으로 남을 수 있습니다. 이후 결과가 계속 `running`이면 입력에 다른 테스트 `activity_id`를 넣습니다.
+  만료된 요청을 자동 정리하는 기능은 아직 없습니다.
+- 모델 호출은 실제 API 사용량이 발생합니다. 첨부파일 관련 질문은 아직 "미연결" 안내만 나옵니다.
+- 서버 확인: `http://127.0.0.1:2024/ok`. 포트가 사용 중이면 `--port 2025`로 실행합니다. 종료는 `Ctrl+C`.
 
 ## 테스트 전용 대역
 

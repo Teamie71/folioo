@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.17 | 최진혁 | 모델/도구 호출 기록·순차 실행·대기/종료·checkpoint 연결 [FO-247] |
+| 2026.12.17 | 최진혁 | 모델/도구 실행·checkpoint 연결 [FO-247] |
 """
 
 import json
@@ -171,7 +171,10 @@ async def finalize(state: AgentState, runtime: Runtime[AgentExecutionContext]) -
 
 
 def build_agent_graph(checkpointer: BaseCheckpointSaver):
-    """실제 의존성은 invoke의 context로 받고 그래프에는 저장하지 않는다."""
+    """checkpoint 없이는 단계별 중단·복구가 불가능하므로 저장소를 반드시 받는다."""
+    if checkpointer is None:
+        # Studio 안에서 실행되면 상위 그래프의 임시 저장소를 조용히 물려받으므로 명시적으로 막는다.
+        raise ValueError("에이전트 그래프에는 checkpoint 저장소가 필요합니다.")
     graph = StateGraph(AgentState, context_schema=AgentExecutionContext)
     for name, node in (
         ("reserve_model", reserve_model),

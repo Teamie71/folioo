@@ -8,10 +8,12 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.17 | 최진혁 | 실행권·기한·checkpoint·모델/도구·대화 종료 연결 [FO-247] |
+| 2026.12.17 | 최진혁 | 실행권·checkpoint·모델/도구·대화 종료·실제 Context 확인 연결 [FO-247] |
 """
 
 import asyncio
+import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
@@ -30,6 +32,7 @@ from features.experience_agent.agent import (
 from features.experience_agent.checkpoint import checkpoint_config, load_turn_checkpoint
 from features.experience_agent.config import AgentExecutionSettings, load_execution_settings
 from features.experience_agent.context import (
+    AgentContext,
     ContextBudgetExceededError,
     TokenCounter,
     build_agent_context,
@@ -45,6 +48,8 @@ from features.experience_agent.storage.requests import ClaimOutcome, LeaseRenewe
 from features.experience_agent.storage.turns import TurnInput
 from features.experience_agent.tools import ToolRegistry
 
+logger = logging.getLogger(__name__)
+
 
 @dataclass(frozen=True)
 class AgentRunResult:
@@ -57,6 +62,7 @@ class AgentRunResult:
     message: MessageRow | None = None
     state: AgentState | None = None
     code: str | None = None
+    context: AgentContext | None = None
 
 
 class AgentRuntime:
@@ -79,9 +85,30 @@ class AgentRuntime:
         self._model, self._count_tokens = model, count_tokens
         self.graph = build_agent_graph(checkpointer)
 
-    async def run(self, turn: TurnInput) -> AgentRunResult:
-        """새 요청만 실행하고 동일 요청 재전송은 기존 상태·결과로 반환한다."""
-        started = await self.repository.turns.begin_turn(turn)
+    async def run(
+        self,
+        turn: TurnInput,
+        *,
+        on_cancel_claimed: Callable[[TurnInput, UUID], Awaitable[None]] | None = None,
+    ) -> AgentRunResult:
+        """새 요청만 실행하며 선택한 취소 정리는 이 호출이 확보한 실행권에만 적용한다."""
+        if on_cancel_claimed is None:
+            started = await self.repository.turns.begin_turn(turn)
+        else:
+            # 확보 트랜잭션의 커밋 중 취소돼도 실제 확보 여부와 실행권을 확인한다.
+            claim_task = asyncio.create_task(self.repository.turns.begin_turn(turn))
+            try:
+                started = await asyncio.shield(claim_task)
+            except asyncio.CancelledError:
+                try:
+                    started = await self._await_cancelled_task(claim_task)
+                    if started.outcome is ClaimOutcome.CLAIMED:
+                        await self._cleanup_cancelled(
+                            on_cancel_claimed, turn, UUID(started.request.owner_token)
+                        )
+                except Exception:
+                    logger.exception("취소된 요청의 실행권 확보 결과를 확인하지 못했습니다.")
+                raise
         if started.outcome is not ClaimOutcome.CLAIMED:
             status = {
                 ClaimOutcome.REPLAY: "replay",
@@ -127,10 +154,33 @@ class AgentRuntime:
             )
             return await self._drive(state, owner, initial=True)
         except asyncio.CancelledError:
-            # 서버 종료·상위 작업 취소는 checkpoint를 남기고 실행 인수 정책에 맡긴다.
+            # 서비스 기본 정책은 checkpoint를 남기며, Studio만 확보한 요청을 정리한다.
+            if on_cancel_claimed is not None:
+                await self._cleanup_cancelled(on_cancel_claimed, turn, owner)
             raise
         except Exception as error:
             return await self._fail(turn, owner, error)
+
+    @staticmethod
+    async def _await_cancelled_task(task: asyncio.Task):
+        """반복 취소가 확보·정리 작업을 취소하지 않도록 결과까지 기다린다."""
+        while True:
+            try:
+                return await asyncio.shield(task)
+            except asyncio.CancelledError:
+                if task.done():
+                    return task.result()
+
+    @staticmethod
+    async def _cleanup_cancelled(
+        callback: Callable[[TurnInput, UUID], Awaitable[None]], turn: TurnInput, owner: UUID
+    ) -> None:
+        """취소 정리는 별도 작업에서 실행하며 오류가 원래 취소를 덮지 않게 한다."""
+        cleanup = asyncio.create_task(callback(turn, owner))
+        try:
+            await AgentRuntime._await_cancelled_task(cleanup)
+        except Exception:
+            logger.exception("중단된 요청을 정리하지 못했습니다.")
 
     async def resume(self, turn: TurnInput, *, owner_token: UUID) -> AgentRunResult:
         """기존 실행권을 가진 호출자만 명시적으로 복구하며 만료 실행권은 인수하지 않는다."""
@@ -226,6 +276,7 @@ class AgentRuntime:
         self, state: AgentState, owner: UUID, *, initial: bool, finalize_only: bool = False
     ) -> AgentRunResult:
         await self._guard(state, owner)
+        base = None
         if not finalize_only:
             recent = await load_recent_turns(self.repository, state.request)
             # Context 구성·모델 생성에 실패해도 원문은 이미 저장돼 있다.
@@ -301,7 +352,7 @@ class AgentRuntime:
             message = await self.repository.messages.get_message(
                 state.request.user_id, str(state.request.session_id), str(state.request.request_id)
             )
-            return AgentRunResult("awaiting_input", request, message, state)
+            return AgentRunResult("awaiting_input", request, message, state, context=base)
         if (
             state.phase != "finished"
             or state.draft.items
@@ -321,7 +372,7 @@ class AgentRuntime:
         )
         if finished is None:
             return AgentRunResult("blocked", code="finalization_rejected")
-        return AgentRunResult("completed", finished.request, finished.message, state)
+        return AgentRunResult("completed", finished.request, finished.message, state, context=base)
 
     async def _run_graph(
         self,

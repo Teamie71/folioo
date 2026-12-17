@@ -10,7 +10,7 @@
 |---|---|---|
 | 2026-12-16 | 최진혁 | 신규 에이전트 이관·저장 계약 반영 [FO-246] |
 | 2026-12-16 | 최진혁 | 실제 DB 조회 전용·변경 SQL 사용자 직접 적용 원칙 기록 [FO-247] |
-| 2026-12-17 | 최진혁 | LangGraph 상태·복구·내부 실행·도구 등록과 자동 DDL 금지 반영 [FO-247] |
+| 2026-12-17 | 최진혁 | LangGraph 실행·도구 등록·Studio 연결(입력 사용자/활동 선택)과 자동 DDL 금지, 테스트 DB 보호 반영 [FO-247] |
 | 2026-12-15 | 최진혁 | 인증·기록 저장소 이관 [FO-246] |
 | 2026-12-15 | 최진혁 | FO-245: 옛 코드 정리·신규 에이전트 구조 준비, 이관·이력 규칙 명시 |
 | 2026-10-30 | 최진혁 | AI 이관 후 문서 정리·현행 안내 반영 |
@@ -44,6 +44,10 @@ PPTX 생성 워커와 구형 인터뷰·포트폴리오 생성 API는 제거했�
 기존 경험정리 API는 새 `experience_agent/service.py`의 조회·취소 표시·실행 차단을 사용합니다.
 새 에이전트의 HTTP 실행 접수는 아직 활성화하지 않았습니다.
 `AgentRuntime` 내부 실행은 구현했으며 모델·도구·DB를 주입해 검증합니다. 기본 도구 등록부는 비어 있고 HTTP/카카오 실행 503은 유지합니다.
+Studio는 `langgraph.json`·`studio.py`에서 동일한 `AgentRuntime`으로 실제 활동 조회·최근 대화 1턴·대화 저장을 실행합니다.
+Studio 전용 DB 주소와 실행자(`STUDIO_DEVELOPER`)를 명시하고, 테스트 사용자·활동은 화면 입력 또는 `.env` 기본값으로 정하며 서비스 전역 연결을 바꾸거나 실행권 검사를 생략하지 않습니다.
+입력한 활동이 그 사용자 것인지 DB를 쓰기 전에 확인합니다. Studio 실행이 취소되면 그 실행이 확보한 요청만 실패로 정리합니다. 만료 요청 자동 정리·실행 인수는 하지 않습니다.
+사용자가 수동 실행할 테스트용 개발 활동을 사용하고, 자동 검증은 반드시 일회용 DB에서 수행합니다.
 카카오 API·초기화는 `experience_agent/channels/kakao`·`storage/kakao.py`를 사용합니다.
 콜백 전송·완료 통지 기반은 이관하되 새 실행·복구 루프는 시작하지 않습니다.
 옛 48시간 기록 삭제 함수는 가져오지 않으며, dev 채널 생성·Test URL·실제 연결 설정은 추후 진행합니다.
@@ -83,7 +87,9 @@ mise exec -- pnpm run ai:format:check
 EXPMAP_TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:55432/folioo_ai_test OPENROUTER_API_KEY=ci-dummy-key mise exec -- pnpm run ai:check
 ```
 
-- `EXPMAP_TEST_DATABASE_URL`은 직접 pytest를 실행할 때도 필수입니다.
+- `EXPMAP_TEST_DATABASE_URL`은 직접 pytest를 실행할 때도 필수입니다. 로컬 호스트의 이름이 `_test`로 끝나는 DB만 허용합니다.
+- 테스트 스키마(`scripts/experience_map/schema.sql`)는 메인 서버·AI migration을 적용한 구조와 같게 유지합니다. migration을 바꾸면 함께 맞춥니다.
+- 테스트는 `.env`와 관계없이 LangSmith 추적을 끕니다.
 - 개발·운영 DB를 테스트 DB로 사용하지 마세요. 테스트는 스키마 준비와 데이터 정리를 수행합니다.
 - `ai:test`·`ai:check`는 DB 연결 실패를 실패 처리합니다. LLM·외부 HTTP는 테스트 대역을 사용합니다.
 - 수동 LLM 테스트는 실제 사용량이 발생하며, 자동 테스트와 별도로 결과를 기록합니다.

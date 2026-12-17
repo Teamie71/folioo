@@ -10,7 +10,7 @@
 |---|---|---|
 | 2026-12-16 | 최진혁 | 신규 에이전트 이관·저장 계약 반영 [FO-246] |
 | 2026-12-16 | 최진혁 | 요청·대화 선저장과 DB 적용 순서 안내 [FO-247] |
-| 2026-12-17 | 최진혁 | LangGraph 상태·내부 에이전트 실행·도구 등록·수동 DB 준비 안내 [FO-247] |
+| 2026-12-17 | 최진혁 | LangGraph 실행·도구 등록·Studio 연결·수동 DB 준비, 테스트 DB 보호 규칙 안내 [FO-247] |
 | 2026-12-15 | 최진혁 | 인증·기록 저장소 이관 [FO-246] |
 | 2026-12-15 | 최진혁 | FO-245: 옛 코드 정리 및 신규 에이전트 폴더 구조 준비 |
 | 2026-10-30 | 최진혁 | AI 이관 후 문서 정리·현행 안내 반영 |
@@ -157,18 +157,25 @@ AI 서버는 `ai:dev`로 따로 실행합니다. 공통 `pnpm dev`에는 포함�
 로컬 도구의 `psql postgres`로 접속한 뒤 `CREATE DATABASE folioo_ai_test;`를 실행하고
 `\q`로 나옵니다. 이미 DB가 있다면 생성은 생략합니다.
 테스트 fixture는 스키마를 준비하고 사용자 ID 900만 이상인 테스트 행을 정리합니다.
+테스트 스키마(`scripts/experience_map/schema.sql`)는 메인 서버·AI migration을 적용한 실제 구조와 같게 유지합니다.
 
 ```bash
 EXPMAP_TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:55432/folioo_ai_test OPENROUTER_API_KEY=ci-dummy-key pnpm run ai:check
 ```
 
-`EXPMAP_TEST_DATABASE_URL`은 직접 `pytest`를 실행할 때도 필수입니다. 미설정 시 테스트 시작 전에 실패하며,
-개발용 `DATABASE_URL`을 대신 사용하지 않습니다. 반드시 개발·운영 DB와 분리한 테스트 DB 주소를 지정하세요.
+`EXPMAP_TEST_DATABASE_URL`은 직접 `pytest`를 실행할 때도 필수이며 `apps/ai/.env`에 적어 두면 매번 입력하지 않아도 됩니다.
+미설정 시 테스트 시작 전에 실패하며, 개발용 `DATABASE_URL`을 대신 사용하지 않습니다.
+테스트는 테이블 생성·데이터 삭제를 하므로 **로컬 호스트(`localhost`·`127.0.0.1`·`::1`)에 있고 이름이 `_test`로 끝나는 DB**만 허용합니다.
+원격 DB(Supabase 등)나 개발 DB 주소를 넣으면 접속 전에 거절합니다. 테스트 중 LangSmith 추적은 `.env`와 관계없이 항상 끕니다.
 `ai:test`는 DB 연결에 실패해도 실패 처리합니다. 기존 `pnpm check`에는 AI 도구와 테스트 DB가 필요 없습니다.
 AI 검사는 캐시 없이 실행하고, CI도 같은 `ai:*` 명령을 사용합니다.
 위 명령은 macOS·Linux 셸 기준이며 Windows에서는 WSL을 사용합니다.
 
-기존 경험맵의 `langgraph.json` 등록도 제거했습니다. Studio 실행 설정은 신규 그래프 구현 때 다시 추가합니다.
+LangGraph Studio로 에이전트를 직접 돌려볼 수 있습니다(`langgraph.json`, `features/experience_agent/studio.py`).
+`.env`에 `STUDIO_DEVELOPER`와 Studio용 DB 주소를 넣고 `apps/ai`에서 `uv sync --dev` → `uv run langgraph dev`로 실행합니다.
+서비스와 같은 `AgentRuntime`이 화면에 입력한(없으면 `.env` 기본값) 테스트 사용자·활동으로 실행되며, 질문·답변·checkpoint는 지정한 DB에 실제로 저장됩니다.
+LangSmith 기록은 팀 공용 `folioo-dev`(Local 환경)에 `developer:이름` 태그로 남습니다.
+설정·입력 예시·주의사항은 [에이전트 Studio 안내](features/experience_agent/README.md#studio에서-흐름-확인)를 참고하세요.
 
 ## 주요 환경변수
 
@@ -185,6 +192,13 @@ AI 검사는 캐시 없이 실행하고, CI도 같은 `ai:*` 명령을 사용합
 | `MAIN_BACKEND_API_KEY` | AI 서버가 메인 백엔드 호출 시 사용하는 API 키 |
 | `ALLOWED_ORIGINS` | CORS 허용 origin 목록 |
 | `TAVILY_API_KEY` | 웹 검색용 Tavily API 키 |
+| `EXPMAP_TICKET_SECRET` | 프론트 직접 요청(경험정리 티켓) 서명 키. `AI_SERVICE_API_KEY`와 다른 값 |
+| `EXPERIENCE_MAP_ENABLED` | `true`일 때만 경험정리·카카오 API 경로를 연다 |
+| `EXPMAP_TEST_DATABASE_URL` | pytest 전용 DB. 로컬 호스트의 `_test` DB만 허용 |
+| `STUDIO_DEVELOPER`, `STUDIO_*` | Studio 실행자 이름과 Studio용 DB·테스트 사용자·활동 |
+| `LANGSMITH_*` | 실행 기록(선택). 팀 공용 `folioo-dev` 사용 방법은 에이전트 Studio 안내 참고 |
+
+전체 예시와 설명은 [`.env.example`](.env.example)을 참고하세요.
 
 ## API 문서
 
