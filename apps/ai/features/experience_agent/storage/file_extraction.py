@@ -1,0 +1,210 @@
+"""프로그램 설명: 파일 추출 기록과 실행권 관리 저장소
+
+작성자: 최진혁
+최초 작성일: 2026.12.17
+최근 수정일: 2026.12.17
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.17 | 최진혁 | 추출 실행권 확보·갱신·구간 저장·종료 [FO-248] |
+"""
+
+from dataclasses import dataclass
+from typing import Literal
+from uuid import UUID, uuid4
+
+import asyncpg
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class ExtractionLeaseLostError(Exception):
+    """실행권이 없거나 만료되어 저장하지 못한다."""
+
+
+class ExtractionIncompleteError(Exception):
+    """전체 구간이 기록되지 않아 성공·부분 성공으로 종료할 수 없다."""
+
+
+class ExtractionUnit(BaseModel):
+    """추출한 한 페이지 또는 구간의 결과."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    unit_no: int = Field(ge=1)
+    location_type: Literal["original_page", "converted_page", "segment"]
+    text: str = ""
+    status: Literal["completed", "empty", "failed"]
+    error_code: str | None = None
+    error_message: str | None = None
+
+    @model_validator(mode="after")
+    def validate_result(self):
+        if self.status == "failed":
+            if not self.error_code or not self.error_code.strip():
+                raise ValueError("실패한 구간에는 오류 코드가 필요합니다.")
+        elif self.error_code is not None or self.error_message is not None:
+            raise ValueError("성공한 구간에는 오류 정보를 둘 수 없습니다.")
+        if self.status == "empty" and self.text:
+            raise ValueError("빈 구간에는 원문이 없어야 합니다.")
+        return self
+
+
+@dataclass(frozen=True)
+class ExtractionLease:
+    extraction_id: UUID
+    user_id: int
+    owner_token: UUID
+
+
+class FileExtractionRepository:
+    """인증과 파일 상태 확인을 마친 호출에 추출 결과 저장을 제공한다."""
+
+    def __init__(self, pool: asyncpg.Pool, *, lease_seconds: int = 120) -> None:
+        if lease_seconds <= 0:
+            raise ValueError("실행권 유효 시간은 양수여야 합니다.")
+        self._pool = pool
+        self._lease_seconds = lease_seconds
+
+    async def claim(
+        self,
+        *,
+        user_id: int,
+        attachment_id: UUID,
+        source_version: str,
+        pipeline_version: str,
+        extractor: Literal["parser", "pyzerox"],
+    ) -> ExtractionLease | None:
+        """새 작업 또는 재시도·만료 작업을 한 호출만 원자적으로 확보한다."""
+        token = uuid4()
+        row = await self._pool.fetchrow(
+            """INSERT INTO ai_file_extraction
+                (id,user_id,attachment_id,source_version,pipeline_version,extractor,
+                 status,owner_token,lease_expires_at)
+                VALUES($1,$2,$3,$4,$5,$6,'running',$7,
+                       clock_timestamp()+make_interval(secs => $8))
+                ON CONFLICT (user_id,attachment_id,source_version,pipeline_version)
+                DO UPDATE SET status='running',owner_token=EXCLUDED.owner_token,
+                    lease_expires_at=clock_timestamp()+make_interval(secs => $8),error_code=NULL,
+                    error_message=NULL,updated_at=clock_timestamp()
+                WHERE ai_file_extraction.extractor=EXCLUDED.extractor AND
+                    (ai_file_extraction.status IN ('pending','failed','partial') OR
+                     (ai_file_extraction.status='running' AND
+                      ai_file_extraction.lease_expires_at <= clock_timestamp()))
+                RETURNING id""",
+            uuid4(),
+            user_id,
+            attachment_id,
+            source_version,
+            pipeline_version,
+            extractor,
+            token,
+            self._lease_seconds,
+        )
+        return ExtractionLease(row["id"], user_id, token) if row else None
+
+    async def renew(self, lease: ExtractionLease) -> bool:
+        """만료되지 않은 현재 실행권만 연장한다."""
+        row = await self._pool.fetchrow(
+            """UPDATE ai_file_extraction SET lease_expires_at=clock_timestamp()+make_interval(secs => $4),
+                  updated_at=clock_timestamp()
+                WHERE id=$1 AND user_id=$2 AND owner_token=$3 AND status='running'
+                  AND lease_expires_at > clock_timestamp() RETURNING id""",
+            lease.extraction_id,
+            lease.user_id,
+            lease.owner_token,
+            self._lease_seconds,
+        )
+        return row is not None
+
+    @staticmethod
+    async def _lock(conn: asyncpg.Connection, lease: ExtractionLease) -> None:
+        row = await conn.fetchrow(
+            """SELECT id FROM ai_file_extraction WHERE id=$1 AND user_id=$2
+                AND owner_token=$3 AND status='running' AND lease_expires_at>clock_timestamp()
+                FOR UPDATE""",
+            lease.extraction_id,
+            lease.user_id,
+            lease.owner_token,
+        )
+        if row is None:
+            raise ExtractionLeaseLostError()
+
+    async def save_unit(self, lease: ExtractionLease, unit: ExtractionUnit) -> None:
+        """실행권 확인과 저장을 같은 트랜잭션에서 수행하고 성공 구간을 덮지 않는다."""
+        async with self._pool.acquire() as conn, conn.transaction():
+            await self._lock(conn, lease)
+            saved = await conn.fetchrow(
+                """INSERT INTO ai_file_extraction_unit
+                    (id,extraction_id,unit_no,location_type,text,status,error_code,error_message)
+                   VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+                   ON CONFLICT (extraction_id,unit_no) DO UPDATE SET
+                     location_type=EXCLUDED.location_type,text=EXCLUDED.text,status=EXCLUDED.status,
+                     error_code=EXCLUDED.error_code,error_message=EXCLUDED.error_message,
+                     updated_at=clock_timestamp()
+                   WHERE ai_file_extraction_unit.status='failed'
+                   RETURNING id""",
+                uuid4(),
+                lease.extraction_id,
+                unit.unit_no,
+                unit.location_type,
+                unit.text,
+                unit.status,
+                unit.error_code,
+                unit.error_message,
+            )
+            if saved is None:
+                raise ValueError("이미 성공한 구간은 덮어쓸 수 없습니다.")
+            await self._lock(conn, lease)
+
+    async def finish(self, lease: ExtractionLease, *, unit_count: int) -> str:
+        """전체 구간을 확인해 완료·부분 실패·전체 실패 상태를 계산한다."""
+        if unit_count < 0:
+            raise ValueError("구간 수는 음수일 수 없습니다.")
+        async with self._pool.acquire() as conn, conn.transaction():
+            await self._lock(conn, lease)
+            row = await conn.fetchrow(
+                """SELECT count(*) AS total, count(*) FILTER (WHERE status='failed') AS failed,
+                          coalesce(max(unit_no),0) AS last
+                   FROM ai_file_extraction_unit WHERE extraction_id=$1""",
+                lease.extraction_id,
+            )
+            if row["total"] != unit_count or row["last"] != unit_count:
+                raise ExtractionIncompleteError()
+            failed = row["failed"]
+            status = (
+                "completed" if failed == 0 else ("failed" if failed == unit_count else "partial")
+            )
+            updated = await conn.fetchrow(
+                """UPDATE ai_file_extraction SET status=$4,unit_count=$5,owner_token=NULL,
+                     lease_expires_at=NULL,error_code=$6,error_message=NULL,updated_at=clock_timestamp()
+                   WHERE id=$1 AND user_id=$2 AND owner_token=$3 AND status='running'
+                     AND lease_expires_at > clock_timestamp() RETURNING id""",
+                lease.extraction_id,
+                lease.user_id,
+                lease.owner_token,
+                status,
+                unit_count,
+                "all_units_failed" if status == "failed" else None,
+            )
+            if updated is None:
+                raise ExtractionLeaseLostError()
+            return status
+
+    async def fail(self, lease: ExtractionLease, *, code: str, message: str | None = None) -> None:
+        """파일 전체 실패를 기록하고 현재 실행권을 해제한다."""
+        if not code or not code.strip():
+            raise ValueError("실패 코드가 필요합니다.")
+        row = await self._pool.fetchrow(
+            """UPDATE ai_file_extraction SET status='failed',owner_token=NULL,lease_expires_at=NULL,
+                  error_code=$4,error_message=$5,updated_at=clock_timestamp()
+                WHERE id=$1 AND user_id=$2 AND owner_token=$3 AND status='running'
+                  AND lease_expires_at>clock_timestamp() RETURNING id""",
+            lease.extraction_id,
+            lease.user_id,
+            lease.owner_token,
+            code,
+            message,
+        )
+        if row is None:
+            raise ExtractionLeaseLostError()
