@@ -3,7 +3,7 @@
 import Image from 'next/image';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { ActivityPreviewArrowIcon } from '@bud-design/icons';
-import { color, text } from '@bud-design/tokens';
+import { color, radius, text } from '@bud-design/tokens';
 import { ActionButton } from '@/components/bud/Button/ActionButton';
 import { IconButton } from '@/components/bud/Button/IconButton';
 import { Video } from '@/components/bud/Content/Video';
@@ -11,6 +11,7 @@ import { Tabs } from '@/components/bud/Select/Tabs';
 import * as styles from './VideoExamples.css';
 
 const EXPERIENCE_TEMPLATE_VIDEO_SRC = '/videos/experience_template.mp4';
+const EXPERIENCE_TEMPLATE_POSTER_SRC = '/images/experience-template-poster.jpg';
 const EXPERIENCE_MAP_VIDEO_SRC = '/videos/experience_map.mp4';
 const EXPERIENCE_LIST_VIDEO_SRC = '/videos/experience_list.mp4';
 const EXPERIENCE_AGENT_IMAGE_SRC = '/images/experience_agent.svg';
@@ -25,6 +26,7 @@ const HOW_IT_WORKS_STEPS = [
     title: '지원 정보',
     description: '기업과 직무, JD를 입력하여 맞춤 첨삭을 시작하세요.',
     videoSrc: '/videos/correction1.mp4',
+    posterSrc: '/images/correction1-poster.jpg',
   },
   {
     value: 'step-2',
@@ -33,6 +35,7 @@ const HOW_IT_WORKS_STEPS = [
     description:
       '가지고 있는 PDF 포트폴리오를 업로드하면, AI 컨설턴트가 문서의 구조와 내용을 빠짐없이 파악하여 첨삭을 준비해요.',
     videoSrc: '/videos/correction2.mp4',
+    posterSrc: '/images/correction2-poster.jpg',
   },
   {
     value: 'step-3',
@@ -41,6 +44,7 @@ const HOW_IT_WORKS_STEPS = [
     description:
       'AI 컨설턴트가 최신 정보를 반영하여 지원하는 기업의 심층 분석 자료를 생성해요. 강조할 부분을 정해주시면, 참고하여 첨삭을 진행할게요.',
     videoSrc: '/videos/correction3.mp4',
+    posterSrc: '/images/correction3-poster.jpg',
   },
   {
     value: 'step-4',
@@ -49,6 +53,7 @@ const HOW_IT_WORKS_STEPS = [
     description:
       '총평과 구체적인 개선 방향이 제시된 지원 맞춤 첨삭 보고서를 받아보세요! 수정 예시를 함께 제공하여, 가이드대로 고치기만 하면 바로 서류가 완성돼요.',
     videoSrc: '/videos/correction4.mp4',
+    posterSrc: '/images/correction4-poster.jpg',
   },
 ] as const;
 
@@ -64,8 +69,11 @@ function ExampleSection({
   children: ReactNode;
 }) {
   return (
-    <section aria-label={title} className={styles.section}>
-      <div className={styles.sectionHeader}>
+    <section
+      aria-label={title}
+      className={`flex min-w-0 flex-col gap-[1rem] border p-[1.25rem] ${radius.md} ${color.border.divider} ${color.bg.default}`}
+    >
+      <div className='flex flex-col gap-[0.25rem]'>
         <h4 className={text.body.body2.semibold}>{title}</h4>
         {description && (
           <p
@@ -84,15 +92,21 @@ function ExampleSection({
 function UnbuiltComponentSlot({
   name,
   note,
+  flush = false,
   children,
 }: {
   name: string;
   note: string;
+  flush?: boolean;
   children?: ReactNode;
 }) {
   return (
-    <div className={styles.unbuiltSlot}>
-      <div className={styles.unbuiltSlotHeader}>
+    <div
+      className={`flex min-w-0 flex-col gap-[0.75rem] border border-dashed ${flush ? 'w-fit max-w-full p-0' : 'p-[1rem]'} ${radius.md} ${color.border.placeholder} ${color.bg.default}`}
+    >
+      <div
+        className={`flex flex-wrap items-center gap-[0.5rem] ${flush ? 'px-[1rem] pt-[0.75rem]' : ''}`}
+      >
         <span
           className={`${text.caption.caption1.bold} ${color.text.secondary}`}
         >
@@ -144,8 +158,9 @@ function HowItWorksInteractive({ variant }: { variant: 'desktop' | 'mobile' }) {
   const [stepValue, setStepValue] = useState<HowItWorksStepValue>('step-1');
   const trackRef = useRef<HTMLDivElement>(null);
   const syncingScrollRef = useRef(false);
+
   const activeIndex = HOW_IT_WORKS_STEPS.findIndex(
-    (item) => item.value === stepValue,
+    (s) => s.value === stepValue,
   );
   const activeStep = HOW_IT_WORKS_STEPS[activeIndex] ?? HOW_IT_WORKS_STEPS[0];
 
@@ -191,19 +206,24 @@ function HowItWorksInteractive({ variant }: { variant: 'desktop' | 'mobile' }) {
   const mediaTrack = (
     <div
       ref={trackRef}
-      className={styles.hiwTrack}
+      className={`flex w-full overflow-x-auto ${styles.hiwTrack}`}
       aria-label='첨삭 단계별 시연 영상 목록'
     >
       {HOW_IT_WORKS_STEPS.map((step) => {
         const isActive = step.value === stepValue;
         return (
-          <div key={step.value} className={styles.hiwSlide}>
+          <div
+            key={step.value}
+            className={`w-full shrink-0 ${styles.hiwSlide}`}
+          >
             <Video
               src={step.videoSrc}
+              poster={step.posterSrc}
               frame='plain'
               fit='cover'
               state={isActive ? undefined : 'paused'}
               autoPlay={isActive}
+              preload={isActive ? 'metadata' : 'none'}
               muted
               loop
               playsInline
@@ -217,10 +237,18 @@ function HowItWorksInteractive({ variant }: { variant: 'desktop' | 'mobile' }) {
   );
 
   if (variant === 'mobile') {
+    // Figma 14973:1234: 카드 360px(22.5rem), 좌우 여백 16px(1rem) → 영상 328px(20.5rem)
     return (
-      <div className={styles.hiwMobileRoot}>
-        <p className={styles.hiwMobileHeading}>How It Works</p>
-        <div className={styles.hiwTabsWrap}>
+      <div
+        data-hiw-mobile-card=''
+        className={`flex w-[22.5rem] shrink-0 flex-col items-center px-[1rem] py-[1.5rem] ${radius.md} ${color.bg.default}`}
+      >
+        <p
+          className={`mb-[1rem] text-center ${text.caption.caption1.bold} ${color.text.secondary}`}
+        >
+          How It Works
+        </p>
+        <div className='w-full'>
           <Tabs
             appearance='underline'
             aria-label='모바일 첨삭 진행 단계'
@@ -239,8 +267,8 @@ function HowItWorksInteractive({ variant }: { variant: 'desktop' | 'mobile' }) {
           />
         </div>
 
-        <div className={styles.hiwMobileStepRow}>
-          <div className={styles.hiwArrowSlot}>
+        <div className='my-[1.25rem] grid w-full grid-cols-[1.75rem_minmax(0,1fr)_1.75rem] items-center gap-[0.75rem]'>
+          <div className='flex items-center justify-center'>
             {activeIndex > 0 && (
               <HowItWorksArrowButton
                 direction='previous'
@@ -249,8 +277,12 @@ function HowItWorksInteractive({ variant }: { variant: 'desktop' | 'mobile' }) {
               />
             )}
           </div>
-          <h5 className={styles.hiwMobileStepTitle}>{activeStep.title}</h5>
-          <div className={styles.hiwArrowSlot}>
+          <h5
+            className={`text-center ${text.header.h5} ${color.text.selected}`}
+          >
+            {activeStep.title}
+          </h5>
+          <div className='flex items-center justify-center'>
             {activeIndex < HOW_IT_WORKS_STEPS.length - 1 && (
               <HowItWorksArrowButton
                 direction='next'
@@ -263,15 +295,23 @@ function HowItWorksInteractive({ variant }: { variant: 'desktop' | 'mobile' }) {
 
         {mediaTrack}
 
-        <p className={styles.hiwMobileDescription}>{activeStep.description}</p>
+        <p
+          className={`mt-[1.25rem] flex min-h-[3.25rem] items-center justify-center text-center break-keep ${text.caption.caption1.regular} ${color.text.default}`}
+        >
+          {activeStep.description}
+        </p>
       </div>
     );
   }
 
   return (
-    <div className={styles.hiwPcRoot}>
-      <p className={styles.hiwPcHeading}>How It Works</p>
-      <div className={styles.hiwTabsWrap}>
+    <div className='mx-auto flex w-full max-w-[66rem] flex-col items-center'>
+      <p
+        className={`mb-[2rem] text-center ${text.header.h4} ${color.text.secondary}`}
+      >
+        How It Works
+      </p>
+      <div className='w-full'>
         <Tabs
           appearance='underline'
           aria-label='PC 첨삭 진행 단계'
@@ -291,10 +331,14 @@ function HowItWorksInteractive({ variant }: { variant: 'desktop' | 'mobile' }) {
         />
       </div>
 
-      <p className={styles.hiwPcDescription}>{activeStep.description}</p>
+      <p
+        className={`my-[2.5rem] flex min-h-[3.375rem] max-w-[37.5rem] items-center justify-center text-center break-keep ${text.body.body1.regular} ${color.text.default}`}
+      >
+        {activeStep.description}
+      </p>
 
-      <div className={styles.hiwPcStage}>
-        <div className={styles.hiwArrowSlot}>
+      <div className='grid w-full grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-[1.25rem]'>
+        <div className='flex items-center justify-center'>
           {activeIndex > 0 && (
             <HowItWorksArrowButton
               direction='previous'
@@ -304,7 +348,7 @@ function HowItWorksInteractive({ variant }: { variant: 'desktop' | 'mobile' }) {
           )}
         </div>
         {mediaTrack}
-        <div className={styles.hiwArrowSlot}>
+        <div className='flex items-center justify-center'>
           {activeIndex < HOW_IT_WORKS_STEPS.length - 1 && (
             <HowItWorksArrowButton
               direction='next'
@@ -323,33 +367,42 @@ export function VideoExamples() {
   const [isControlPlaying, setIsControlPlaying] = useState(false);
 
   return (
-    <div className={styles.stack}>
+    <div className='flex min-w-0 flex-col gap-[1.5rem]'>
       {/* 1. 랜딩 경험 정리 기능 소개 (14973:439, 14974:642) */}
       <ExampleSection
         title='랜딩 경험 정리 기능 소개 (Plain · Cover + 에이전트 정적 이미지)'
         description='템플릿 소개는 시연 영상, 에이전트는 정적 이미지입니다. PC(header/h2 · body1/regular · 간격 28px)와 모바일 360px(header/h5 · caption1/regular · 간격 20px) 시안을 각각 확인합니다.'
       >
-        <div className={styles.viewportGroup}>
-          <div className={styles.viewportFrame}>
-            <span className={styles.viewportLabel}>PC</span>
-            <div className={styles.featurePcGrid}>
+        <div className='flex min-w-0 flex-col gap-[1.25rem]'>
+          <div
+            className={`flex min-w-0 flex-col gap-[0.75rem] p-[1rem] ${radius.md} ${color.bg.subtle}`}
+          >
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              PC
+            </span>
+            <div className='grid min-w-0 grid-cols-1 gap-[1.5rem] md:grid-cols-2'>
               {/* TODO: 공통 Card / FeatureMedia 컴포넌트가 준비되면 템플릿 기능 소개 카드 표면을 교체한다. */}
               <UnbuiltComponentSlot
                 name='Card / FeatureMedia'
                 note='템플릿 카드 표면 (미구현 — Card 카테고리 구축 후 교체)'
               >
-                <div className={styles.featureCardBodyPc}>
-                  <div className={styles.featureCopy}>
-                    <h5 className={styles.featureTitlePc}>
+                <div className='flex min-w-0 flex-col gap-[1.75rem]'>
+                  <div className='flex flex-col gap-[0.5rem]'>
+                    <h5 className={`${text.header.h2} ${color.text.selected}`}>
                       템플릿을 활용해 체계적으로
                     </h5>
-                    <p className={styles.featureDescPc}>
+                    <p
+                      className={`${text.body.body1.regular} ${color.text.default}`}
+                    >
                       준비된 템플릿을 통해, 누구나 체계적으로 정리할 수 있어요.
                     </p>
                   </div>
-                  <div className={styles.featureMediaClip}>
+                  <div className={`overflow-hidden ${radius.lg}`}>
                     <Video
                       src={EXPERIENCE_TEMPLATE_VIDEO_SRC}
+                      poster={EXPERIENCE_TEMPLATE_POSTER_SRC}
                       frame='plain'
                       fit='cover'
                       autoPlay
@@ -368,16 +421,18 @@ export function VideoExamples() {
                 name='Card / FeatureMedia'
                 note='AI 에이전트 카드 표면 · 정적 이미지 (미구현 — Card 카테고리 구축 후 교체)'
               >
-                <div className={styles.featureCardBodyPc}>
-                  <div className={styles.featureCopy}>
-                    <h5 className={styles.featureTitlePc}>
+                <div className='flex min-w-0 flex-col gap-[1.75rem]'>
+                  <div className='flex flex-col gap-[0.5rem]'>
+                    <h5 className={`${text.header.h2} ${color.text.selected}`}>
                       AI 에이전트와 쉽고, 빠르게
                     </h5>
-                    <p className={styles.featureDescPc}>
+                    <p
+                      className={`${text.body.body1.regular} ${color.text.default}`}
+                    >
                       AI 에이전트가 자료를 분석하여 경험을 정리해줘요.
                     </p>
                   </div>
-                  <div className={`${styles.featureMediaClip} aspect-video`}>
+                  <div className={`aspect-video overflow-hidden ${radius.lg}`}>
                     <Image
                       src={EXPERIENCE_AGENT_IMAGE_SRC}
                       alt=''
@@ -391,66 +446,85 @@ export function VideoExamples() {
             </div>
           </div>
 
-          <div className={`${styles.viewportFrame} ${styles.mobileFrame}`}>
-            <span className={styles.viewportLabel}>모바일 (360px)</span>
-            <div className={styles.featureMobileStack}>
-              {/* TODO: 공통 Card / FeatureMedia 컴포넌트가 준비되면 모바일 템플릿 카드 표면을 교체한다. */}
-              <UnbuiltComponentSlot
-                name='Card / FeatureMedia'
-                note='모바일 템플릿 카드 표면 (미구현)'
-              >
-                <div className={styles.featureCardBodyMobile}>
-                  <div className={styles.featureCopy}>
-                    <h5 className={styles.featureTitleMobile}>
-                      템플릿을 활용해 체계적으로
-                    </h5>
-                    <p className={styles.featureDescMobile}>
-                      {
-                        '준비된 템플릿을 통해, 누구나\n체계적으로 정리할 수 있어요.'
-                      }
-                    </p>
+          <div
+            className={`flex min-w-0 flex-col gap-[0.75rem] p-[1rem] ${radius.md} ${color.bg.subtle}`}
+          >
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              모바일 (360px)
+            </span>
+            <div className='overflow-x-auto'>
+              <div className='flex w-[22.5rem] flex-col gap-[1.25rem]'>
+                {/* TODO: 공통 Card / FeatureMedia 컴포넌트가 준비되면 모바일 템플릿 카드 표면을 교체한다. */}
+                <UnbuiltComponentSlot
+                  name='Card / FeatureMedia'
+                  note='모바일 템플릿 카드 표면 (미구현)'
+                >
+                  <div className='flex min-w-0 flex-col gap-[1.25rem]'>
+                    <div className='flex flex-col gap-[0.5rem]'>
+                      <h5
+                        className={`whitespace-pre-line ${text.header.h5} ${color.text.selected}`}
+                      >
+                        템플릿을 활용해 체계적으로
+                      </h5>
+                      <p
+                        className={`whitespace-pre-line ${text.caption.caption1.regular} ${color.text.default}`}
+                      >
+                        {
+                          '준비된 템플릿을 통해, 누구나\n체계적으로 정리할 수 있어요.'
+                        }
+                      </p>
+                    </div>
+                    <div className={`overflow-hidden ${radius.lg}`}>
+                      <Video
+                        src={EXPERIENCE_TEMPLATE_VIDEO_SRC}
+                        poster={EXPERIENCE_TEMPLATE_POSTER_SRC}
+                        frame='plain'
+                        fit='cover'
+                        autoPlay
+                        muted
+                        loop
+                        playsInline
+                        aspectRatio='304 / 171'
+                        aria-label='모바일 경험 정리 템플릿 시연 영상'
+                      />
+                    </div>
                   </div>
-                  <div className={styles.featureMediaClip}>
-                    <Video
-                      src={EXPERIENCE_TEMPLATE_VIDEO_SRC}
-                      frame='plain'
-                      fit='cover'
-                      autoPlay
-                      muted
-                      loop
-                      playsInline
-                      aspectRatio='304 / 171'
-                      aria-label='모바일 경험 정리 템플릿 시연 영상'
-                    />
-                  </div>
-                </div>
-              </UnbuiltComponentSlot>
+                </UnbuiltComponentSlot>
 
-              {/* TODO: 공통 Card / FeatureMedia 컴포넌트가 준비되면 모바일 AI 에이전트 카드 표면을 교체한다. */}
-              <UnbuiltComponentSlot
-                name='Card / FeatureMedia'
-                note='모바일 AI 에이전트 카드 표면 · 정적 이미지 (미구현)'
-              >
-                <div className={styles.featureCardBodyMobile}>
-                  <div className={styles.featureCopy}>
-                    <h5 className={styles.featureTitleMobile}>
-                      AI 에이전트와 쉽고, 빠르게
-                    </h5>
-                    <p className={styles.featureDescMobile}>
-                      AI 에이전트가 자료를 분석하여 경험을 정리해줘요.
-                    </p>
+                {/* TODO: 공통 Card / FeatureMedia 컴포넌트가 준비되면 모바일 AI 에이전트 카드 표면을 교체한다. */}
+                <UnbuiltComponentSlot
+                  name='Card / FeatureMedia'
+                  note='모바일 AI 에이전트 카드 표면 · 정적 이미지 (미구현)'
+                >
+                  <div className='flex min-w-0 flex-col gap-[1.25rem]'>
+                    <div className='flex flex-col gap-[0.5rem]'>
+                      <h5
+                        className={`whitespace-pre-line ${text.header.h5} ${color.text.selected}`}
+                      >
+                        AI 에이전트와 쉽고, 빠르게
+                      </h5>
+                      <p
+                        className={`whitespace-pre-line ${text.caption.caption1.regular} ${color.text.default}`}
+                      >
+                        AI 에이전트가 자료를 분석하여 경험을 정리해줘요.
+                      </p>
+                    </div>
+                    <div
+                      className={`aspect-video overflow-hidden ${radius.lg}`}
+                    >
+                      <Image
+                        src={EXPERIENCE_AGENT_IMAGE_SRC}
+                        alt=''
+                        width={1400}
+                        height={1040}
+                        className='h-full w-full object-cover'
+                      />
+                    </div>
                   </div>
-                  <div className={`${styles.featureMediaClip} aspect-video`}>
-                    <Image
-                      src={EXPERIENCE_AGENT_IMAGE_SRC}
-                      alt=''
-                      width={1400}
-                      height={1040}
-                      className='h-full w-full object-cover'
-                    />
-                  </div>
-                </div>
-              </UnbuiltComponentSlot>
+                </UnbuiltComponentSlot>
+              </div>
             </div>
           </div>
         </div>
@@ -461,26 +535,34 @@ export function VideoExamples() {
         title='랜딩 경험 정리 맵 · 리스트 배치 (PC 나란히 · 모바일 쌓기)'
         description='PC에서는 맵·리스트를 2열 나란히(간격 28px), 모바일 360px에서는 맵 다음 리스트 순으로 쌓아(간격 12px) 배치합니다.'
       >
-        <div className={styles.viewportGroup}>
-          <div className={styles.viewportFrame}>
-            <span className={styles.viewportLabel}>PC</span>
+        <div className='flex min-w-0 flex-col gap-[1.25rem]'>
+          <div
+            className={`flex min-w-0 flex-col gap-[0.75rem] p-[1rem] ${radius.md} ${color.bg.subtle}`}
+          >
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              PC
+            </span>
             {/* TODO: 공통 Card / FeatureMedia 컴포넌트가 준비되면 두 가지 뷰 카드 표면을 교체한다. */}
             <UnbuiltComponentSlot
               name='Card / FeatureMedia'
               note='두 가지 뷰 카드 표면 (미구현 — Card 카테고리 구축 후 교체)'
             >
-              <div className={styles.featureCardBodyPc}>
-                <div className={styles.featureCopy}>
-                  <h5 className={styles.featureTitlePc}>
+              <div className='flex min-w-0 flex-col gap-[1.75rem]'>
+                <div className='flex flex-col gap-[0.5rem]'>
+                  <h5 className={`${text.header.h2} ${color.text.selected}`}>
                     나의 경험을 구조적으로 볼 수 있는 두 가지 뷰
                   </h5>
-                  <p className={styles.featureDescPc}>
+                  <p
+                    className={`${text.body.body1.regular} ${color.text.default}`}
+                  >
                     맵 뷰로 경험의 구조를 한눈에 파악하고, 리스트 뷰로 경험을
                     깊이 있게 정리해요.
                   </p>
                 </div>
-                <div className={styles.featureMediaPairPc}>
-                  <div className={styles.featureMediaClip}>
+                <div className='grid grid-cols-1 gap-[1.75rem] md:grid-cols-2'>
+                  <div className={`overflow-hidden ${radius.lg}`}>
                     <Video
                       src={EXPERIENCE_MAP_VIDEO_SRC}
                       frame='plain'
@@ -493,7 +575,7 @@ export function VideoExamples() {
                       aria-label='PC 경험 정리 맵 뷰 시연 영상'
                     />
                   </div>
-                  <div className={styles.featureMediaClip}>
+                  <div className={`overflow-hidden ${radius.lg}`}>
                     <Video
                       src={EXPERIENCE_LIST_VIDEO_SRC}
                       frame='plain'
@@ -511,66 +593,86 @@ export function VideoExamples() {
             </UnbuiltComponentSlot>
           </div>
 
-          <div className={`${styles.viewportFrame} ${styles.mobileFrame}`}>
-            <span className={styles.viewportLabel}>모바일 (360px)</span>
-            {/* TODO: 공통 Card / FeatureMedia 컴포넌트가 준비되면 모바일 두 가지 뷰 카드 표면을 교체한다. */}
-            <UnbuiltComponentSlot
-              name='Card / FeatureMedia'
-              note='모바일 두 가지 뷰 카드 표면 (미구현)'
+          <div
+            className={`flex min-w-0 flex-col gap-[0.75rem] p-[1rem] ${radius.md} ${color.bg.subtle}`}
+          >
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
             >
-              <div className={styles.featureCardBodyMobile}>
-                <div className={styles.featureCopy}>
-                  <h5 className={styles.featureTitleMobile}>
-                    {'나의 경험을 구조적으로 볼 수 있는\n두 가지 뷰'}
-                  </h5>
-                  <p className={styles.featureDescMobile}>
-                    {
-                      '맵 뷰로 경험의 구조를 한눈에 파악하고,\n리스트 뷰로 경험을 깊이 있게 정리해요.'
-                    }
-                  </p>
-                </div>
-                <div className={styles.featureMediaPairMobile}>
-                  <div className={styles.featureMediaClip}>
-                    <Video
-                      src={EXPERIENCE_MAP_VIDEO_SRC}
-                      frame='plain'
-                      fit='cover'
-                      autoPlay
-                      muted
-                      loop
-                      playsInline
-                      aspectRatio='16 / 9'
-                      aria-label='모바일 경험 정리 맵 뷰 시연 영상'
-                    />
+              모바일 (360px)
+            </span>
+            <div className='overflow-x-auto'>
+              <div className='w-[22.5rem]'>
+                {/* TODO: 공통 Card / FeatureMedia 컴포넌트가 준비되면 모바일 두 가지 뷰 카드 표면을 교체한다. */}
+                <UnbuiltComponentSlot
+                  name='Card / FeatureMedia'
+                  note='모바일 두 가지 뷰 카드 표면 (미구현)'
+                >
+                  <div className='flex min-w-0 flex-col gap-[1.25rem]'>
+                    <div className='flex flex-col gap-[0.5rem]'>
+                      <h5
+                        className={`whitespace-pre-line ${text.header.h5} ${color.text.selected}`}
+                      >
+                        {'나의 경험을 구조적으로 볼 수 있는\n두 가지 뷰'}
+                      </h5>
+                      <p
+                        className={`whitespace-pre-line ${text.caption.caption1.regular} ${color.text.default}`}
+                      >
+                        {
+                          '맵 뷰로 경험의 구조를 한눈에 파악하고,\n리스트 뷰로 경험을 깊이 있게 정리해요.'
+                        }
+                      </p>
+                    </div>
+                    <div className='flex flex-col gap-[0.75rem]'>
+                      <div className={`overflow-hidden ${radius.lg}`}>
+                        <Video
+                          src={EXPERIENCE_MAP_VIDEO_SRC}
+                          frame='plain'
+                          fit='cover'
+                          autoPlay
+                          muted
+                          loop
+                          playsInline
+                          aspectRatio='16 / 9'
+                          aria-label='모바일 경험 정리 맵 뷰 시연 영상'
+                        />
+                      </div>
+                      <div className={`overflow-hidden ${radius.lg}`}>
+                        <Video
+                          src={EXPERIENCE_LIST_VIDEO_SRC}
+                          frame='plain'
+                          fit='cover'
+                          autoPlay
+                          muted
+                          loop
+                          playsInline
+                          aspectRatio='16 / 9'
+                          aria-label='모바일 경험 정리 리스트 뷰 시연 영상'
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <div className={styles.featureMediaClip}>
-                    <Video
-                      src={EXPERIENCE_LIST_VIDEO_SRC}
-                      frame='plain'
-                      fit='cover'
-                      autoPlay
-                      muted
-                      loop
-                      playsInline
-                      aspectRatio='16 / 9'
-                      aria-label='모바일 경험 정리 리스트 뷰 시연 영상'
-                    />
-                  </div>
-                </div>
+                </UnbuiltComponentSlot>
               </div>
-            </UnbuiltComponentSlot>
+            </div>
           </div>
         </div>
       </ExampleSection>
 
-      {/* 3. 랜딩 첨삭 How It Works · 단계 조작 · 단계별 영상 재생 (14973:902, 14973:1062, 14974:668) */}
+      {/* 3. 랜딩 첨삭 How It Works · 단계 조작 · 단계별 영상 재생 (14973:902, 14973:1062, 14973:1234, 14974:668) */}
       <ExampleSection
         title='랜딩 첨삭 How It Works · 단계별 영상 재생 (Plain · Cover · radius.none)'
-        description='PC는 영상 좌·우 바깥 중앙에 44×44 원형 화살표(14973:1062), 모바일 360px은 단계 제목 좌·우에 28×28 원형 화살표와 제목·미디어·설명 순서를 따릅니다. 현재 단계만 재생하고 나머지는 정지합니다.'
+        description='PC는 영상 좌·우 바깥 중앙에 44×44 원형 화살표(14973:1062), 모바일(카드 360px · 영상 328px)은 단계 제목 좌·우에 28×28 원형 화살표와 제목·미디어·설명 순서를 따릅니다. 현재 단계만 재생하고 비활성 단계는 같은 크기 포스터를 표시합니다.'
       >
-        <div className={styles.viewportGroup}>
-          <div className={styles.viewportFrame}>
-            <span className={styles.viewportLabel}>PC</span>
+        <div className='flex min-w-0 flex-col gap-[1.25rem]'>
+          <div
+            className={`flex min-w-0 flex-col gap-[0.75rem] p-[1rem] ${radius.md} ${color.bg.subtle}`}
+          >
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              PC
+            </span>
             {/* TODO: 공통 Card(How It Works 패널) 컴포넌트가 준비되면 바깥 패널 표면을 교체한다. */}
             <UnbuiltComponentSlot
               name='Card'
@@ -580,15 +682,24 @@ export function VideoExamples() {
             </UnbuiltComponentSlot>
           </div>
 
-          <div className={`${styles.viewportFrame} ${styles.mobileFrame}`}>
-            <span className={styles.viewportLabel}>모바일 (360px)</span>
-            {/* TODO: 공통 Card(How It Works 모바일 카드) 컴포넌트가 준비되면 바깥 카드 표면을 교체한다. */}
-            <UnbuiltComponentSlot
-              name='Card'
-              note='첨삭 How It Works 모바일 카드 표면 (미구현)'
+          <div
+            className={`flex min-w-0 flex-col gap-[0.75rem] p-[1rem] ${radius.md} ${color.bg.subtle}`}
+          >
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
             >
-              <HowItWorksInteractive variant='mobile' />
-            </UnbuiltComponentSlot>
+              모바일 (카드 360px · 영상 328px)
+            </span>
+            <div className='overflow-x-auto'>
+              {/* TODO: 공통 Card(How It Works 모바일 카드) 컴포넌트가 준비되면 바깥 카드 표면을 교체한다. */}
+              <UnbuiltComponentSlot
+                name='Card'
+                note='첨삭 How It Works 모바일 카드 표면 (미구현)'
+                flush
+              >
+                <HowItWorksInteractive variant='mobile' />
+              </UnbuiltComponentSlot>
+            </div>
           </div>
         </div>
       </ExampleSection>
@@ -609,8 +720,14 @@ export function VideoExamples() {
               : '로드 실패·거부 GIF 대체 확인'}
           </ActionButton>
         </div>
-        <div className={styles.viewportFrame}>
-          <span className={styles.viewportLabel}>PC · 모바일 (250×280)</span>
+        <div
+          className={`flex min-w-0 flex-col gap-[0.75rem] p-[1rem] ${radius.md} ${color.bg.subtle}`}
+        >
+          <span
+            className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+          >
+            PC · 모바일 (250×280)
+          </span>
           <div className='w-[15.625rem]'>
             <Video
               src={RECOMMENDATION_INTRO_VIDEO_SRC}
@@ -633,12 +750,20 @@ export function VideoExamples() {
       {/* 5. 직무 추천 결과의 경험 정리 시연 (14974:718) */}
       <ExampleSection
         title='직무 추천 결과의 경험 정리 시연 (Outlined · Cover)'
-        description='PC(746px) · 모바일(328px) 가용 너비를 채우며 프레임 경계는 color.border.divider, 아래 CTA는 ActionButton을 조합합니다.'
+        description='PC(746px) · 모바일(328px) 가용 너비를 채우며 프레임 경계는 color.border.button, 아래 CTA는 ActionButton을 조합합니다.'
       >
-        <div className={styles.viewportGroup}>
-          <div className={styles.viewportFrame}>
-            <span className={styles.viewportLabel}>PC (746px)</span>
-            <div className={styles.recommendationResultPc}>
+        <div className='flex min-w-0 flex-col gap-[1.25rem]'>
+          <div
+            className={`flex min-w-0 flex-col gap-[0.75rem] p-[1rem] ${radius.md} ${color.bg.subtle}`}
+          >
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              PC (746px)
+            </span>
+            <div
+              className={`flex w-full max-w-[46.625rem] flex-col gap-[0.75rem] p-[1rem] ${radius.md} ${color.bg.default}`}
+            >
               <div className='flex flex-col gap-[0.25rem]'>
                 <p className={text.body.body2.bold}>
                   모든 직무 준비의 시작, 경험 정리!
@@ -664,31 +789,41 @@ export function VideoExamples() {
             </div>
           </div>
 
-          <div className={`${styles.viewportFrame} ${styles.mobileFrame}`}>
-            <span className={styles.viewportLabel}>모바일 (328px)</span>
-            <div className={styles.recommendationResultMobile}>
-              <div className='flex flex-col gap-[0.25rem]'>
-                <p className={text.body.body2.bold}>
-                  모든 직무 준비의 시작, 경험 정리!
-                </p>
-                <p className={text.caption.caption1.regular}>
-                  수업, 동아리, 아르바이트 경험도 모두 활용할 수 있어요.
-                </p>
+          <div
+            className={`flex min-w-0 flex-col gap-[0.75rem] p-[1rem] ${radius.md} ${color.bg.subtle}`}
+          >
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              모바일 (328px)
+            </span>
+            <div className='overflow-x-auto'>
+              <div
+                className={`flex w-[20.5rem] shrink-0 flex-col gap-[0.75rem] p-[0.75rem] ${radius.md} ${color.bg.default}`}
+              >
+                <div className='flex flex-col gap-[0.25rem]'>
+                  <p className={text.body.body2.bold}>
+                    모든 직무 준비의 시작, 경험 정리!
+                  </p>
+                  <p className={text.caption.caption1.regular}>
+                    수업, 동아리, 아르바이트 경험도 모두 활용할 수 있어요.
+                  </p>
+                </div>
+                <Video
+                  src={EXPERIENCE_LIST_VIDEO_SRC}
+                  frame='outlined'
+                  fit='cover'
+                  autoPlay
+                  muted
+                  loop
+                  playsInline
+                  aspectRatio='328 / 185'
+                  aria-label='모바일 직무 추천 결과 경험 정리 시연 영상'
+                />
+                <ActionButton variant='primary' size='l' width='fill'>
+                  경험정리 시작하기
+                </ActionButton>
               </div>
-              <Video
-                src={EXPERIENCE_LIST_VIDEO_SRC}
-                frame='outlined'
-                fit='cover'
-                autoPlay
-                muted
-                loop
-                playsInline
-                aspectRatio='328 / 185'
-                aria-label='모바일 직무 추천 결과 경험 정리 시연 영상'
-              />
-              <ActionButton variant='primary' size='l' width='fill'>
-                경험정리 시작하기
-              </ActionButton>
             </div>
           </div>
         </div>
@@ -724,7 +859,7 @@ export function VideoExamples() {
       {/* 7. 모션 줄이기 · 사용자 조작 (14974:905) */}
       <ExampleSection
         title='모션 줄이기 · 사용자 조작 (정지 이미지 · 재생 조작)'
-        description='정지 이미지와 40×40 원형 재생·일시정지 버튼은 영상 중앙에 배치합니다. 클릭 범위는 영상 전체(cursor: pointer X), 아이콘 hover 시 icon.defaultHover, 클릭 시 icon.strong press 후 외곽 원형 페이드 아웃 확산 모션 뒤 전환합니다. 재생 직후에는 영역 안에 커서가 있어도 일시정지가 뜨지 않고, 밖으로 나갔다 재진입 시 표시됩니다.'
+        description='정지 이미지(staticImage · poster)와 40×40 원형 재생·일시정지 버튼은 영상 중앙에 배치합니다. 모션 줄이기(prefers-reduced-motion: reduce)에서는 정지 이미지가 먼저 표시되고, 클릭 시 재생·일시정지를 전환합니다.'
       >
         <div className='flex flex-col gap-[0.5rem]'>
           <span
@@ -735,9 +870,13 @@ export function VideoExamples() {
           <div className='max-w-[36rem]'>
             <Video
               src={EXPERIENCE_TEMPLATE_VIDEO_SRC}
+              poster={EXPERIENCE_TEMPLATE_POSTER_SRC}
+              staticImage={EXPERIENCE_TEMPLATE_POSTER_SRC}
+              staticImageAlt='경험 정리 템플릿 시연 정지 이미지'
               frame='rounded'
               fit='cover'
               showPlaybackControl
+              autoPlay
               loop
               muted
               playsInline

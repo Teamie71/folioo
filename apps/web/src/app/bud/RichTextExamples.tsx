@@ -1,7 +1,7 @@
 'use client';
 
 import { type ReactNode, useState } from 'react';
-import { color, text } from '@bud-design/tokens';
+import { color, radius, text } from '@bud-design/tokens';
 import { ActionButton } from '@/components/bud/Button/ActionButton';
 import {
   RichText,
@@ -9,7 +9,6 @@ import {
   type RichTextAnnotationType,
 } from '@/components/bud/Content/RichText';
 import { Toggle } from '@/components/bud/Select/Toggle';
-import * as styles from './RichTextExamples.css';
 
 interface ActivityAnnotationLine {
   readonly type: RichTextAnnotationType;
@@ -168,9 +167,12 @@ function ExampleSection({
   children: ReactNode;
 }) {
   return (
-    <section aria-label={title} className={styles.section}>
-      <div className={styles.sectionHeader}>
-        <div className={styles.sectionTitleGroup}>
+    <section
+      aria-label={title}
+      className={`flex min-w-0 flex-col gap-[1rem] border p-[1.25rem] ${radius.md} ${color.border.divider} ${color.bg.default}`}
+    >
+      <div className='flex flex-wrap items-start justify-between gap-[0.75rem]'>
+        <div className='flex min-w-0 flex-[1_1_20rem] flex-col gap-[0.25rem]'>
           <h4 className={text.body.body2.semibold}>{title}</h4>
           {description && (
             <p
@@ -198,10 +200,14 @@ function UnbuiltCardSlot({
   children: ReactNode;
 }) {
   return (
-    <div className={styles.cardGroup}>
-      {title && <h5 className={styles.sectionAboveTitle}>{title}</h5>}
-      <div className={styles.unbuiltCardSlot}>
-        <div className={styles.unbuiltSlotHeader}>
+    <div className='flex min-w-0 flex-col gap-[1rem]'>
+      {title && (
+        <h5 className={`${text.header.h5} ${color.text.default}`}>{title}</h5>
+      )}
+      <div
+        className={`flex min-w-0 flex-col gap-[0.75rem] border border-dashed px-[1.5rem] py-[1.25rem] ${radius['2xl']} ${color.border.placeholder} ${color.bg.default}`}
+      >
+        <div className='flex flex-wrap items-center gap-[0.5rem]'>
           <span
             className={`${text.caption.caption1.bold} ${color.text.secondary}`}
           >
@@ -241,14 +247,17 @@ function ActivityReviewCard({
   return (
     /* TODO: 공통 Card(Outline · Title Above · 2열 분할 패널) 컴포넌트가 준비되면 바깥 패널을 교체한다. */
     <UnbuiltCardSlot title={title} note={note}>
-      <div className={styles.splitCardBody}>
+      <div className='grid min-h-[11.375rem] min-w-0 grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)] gap-[2.5rem]'>
         <RichText
           markdown={markdown}
           headingLevel={4}
           annotations={activeAnnotations}
         />
-        <div className={styles.splitDivider} aria-hidden='true' />
-        <div className={styles.opinionColumn}>
+        <div
+          className={`border-s ${color.border.divider}`}
+          aria-hidden='true'
+        />
+        <div className='flex min-w-0 flex-col gap-[2rem]'>
           <Toggle
             appearance='pill'
             aria-label={`${title} 첨삭 의견 종류 선택`}
@@ -256,7 +265,9 @@ function ActivityReviewCard({
             onValueChange={setFilter}
             options={CORRECTION_TOGGLE_OPTIONS}
           />
-          <ol className={styles.opinionList}>
+          <ol
+            className={`flex list-decimal flex-col gap-[0.5rem] ps-[1.5rem] ${text.textfield} ${color.text.default}`}
+          >
             {activeLines.map((line) => (
               <li key={line.text}>{line.comment}</li>
             ))}
@@ -276,7 +287,7 @@ export function RichTextExamples() {
   const [narrowFormat, setNarrowFormat] = useState(false);
 
   return (
-    <div className={styles.stack}>
+    <div className='flex min-w-0 flex-col gap-[1.5rem]'>
       {/* 1. 첨삭 총평 (14974:1085) */}
       <ExampleSection
         title='첨삭 총평 (기본 RichText · PC 전용)'
@@ -317,7 +328,7 @@ export function RichTextExamples() {
           </ActionButton>
         }
       >
-        <div className={styles.stack}>
+        <div className='flex min-w-0 flex-col gap-[1.5rem]'>
           {/* TODO: 공통 Card(Outline · Title Above) 컴포넌트가 준비되면 JD 패널을 교체한다. */}
           <UnbuiltCardSlot
             title='Job Description'
@@ -352,7 +363,11 @@ export function RichTextExamples() {
           title='강조 포인트'
           note='Outline · Title Above 패널 · 일반 텍스트 (미구현 — Card 카테고리 구축 후 교체)'
         >
-          <p className={styles.plainTextBody}>{HIGHLIGHT_POINT_TEXT}</p>
+          <p
+            className={`[overflow-wrap:anywhere] whitespace-pre-wrap ${text.body.body2.regular} ${color.text.default}`}
+          >
+            {HIGHLIGHT_POINT_TEXT}
+          </p>
         </UnbuiltCardSlot>
       </ExampleSection>
 
@@ -361,7 +376,7 @@ export function RichTextExamples() {
         title='첨삭 활동 상세 원문 (RichText · 인라인 강조 · PC 전용)'
         description='Figma 첨삭 결과(활동) 화면 조합 그대로 섹션별 Pill Toggle을 바꾸면 원문 강조(축소 color.bg.errorLight / 강조 color.bg.successLight)와 번호 의견 목록을 함께 갱신합니다.'
       >
-        <div className={styles.stack}>
+        <div className='flex min-w-0 flex-col gap-[1.5rem]'>
           <ActivityReviewCard
             title='상세정보'
             note='활동 상세 2열 분할 Card 패널 · 축소 또는 제외 기본 선택 (미구현 — Card 카테고리 구축 후 교체)'
@@ -414,16 +429,21 @@ export function RichTextExamples() {
           title='배운 점'
           note='활동 상세 2열 분할 Card 패널 · 빈 상태 (미구현 — Card 카테고리 구축 후 교체)'
         >
-          <div className={styles.splitCardBody}>
+          <div className='grid min-h-[11.375rem] min-w-0 grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)] gap-[2.5rem]'>
             {showOriginWithoutGuide ? (
               <RichText markdown={LEARNING_ORIGIN_MARKDOWN} headingLevel={4} />
             ) : (
-              <p className={styles.emptyMessage}>
+              <p
+                className={`flex flex-auto items-center justify-center text-center ${text.body.body2.regular} ${color.text.secondary}`}
+              >
                 첨삭할 내용이 존재하지 않아요.
               </p>
             )}
-            <div className={styles.splitDivider} aria-hidden='true' />
-            <div className={styles.opinionColumn}>
+            <div
+              className={`border-s ${color.border.divider}`}
+              aria-hidden='true'
+            />
+            <div className='flex min-w-0 flex-col gap-[2rem]'>
               <Toggle
                 appearance='pill'
                 aria-label='배운 점 첨삭 의견 종류 선택'
@@ -431,7 +451,9 @@ export function RichTextExamples() {
                 onValueChange={setEmptyFilter}
                 options={CORRECTION_TOGGLE_OPTIONS}
               />
-              <p className={styles.emptyMessage}>
+              <p
+                className={`flex flex-auto items-center justify-center text-center ${text.body.body2.regular} ${color.text.secondary}`}
+              >
                 해당하는 첨삭 가이드가 존재하지 않아요.
               </p>
             </div>
@@ -453,7 +475,13 @@ export function RichTextExamples() {
           </ActionButton>
         }
       >
-        <div className={narrowFormat ? styles.narrowFormatBox : undefined}>
+        <div
+          className={
+            narrowFormat
+              ? `w-full max-w-[28rem] min-w-0 border p-[1rem] ${radius.md} ${color.border.divider} ${color.bg.default}`
+              : undefined
+          }
+        >
           <RichText markdown={FORMAT_VERIFICATION_MARKDOWN} headingLevel={3} />
         </div>
       </ExampleSection>
