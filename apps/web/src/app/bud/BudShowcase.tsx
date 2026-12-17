@@ -17,7 +17,7 @@ import {
 } from '@/components/bud/Button/ActionButton';
 import { Spinner, type SpinnerSize } from '@/components/bud/Alert/Spinner';
 import { color, text } from '@bud-design/tokens';
-import { PlusIcon } from '@bud-design/icons';
+import { PlusIcon } from '@/components/bud/Icons';
 import { IconButtonExamples } from './IconButtonExamples';
 import { modalShowcaseItems } from './ModalExamples';
 import { TextButtonExamples, TextButtonStateTable } from './TextButtonExamples';
@@ -28,6 +28,9 @@ import {
 import { CheckboxExamples, CheckboxStateTable } from './CheckboxExamples';
 import { SelectDropdownExamples } from './SelectDropdownExamples';
 import { RadioGroupExamples } from './RadioGroupExamples';
+import { LinkCardExamples } from './LinkCardExamples';
+import { TagExamples } from './TagExamples';
+import { CardExamples } from './CardExamples';
 import { ToggleExamples } from './ToggleExamples';
 import { TabsExamples } from './TabsExamples';
 import { AccordionExamples } from './AccordionExamples';
@@ -808,7 +811,14 @@ const nav = [
       { id: 'social-login-button', label: 'SocialLoginButton' },
     ],
   },
-  { category: 'Card', items: [] },
+  {
+    category: 'Card',
+    items: [
+      { id: 'card', label: 'Card' },
+      { id: 'link-card', label: 'LinkCard' },
+      { id: 'tag', label: 'Tag' },
+    ],
+  },
   {
     category: 'Content',
     items: [
@@ -1749,6 +1759,72 @@ export function BudShowcase() {
           </Section>
           <Section id='social-login-button-examples' title='사용 조합'>
             <SocialLoginButtonExamples />
+          </Section>
+        </article>
+
+        <article
+          id='card'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-1'>
+            <h2 className={text.header.h3}>Card</h2>
+            <a
+              href='https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14956-624'
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Card
+            </a>
+            <code>pnpm bud add Card</code>
+          </div>
+          <Section id='card-examples' title='사용 조합'>
+            <CardExamples />
+          </Section>
+        </article>
+        <article
+          id='link-card'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-1'>
+            <h2 className={text.header.h3}>LinkCard</h2>
+            <a
+              href='https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14954-601'
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma LinkCard
+            </a>
+            <code>pnpm bud add LinkCard</code>
+          </div>
+          <Section
+            id='link-card-examples'
+            title='사용 조합'
+            description='Default에 마우스를 올려 그림자를 확인하세요. Tab으로 카드를 선택하고 Enter를 누르면 예시 상세가 열립니다.'
+          >
+            <LinkCardExamples />
+          </Section>
+        </article>
+        <article id='tag' className='flex scroll-mt-[2rem] flex-col gap-[2rem]'>
+          <div className='flex flex-col gap-1'>
+            <h2 className={text.header.h3}>Tag</h2>
+            <a
+              href='https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14953-582'
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Tag
+            </a>
+            <code>pnpm bud add Tag</code>
+          </div>
+          <Section
+            id='tag-examples'
+            title='Neutral outline'
+            description='직무나 활동 분류를 한 줄로 표시합니다. 마지막 예시는 너비를 140px로 제한해 긴 문구가 어떻게 줄어드는지 보여 줍니다.'
+          >
+            <TagExamples />
           </Section>
         </article>
 
