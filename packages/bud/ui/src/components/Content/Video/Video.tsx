@@ -70,11 +70,23 @@ const DEFAULT_FALLBACK_TEXT = '영상을 불러오지 못했어요.';
 const PRESS_RELEASE_DELAY_MS = 70;
 const RIPPLE_TOGGLE_DELAY_MS = 260;
 
-function usePrefersReducedMotion() {
-  const [reduced, setReduced] = useState(false);
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'name' in error &&
+    (error as { name?: unknown }).name === 'AbortError'
+  );
+}
+
+function usePrefersReducedMotion(): boolean | undefined {
+  const [reduced, setReduced] = useState<boolean | undefined>(undefined);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !window.matchMedia) return;
+    if (typeof window === 'undefined' || !window.matchMedia) {
+      setReduced(false);
+      return;
+    }
     const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     const update = () => setReduced(mediaQuery.matches);
     update();
@@ -129,9 +141,7 @@ export function Video({
 
   const [loadFailed, setLoadFailed] = useState(false);
   const [autoPlayBlocked, setAutoPlayBlocked] = useState(false);
-  const [isPlaying, setIsPlaying] = useState(
-    () => state === 'playing' || (state === undefined && autoPlay && !prefersReducedMotion),
-  );
+  const [isPlaying, setIsPlaying] = useState(() => state === 'playing');
   const [hasStartedOnce, setHasStartedOnce] = useState(false);
   const [isAreaHovered, setIsAreaHovered] = useState(false);
   const [suppressPauseOverlay, setSuppressPauseOverlay] = useState(false);
@@ -177,7 +187,7 @@ export function Video({
   const resolvedStaticImage = staticImage ?? poster;
   const showStaticOverlay =
     isPlayable &&
-    prefersReducedMotion &&
+    prefersReducedMotion === true &&
     !hasStartedOnce &&
     resolvedState !== 'playing' &&
     Boolean(resolvedStaticImage);
@@ -187,8 +197,13 @@ export function Video({
     const video = videoRef.current;
     if (!video || !trimmedSrc || !isPlayable) return;
 
+    // 모션 설정이 확정되기 전에는 자동 재생을 시작하지 않는다.
+    if (state === undefined && autoPlay && prefersReducedMotion === undefined) {
+      return;
+    }
+
     const shouldPlay =
-      state === 'playing' || (state === undefined && autoPlay && !prefersReducedMotion);
+      state === 'playing' || (state === undefined && autoPlay && prefersReducedMotion === false);
 
     if (shouldPlay) {
       const playPromise = video.play();
@@ -199,7 +214,8 @@ export function Video({
             setIsPlaying(true);
             onPlayingChangeRef.current?.(true);
           })
-          .catch(() => {
+          .catch((error: unknown) => {
+            if (isAbortError(error)) return;
             setIsPlaying(false);
             setAutoPlayBlocked(true);
             onPlayingChangeRef.current?.(false);
@@ -227,7 +243,8 @@ export function Video({
               setIsPlaying(true);
               onPlayingChangeRef.current?.(true);
             })
-            .catch(() => {
+            .catch((error: unknown) => {
+              if (isAbortError(error)) return;
               setIsPlaying(false);
               setSuppressPauseOverlay(false);
               setAutoPlayBlocked(true);
