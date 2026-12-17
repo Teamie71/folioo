@@ -168,7 +168,10 @@ export const editButton = style({
 export const doneButton = style({
   '@layer': {
     [componentLayer]: {
-      selectors: { '&:enabled': { color: vars.color.icon.primary } },
+      selectors: {
+        '&:enabled:not([aria-disabled="true"])': { color: vars.color.icon.primary },
+        '&[aria-disabled="true"]': { color: vars.color.icon.default, cursor: 'not-allowed' },
+      },
     },
   },
 });

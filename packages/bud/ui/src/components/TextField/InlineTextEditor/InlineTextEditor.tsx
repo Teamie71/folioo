@@ -30,7 +30,7 @@ type EditControlProps = Pick<
   className: string;
   hug: boolean;
   device: 'pc' | 'mobile';
-  onFinish: () => void;
+  onFinish: (shouldRestoreFocus: boolean) => void;
 };
 
 function EditControl({
@@ -75,7 +75,7 @@ function EditControl({
       event.stopPropagation();
       if (event.isComposing || composing.current) return;
       event.preventDefault();
-      if (!pending.current) onFinish();
+      if (!pending.current) onFinish(true);
     }
 
     ownerWindow.addEventListener('keydown', handleEscape, true);
@@ -85,7 +85,7 @@ function EditControl({
   async function save() {
     if (!canSave || pending.current || composing.current) return;
     if (nextValue === value) {
-      onFinish();
+      onFinish(true);
       return;
     }
 
@@ -93,7 +93,10 @@ function EditControl({
     setIsSaving(true);
     try {
       const accepted = await onSave(nextValue);
-      if (accepted !== false && inputRef.current?.isConnected) onFinish();
+      const row = rowRef.current;
+      if (accepted !== false && row?.isConnected) {
+        onFinish(row.contains(row.ownerDocument.activeElement));
+      }
     } catch {
       return;
     } finally {
@@ -151,7 +154,9 @@ function EditControl({
         className={cx(styles.button[device], styles.doneButton)}
         aria-label={`${label} 저장`}
         icon={<RewardCheckIcon className={styles.doneIcon} />}
-        disabled={!canSave || isSaving}
+        disabled={!canSave}
+        aria-disabled={isSaving || undefined}
+        tabIndex={isSaving ? -1 : undefined}
         onClick={() => void save()}
       />
     </div>
@@ -183,8 +188,8 @@ export function InlineTextEditor({
     onModeChange?.(nextMode);
   }
 
-  function finishEditing() {
-    restoreFocus.current = true;
+  function finishEditing(shouldRestoreFocus: boolean) {
+    restoreFocus.current = shouldRestoreFocus;
     changeMode('display');
   }
 

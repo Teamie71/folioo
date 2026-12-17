@@ -156,7 +156,7 @@ function PdfActivityEditor({
             <Tabs
               aria-label={`${activity} 항목`}
               appearance='category'
-              className={`overflow-hidden border [&_[role=tab]]:box-border [&_[role=tab]]:h-12 [&_[role=tab]]:w-[5.25rem] [&_[role=tab]]:px-1 md:[&_[role=tab]]:w-[7.5rem] [&>[role=tablist]]:self-stretch [&>[role=tablist]]:border-e ${color.border.divider} ${styles.pdfPanel} ${streaming ? styles.pdfStreaming : ''}`}
+              className={`overflow-hidden rounded-ss-none border [&_[role=tab]]:box-border [&_[role=tab]]:h-12 [&_[role=tab]]:w-[5.25rem] [&_[role=tab]]:px-1 md:[&_[role=tab]]:w-[7.5rem] [&>[role=tablist]]:self-stretch [&>[role=tablist]]:border-e [&>[role=tablist]]:[border-inline-end-color:inherit] ${radius['2xl']} ${color.border.divider} ${styles.pdfPanel} ${streaming ? styles.pdfStreaming : ''}`}
               items={pdfSections.map((section) => ({
                 value: section,
                 label: section,
@@ -244,7 +244,9 @@ function PdfSelection() {
               텍스트 추출하기
             </ActionButton>
           </div>
-          <div className='flex min-w-0 flex-col gap-2'>
+          <div
+            className={`flex min-w-0 flex-col gap-2 ${color.border.primary} ${radius.md}`}
+          >
             <input
               ref={picker}
               hidden
@@ -262,7 +264,7 @@ function PdfSelection() {
               size='s'
               variant='neutralOutline'
               width='fill'
-              className={`min-h-44 ${styles.uploadButton}`}
+              className='min-h-44 [border-radius:inherit] [border-color:inherit]'
               onClick={() => picker.current?.click()}
             >
               <span
@@ -412,7 +414,7 @@ export function TextFieldExamples() {
         <Card title='탈퇴 · 기타 사유' wide>
           <TextField
             showLabel={false}
-            className={`max-w-[64.25rem] ${styles.withdrawalField}`}
+            className={`max-w-[64.25rem] [&>textarea]:[border-radius:inherit] ${radius.md} ${styles.withdrawalField}`}
             aria-label='탈퇴 기타 사유'
             placeholder='이유를 알려주세요.'
             minHeight='6rem'
