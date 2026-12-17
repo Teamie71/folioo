@@ -20,7 +20,7 @@ import zipfile
 
 import pytest
 
-from features.experience_agent.integrations import docx_extraction
+from features.experience_agent.integrations import office_conversion
 from features.experience_agent.integrations.docx_extraction import (
     DocxExtractionError,
     docx_has_visuals,
@@ -200,7 +200,7 @@ async def test_conversion_failure_and_missing_converter(tmp_path, monkeypatch):
     assert error.value.code == "docx_conversion_failed"
 
     monkeypatch.delenv("LIBREOFFICE_PATH")
-    monkeypatch.setattr(docx_extraction.shutil, "which", lambda name: None)
+    monkeypatch.setattr(office_conversion.shutil, "which", lambda name: None)
     with pytest.raises(DocxExtractionError) as error:
         [u async for u in extract_docx_visual_units(docx(p("x")))]
     assert error.value.code == "docx_converter_unavailable"

@@ -1,13 +1,14 @@
 -- 경험정리 로컬 개발용 스키마
 -- 작성자: 미확인
 -- 최초 작성일: 미확인
--- 최근 수정일: 2026.12.17
+-- 최근 수정일: 2026.12.18
 -- 수정 이력:
 -- | 날짜 | 수정자 | 수정 내용 |
 -- | --- | --- | --- |
 -- | 2026.12.16 | 최진혁 | 활동 버전·선저장 상태·요청별 메시지 유일성 반영 [FO-247] |
 -- | 2026.12.17 | 최진혁 | 파일 추출 저장 테이블 반영 [FO-248] |
 -- | 2026.12.17 | 최진혁 | 요청별 단일 메시지·중복 선언 정리, 실제 DB(메인+AI migration) 구조와 맞춤 [FO-247] |
+-- | 2026.12.18 | 최진혁 | 파일 추출 시도 횟수 반영 [FO-248] |
 --
 -- 출처: docs/architecture/experience-map-api-spec.md 3-1 ~ 3-4
 --
@@ -288,6 +289,11 @@ CREATE TABLE IF NOT EXISTS ai_file_extraction_unit (
     CONSTRAINT ck_ai_file_extraction_unit_empty CHECK (status <> 'empty' OR text = '')
 );
 
+
+-- 20261218_ai_file_extraction_attempts.sql: 자동 재시도 한도를 위한 시도 횟수.
+ALTER TABLE ai_file_extraction ADD COLUMN IF NOT EXISTS attempt_count integer NOT NULL DEFAULT 0;
+ALTER TABLE ai_file_extraction DROP CONSTRAINT IF EXISTS ck_ai_file_extraction_attempts;
+ALTER TABLE ai_file_extraction ADD CONSTRAINT ck_ai_file_extraction_attempts CHECK (attempt_count >= 0);
 
 -- Supabase 공개 API 역할에 원문을 노출하지 않는다.
 ALTER TABLE ai_file_extraction ENABLE ROW LEVEL SECURITY;

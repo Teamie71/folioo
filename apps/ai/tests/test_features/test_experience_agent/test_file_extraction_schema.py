@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.18
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 추출 버전·실행권·페이지 제약 검증 [FO-248] |
+| 2026.12.18 | 최진혁 | 시도 횟수 migration 순차 적용 검증 [FO-248] |
 """
 
 from pathlib import Path
@@ -97,17 +98,21 @@ async def test_extraction_and_units_are_constrained(clean_db):
 @pytest.mark.asyncio
 async def test_migration_matches_test_schema(clean_db):
     schema = "extract_migration_" + uuid4().hex
-    migration = (
-        Path(__file__).resolve().parents[3] / "app/db/migrations/20261217_ai_file_extraction.sql"
-    )
+    folder = Path(__file__).resolve().parents[3] / "app/db/migrations"
+    migrations = [
+        folder / "20261217_ai_file_extraction.sql",
+        folder / "20261218_ai_file_extraction_attempts.sql",
+    ]
     await clean_db.execute(f'CREATE SCHEMA "{schema}"')
     try:
         async with clean_db.acquire() as conn:
             await conn.execute(f'SET search_path TO "{schema}", public')
             try:
                 await conn.execute("CREATE TABLE attachment (id uuid PRIMARY KEY)")
-                await conn.execute(migration.read_text())
-                await conn.execute(migration.read_text())
+                # 날짜순 적용과 재실행 모두 같은 구조여야 한다.
+                for _ in range(2):
+                    for migration in migrations:
+                        await conn.execute(migration.read_text())
                 query = """SELECT c.relname, a.attname, pg_catalog.format_type(a.atttypid,a.atttypmod), a.attnotnull
                     FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
                     JOIN pg_namespace n ON n.oid=c.relnamespace

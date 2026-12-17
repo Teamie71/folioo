@@ -8,24 +8,21 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.18 | 최진혁 | DOCX 시각 요소 판별·본문 파서·LibreOffice PDF 변환 추출·글자 손실 차단 [FO-248] |
+| 2026.12.18 | 최진혁 | DOCX 시각 요소 판별·본문 파서·LibreOffice PDF 변환 추출·글자 손실 차단, 변환 공용 모듈 분리 [FO-248] |
 """
 
-import asyncio
-import os
-import shutil
-import signal
-import sys
 import tempfile
-import unicodedata
 import zipfile
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import BinaryIO
 from xml.etree import ElementTree
 
-import pypdfium2 as pdfium
-
+from features.experience_agent.integrations.office_conversion import (
+    OfficeExtractionError,
+    convert_office_to_pdf,
+    letters,
+)
 from features.experience_agent.integrations.text_extraction import (
     TARGET_SEGMENT_CHARS,
     extract_text_units,
@@ -56,22 +53,11 @@ _DELETED = {
     f"{_W}moveFrom",
     "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback",
 }
-# 변환본 글자가 파서 글자의 이 비율보다 적으면 글꼴 누락 등으로 내용이 사라진 것으로 본다.
-_MIN_CONVERTED_RATIO = 0.5
-_MIN_CHECKED_LETTERS = 20
-# macOS의 headless LibreOffice는 내장 글꼴만 보므로 시스템 글꼴 경로를 알려준다(실측).
-_MAC_FONTS = """<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>
-<dir>/System/Library/Fonts</dir><dir>/Library/Fonts</dir><dir>{user_fonts}</dir>
-<cachedir>{cache}</cachedir></fontconfig>"""
 _VISUAL_FOLDERS = ("word/media/", "word/embeddings/", "word/charts/", "word/diagrams/")
 
 
-class DocxExtractionError(ValueError):
-    """원문을 노출하지 않고 DOCX 판별·변환 실패 원인을 전달한다."""
-
-    def __init__(self, code: str) -> None:
-        self.code = code
-        super().__init__(code)
+# 판별·파싱·변환 실패를 한 예외로 다룬다.
+DocxExtractionError = OfficeExtractionError
 
 
 def _content_parts(names: list[str]) -> list[str]:
@@ -189,101 +175,21 @@ def extract_docx_text_units(
         yield from extract_text_units(text, content_type="text/plain", target_chars=target_chars)
 
 
-def _soffice() -> str:
-    path = os.environ.get("LIBREOFFICE_PATH") or shutil.which("soffice")
-    if not path:
-        raise DocxExtractionError("docx_converter_unavailable")
-    return path
+def _docx_letters(source: BinaryIO) -> int:
+    return sum(letters(u.text) for u in extract_docx_text_units(source))
 
 
 async def convert_docx_to_pdf(
     source: BinaryIO, directory: Path, *, timeout_seconds: float = 120
 ) -> Path:
-    """격리한 LibreOffice 프로필로 PDF를 만들고 시간 초과 시 프로세스 그룹을 종료한다."""
-    document = directory / "input.docx"
-    output = directory / "converted"
-    source.seek(0)
-    with document.open("wb") as dest:
-        shutil.copyfileobj(source, dest, length=1024 * 1024)
-    env = os.environ.copy()
-    if sys.platform == "darwin" and "FONTCONFIG_FILE" not in env:
-        config = directory / "fonts.conf"
-        cache = Path(tempfile.gettempdir()) / "folioo-fontconfig-cache"
-        # HOME을 임시 폴더로 바꾸기 전에 사용자 글꼴 경로를 확정한다.
-        user_fonts = Path.home() / "Library" / "Fonts"
-        config.write_text(_MAC_FONTS.format(cache=cache, user_fonts=user_fonts), encoding="utf-8")
-        env["FONTCONFIG_FILE"] = str(config)
-    env["HOME"] = str(directory)
-    env["TMPDIR"] = str(directory)
-    process = await asyncio.create_subprocess_exec(
-        _soffice(),
-        "--headless",
-        "--norestore",
-        "--nolockcheck",
-        "--nodefault",
-        "--nologo",
-        f"-env:UserInstallation={(directory / 'profile').as_uri()}",
-        "--convert-to",
-        "pdf",
-        "--outdir",
-        str(output),
-        str(document),
-        stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.DEVNULL,
-        stderr=asyncio.subprocess.DEVNULL,
-        start_new_session=True,
-        env=env,
+    """DOCX를 PDF로 바꾸고 본문 글자가 사라진 변환본은 거절한다."""
+    return await convert_office_to_pdf(
+        source,
+        directory,
+        kind="docx",
+        expected_letters=_docx_letters,
+        timeout_seconds=timeout_seconds,
     )
-    try:
-        await asyncio.wait_for(process.wait(), timeout=timeout_seconds)
-    except (TimeoutError, asyncio.CancelledError):
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        await process.wait()
-        if asyncio.current_task().cancelling():
-            raise
-        raise DocxExtractionError("docx_conversion_timeout") from None
-    result = output / "input.pdf"
-    if process.returncode != 0 or not result.is_file() or result.stat().st_size == 0:
-        raise DocxExtractionError("docx_conversion_failed")
-    _check_converted_text(source, result)
-    return result
-
-
-def _letters(text: str) -> int:
-    return sum(1 for c in unicodedata.normalize("NFKC", text) if c.isalnum())
-
-
-def _check_converted_text(source: BinaryIO, pdf: Path) -> None:
-    """글꼴이 없어 글자가 빈칸으로 바뀐 변환본을 시각 모델에 넘기지 않는다."""
-    try:
-        expected = sum(_letters(u.text) for u in extract_docx_text_units(source))
-    except Exception:
-        # 파서로 셀 수 없는 문서는 비교 기준이 없어 변환 결과를 그대로 쓴다.
-        return
-    finally:
-        source.seek(0)
-    if expected < _MIN_CHECKED_LETTERS:
-        return
-    try:
-        document = pdfium.PdfDocument(pdf)
-        try:
-            actual = 0
-            for page in document:
-                text_page = page.get_textpage()
-                try:
-                    actual += _letters(text_page.get_text_range())
-                finally:
-                    text_page.close()
-                    page.close()
-        finally:
-            document.close()
-    except Exception:
-        raise DocxExtractionError("docx_conversion_failed") from None
-    if actual < expected * _MIN_CONVERTED_RATIO:
-        raise DocxExtractionError("docx_conversion_text_lost")
 
 
 async def extract_docx_visual_units(

@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.18
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 추출 실행권 확보·갱신·구간 저장·종료 [FO-248] |
+| 2026.12.18 | 최진혁 | 추출 결과 조회·실패 구간 조회와 시도 횟수 한도 [FO-248] |
 """
 
 from dataclasses import dataclass
@@ -51,6 +52,27 @@ class ExtractionUnit(BaseModel):
 
 
 @dataclass(frozen=True)
+class ExtractionRecord:
+    """원문 없이 추출 기록의 현재 상태만 담는다."""
+
+    extraction_id: UUID
+    pipeline_version: str
+    extractor: str
+    status: Literal["pending", "running", "completed", "partial", "failed"]
+    unit_count: int | None
+    attempt_count: int
+    error_code: str | None
+    lease_active: bool
+
+
+@dataclass(frozen=True)
+class FailedUnit:
+    unit_no: int
+    location_type: str
+    error_code: str
+
+
+@dataclass(frozen=True)
 class ExtractionLease:
     extraction_id: UUID
     user_id: int
@@ -74,20 +96,28 @@ class FileExtractionRepository:
         source_version: str,
         pipeline_version: str,
         extractor: Literal["parser", "pyzerox"],
+        max_attempts: int | None = None,
     ) -> ExtractionLease | None:
-        """새 작업 또는 재시도·만료 작업을 한 호출만 원자적으로 확보한다."""
+        """새 작업 또는 재시도·만료 작업을 한 호출만 원자적으로 확보한다.
+
+        max_attempts를 주면 시도 횟수가 한도에 이른 기록은 다시 확보하지 않는다.
+        """
+        if max_attempts is not None and max_attempts < 1:
+            raise ValueError("시도 한도는 1 이상이어야 합니다.")
         token = uuid4()
         row = await self._pool.fetchrow(
             """INSERT INTO ai_file_extraction
                 (id,user_id,attachment_id,source_version,pipeline_version,extractor,
-                 status,owner_token,lease_expires_at)
+                 status,owner_token,lease_expires_at,attempt_count)
                 VALUES($1,$2,$3,$4,$5,$6,'running',$7,
-                       clock_timestamp()+make_interval(secs => $8))
+                       clock_timestamp()+make_interval(secs => $8),1)
                 ON CONFLICT (user_id,attachment_id,source_version,pipeline_version)
                 DO UPDATE SET status='running',owner_token=EXCLUDED.owner_token,
                     lease_expires_at=clock_timestamp()+make_interval(secs => $8),error_code=NULL,
-                    error_message=NULL,updated_at=clock_timestamp()
+                    error_message=NULL,attempt_count=ai_file_extraction.attempt_count+1,
+                    updated_at=clock_timestamp()
                 WHERE ai_file_extraction.extractor=EXCLUDED.extractor AND
+                    ($9::int IS NULL OR ai_file_extraction.attempt_count < $9) AND
                     (ai_file_extraction.status IN ('pending','failed','partial') OR
                      (ai_file_extraction.status='running' AND
                       ai_file_extraction.lease_expires_at <= clock_timestamp()))
@@ -100,8 +130,46 @@ class FileExtractionRepository:
             extractor,
             token,
             self._lease_seconds,
+            max_attempts,
         )
         return ExtractionLease(row["id"], user_id, token) if row else None
+
+    async def find(
+        self,
+        *,
+        user_id: int,
+        attachment_id: UUID,
+        source_version: str,
+        pipeline_versions: list[str],
+    ) -> ExtractionRecord | None:
+        """같은 원본 버전에서 후보 추출 버전 중 가장 최근 기록을 찾는다."""
+        row = await self._pool.fetchrow(
+            """SELECT id,pipeline_version,extractor,status,unit_count,attempt_count,error_code,
+                      (status='running' AND lease_expires_at > clock_timestamp()) AS lease_active
+                 FROM ai_file_extraction
+                WHERE user_id=$1 AND attachment_id=$2 AND source_version=$3
+                  AND pipeline_version=ANY($4::text[])
+                ORDER BY updated_at DESC,id DESC LIMIT 1""",
+            user_id,
+            attachment_id,
+            source_version,
+            pipeline_versions,
+        )
+        if row is None:
+            return None
+        values = dict(row)
+        return ExtractionRecord(extraction_id=values.pop("id"), **values)
+
+    async def failed_units(self, *, user_id: int, extraction_id: UUID) -> list[FailedUnit]:
+        """실패한 구간의 위치와 코드만 반환하며 원문은 읽지 않는다."""
+        rows = await self._pool.fetch(
+            """SELECT u.unit_no,u.location_type,u.error_code FROM ai_file_extraction_unit u
+                 JOIN ai_file_extraction e ON e.id=u.extraction_id
+                WHERE e.id=$1 AND e.user_id=$2 AND u.status='failed' ORDER BY u.unit_no""",
+            extraction_id,
+            user_id,
+        )
+        return [FailedUnit(**dict(r)) for r in rows]
 
     @property
     def lease_seconds(self) -> int:

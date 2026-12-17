@@ -8,7 +8,7 @@
 # | --- | --- | --- |
 # | 2026.12.16 | 최진혁 | 신규 에이전트 복사 경로 반영 [FO-246] |
 # | 2026.12.17 | 최진혁 | py-zerox PDF 변환에 poppler 설치 [FO-248] |
-# | 2026.12.18 | 최진혁 | DOCX PDF 변환에 LibreOffice Writer·한글 글꼴 설치 [FO-248] |
+# | 2026.12.18 | 최진혁 | DOCX·PPTX PDF 변환에 LibreOffice Writer·Impress·한글 글꼴 설치 [FO-248] |
 
 FROM python:3.12-slim
 
@@ -30,6 +30,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     poppler-utils \
     libreoffice-writer-nogui \
+    libreoffice-impress-nogui \
     fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
 RUN soffice --headless --version

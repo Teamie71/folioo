@@ -9,7 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 페이지별 처리·실패·격리와 실제 py-zerox 경로 검증 [FO-248] |
-| 2026.12.18 | 최진혁 | 이미지 페이지 단일 호출과 결정적 출력 설정 검증 [FO-248] |
+| 2026.12.18 | 최진혁 | 이미지 페이지 단일 호출과 결정적 출력 설정, 페이지 동시 처리 순서·중단 검증 [FO-248] |
 """
 
 import asyncio
@@ -441,3 +441,47 @@ async def test_worker_requests_deterministic_bounded_output(tmp_path, monkeypatc
     assert (await main(str(tmp_path / "page.pdf")))["status"] == "completed"
     assert seen["temperature"] == 0
     assert seen["max_tokens"] == MAX_OUTPUT_TOKENS
+
+
+@pytest.mark.asyncio
+async def test_pages_run_concurrently_but_return_in_order():
+    running, peak = 0, 0
+
+    async def runner(path):
+        nonlocal running, peak
+        running += 1
+        peak = max(peak, running)
+        # 앞 페이지가 더 늦게 끝나도 결과 순서는 페이지 순서다.
+        await asyncio.sleep(0.05 * (6 - int(path.stem.split("-")[1])))
+        running -= 1
+        return {"status": "completed", "text": path.stem}
+
+    units = [
+        u
+        async for u in extract_visual_units(
+            io.BytesIO(pdf_bytes(5)), content_type="application/pdf", runner=runner, concurrency=3
+        )
+    ]
+    assert [u.text for u in units] == [f"page-{n}" for n in range(1, 6)]
+    assert peak == 3
+
+
+@pytest.mark.asyncio
+async def test_stopping_early_cancels_pending_pages():
+    cancelled = []
+
+    async def runner(path):
+        try:
+            await asyncio.sleep(0 if path.stem == "page-1" else 10)
+        except asyncio.CancelledError:
+            cancelled.append(path.stem)
+            raise
+        return {"status": "completed", "text": "첫 쪽"}
+
+    pages = extract_visual_units(
+        io.BytesIO(pdf_bytes(4)), content_type="application/pdf", runner=runner, concurrency=3
+    )
+    first = await anext(pages)
+    await pages.aclose()
+    assert first.text == "첫 쪽"
+    assert sorted(cancelled) == ["page-2", "page-3"]
