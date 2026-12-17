@@ -32,5 +32,6 @@
   "TextButton": ["Button/TextButton.tsx"],
   "Toast": ["Alert/Toast.tsx"],
   "Tooltip": ["Alert/Tooltip.tsx"],
-  "Toggle": ["Select/Toggle.tsx"]
+  "Toggle": ["Select/Toggle.tsx"],
+  "Video": ["Content/Video.tsx"]
 }
