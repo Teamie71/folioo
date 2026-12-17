@@ -8,7 +8,6 @@ const DESKTOP_BREAKPOINT = '(min-width: 1024px)';
 export const shell = style({
   marginInline: 'auto',
   display: 'flex',
-  alignItems: 'flex-start',
   inlineSize: '100%',
   maxInlineSize: '90rem',
   paddingInline: spacing.md,
@@ -26,13 +25,10 @@ export const sidebar = style({
   display: 'none',
   '@media': {
     [DESKTOP_BREAKPOINT]: {
-      position: 'sticky',
-      top: 0,
       display: 'flex',
       flexDirection: 'column',
       flexShrink: 0,
       inlineSize: '13.5rem',
-      blockSize: '100dvh',
       overflowY: 'auto',
       overflowX: 'hidden',
       overscrollBehavior: 'contain',

@@ -921,6 +921,7 @@ export function BudShowcase() {
   const linkRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
   const hasPositionedIndicatorRef = useRef(false);
   const hasRestoredScrollRef = useRef(false);
+  const skipInitialSidebarRevealRef = useRef(false);
   const programmaticScrollRef = useRef(false);
   const scrollIdleTimerRef = useRef<number | null>(null);
 
@@ -961,6 +962,10 @@ export function BudShowcase() {
 
   useEffect(() => {
     if (!activeId) return;
+    if (skipInitialSidebarRevealRef.current) {
+      skipInitialSidebarRevealRef.current = false;
+      return;
+    }
     const sidebar = sidebarRef.current;
     const link = linkRefs.current[activeId];
     if (!sidebar || !link) return;
@@ -1007,8 +1012,9 @@ export function BudShowcase() {
       const saved = readSavedShowcaseScroll();
 
       if (isReloadNavigation()) {
-        if (sidebarRef.current && saved && saved.sidebarScrollTop > 0) {
+        if (sidebarRef.current && saved) {
           sidebarRef.current.scrollTop = saved.sidebarScrollTop;
+          skipInitialSidebarRevealRef.current = true;
         }
         // 브라우저는 새로고침 시 window.scrollY를 페인트 전에 네이티브 복원한다.
         // 복원되지 못한 예외 케이스에만 저장된 위치로 보정한다.
@@ -1185,12 +1191,12 @@ export function BudShowcase() {
     };
 
   return (
-    <div className={showcaseStyles.shell}>
+    <div className={`${showcaseStyles.shell} items-start`}>
       <nav
         ref={sidebarRef}
         data-bud-sidebar=''
         aria-label='BUD 컴포넌트 목차'
-        className={showcaseStyles.sidebar}
+        className={`${showcaseStyles.sidebar} lg:sticky lg:top-0 lg:h-dvh`}
       >
         <span className={showcaseStyles.sidebarTitle}>BUD</span>
         <div ref={navListRef} className={showcaseStyles.navList}>
