@@ -79,7 +79,7 @@ export const controls = style({
       paddingBlock: vars.spacing.sm,
       borderRadius: vars.radius.full,
       backgroundColor: vars.color.bg.default,
-      boxShadow: `0 ${vars.spacing['3xs']} ${markerSize} ${vars.shadowColor.default}`,
+      boxShadow: `0 2px 6px ${vars.shadowColor.default}`,
     },
   },
 });

@@ -212,7 +212,7 @@ export function InputFieldZoom({
           className={styles.zoomButton}
           size="hug"
           aria-label={`${label} 늘리기`}
-          icon={<MapZoomInIcon color="strong" />}
+          icon={<MapZoomInIcon />}
           disabled={disabled || zoom === maxZoom}
           onClick={() => step(1)}
         />
@@ -264,7 +264,7 @@ export function InputFieldZoom({
           className={styles.zoomButton}
           size="hug"
           aria-label={`${label} 줄이기`}
-          icon={<MapZoomOutIcon color="strong" />}
+          icon={<MapZoomOutIcon />}
           disabled={disabled || zoom === minZoom}
           onClick={() => step(-1)}
         />

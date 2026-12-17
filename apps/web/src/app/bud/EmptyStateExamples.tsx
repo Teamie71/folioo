@@ -8,7 +8,7 @@ import {
   type EmptyStateLayout,
 } from '@/components/bud/Alert/EmptyState';
 import { PlusIcon } from '@/components/bud/Icons';
-import { SearchIcon } from '@bud-design/icons';
+import { SearchField } from '@bud-design/ui';
 import { ActionMenu } from '@/components/bud/Select/ActionMenu';
 
 const sectionTemplates = [
@@ -57,19 +57,11 @@ function CorrectionMain({
       className={`border ${radius.md} ${color.bg.default} ${color.border.divider} ${correctionFrame[layout]}`}
     >
       <h5 className={text.header.h4}>나의 첨삭</h5>
-      <div className='relative flex items-center'>
-        <input
-          type='search'
-          aria-label='첨삭 검색'
-          placeholder='검색어를 입력하세요.'
-          value={keyword}
-          onChange={(event) => setKeyword(event.target.value)}
-          className={`h-[3rem] w-full border border-[#74777d] ps-[1.25rem] pe-[3.5rem] placeholder:text-[#74777d] [&::-webkit-search-cancel-button]:appearance-none ${radius.full} ${text.body.body2.regular}`}
-        />
-        <span className='pointer-events-none absolute end-[1.25rem]'>
-          <SearchIcon aria-hidden='true' focusable={false} />
-        </span>
-      </div>
+      <SearchField
+        aria-label='첨삭 검색'
+        value={keyword}
+        onChange={(event) => setKeyword(event.currentTarget.value)}
+      />
       <div
         aria-live='polite'
         className={layout === 'mobile' ? 'mt-[4.75rem]' : 'mt-[7.5rem]'}

@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { FileUploadIcon, PlusIcon } from '@bud-design/icons';
+import { FileUploadIcon, PlusIcon } from '@/components/bud/Icons';
 import { color, radius, text } from '@bud-design/tokens';
 import {
   ActionButton,
@@ -62,16 +62,15 @@ function FeedbackOther({ placeholder }: { placeholder: string }) {
         aria-label={placeholder}
         placeholder={placeholder}
         required={selected}
-        onChange={(event) => {
-          if (event.currentTarget.value.trim()) setSelected(true);
-        }}
+        onFocus={() => setSelected(true)}
+        onChange={() => setSelected(true)}
       />
     </div>
   );
 }
 
 const pdfContentLayout = 'min-h-[24.6875rem] px-4 py-6 md:px-9';
-const jobDescriptionLayout = 'max-w-[66rem] [&>div]:gap-y-[0.375rem]';
+const jobDescriptionLayout = 'max-w-[66rem]';
 const feedbackResponseLayout =
   'max-w-[64.75rem] gap-y-7 [&_textarea]:ms-5 [&_textarea]:w-[calc(100%-1.25rem)]';
 
@@ -148,6 +147,7 @@ function PdfActivityEditor({
       <Tabs
         aria-label='PDF 활동'
         appearance='activity'
+        className='max-sm:[&>div:first-child_[role=tab]]:px-3'
         defaultValue='활동 B'
         items={activities.map((activity) => ({
           value: activity,
@@ -351,7 +351,7 @@ export function TextFieldExamples() {
         <Card title='채용 공고 JD · 미입력 오류 이전 시안' wide>
           <TextField
             {...jd}
-            className={`${jobDescriptionLayout} ${styles.legacyJobDescription}`}
+            className={jobDescriptionLayout}
             minHeight='23.625rem'
             state='invalid'
             errorMessage='Job Description을 입력해주세요.'
@@ -412,7 +412,7 @@ export function TextFieldExamples() {
         <Card title='탈퇴 · 기타 사유' wide>
           <TextField
             showLabel={false}
-            className={`max-w-[64.25rem] [&_textarea]:px-[1.1875rem] [&_textarea]:py-[0.6875rem] ${styles.withdrawalField}`}
+            className={`max-w-[64.25rem] ${styles.withdrawalField}`}
             aria-label='탈퇴 기타 사유'
             placeholder='이유를 알려주세요.'
             minHeight='6rem'

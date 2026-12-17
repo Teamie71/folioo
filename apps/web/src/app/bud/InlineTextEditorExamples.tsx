@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { ChevronLeftIcon, TrashIcon } from '@bud-design/icons';
+import { ChevronLeftIcon, TrashIcon } from '@/components/bud/Icons';
 import { color, radius, text } from '@bud-design/tokens';
 import {
   Accordion,

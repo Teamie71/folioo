@@ -17,7 +17,7 @@ import {
 } from '@/components/bud/Button/ActionButton';
 import { Spinner, type SpinnerSize } from '@/components/bud/Alert/Spinner';
 import { color, text } from '@bud-design/tokens';
-import { PlusIcon, TrashIcon } from '@bud-design/icons';
+import { PlusIcon, TrashIcon } from '@/components/bud/Icons';
 import { IconButtonExamples } from './IconButtonExamples';
 import { modalShowcaseItems } from './ModalExamples';
 import { TextButtonExamples, TextButtonStateTable } from './TextButtonExamples';

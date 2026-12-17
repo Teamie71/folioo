@@ -5,6 +5,11 @@ const { color, radius, typography, shadowColor } = vars;
 
 export const legacyField = style({});
 
+globalStyle(`${legacyField} input`, {
+  border: `1px solid ${color.border.placeholder}`,
+  boxShadow: 'none',
+});
+
 globalStyle(`${legacyField} input[aria-invalid="true"]`, {
   borderColor: color.text.error,
 });
@@ -16,19 +21,16 @@ globalStyle(`${legacySingleBox} input:not([aria-invalid="true"]):focus`, {
   outline: 'none',
 });
 
-export const legacyJobDescription = style({});
-globalStyle(`${legacyJobDescription} textarea`, {
-  lineHeight: typography.body.body2.regular.lineHeight,
-});
-
 export const withdrawalField = style({});
 globalStyle(`${withdrawalField} textarea`, {
   borderRadius: radius.md,
+  paddingInline: vars.spacing.lg,
+  paddingBlock: vars.spacing.sm,
   lineHeight: typography.body.body2.regular.lineHeight,
 });
 
 export const legacyProfile = style({
-  // 이전 PC 프로필 시안 14599:1130의 배경색에 대응하는 시맨틱 토큰이 없다.
+  // FO-238 토큰 예외. 이전 PC 프로필 표시·편집 예제의 카드 배경 (Figma 14599:1130).
   backgroundColor: '#fdfdfd',
 });
 
@@ -52,7 +54,9 @@ globalStyle(`${pdfPanel} > [role="tablist"]`, {
   borderInlineEndColor: color.border.divider,
 });
 
-export const pdfStreaming = style({ boxShadow: vars.shadow.chatCard });
+export const pdfStreaming = style({
+  boxShadow: `0 4px 8px 0 ${shadowColor.overlay}`,
+});
 
 export const uploadPanel = style({
   boxShadow: `0 4px 8px ${shadowColor.default}`,

@@ -15,7 +15,8 @@ export const field = style({
       gap: vars.spacing.xs,
       paddingInline: vars.spacing.lg,
       paddingBlock: vars.spacing.sm,
-      border: `1px solid ${vars.color.border.placeholder}`,
+      border: 0,
+      boxShadow: `inset 0 0 0 1px ${vars.color.border.placeholder}`,
       borderRadius: vars.radius.full,
       backgroundColor: vars.color.bg.default,
       selectors: {
