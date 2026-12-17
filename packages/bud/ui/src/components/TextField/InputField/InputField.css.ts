@@ -102,7 +102,6 @@ export const input = style([
           },
           '&:focus-visible': {
             outline: `0.125rem solid ${vars.color.border.focus}`,
-            outlineOffset: '0.125rem',
           },
         },
       },

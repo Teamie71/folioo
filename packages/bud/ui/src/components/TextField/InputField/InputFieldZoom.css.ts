@@ -3,10 +3,6 @@ import { style } from '@vanilla-extract/css';
 
 import { componentLayer } from '../../../layers.css';
 
-const focusRing = {
-  outline: `2px solid ${vars.color.border.focus}`,
-  outlineOffset: vars.spacing['3xs'],
-};
 const markerSize = `calc(${vars.spacing['2xs']} + ${vars.spacing['3xs']})`;
 
 export const root = style({
@@ -46,7 +42,7 @@ export const percentInput = style([
         color: vars.color.text.default,
         textAlign: 'center',
         selectors: {
-          '&:focus-visible': focusRing,
+          '&:focus-visible': { outline: `2px solid ${vars.color.border.focus}` },
           '&:disabled': { color: vars.color.text.unactive },
         },
       },
@@ -108,7 +104,7 @@ export const slider = style({
       cursor: 'pointer',
       touchAction: 'none',
       selectors: {
-        '&:focus-visible': focusRing,
+        '&:focus-visible': { outline: `2px solid ${vars.color.border.focus}` },
         '&[aria-disabled="true"]': { cursor: 'not-allowed' },
       },
     },

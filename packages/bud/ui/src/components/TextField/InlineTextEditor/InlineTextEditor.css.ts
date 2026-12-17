@@ -85,7 +85,6 @@ export const field = style({
       selectors: {
         '&:focus-within': {
           outline: `0.125rem solid ${vars.color.border.focus}`,
-          outlineOffset: '0.125rem',
         },
       },
     },
