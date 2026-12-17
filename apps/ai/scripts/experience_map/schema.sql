@@ -6,6 +6,7 @@
 -- | 날짜 | 수정자 | 수정 내용 |
 -- | --- | --- | --- |
 -- | 2026.12.16 | 최진혁 | 활동 버전·선저장 상태·요청별 메시지 유일성 반영 [FO-247] |
+-- | 2026.12.17 | 최진혁 | 파일 추출 저장 테이블 반영 [FO-248] |
 -- | 2026.12.17 | 최진혁 | 요청별 단일 메시지·중복 선언 정리, 실제 DB(메인+AI migration) 구조와 맞춤 [FO-247] |
 --
 -- 출처: docs/architecture/experience-map-api-spec.md 3-1 ~ 3-4
@@ -16,6 +17,7 @@
 -- 실제 개발 DB 가 migration 을 모두 적용했는지는 조회 전용 SQL 로 따로 확인한다(DB 를 바꾸지 않음).
 --
 -- 포함하지 않는 것: users, block, block_kind, experience_meta 등 메인 서버 테이블.
+-- attachment는 FK 검증을 위한 테스트용 최소 대역만 만든다.
 --   이 파일은 AI 가 쓰는 테이블만 만든다. 맵 조회 테스트는 필요한 테이블을 임시 스키마에 따로 만든다.
 --
 -- ai_experience_message·ai_kakao_turn 과 요청 테이블의 owner_token·fallback_message·
@@ -235,6 +237,61 @@ CREATE INDEX IF NOT EXISTS idx_ai_kakao_turn_pending
   ON ai_kakao_turn(updated_at)
   WHERE state IN ('ACCEPTED', 'RUNNING', 'COMMIT_UNKNOWN') OR complete_notified = false
      OR (outcome IN ('FAILED', 'EXPIRED') AND usage_reported = false);
+
+
+-- 파일 추출 FK 검증용 메인 서버 attachment 최소 대역. 실제 서버 테이블을 대체하지 않는다.
+CREATE TABLE IF NOT EXISTS attachment (id uuid PRIMARY KEY);
+
+
+CREATE TABLE IF NOT EXISTS ai_file_extraction (
+    id uuid PRIMARY KEY,
+    user_id integer NOT NULL,
+    attachment_id uuid NOT NULL REFERENCES attachment(id),
+    source_version text NOT NULL CHECK (length(source_version) > 0),
+    pipeline_version text NOT NULL CHECK (length(pipeline_version) > 0),
+    extractor text NOT NULL CHECK (extractor IN ('parser', 'pyzerox')),
+    status text NOT NULL CHECK (status IN ('pending', 'running', 'completed', 'partial', 'failed')),
+    unit_count integer CHECK (unit_count >= 0),
+    owner_token uuid,
+    lease_expires_at timestamptz,
+    error_code text,
+    error_message text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT uq_ai_file_extraction_version UNIQUE (user_id, attachment_id, source_version, pipeline_version),
+    CONSTRAINT ck_ai_file_extraction_owner CHECK (
+        (status = 'running' AND owner_token IS NOT NULL AND lease_expires_at IS NOT NULL)
+        OR (status <> 'running' AND owner_token IS NULL AND lease_expires_at IS NULL)
+    ),
+    CONSTRAINT ck_ai_file_extraction_error CHECK (
+        (status = 'failed' AND error_code IS NOT NULL AND length(error_code) > 0)
+        OR (status <> 'failed' AND error_code IS NULL AND error_message IS NULL)
+    )
+);
+
+CREATE TABLE IF NOT EXISTS ai_file_extraction_unit (
+    id uuid PRIMARY KEY,
+    extraction_id uuid NOT NULL REFERENCES ai_file_extraction(id) ON DELETE CASCADE,
+    unit_no integer NOT NULL CHECK (unit_no >= 1),
+    location_type text NOT NULL CHECK (location_type IN ('original_page', 'converted_page', 'segment')),
+    text text NOT NULL DEFAULT '',
+    status text NOT NULL CHECK (status IN ('completed', 'empty', 'failed')),
+    error_code text,
+    error_message text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT uq_ai_file_extraction_unit_number UNIQUE (extraction_id, unit_no),
+    CONSTRAINT ck_ai_file_extraction_unit_error CHECK (
+        (status = 'failed' AND error_code IS NOT NULL AND length(error_code) > 0)
+        OR (status <> 'failed' AND error_code IS NULL AND error_message IS NULL)
+    ),
+    CONSTRAINT ck_ai_file_extraction_unit_empty CHECK (status <> 'empty' OR text = '')
+);
+
+
+-- Supabase 공개 API 역할에 원문을 노출하지 않는다.
+ALTER TABLE ai_file_extraction ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ai_file_extraction_unit ENABLE ROW LEVEL SECURITY;
 
 -- ===== 3-7. 실제 DB 구조와 맞춤 =====
 -- 기준: 메인 서버 supabase/migrations + app/db/migrations 를 날짜순으로 적용한 구조.
