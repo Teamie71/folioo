@@ -9,7 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 추출 실행권 확보·갱신·구간 저장·종료 [FO-248] |
-| 2026.12.18 | 최진혁 | 추출 결과 조회·실패 구간 조회와 시도 횟수 한도 [FO-248] |
+| 2026.12.18 | 최진혁 | 추출 결과 조회·실패 구간 조회와 시도 횟수 한도, 글자 수 기준 구간 범위 읽기 [FO-248] |
 """
 
 from dataclasses import dataclass
@@ -70,6 +70,15 @@ class FailedUnit:
     unit_no: int
     location_type: str
     error_code: str
+
+
+@dataclass(frozen=True)
+class StoredUnit:
+    unit_no: int
+    location_type: str
+    text: str
+    status: str
+    error_code: str | None
 
 
 @dataclass(frozen=True)
@@ -170,6 +179,50 @@ class FileExtractionRepository:
             user_id,
         )
         return [FailedUnit(**dict(r)) for r in rows]
+
+    async def read_units(
+        self,
+        *,
+        user_id: int,
+        extraction_id: UUID,
+        start_unit: int = 1,
+        end_unit: int | None = None,
+        start_offset: int = 0,
+        max_chars: int | None = None,
+    ) -> list[StoredUnit]:
+        """종료된 추출의 구간을 순서대로 읽는다.
+
+        max_chars가 있으면 앞 구간까지의 글자 수가 한도를 넘기 전 구간까지만 가져온다.
+        """
+        rows = await self._pool.fetch(
+            """SELECT unit_no,location_type,text,status,error_code FROM (
+                 SELECT u.unit_no,u.location_type,u.text,u.status,u.error_code,
+                        sum(length(u.text)) OVER (ORDER BY u.unit_no) - length(u.text) AS before
+                   FROM ai_file_extraction_unit u
+                   JOIN ai_file_extraction e ON e.id=u.extraction_id
+                  WHERE e.id=$1 AND e.user_id=$2 AND e.status IN ('completed','partial')
+                    AND u.unit_no >= $3 AND ($4::int IS NULL OR u.unit_no <= $4)
+               ) units
+               WHERE $6::int IS NULL OR before - $5 < $6
+               ORDER BY unit_no""",
+            extraction_id,
+            user_id,
+            start_unit,
+            end_unit,
+            start_offset,
+            max_chars,
+        )
+        return [StoredUnit(**dict(r)) for r in rows]
+
+    async def has_text(self, *, user_id: int, extraction_id: UUID) -> bool:
+        """공백이 아닌 원문이 한 구간이라도 있는지 확인한다."""
+        return await self._pool.fetchval(
+            r"""SELECT EXISTS(SELECT 1 FROM ai_file_extraction_unit u
+                 JOIN ai_file_extraction e ON e.id=u.extraction_id
+                WHERE e.id=$1 AND e.user_id=$2 AND u.status='completed' AND u.text ~ '\S')""",
+            extraction_id,
+            user_id,
+        )
 
     @property
     def lease_seconds(self) -> int:
