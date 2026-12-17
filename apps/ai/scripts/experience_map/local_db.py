@@ -140,7 +140,7 @@ def cmd_init(args: argparse.Namespace) -> int:
             return 1
         print(f"  {database} — 생성")
 
-    # 스키마는 경험 맵 DB 에만 적용한다. checkpoint DB 는 LangGraph 가 스스로 만든다.
+    # 경험 맵 스키마만 적용한다. checkpoint 스키마는 README의 사용자 수동 초기화로 준비한다.
     print(f"스키마 적용 중... ({SCHEMA.name})")
     applied = _psql(EXPMAP_DB, file=SCHEMA)
     if applied.returncode != 0:

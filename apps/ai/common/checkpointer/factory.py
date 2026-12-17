@@ -1,10 +1,22 @@
-"""Checkpointer 팩토리 (비동기 PostgreSQL)"""
+"""프로그램 설명: 스키마를 변경하지 않는 PostgreSQL checkpointer 연결
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.17
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.17 | 최진혁 | 자동 DDL을 읽기 전용 스키마 검사로 전환 [FO-247] |
+"""
 
 import os
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from psycopg.errors import UndefinedColumn, UndefinedTable
 from psycopg_pool import AsyncConnectionPool
 
 load_dotenv()
@@ -14,6 +26,35 @@ _CHECK_CONNECTION = AsyncConnectionPool.check_connection
 
 # 모듈 레벨 싱글톤
 _checkpointer: AsyncPostgresSaver | None = None
+_SCHEMA_VERSIONS = list(range(len(AsyncPostgresSaver.MIGRATIONS)))
+
+
+async def _validate_schema(pool: AsyncConnectionPool) -> None:
+    """이미 준비된 라이브러리 테이블·이력만 확인하고 누락 시 시작을 중단한다."""
+    try:
+        async with pool.connection() as conn:
+            result = await conn.execute("SELECT v FROM checkpoint_migrations ORDER BY v")
+            versions = [row[0] for row in await result.fetchall()]
+            if versions != _SCHEMA_VERSIONS:
+                raise RuntimeError(
+                    "checkpoint 스키마 버전이 다릅니다. 사용자가 DB 준비를 확인해야 합니다."
+                )
+            await conn.execute(
+                "SELECT thread_id, checkpoint_ns, checkpoint_id, parent_checkpoint_id, "
+                "type, checkpoint, metadata FROM checkpoints LIMIT 0"
+            )
+            await conn.execute(
+                "SELECT thread_id, checkpoint_ns, channel, version, type, blob "
+                "FROM checkpoint_blobs LIMIT 0"
+            )
+            await conn.execute(
+                "SELECT thread_id, checkpoint_ns, checkpoint_id, task_id, idx, channel, "
+                "type, blob, task_path FROM checkpoint_writes LIMIT 0"
+            )
+    except (UndefinedTable, UndefinedColumn):
+        raise RuntimeError(
+            "checkpoint 테이블이 준비되지 않았습니다. 사용자가 스키마를 먼저 적용해야 합니다."
+        ) from None
 
 
 @asynccontextmanager
@@ -28,7 +69,7 @@ async def setup_checkpointer():
 
     # DATABASE_URL fallback을 두지 않는다. fallback이 있으면 CHECKPOINT_DATABASE_URL 누락 시
     # 경험 맵 DB에 LangGraph checkpoint 테이블이 생성된다.
-    db_url = os.getenv("CHECKPOINT_DATABASE_URL")
+    db_url = os.getenv("CHECKPOINT_DATABASE_URL", "").strip()
     if not db_url:
         raise ValueError("CHECKPOINT_DATABASE_URL 환경변수가 설정되지 않았습니다.")
 
@@ -39,8 +80,8 @@ async def setup_checkpointer():
         check=_CHECK_CONNECTION,
         kwargs={"autocommit": True, "prepare_threshold": 0},
     ) as pool:
+        await _validate_schema(pool)
         checkpointer = AsyncPostgresSaver(pool)
-        await checkpointer.setup()
         _checkpointer = checkpointer
         try:
             yield checkpointer

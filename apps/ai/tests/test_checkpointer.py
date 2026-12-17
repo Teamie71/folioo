@@ -1,8 +1,20 @@
-"""Checkpointer 팩토리 테스트"""
+"""프로그램 설명: checkpointer 연결과 읽기 전용 스키마 검사 검증
+
+작성자: 미확인
+최초 작성일: 미확인
+최근 수정일: 2026.12.17
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.17 | 최진혁 | 자동 DDL 금지·누락 스키마 시작 차단 검증 [FO-247] |
+"""
 
 from contextlib import asynccontextmanager
 
 import pytest
+from psycopg.errors import UndefinedColumn, UndefinedTable
 
 from common.checkpointer import factory
 
@@ -10,7 +22,23 @@ from common.checkpointer import factory
 class DummyPool:
     """테스트용 연결 풀 더블"""
 
-    pass
+    def __init__(self, *, versions=None, failure=None):
+        self.versions = factory._SCHEMA_VERSIONS if versions is None else versions
+        self.failure = failure
+        self.queries = []
+
+    @asynccontextmanager
+    async def connection(self):
+        yield self
+
+    async def execute(self, query):
+        self.queries.append(query)
+        if self.failure is not None:
+            raise self.failure
+        return self
+
+    async def fetchall(self):
+        return [(version,) for version in self.versions]
 
 
 class DummyCheckpointer:
@@ -65,7 +93,7 @@ async def test_get_checkpointer_singleton(monkeypatch):
 
         assert first is second
         assert captured["conninfo"] == "postgresql://checkpoint-db"
-        assert captured["checkpointer"].setup_called is True
+        assert captured["checkpointer"].setup_called is False
 
 
 @pytest.mark.asyncio
@@ -149,3 +177,44 @@ def test_get_checkpointer_raises_when_not_initialized():
     """초기화 전 get_checkpointer 호출 시 예외를 발생시킨다."""
     with pytest.raises(RuntimeError, match="Checkpointer가 초기화되지 않았습니다"):
         factory.get_checkpointer()
+
+
+@pytest.mark.asyncio
+async def test_schema_validation_only_reads():
+    """서버 시작 검사는 SELECT만 수행하고 테이블·이력을 변경하지 않는다."""
+    pool = DummyPool()
+    await factory._validate_schema(pool)
+    assert len(pool.queries) == 4
+    assert all(query.startswith("SELECT ") for query in pool.queries)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("versions", [[], [0, 1, 9], [*factory._SCHEMA_VERSIONS, 10]])
+async def test_schema_version_mismatch_fails_without_changes(versions):
+    """누락·미래 스키마는 자동 보정하지 않고 명확하게 차단한다."""
+    pool = DummyPool(versions=versions)
+    with pytest.raises(RuntimeError, match="스키마 버전"):
+        await factory._validate_schema(pool)
+    assert len(pool.queries) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", [UndefinedTable(), UndefinedColumn()])
+async def test_missing_schema_fails_without_setup(failure):
+    """준비되지 않은 DB에 자동으로 테이블·컬럼을 만들지 않는다."""
+    with pytest.raises(RuntimeError, match="스키마를 먼저"):
+        await factory._validate_schema(DummyPool(failure=failure))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("url", ["", " ", "\n\t"])
+async def test_blank_checkpoint_url_never_opens_pool(monkeypatch, url):
+    """공백 주소를 기본 PostgreSQL 접속으로 해석하지 않고 연결 전에 거절한다."""
+    captured = {}
+    monkeypatch.setenv("CHECKPOINT_DATABASE_URL", url)
+    monkeypatch.setattr(factory, "AsyncConnectionPool", _mock_pool(captured))
+    monkeypatch.setattr(factory, "AsyncPostgresSaver", _mock_saver(captured))
+    with pytest.raises(ValueError, match="CHECKPOINT_DATABASE_URL"):
+        async with factory.setup_checkpointer():
+            pass
+    assert "conninfo" not in captured

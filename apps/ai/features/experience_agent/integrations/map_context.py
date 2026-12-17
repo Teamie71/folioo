@@ -2,13 +2,14 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.16
+최근 수정일: 2026.12.17
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.16 | 최진혁 | 맵 트리·별칭 변환 이관 [FO-246] |
+| 2026.12.17 | 최진혁 | 현재 활동 내용·두 버전의 일관된 조회 형식 추가 [FO-247] |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 
 경험 맵 조회 결과를 LLM 안전 컨텍스트로 바꾼다.
@@ -20,6 +21,8 @@ DB 조회는 같은 패키지의 map_reader가 담당한다. 이 모듈은 조�
 
 from dataclasses import dataclass, field
 from typing import TypedDict
+
+from features.experience_agent.context import CurrentActivity
 
 
 class AliasBlockMetadata(TypedDict):
@@ -46,6 +49,14 @@ class MapBlockRow:
     placeholder: str | None
     is_text_editable: bool
     is_deletable: bool
+
+
+@dataclass(frozen=True)
+class CurrentActivitySnapshot:
+    """같은 DB 읽기 시점에서 확보한 현재 활동·전체 맵 버전과 하위 블록."""
+
+    activity: CurrentActivity
+    blocks: tuple[MapBlockRow, ...]
 
 
 @dataclass
