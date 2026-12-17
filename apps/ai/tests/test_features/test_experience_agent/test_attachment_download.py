@@ -1,0 +1,250 @@
+"""프로그램 설명: 첨부 원본 다운로드 검증
+
+작성자: 최진혁
+최초 작성일: 2026.12.17
+최근 수정일: 2026.12.17
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.17 | 최진혁 | 다운로드·서명 URL 갱신(실측 만료 400·임박 선갱신)·실패 및 자원 정리 검증 [FO-248] |
+"""
+
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+
+from features.experience_agent.integrations.attachment_download import (
+    AttachmentDownloader,
+    AttachmentDownloadError,
+    AttachmentFileError,
+)
+from features.experience_agent.integrations.attachments import (
+    FailedAttachment,
+    ResolveAttachmentsResult,
+    ResolvedAttachment,
+)
+
+NOW = datetime(2026, 12, 17, tzinfo=UTC)
+FILE_ID = "550e8400-e29b-41d4-a716-446655440000"
+URL = "https://storage.googleapis.com/bucket/file?signature=secret"
+
+
+def file(**kwargs):
+    return ResolvedAttachment.model_validate(
+        {
+            "attachment_id": FILE_ID,
+            "status": "ok",
+            "download_url": URL,
+            "url_expires_at": NOW + timedelta(minutes=5),
+            "filename": "a.md",
+            "content_type": "text/markdown",
+            "size_bytes": 4,
+            **kwargs,
+        }
+    )
+
+
+class Resolver:
+    def __init__(self, result):
+        self.result = result
+        self.calls = []
+
+    async def resolve(self, **kwargs):
+        self.calls.append(kwargs)
+        return ResolveAttachmentsResult(files=(self.result,))
+
+
+@pytest.mark.asyncio
+async def test_download_streams_without_api_key_and_closes_file(caplog):
+    async def handler(request):
+        assert request.headers.get("x-api-key") is None
+        assert request.headers["accept-encoding"] == "identity"
+        return httpx.Response(200, content=b"test")
+
+    downloader = AttachmentDownloader(
+        Resolver(file()), transport=httpx.MockTransport(handler), clock=lambda: NOW
+    )
+    async with downloader.download(user_id="123", request_id="request", attachment=file()) as (
+        metadata,
+        output,
+    ):
+        assert metadata.attachment_id == file().attachment_id
+        assert output.read() == b"test"
+    assert output.closed
+    assert "signature=secret" not in caplog.text
+
+
+@pytest.mark.parametrize(
+    "remaining,rejected",
+    [
+        (timedelta(seconds=-1), None),  # 이미 만료
+        (timedelta(seconds=30), None),  # 만료 임박: 요청 중 만료될 수 있어 미리 갱신
+        (timedelta(minutes=5), 400),  # 시계 차이로 GCS가 먼저 만료 판단(실측 ExpiredToken)
+        (timedelta(minutes=5), 403),  # 서명 거절
+    ],
+)
+@pytest.mark.asyncio
+async def test_expired_or_rejected_url_refreshes_once(remaining, rejected):
+    calls = []
+
+    async def handler(request):
+        calls.append(str(request.url))
+        status = rejected if rejected and len(calls) == 1 else 200
+        return httpx.Response(status, content=b"test")
+
+    updated = file(download_url=URL + "new")
+    resolver = Resolver(updated)
+    initial = file(url_expires_at=NOW + remaining)
+    expired = rejected is None
+    downloader = AttachmentDownloader(
+        resolver, transport=httpx.MockTransport(handler), clock=lambda: NOW
+    )
+    async with downloader.download(user_id="123", request_id="request", attachment=initial) as (
+        metadata,
+        output,
+    ):
+        assert output.read() == b"test" and metadata == updated
+    assert resolver.calls == [{"user_id": "123", "request_id": "request"}]
+    assert len(calls) == (1 if expired else 2)
+
+
+@pytest.mark.asyncio
+async def test_refresh_preserves_file_error():
+    failed = FailedAttachment(
+        attachment_id=FILE_ID,
+        status="error",
+        code="ATTACHMENT4101",
+        message="삭제",
+        recovery="stop",
+    )
+    downloader = AttachmentDownloader(Resolver(failed), clock=lambda: NOW)
+    with pytest.raises(AttachmentFileError) as exc:
+        async with downloader.download(
+            user_id="123", request_id="request", attachment=file(url_expires_at=NOW)
+        ):
+            pytest.fail()
+    assert exc.value.result.recovery == "stop"
+
+
+@pytest.mark.parametrize(
+    "bad_url",
+    [
+        "http://storage.googleapis.com/file",
+        "https://evil.example/file",
+        "https://storage.googleapis.com.evil.example/file",
+        "https://user@storage.googleapis.com/file",
+        "https://storage.googleapis.com:444/file",
+    ],
+)
+@pytest.mark.asyncio
+async def test_untrusted_url_is_rejected(bad_url):
+    downloader = AttachmentDownloader(Resolver(file()), clock=lambda: NOW)
+    with pytest.raises(AttachmentDownloadError, match="invalid_url"):
+        async with downloader.download(
+            user_id="123", request_id="request", attachment=file(download_url=bad_url)
+        ):
+            pytest.fail()
+
+
+@pytest.mark.parametrize(
+    "status,content,expected",
+    [
+        (200, b"abc", "size_mismatch"),
+        (200, b"abcde", "size_mismatch"),
+        (302, b"", "http_error"),
+        (500, b"", "http_error"),
+    ],
+)
+@pytest.mark.asyncio
+async def test_errors_do_not_expose_url(status, content, expected):
+    async def handler(request):
+        return httpx.Response(status, content=content, headers={"location": "https://evil.example"})
+
+    downloader = AttachmentDownloader(
+        Resolver(file()), transport=httpx.MockTransport(handler), clock=lambda: NOW
+    )
+    with pytest.raises(AttachmentDownloadError) as exc:
+        async with downloader.download(user_id="123", request_id="request", attachment=file()):
+            pytest.fail()
+    assert exc.value.code == expected and "signature=secret" not in str(exc.value)
+
+
+@pytest.mark.asyncio
+async def test_url_with_time_left_is_used_without_refresh():
+    """여유가 있는 URL은 그대로 쓴다. 갱신은 만료 임박·거절 때만 한다."""
+
+    async def handler(request):
+        return httpx.Response(200, content=b"test")
+
+    resolver = Resolver(file())
+    downloader = AttachmentDownloader(
+        resolver, transport=httpx.MockTransport(handler), clock=lambda: NOW
+    )
+    initial = file(url_expires_at=NOW + timedelta(seconds=31))
+    async with downloader.download(user_id="123", request_id="request", attachment=initial) as (
+        metadata,
+        output,
+    ):
+        assert output.read() == b"test" and metadata == initial
+    assert resolver.calls == []
+
+
+@pytest.mark.parametrize("status", [400, 403])
+@pytest.mark.asyncio
+async def test_repeated_rejection_refreshes_only_once(status):
+    async def handler(request):
+        return httpx.Response(status)
+
+    resolver = Resolver(file())
+    downloader = AttachmentDownloader(
+        resolver, transport=httpx.MockTransport(handler), clock=lambda: NOW
+    )
+    with pytest.raises(AttachmentDownloadError) as exc:
+        async with downloader.download(user_id="123", request_id="request", attachment=file()):
+            pytest.fail()
+    assert exc.value.status_code == status and len(resolver.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_streamed_chunks_and_response_are_closed():
+    class Stream(httpx.AsyncByteStream):
+        closed = False
+
+        async def __aiter__(self):
+            yield b"te"
+            yield b"st"
+
+        async def aclose(self):
+            self.closed = True
+
+    stream = Stream()
+
+    async def handler(request):
+        return httpx.Response(200, stream=stream)
+
+    downloader = AttachmentDownloader(
+        Resolver(file()), transport=httpx.MockTransport(handler), clock=lambda: NOW
+    )
+    async with downloader.download(user_id="123", request_id="request", attachment=file()) as (
+        _,
+        output,
+    ):
+        assert output.read() == b"test"
+        assert stream.closed
+
+
+@pytest.mark.asyncio
+async def test_network_error_sanitizes_url():
+    async def handler(request):
+        raise httpx.ConnectError(f"failed: {request.url}", request=request)
+
+    downloader = AttachmentDownloader(
+        Resolver(file()), transport=httpx.MockTransport(handler), clock=lambda: NOW
+    )
+    with pytest.raises(AttachmentDownloadError) as exc:
+        async with downloader.download(user_id="123", request_id="request", attachment=file()):
+            pytest.fail()
+    assert exc.value.code == "network_error" and "signature=secret" not in str(exc.value)
