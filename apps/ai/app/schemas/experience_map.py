@@ -9,6 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.16 | 최진혁 | 결과 형식 이관·활동 버전 응답 반영 [FO-246] |
+| 2026.12.16 | 최진혁 | 원문 선저장 상태·채팅 길이 무제한 정책 반영 [FO-247] |
 
 경로와 payload는 API 명세 5절(AI 서버 API)과 6절(SSE 이벤트)을 따른다.
 """
@@ -30,10 +31,6 @@ SessionStatus = Literal["ready", "running", "failed"]
 RequestStatus = Literal["running", "completed", "failed"]
 ResponseKind = Literal["result", "suggestion", "fallback"]
 ViewKind = Literal["map", "list"]
-
-MAX_USER_MESSAGE_LENGTH = 500
-"""프론트 요청(2026-09-20)으로 추가된 채팅 입력 상한. 블록 content 상한
-(`MAX_CONTENT_LENGTH`, 정제된 결과물 기준)과는 별개 개념이라 따로 둔다."""
 
 
 def _require_decimal_id(value: str, field: str) -> str:
@@ -110,14 +107,6 @@ class ChatStreamRequest(BaseModel):
             return None
         return _require_decimal_id(v, "context_experience_id")
 
-    @field_validator("user_message")
-    @classmethod
-    def _check_message_length(cls, v: str | None) -> str | None:
-        """메시지는 최대 500자다 (프론트 요청, 2026-09-20)."""
-        if v is not None and len(v) > MAX_USER_MESSAGE_LENGTH:
-            raise ValueError(f"user_message는 최대 {MAX_USER_MESSAGE_LENGTH}자여야 합니다.")
-        return v
-
     def require_message_or_files(self, file_count: int) -> None:
         """메시지와 파일 중 하나 이상이 있어야 한다.
 
@@ -178,7 +167,7 @@ class RequestStateResponse(BaseModel):
 class MessageAttachment(BaseModel):
     """대화 히스토리에 남기는 첨부파일 메타데이터 (프론트 요청, 2026-09-20).
 
-    파일 본문은 TTL 뒤 지워지므로 이름·형식만 남긴다.
+    원본 보관과 별개로 화면에는 파일명·형식을 전달한다.
     """
 
     filename: str
@@ -200,7 +189,7 @@ class MessageItem(BaseModel):
     user_message: str | None = None
     ai_responses: list[str] = Field(default_factory=list)
     attachments: list[MessageAttachment] = Field(default_factory=list)
-    status: Literal["completed", "failed"] = "completed"
+    status: Literal["running", "completed", "failed"] = "completed"
     can_revert: bool | None = Field(
         None,
         description=(

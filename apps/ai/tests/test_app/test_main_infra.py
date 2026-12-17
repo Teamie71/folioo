@@ -2,7 +2,7 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.17
 
 ## 수정 이력
 
@@ -10,11 +10,13 @@
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | 서버 초기화 검증 참조 전환 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 옛 데모 경로 미노출·기존 API 보존 검증으로 변경 |
+| 2026.12.17 | 최진혁 | FastAPI 지연 라우터 등록에 맞춰 실제 HTTP 경로 검증 [FO-247] |
 """
 
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock
 
+import httpx
 import pytest
 from fastapi import FastAPI
 
@@ -308,36 +310,54 @@ def test_openapi_keeps_health_route_public():
     assert "security" not in schema["paths"]["/health"]["get"]
 
 
+@pytest.mark.asyncio
 @pytest.mark.parametrize("enabled", ["false", "true"])
-def test_retired_demo_routes_stay_removed(monkeypatch, clean_experience_map_settings, enabled):
+async def test_retired_demo_routes_stay_removed(
+    monkeypatch, clean_experience_map_settings, enabled
+):
     """예전 데모 설정이 남아 있어도 화면·실행 API가 다시 노출되지 않는다."""
     monkeypatch.setenv("EXPERIENCE_MAP_ENABLED", enabled)
     monkeypatch.setenv("EXPERIENCE_MAP_DEMO_MODE", "true")
     monkeypatch.setenv("EXPERIENCE_MAP_TEST_UI_ENABLED", "true")
+    monkeypatch.setenv("AI_SERVICE_API_KEY", "fo247-infra-test-key")
     experience_map_config.reset_settings()
     app = main.create_app()
-    paths = {route.path for route in app.routes} | set(app.openapi()["paths"])
+    paths = set(app.openapi()["paths"])
 
     assert not any(path.startswith("/experience-map/test") for path in paths)
     assert not any(path.startswith("/api/v1/experience-map/demo") for path in paths)
     assert "/api/v1/corrections/{correction_id}/generate" in paths
-    assert ("/sessions" in paths) is (enabled == "true")
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test",
+        headers={"X-API-Key": "fo247-infra-test-key"},
+    ) as client:
+        assert (await client.get("/experience-map/test")).status_code == 404
+        # 잘못된 본문은 핸들러·DB 실행 전에 422가 된다. 경로 자체가 없으면 404다.
+        response = await client.post("/sessions", json={})
+        assert response.status_code == (422 if enabled == "true" else 404)
 
 
-def test_create_app_registers_main_server_session_compatibility_path(
+@pytest.mark.asyncio
+async def test_create_app_registers_main_server_session_compatibility_path(
     monkeypatch, clean_experience_map_settings
 ):
     """경험정리가 켜졌을 때만 메인 서버 호환용 루트 `/sessions`를 노출한다."""
     monkeypatch.delenv("EXPERIENCE_MAP_ENABLED", raising=False)
+    monkeypatch.setenv("AI_SERVICE_API_KEY", "fo247-infra-test-key")
     experience_map_config.reset_settings()
-    disabled_paths = {route.path for route in main.create_app().routes}
+    disabled_app = main.create_app()
 
     monkeypatch.setenv("EXPERIENCE_MAP_ENABLED", "true")
     experience_map_config.reset_settings()
-    enabled_paths = {route.path for route in main.create_app().routes}
-
-    assert "/sessions" not in disabled_paths
-    assert "/sessions" in enabled_paths
+    enabled_app = main.create_app()
+    for app, expected in ((disabled_app, 404), (enabled_app, 422)):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+            headers={"X-API-Key": "fo247-infra-test-key"},
+        ) as client:
+            assert (await client.post("/sessions", json={})).status_code == expected
 
 
 @pytest.fixture
