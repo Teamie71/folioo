@@ -56,16 +56,13 @@ export const input = style([
   },
 ]);
 
-export const icon = style({
+export const searchButton = style({
   '@layer': {
     [componentLayer]: {
-      display: 'grid',
-      flexShrink: 0,
-      placeItems: 'center',
       inlineSize: vars.spacing.xl,
       blockSize: vars.spacing.xl,
       color: vars.color.icon.strong,
-      pointerEvents: 'none',
+      borderRadius: vars.radius.xs,
     },
   },
 });
