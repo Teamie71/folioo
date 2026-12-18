@@ -9,11 +9,12 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 페이지별 처리·실패·격리와 실제 py-zerox 경로 검증 [FO-248] |
-| 2026.12.18 | 최진혁 | 이미지 페이지 단일 호출과 결정적 출력 설정, 페이지 동시 처리 순서·중단 검증 [FO-248] |
+| 2026.12.18 | 최진혁 | 이미지 페이지 단일 호출과 결정적 출력 설정, 페이지 동시 처리 순서·중단 검증, poppler 없는 환경에서 실제 py-zerox 검증 건너뜀 [FO-248] |
 """
 
 import asyncio
 import io
+import shutil
 from types import SimpleNamespace
 
 import pypdfium2 as pdfium
@@ -141,6 +142,7 @@ async def test_cancel_cleans_up_temporary_files():
 @pytest.mark.parametrize(
     "content,expected", [("", "failed"), (EMPTY_MARKER, "empty"), ("원문", "completed")]
 )
+@pytest.mark.skipif(not shutil.which("pdftoppm"), reason="poppler가 설치되지 않았습니다.")
 @pytest.mark.asyncio
 async def test_real_pyzerox_pipeline_with_fake_model(tmp_path, monkeypatch, content, expected):
     import importlib
