@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.18 | 최진혁 | 나눠 읽기·이어 읽기·범위 읽기·검색어 검색과 출처·읽은 범위 반환 [FO-248] |
+| 2026.12.18 | 최진혁 | 나눠 읽기·이어 읽기·범위 읽기·검색어 검색과 출처·읽은 범위 반환, 근거용 추출 ID·원문 문맥, 기본 3,000자·호출별 읽기 양 지정 [FO-248] |
 """
 
 import re
@@ -29,7 +29,7 @@ from features.experience_agent.storage.file_extraction import (
 )
 
 # 한 번에 돌려주는 원문 양. 보통 3~5쪽이다.
-READ_CHARS = 8_000
+READ_CHARS = 3_000
 SEARCH_LIMIT = 10
 CONTEXT_CHARS = 150
 MAX_TERMS = 10
@@ -44,8 +44,11 @@ _RANGES = {
 _SPACE = re.compile(r"\s+")
 
 _UNREADABLE = "파일 내용을 읽지 못했습니다. 사용자에게 파일을 다시 첨부하거나 내용을 직접 입력해 달라고 안내하세요."
-_IN_PROGRESS = "파일을 추출하고 있습니다. 잠시 뒤 다시 조회하세요."
-_MORE = "아직 읽지 않은 내용이 있습니다. 전체를 확인하려면 next_position부터 이어 읽으세요."
+_IN_PROGRESS = (
+    "다른 요청에서 이 파일을 추출하고 있습니다. 반복 호출하지 말고 "
+    "사용자에게 잠시 뒤 다시 요청해 달라고 안내하세요."
+)
+MORE_NOTICE = "아직 읽지 않은 내용이 있습니다. 전체를 확인하려면 next_cursor로 이어 읽으세요."
 _NO_HIT = (
     "검색 결과가 없습니다. 파일에 내용이 없다고 단정하지 말고 다른 검색어를 쓰거나 원문을 읽으세요."
 )
@@ -89,6 +92,8 @@ class SearchHit:
     terms: tuple[str, ...]
     start_offset: int
     end_offset: int
+    # 근거로 쓸 원문 그대로의 문맥. snippet은 공백을 줄이고 생략 표시를 붙인 표시용이다.
+    text: str = ""
 
 
 @dataclass(frozen=True)
@@ -97,6 +102,8 @@ class FileInfo:
     filename: str | None
     total_units: int | None
     location_type: str | None
+    # 같은 추출 결과의 같은 위치는 항상 같은 원문이므로 근거 식별값에 쓴다.
+    extraction_id: UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -203,6 +210,11 @@ class FileReader:
         self._repository = repository
         self._read_chars = read_chars
 
+    @property
+    def read_chars(self) -> int:
+        """읽을 양을 따로 정하지 않았을 때 한 번에 돌려주는 글자 수."""
+        return self._read_chars
+
     async def read_extracted_file(
         self,
         *,
@@ -211,10 +223,17 @@ class FileReader:
         attachment_id: UUID,
         request_id: UUID,
         start: Position | None = None,
+        max_chars: int | None = None,
     ) -> ReadResult:
         """처음 또는 이어 읽을 위치부터 파일 끝까지 한도만큼 읽는다."""
         return await self._read(
-            user_id, activity_id, attachment_id, request_id, start or Position(1), None
+            user_id,
+            activity_id,
+            attachment_id,
+            request_id,
+            start or Position(1),
+            None,
+            max_chars,
         )
 
     async def read_extracted_range(
@@ -227,6 +246,7 @@ class FileReader:
         start_unit: int,
         end_unit: int | None = None,
         start_offset: int = 0,
+        max_chars: int | None = None,
     ) -> ReadResult:
         """지정한 쪽·구간 범위만 한도만큼 읽는다. end_unit이 없으면 한 구간만 읽는다."""
         return await self._read(
@@ -236,6 +256,7 @@ class FileReader:
             request_id,
             Position(start_unit, start_offset),
             start_unit if end_unit is None else end_unit,
+            max_chars,
         )
 
     async def search_document_segments(
@@ -336,6 +357,7 @@ class FileReader:
             terms=tuple(dict.fromkeys(terms)),
             start_offset=left,
             end_offset=right,
+            text=unit.text[left:right],
         )
 
     async def _read(
@@ -346,7 +368,10 @@ class FileReader:
         request_id: UUID,
         start: Position,
         end_unit: int | None,
+        max_chars: int | None = None,
     ) -> ReadResult:
+        # 호출한 쪽이 남은 입력 한도에 맞춰 읽을 양을 정할 수 있다. 없으면 기본 한도만큼 읽는다.
+        limit = self._read_chars if max_chars is None else max(1, max_chars)
         if (
             start.unit_no < 1
             or start.offset < 0
@@ -385,7 +410,7 @@ class FileReader:
             start_unit=start.unit_no,
             end_unit=last,
             start_offset=start.offset,
-            max_chars=self._read_chars,
+            max_chars=limit,
         )
         if units:
             info = replace(info, location_type=units[0].location_type)
@@ -405,7 +430,7 @@ class FileReader:
                 )
             text = unit.text[offset:]
             if unit.status == "completed" and text.strip():
-                room = self._read_chars - used
+                room = limit - used
                 if len(text) > room:
                     if passages:
                         next_position = Position(unit.unit_no, offset)
@@ -433,7 +458,7 @@ class FileReader:
                 notices=(_UNREADABLE,),
             )
         if next_position is not None:
-            notices.append(_MORE)
+            notices.append(MORE_NOTICE)
         notices.extend(
             _failed_notice(tuple(f for f in failed if start.unit_no <= f.unit_no <= read_end))
         )
@@ -464,6 +489,7 @@ class FileReader:
             filename=prepared.file.filename,
             total_units=prepared.unit_count,
             location_type=None,
+            extraction_id=prepared.extraction_id,
         )
 
     async def _prepare(

@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.18
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 활동 첨부 검색·소유권·파일 상태 확인 [FO-248] |
+| 2026.12.18 | 최진혁 | 파일 ID로 활동 내 최근 첨부 요청 찾기 [FO-248] |
 """
 
 from dataclasses import dataclass
@@ -112,6 +113,24 @@ class ActivityFileRepository:
             files=tuple(ActivityFile(**dict(row)) for row in rows[:limit]),
             next_offset=offset + limit if len(rows) > limit else None,
         )
+
+    async def latest_request_id(
+        self, *, user_id: int, activity_id: int, attachment_id: UUID
+    ) -> UUID:
+        """에이전트는 파일 ID만 알므로 이 활동에서 가장 최근에 첨부한 요청을 찾는다."""
+        request_id = await self._pool.fetchval(
+            """SELECT l.request_id FROM experience_request_attachment l
+                 JOIN block b ON b.id=l.block_id AND b.user_id=l.user_id
+                              AND b.kind='EXPERIENCE' AND b.level=2
+                WHERE l.user_id=$1 AND l.block_id=$2 AND l.attachment_id=$3
+                ORDER BY l.created_at DESC,l.request_id DESC LIMIT 1""",
+            user_id,
+            activity_id,
+            attachment_id,
+        )
+        if request_id is None:
+            raise FileAccessError("file_not_found")
+        return request_id
 
     async def get_readable_file(
         self,

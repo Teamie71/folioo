@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.18
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 활동 소유·파일 상태·원본 버전·순서 검증 [FO-248] |
+| 2026.12.18 | 최진혁 | 파일 ID로 최근 첨부 요청 찾기·범위 검증 [FO-248] |
 """
 
 import os
@@ -166,3 +167,25 @@ async def test_ready_with_expired_retention_still_requires_backend_resolve(catal
         user_id=uid, activity_id=200, attachment_id=aid, request_id=rid
     )
     assert result.readable and result.expires_at is not None
+
+
+@pytest.mark.asyncio
+async def test_latest_request_id_uses_most_recent_link_in_scope(catalog):
+    repo, pool, uid = catalog
+    aid, old = await add(pool, uid)
+    new = uuid4()
+    await pool.execute(
+        "INSERT INTO experience_request_attachment VALUES($1,$2,$3,200,0,now()+interval '1 minute')",
+        uid,
+        new,
+        aid,
+    )
+    assert await repo.latest_request_id(user_id=uid, activity_id=200, attachment_id=aid) == new
+    for values in [
+        dict(user_id=uid + 1, activity_id=200, attachment_id=aid),
+        dict(user_id=uid, activity_id=201, attachment_id=aid),
+        dict(user_id=uid, activity_id=200, attachment_id=uuid4()),
+    ]:
+        with pytest.raises(FileAccessError, match="file_not_found"):
+            await repo.latest_request_id(**values)
+    assert old != new
