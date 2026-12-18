@@ -1,4 +1,4 @@
-import { CloseIcon, PdfFileRowIcon, PdfFileTileIcon } from '@bud-design/icons';
+import { CloseIcon, PdfFileIcon } from '@bud-design/icons';
 import type { Ref } from 'react';
 import { pressEvents } from '../../../interactions/Press/PressEvents';
 import { cx } from '../../../utils/cx';
@@ -34,11 +34,17 @@ export function FileItem({
   className,
 }: FileItemProps) {
   const isTile = appearance === 'Tile';
-  const PdfIcon = isTile ? PdfFileTileIcon : PdfFileRowIcon;
+  const pdfIconSize = isTile ? 64 : 40;
 
   return (
     <div className={cx(styles.surface, isTile ? styles.tile : styles.row, className)}>
-      <PdfIcon className={styles.pdfIcon} aria-hidden="true" focusable={false} />
+      <PdfFileIcon
+        className={styles.pdfIcon}
+        width={pdfIconSize}
+        height={pdfIconSize}
+        aria-hidden="true"
+        focusable={false}
+      />
       <div className={isTile ? styles.tileInfo : styles.rowInfo}>
         <span
           className={cx(styles.fileName, isTile ? styles.tileName : styles.rowName)}

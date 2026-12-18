@@ -1,9 +1,9 @@
 <svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
-<g id="Upload icon" clip-path="url(#clip0_0_18)">
+<g id="meteor-icons:upload-cloud" clip-path="url(#clip0_0_45)">
 <path id="Vector" d="M30 28.3333C32.2101 28.3333 34.3298 27.4554 35.8926 25.8926C37.4554 24.3298 38.3333 22.2101 38.3333 20C38.3333 17.7899 37.4554 15.6702 35.8926 14.1074C34.3298 12.5446 32.2101 11.6667 30 11.6667C29.558 8.79349 27.9927 6.21358 25.6485 4.4945C23.3043 2.77541 20.3732 2.05797 17.5 2.5C14.6268 2.94203 12.0469 4.50732 10.3278 6.85152C8.60875 9.19573 7.89131 12.1268 8.33333 15C6.56522 15 4.86953 15.7024 3.61929 16.9526C2.36905 18.2029 1.66667 19.8986 1.66667 21.6667C1.66667 23.4348 2.36905 25.1305 3.61929 26.3807C4.86953 27.631 6.56522 28.3333 8.33333 28.3333H10M25 23.3333L20 18.3333L15 23.3333M20 18.3333V38.3333" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke="currentColor"/>
 </g>
 <defs>
-<clipPath id="clip0_0_18">
+<clipPath id="clip0_0_45">
 <rect width="40" height="40" fill="white"/>
 </clipPath>
 </defs>

@@ -31,7 +31,7 @@ export { ExperienceIcon } from '@bud-design/icons';
 export { ExperienceListIcon } from '@bud-design/icons';
 /** 피드백 메뉴 아이콘 */
 export { FeedbackIcon } from '@bud-design/icons';
-/** 첨삭 파일 선택 영역의 업로드 아이콘 */
+/** 파일 업로드 아이콘 */
 export { FileUploadIcon } from '@bud-design/icons';
 /** 푸터 SNS 링크용 인스타그램 아이콘 */
 export { InstagramIcon } from '@bud-design/icons';
@@ -71,10 +71,8 @@ export { NumberBadge4Icon } from '@bud-design/icons';
 export { NumberBadge5Icon } from '@bud-design/icons';
 /** 영상 일시정지 아이콘 */
 export { PauseIcon } from '@bud-design/icons';
-/** 첨부 파일 Row에 사용하는 40px PDF 아이콘 */
-export { PdfFileRowIcon } from '@bud-design/icons';
-/** 첨삭 첨부 Tile에 사용하는 64px PDF 아이콘 */
-export { PdfFileTileIcon } from '@bud-design/icons';
+/** 첨부 파일 Row(40px)와 Tile(64px)에 사용하는 PDF 아이콘 */
+export { PdfFileIcon } from '@bud-design/icons';
 /** 영상 재생 아이콘 */
 export { PlayIcon } from '@bud-design/icons';
 /** 항목 추가(+) 아이콘 */
