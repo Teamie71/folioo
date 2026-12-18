@@ -16,6 +16,25 @@
  *   onChange={(event) => setQuery(event.currentTarget.value)}
  * />
  * ```
+ *
+ * @example 돋보기 버튼 또는 Enter로 검색 제출
+ * ```tsx
+ * function CorrectionSearchForm({ onSearch }: { onSearch: (query: string) => void }) {
+ *   return (
+ *     <form
+ *       role="search"
+ *       aria-label="첨삭 검색"
+ *       onSubmit={(event) => {
+ *         event.preventDefault();
+ *         const data = new FormData(event.currentTarget);
+ *         onSearch(String(data.get('query') ?? '').trim());
+ *       }}
+ *     >
+ *       <SearchField name="query" aria-label="첨삭 목록 검색어" />
+ *     </form>
+ *   );
+ * }
+ * ```
  */
 export { SearchField } from '@bud-design/ui';
 export type { SearchFieldProps } from '@bud-design/ui';
