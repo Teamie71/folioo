@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.18
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 실행권·checkpoint·모델/도구·대화 종료·실제 Context 확인 연결·취소·실패 저장 경계와 대기 만료 검증 [FO-247] |
+| 2026.12.18 | 최진혁 | 파일 조회가 켜져 있으면 활동 첨부 목록을 Context에 미리 포함 [FO-248] |
 """
 
 import asyncio
@@ -16,7 +17,7 @@ import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Literal, Protocol
 from uuid import UUID
 
 from langchain_core.runnables import Runnable, RunnableConfig
@@ -41,6 +42,7 @@ from features.experience_agent.context import (
     load_recent_turns,
 )
 from features.experience_agent.graph import build_agent_graph
+from features.experience_agent.integrations.file_catalog import ActivityFilePage
 from features.experience_agent.integrations.map_reader import ExperienceMapRepository
 from features.experience_agent.state import AgentState, SourceEvidence, create_initial_state
 from features.experience_agent.storage import ExperienceRepository
@@ -50,6 +52,15 @@ from features.experience_agent.storage.turns import TurnInput
 from features.experience_agent.tools import ToolRegistry
 
 logger = logging.getLogger(__name__)
+
+# Context에 미리 넣는 활동 첨부 수. 더 있으면 search로 찾도록 안내한다.
+ACTIVITY_FILE_LIMIT = 20
+
+
+class ActivityFileCatalog(Protocol):
+    async def search_activity_files(
+        self, *, user_id: int, activity_id: int, query: str | None, limit: int, offset: int
+    ) -> ActivityFilePage: ...
 
 
 @dataclass(frozen=True)
@@ -79,8 +90,10 @@ class AgentRuntime:
         model: Runnable | None = None,
         settings: AgentExecutionSettings | None = None,
         count_tokens: TokenCounter = conservative_token_count,
+        file_catalog: ActivityFileCatalog | None = None,
     ) -> None:
         self.repository, self.map_reader = repository, map_reader
+        self._file_catalog = file_catalog
         self.tools = tools or ToolRegistry()
         self.settings = settings or load_execution_settings()
         self._model, self._count_tokens = model, count_tokens
@@ -282,6 +295,40 @@ class AgentRuntime:
                 "작업 중 활동 내용이 변경되었습니다. 최신 내용으로 다시 요청해주세요.",
             )
 
+    async def _activity_files(self, state: AgentState) -> dict[str, JsonValue] | None:
+        """파일 조회를 쓸 수 있을 때만 서버가 확인한 활동 첨부 목록을 만든다."""
+        if self._file_catalog is None or "file_lookup" not in self.tools.enabled_names:
+            return None
+        request = state.request
+        try:
+            page = await self._file_catalog.search_activity_files(
+                user_id=int(request.user_id),
+                activity_id=int(request.activity_id),
+                query=None,
+                limit=ACTIVITY_FILE_LIMIT,
+                offset=0,
+            )
+        except Exception:
+            # 목록 조회가 실패해도 요청은 진행한다. 모델은 file_lookup search로 다시 확인할 수 있다.
+            logger.warning("활동 첨부 목록을 조회하지 못했습니다.")
+            return {"status": "unavailable", "files": []}
+        current = {a.attachment_id for a in request.attachments if a.attachment_id}
+        return {
+            "status": "ok",
+            "files": [
+                {
+                    "file_id": str(f.attachment_id),
+                    "filename": f.filename,
+                    "content_type": f.content_type,
+                    "attached_at": f.attached_at.isoformat(),
+                    "attached_this_turn": f.attachment_id in current,
+                    "readable": f.readable,
+                }
+                for f in page.files
+            ],
+            "more_files": page.next_offset is not None,
+        }
+
     async def _drive(
         self, state: AgentState, owner: UUID, *, initial: bool, finalize_only: bool = False
     ) -> AgentRunResult:
@@ -309,6 +356,7 @@ class AgentRuntime:
                 budget=build_context_budget(self.settings, self.tools),
                 count_tokens=self._count_tokens,
                 available_tools=self.tools.enabled_names,
+                activity_files=await self._activity_files(state),
             )
             execution = AgentExecutionContext(
                 model=model,

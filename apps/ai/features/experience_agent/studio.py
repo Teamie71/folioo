@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.18
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 동일 Runtime·실제 활동/대화·실행 결과 표시, 중단 요청 정리·실행 ID 필수·개발자 태그, 화면 입력 사용자·활동 선택·동일 소유권의 만료 취소 정리와 ID 정규화 [FO-247] |
+| 2026.12.18 | 최진혁 | 파일 조회 도구(file_lookup)·활동 첨부 목록 연결 [FO-248] |
 
 DB는 서버 설정으로 고정하고 사용자·활동은 화면 입력이 없으면 서버 설정값을 쓴다.
 활동 소유자를 DB를 쓰기 전에 확인한다. import 시에는 연결하지 않으며 자동 DDL은 없다.
@@ -34,10 +35,13 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from common.checkpointer.factory import _validate_schema
+from features.experience_agent.integrations.file_catalog import ActivityFileRepository
 from features.experience_agent.integrations.map_reader import ExperienceMapRepository
 from features.experience_agent.runtime import AgentRuntime
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.turns import TurnInput
+from features.experience_agent.tools import ToolRegistry
+from features.experience_agent.tools.file_lookup import build_file_lookup
 
 logger = logging.getLogger(__name__)
 
@@ -158,6 +162,9 @@ async def open_studio_runtime() -> AsyncIterator[StudioRuntime]:
                     ExperienceRepository(pool),
                     ExperienceMapRepository(pool),
                     AsyncPostgresSaver(checkpoint_pool),
+                    # 파일 조회는 백엔드 resolve(MAIN_BACKEND_URL·API 키)와 GCS 다운로드를 사용한다.
+                    tools=ToolRegistry({"file_lookup": build_file_lookup(pool)}),
+                    file_catalog=ActivityFileRepository(pool),
                 ),
                 settings.user_id,
                 settings.activity_id,
