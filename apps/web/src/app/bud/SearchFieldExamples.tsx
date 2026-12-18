@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { color, text } from '@bud-design/tokens';
 import { EmptyState, SearchField, Spinner } from '@bud-design/ui';
 import {
@@ -38,6 +38,12 @@ function CorrectionSearchResults({ query }: { query: string }) {
 
 function CorrectionSearch() {
   const [query, setQuery] = useState('');
+  const [searchedQuery, setSearchedQuery] = useState('');
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearchedQuery(query.trim()), 300);
+    return () => window.clearTimeout(timer);
+  }, [query]);
 
   return (
     <div className='max-w-[66rem]'>
@@ -46,7 +52,7 @@ function CorrectionSearch() {
         value={query}
         onChange={(event) => setQuery(event.currentTarget.value)}
       />
-      <CorrectionSearchResults query={query} />
+      <CorrectionSearchResults query={searchedQuery} />
     </div>
   );
 }
@@ -93,7 +99,7 @@ export function SearchFieldExamples() {
       </Grid>
 
       <Grid title='첨삭 목록 · PC'>
-        <Card title='메인 · 입력 즉시 검색' wide>
+        <Card title='메인 · 입력 후 300ms에 검색' wide>
           <CorrectionSearch />
         </Card>
         <Card title='폼 제출 · 돋보기 또는 Enter' wide>

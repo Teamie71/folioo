@@ -60,10 +60,15 @@ export function InputFieldExamples() {
       <Grid title='첨삭 지원 정보'>
         {applicationFields.map(({ label, placeholder, value }) => (
           <Card key={label} title={label}>
-            <InputField label={label} placeholder={placeholder} />
             <InputField
               label={label}
               placeholder={placeholder}
+              maxLength={20}
+            />
+            <InputField
+              label={label}
+              placeholder={placeholder}
+              maxLength={20}
               state='invalid'
               errorMessage={
                 label === '지원 기업명'

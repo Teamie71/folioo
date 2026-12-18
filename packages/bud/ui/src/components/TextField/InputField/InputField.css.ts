@@ -101,7 +101,15 @@ export const input = style([
             textOverflow: 'ellipsis',
           },
           '&:focus-visible': {
-            outline: `0.125rem solid ${vars.color.border.focus}`,
+            outline: 'none',
+            boxShadow: `inset 0 0 0 1px ${vars.color.border.focus}`,
+          },
+        },
+        '@media': {
+          '(forced-colors: active)': {
+            selectors: {
+              '&:focus-visible': { outline: '2px solid Highlight' },
+            },
           },
         },
       },
