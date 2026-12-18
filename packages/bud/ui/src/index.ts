@@ -7,3 +7,4 @@ export * from './components/Files';
 export * from './components/Modal';
 export * from './components/Navigation';
 export * from './components/Select';
+export * from './components/TextField';

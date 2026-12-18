@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.17
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
+| 2026.12.17 | 최진혁 | 도구 등록용 입력 계약 정의 [FO-247] |
 
 ## 역할
 
@@ -17,5 +18,30 @@ plan_experience_changes()의 상세 계약을 구현 전에 다시 검증하며 
 
 ## 구현 상태
 
-구조 준비 단계. 실행 함수·자료형·서버 연결은 아직 구현하지 않았다.
+도구 설명·입력 스키마를 정의한다. 실제 기능 핸들러 연결은 후속 작업이다.
 """
+
+from pydantic import Field, field_validator
+
+from features.experience_agent.tools.contracts import ToolInput
+
+
+class ExperienceOrganizeInput(ToolInput):
+    """확보한 원문 참조를 현재 활동의 저장 전 변경안으로 정리한다."""
+
+    instruction: str = Field(min_length=1)
+    source_refs: tuple[str, ...] = Field(min_length=1)
+
+    @field_validator("instruction")
+    @classmethod
+    def nonblank_instruction(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("정리 요청이 필요합니다.")
+        return value
+
+    @field_validator("source_refs")
+    @classmethod
+    def unique_sources(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        if any(not item.strip() for item in value) or len(set(value)) != len(value):
+            raise ValueError("원문 참조는 비어 있지 않고 유일해야 합니다.")
+        return value

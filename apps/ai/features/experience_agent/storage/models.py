@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.16
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.15 | 최진혁 | 세션·대화·요청 자료형 이관 [FO-246] |
+| 2026.12.16 | 최진혁 | 활동 버전과 선저장 메시지 상태 반영 [FO-247] |
 
 ## 역할
 
@@ -17,7 +18,7 @@
 
 ## 구현 상태
 
-기존 기록 읽기 형식을 이관했다. 활동 버전 필드와 원문 선저장은 후속 계약에서 연결한다.
+기존 기록 형식과 선택적 활동 버전·선저장 메시지 상태를 읽는다.
 
 이관 출처: experience_map/repository.py. 원본 작성자·최초 작성일은 미확인이다.
 원본 FO-245 정리 및 FO-246 인증 참조 전환 이력을 유지한 기반이다.
@@ -93,6 +94,8 @@ class RequestRow:
 
     base_map_version: int | None = None
     committed_version: int | None = None
+    base_activity_version: int | None = None
+    committed_activity_version: int | None = None
     input_meta: dict[str, Any] | None = None
     result: dict[str, Any] | None = None
     suggestion: dict[str, Any] | None = None
@@ -117,6 +120,8 @@ class RequestRow:
             cancel_requested=bool(record["cancel_requested"]),
             base_map_version=record["base_map_version"],
             committed_version=record["committed_version"],
+            base_activity_version=record["base_activity_version"],
+            committed_activity_version=record["committed_activity_version"],
             input_meta=_as_dict(record["input_meta"]),
             result=_as_dict(record["result"]),
             suggestion=_as_dict(record["suggestion"]),
@@ -136,10 +141,10 @@ class MessageRow:
     user_message: str | None
     ai_responses: list[str]
     attachments: list[dict[str, Any]]
-    """{filename, content_type} 목록 (프론트 요청, 2026-09-20)."""
+    """첨부 ID·파일명·형식 목록. 과거 기록에는 ID가 없을 수 있다."""
 
     status: str
-    """'completed' 또는 'failed'."""
+    """선저장 중 'running', 종료 후 'completed' 또는 'failed'."""
 
     can_revert: bool | None
     """커밋 시점에 되돌리기가 가능했는지. 실패한 턴은 `None`이다. 그 뒤 실제로

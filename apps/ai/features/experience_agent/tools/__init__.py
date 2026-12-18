@@ -2,20 +2,162 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.17
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
+| 2026.12.17 | 최진혁 | 여섯 도구의 SDK 스키마·실행 핸들러 등록과 입력 검증 [FO-247] |
 
 ## 역할
 
-여섯 도구의 설명·입력 규칙과 실행 코드를 구현한 뒤 SDK에 등록할 위치다.
-현재는 구조만 준비했으며 실행 가능한 도구를 등록하거나 외부 API를 호출하지 않는다.
+여섯 도구의 설명·입력 규칙을 정의하고 준비된 핸들러만 모델에 노출한다.
 
 ## 구현 상태
 
-구조 준비 단계. 실행 함수·자료형·서버 연결은 아직 구현하지 않았다.
+기본 등록부는 비어 있다. 각 도구의 실제 기능은 별도 구현 후 등록한다.
 """
+
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
+
+from langchain_core.utils.function_calling import convert_to_openai_tool
+from pydantic import ValidationError
+
+from features.experience_agent.tools.block_edit import BlockEditInput
+from features.experience_agent.tools.contracts import (
+    ToolDispatchError,
+    ToolExecutionContext,
+    ToolInput,
+    ToolResult,
+)
+from features.experience_agent.tools.conversation_lookup import ConversationLookupInput
+from features.experience_agent.tools.experience_lookup import ExperienceLookupInput
+from features.experience_agent.tools.experience_organize import ExperienceOrganizeInput
+from features.experience_agent.tools.file_lookup import FileLookupInput
+from features.experience_agent.tools.map_change_lookup import MapChangeLookupInput
+
+ToolHandler = Callable[[ToolInput, ToolExecutionContext], Awaitable[ToolResult]]
+
+
+@dataclass(frozen=True)
+class ToolDefinition:
+    name: str
+    description: str
+    input_model: type[ToolInput]
+    edits_draft: bool = False
+
+    def sdk_schema(self) -> dict:
+        """SDK가 중첩 모델 참조를 해석하도록 Pydantic 모델을 도구 형식으로 변환한다."""
+        schema = convert_to_openai_tool(self.input_model)
+        schema["function"]["name"] = self.name
+        schema["function"]["description"] = self.description
+        return schema
+
+
+TOOL_DEFINITIONS = (
+    ToolDefinition(
+        "experience_lookup",
+        "현재 저장된 경험 검색·활동 읽기·블록 읽기. 저장 전 변경안은 읽지 않습니다.",
+        ExperienceLookupInput,
+    ),
+    ToolDefinition(
+        "conversation_lookup",
+        "과거 사용자 발언 검색·구간 읽기. AI 응답은 사실 근거로 쓰지 않습니다.",
+        ConversationLookupInput,
+    ),
+    ToolDefinition(
+        "file_lookup",
+        "첨부파일 찾기·원문 검색·읽기. 읽은 범위·남은 범위와 출처를 확인합니다.",
+        FileLookupInput,
+    ),
+    ToolDefinition(
+        "experience_organize",
+        "확보한 원문 참조와 현재 활동·템플릿으로 저장 전 변경안 작성. 실제 맵 저장은 하지 않습니다.",
+        ExperienceOrganizeInput,
+        True,
+    ),
+    ToolDefinition(
+        "block_edit",
+        "현재 활동의 명시적 편집·변경안 보정. 삭제·이동·이름 변경 등은 사용자 원문 근거가 필요합니다.",
+        BlockEditInput,
+        True,
+    ),
+    ToolDefinition(
+        "map_change_lookup",
+        "실제 반영 이력·특정 요청의 저장 결과 조회. 과거 결과를 현재 상태로 단정하지 않습니다.",
+        MapChangeLookupInput,
+    ),
+)
+
+
+class ToolRegistry:
+    """서버 코드가 명시적으로 연결한 핸들러만 실행하며 동적 함수 import는 하지 않는다."""
+
+    def __init__(self, handlers: Mapping[str, ToolHandler] | None = None) -> None:
+        self._definitions = {item.name: item for item in TOOL_DEFINITIONS}
+        self._handlers = dict(handlers or {})
+        if set(self._handlers) - self._definitions.keys():
+            raise ValueError("정의되지 않은 도구는 등록할 수 없습니다.")
+        if any(not callable(handler) for handler in self._handlers.values()):
+            raise ValueError("도구에는 실행 가능한 핸들러가 필요합니다.")
+
+    @property
+    def enabled_names(self) -> tuple[str, ...]:
+        return tuple(name for name in self._definitions if name in self._handlers)
+
+    def sdk_schemas(self) -> list[dict]:
+        return [self._definitions[name].sdk_schema() for name in self.enabled_names]
+
+    async def execute(
+        self, name: str, arguments: dict, context: ToolExecutionContext
+    ) -> ToolResult:
+        """입력·원문 근거를 검증하고 인증 범위는 서버가 만든 context로만 전달한다."""
+        if name not in self._definitions or name not in self._handlers:
+            raise ToolDispatchError("tool_unavailable", "현재 사용할 수 없는 도구입니다.")
+        definition = self._definitions[name]
+        try:
+            arguments = definition.input_model.model_validate(arguments)
+        except ValidationError:
+            raise ToolDispatchError(
+                "invalid_tool_input", "도구 입력을 이름·입력 스키마에 맞게 수정해주세요."
+            ) from None
+        if isinstance(arguments, ExperienceOrganizeInput):
+            known = {source.source_id for source in context.sources}
+            if not set(arguments.source_refs).issubset(known):
+                raise ToolDispatchError(
+                    "unknown_source", "먼저 원문을 조회해 유효한 source_refs를 확보해주세요."
+                )
+        if isinstance(arguments, BlockEditInput):
+            proof = arguments.explicit_request
+            if proof is not None and (
+                int(proof.message_id) != context.request.message_id
+                or proof.quote not in (context.request.user_message or "")
+            ):
+                raise ToolDispatchError(
+                    "invalid_request_evidence",
+                    "현재 사용자 원문과 일치하는 요청 근거가 필요합니다.",
+                )
+            if (
+                arguments.action == "rename_activity"
+                and arguments.target_id != context.request.activity_id
+            ):
+                raise ToolDispatchError(
+                    "activity_scope_mismatch", "현재 활동의 이름만 변경할 수 있습니다."
+                )
+            if (
+                arguments.action == "create_category"
+                and arguments.parent_id != context.request.activity_id
+            ):
+                raise ToolDispatchError(
+                    "activity_scope_mismatch", "사용자 카테고리는 현재 활동 바로 아래에 생성합니다."
+                )
+        result = await self._handlers[name](arguments, context)
+        if not isinstance(result, ToolResult):
+            raise TypeError("도구 결과는 ToolResult여야 합니다.")
+        result = ToolResult.model_validate(result.model_dump(mode="json"))
+        if not definition.edits_draft and result.draft is not None:
+            raise ValueError("조회 도구는 변경안을 수정할 수 없습니다.")
+        return result
