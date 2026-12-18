@@ -15,12 +15,11 @@ const corrections = [
 ];
 
 function CorrectionSearchResults({ query }: { query: string }) {
-  const keyword = query.trim();
-  const results = corrections.filter((title) => title.includes(keyword));
+  const results = corrections.filter((title) => title.includes(query));
 
   return (
-    <div aria-live='polite' className={keyword ? 'mt-4' : undefined}>
-      {keyword &&
+    <div aria-live='polite' className={query ? 'mt-4' : undefined}>
+      {query &&
         (results.length ? (
           <ul
             className={`flex flex-col gap-2 ${text.body.body2.regular} ${color.text.secondary}`}
@@ -36,7 +35,13 @@ function CorrectionSearchResults({ query }: { query: string }) {
   );
 }
 
-function CorrectionSearch() {
+function CorrectionSearch({
+  className = 'max-w-[66rem]',
+  label = '첨삭 목록 검색',
+}: {
+  className?: string;
+  label?: string;
+}) {
   const [query, setQuery] = useState('');
   const [searchedQuery, setSearchedQuery] = useState('');
 
@@ -46,9 +51,9 @@ function CorrectionSearch() {
   }, [query]);
 
   return (
-    <div className='max-w-[66rem]'>
+    <div className={className}>
       <SearchField
-        aria-label='첨삭 목록 검색'
+        aria-label={label}
         value={query}
         onChange={(event) => setQuery(event.currentTarget.value)}
       />
@@ -73,7 +78,7 @@ function CorrectionSearchForm() {
         onSubmit={(event) => {
           event.preventDefault();
           const data = new FormData(event.currentTarget);
-          setSubmittedQuery(String(data.get('query') ?? ''));
+          setSubmittedQuery(String(data.get('query') ?? '').trim());
         }}
       >
         <SearchField name='query' aria-label='제출할 첨삭 검색어' />
@@ -87,11 +92,12 @@ export function SearchFieldExamples() {
   return (
     <div className='flex flex-col gap-6'>
       <Grid title='Placeholder · 입력 값'>
-        <Card title='Placeholder'>
-          <SearchField aria-label='검색어 입력' />
+        <Card title='Placeholder' wide>
+          <SearchField className='max-w-[66rem]' aria-label='검색어 입력' />
         </Card>
-        <Card title='입력 값'>
+        <Card title='입력 값' wide>
           <SearchField
+            className='max-w-[66rem]'
             aria-label='입력된 검색어 수정'
             defaultValue='포트폴리오'
           />
@@ -132,9 +138,9 @@ export function SearchFieldExamples() {
 
       <Grid title='첨삭 목록 · 모바일 이전 시안'>
         <Card title='메인'>
-          <SearchField
+          <CorrectionSearch
             className='max-w-[20.5rem]'
-            aria-label='모바일 첨삭 목록 검색'
+            label='모바일 첨삭 목록 검색'
           />
         </Card>
       </Grid>
