@@ -13,7 +13,7 @@
 | 2026-12-16 | 최진혁 | 신규 에이전트 이관·저장 계약 반영 [FO-246] |
 | 2026-12-16 | 최진혁 | Context 구성·요청과 대화의 원자적 저장 추가 [FO-247] |
 | 2026-12-17 | 최진혁 | 요청 저장·메인 그래프·도구 등록·Studio 연결(개발자 태그·중단 정리·입력 사용자/활동 선택)과 모델 방침 반영·Studio checkpoint 초기화 대상 안내 [FO-247] |
-| 2026-12-18 | 최진혁 | 첨부파일 추출·읽기·검색과 file_lookup 연결, 활동 첨부 목록·Context 예산·검색 조각 안내·PPTX 숨긴 슬라이드·발표자 노트·파일 처리 모듈 integrations/files 정리 반영 [FO-248] |
+| 2026-12-18 | 최진혁 | 첨부파일 추출·읽기·검색과 file_lookup 연결, 활동 첨부 목록·Context 예산·검색 조각 안내·PPTX 숨긴 슬라이드·발표자 노트·파일 처리 모듈 integrations/files 정리·실행기 조립 공통화 반영 [FO-248] |
 | 2026-12-15 | 최진혁 | 인증·기록 저장소 이관 [FO-246] |
 | 2026-12-15 | 최진혁 | FO-245: 새 폴더 구조와 파일별 역할 준비 |
 
@@ -73,7 +73,8 @@ LLM에 템플릿을 제공해 변경안을 작성하는 기능은 후속 구현�
 | `integrations/` | 맵·템플릿 조회와 새 저장 계약 전송·결과 조회·구조화 오류 처리 |
 | `integrations/files/` | 첨부 resolve·다운로드·활동 첨부 목록·추출 재사용·읽기/검색·조각 요약(FO-248). 형식별 추출은 `files/extraction/` |
 | `channels/kakao/` | 요청·응답 형식·설정·기존 상태 조회·콜백 전송 이관. 신규 실행·실제 채널 연결은 후속 작업 |
-| `tools/` | 아래 여섯 도구의 입력·SDK 설명·핸들러 등록부. 기본 등록은 비어 있고 Studio는 `file_lookup`을 등록 |
+| `tools/` | 아래 여섯 도구의 입력·SDK 설명·핸들러 등록부. `ToolRegistry()` 자체는 비어 있음 |
+| `assembly.py` | 실행기 조립과 기본 도구 등록(`file_lookup`). 현재 Studio가 사용하며, 이후 HTTP 실행 연결도 이 함수를 사용할 예정 |
 
 ## 여섯 도구
 
@@ -81,7 +82,7 @@ LLM에 템플릿을 제공해 변경안을 작성하는 기능은 후속 구현�
 | --- | --- |
 | `experience_lookup.py` | 경험 검색·활동/블록 읽기 입력 스키마 |
 | `conversation_lookup.py` | 발언 검색·구간/지정 턴 읽기 입력 스키마 |
-| `file_lookup.py` | 첨부 찾기·원문 읽기/검색. FO-248에서 실제 핸들러 연결(Studio) |
+| `file_lookup.py` | 첨부 찾기·원문 읽기/검색. FO-248에서 실제 핸들러 연결(`assembly.build_tool_registry`) |
 | `experience_organize.py` | 정리 지시·원문 근거 참조 입력 스키마 |
 | `block_edit.py` | 수정·삭제·이동·활동명/카테고리·변경안 보정 입력 스키마 |
 | `map_change_lookup.py` | 반영 이력·지정 요청 저장 결과 입력 스키마 |
@@ -179,7 +180,7 @@ API 접수·인증 → 요청 확보·원문 선저장 → Context 구성 → �
 
 ## 다음 작업
 
-1. 나머지 도구의 실제 핸들러를 구현하고 `ToolRegistry`에 연결합니다. `file_lookup`은 FO-248에서 연결했습니다(Studio).
+1. 나머지 도구의 실제 핸들러를 구현하고 `ToolRegistry`에 연결합니다. 구현한 도구는 `assembly.build_tool_registry`에 추가합니다. `file_lookup`은 FO-248에서 연결했습니다.
 2. 변경안 정책 검증·보정·최종 commit·실제 결과 확인 후 복구를 구현합니다.
 3. 사용자 선택 응답·독립 중단 API·실행권 인수 정책·HTTP/SSE 연결을 검증합니다.
 
@@ -205,7 +206,7 @@ AgentRuntime.run(서버가 인증·첨부 연결을 확인한 TurnInput)
 | 위치 | 연결 방식 |
 | --- | --- |
 | 모델 | 기존 `get_experience_map_llm()` 재사용. SDK 자동 재시도 없음. 등록된 도구 스키마만 `bind_tools()`로 전달 |
-| 등록 | `ToolRegistry({"file_lookup": handler, ...})`. 기본값은 비어 있으며 미구현 기능은 SDK에 노출하지 않음 |
+| 등록 | `assembly.build_tool_registry(pool)`가 구현된 도구(현재 `file_lookup`)만 등록. `ToolRegistry()`는 비어 있으며 미구현 기능은 SDK에 노출하지 않음 |
 | 핸들러 | `async handler(검증된 입력 모델, ToolExecutionContext) -> ToolResult`. 사용자·현재 활동·원문·변경안·안정된 도구 호출 ID는 서버에서 주입 |
 | 결과 | `ToolResult.data`·원문 출처를 ToolMessage로 전달. 조회 도구는 변경안 수정 불가. 편집 도구는 변경안 버전 +1 검사 |
 | 원문 근거 | 정리 도구는 확보한 `source_refs`만 사용. 편집의 `explicit_request`는 현재 메시지 ID·원문 인용과 대조. 대상 소유권·맵 정책은 실제 핸들러·최종 서버 검증에서 강제 |
