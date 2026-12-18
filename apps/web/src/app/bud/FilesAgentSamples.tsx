@@ -1,5 +1,7 @@
 'use client';
 
+import { useRef } from 'react';
+import { TextField, type TextFieldInputProps } from '@bud-design/ui';
 import { color, radius, text, vars } from '@bud-design/tokens';
 import { TextButton } from '@/components/bud/Button/TextButton';
 import { FileItem } from '@/components/bud/Files/FileItem';
@@ -62,6 +64,43 @@ export function AgentPromptExamples({
         </div>
       ))}
     </div>
+  );
+}
+
+export function AgentMessageInput({
+  className,
+  ...props
+}: TextFieldInputProps) {
+  const composing = useRef(false);
+
+  return (
+    <TextField.Input
+      {...props}
+      className={`${text.body.body2.regular} max-h-32 overflow-y-auto ${className ?? ''}`}
+      onCompositionStart={() => {
+        composing.current = true;
+      }}
+      onCompositionEnd={() => {
+        composing.current = false;
+      }}
+      onBlur={() => {
+        composing.current = false;
+      }}
+      onKeyDown={(event) => {
+        if (
+          event.key !== 'Enter' ||
+          event.shiftKey ||
+          composing.current ||
+          event.nativeEvent.isComposing ||
+          event.keyCode === 229
+        ) {
+          return;
+        }
+
+        event.preventDefault();
+        event.currentTarget.form?.requestSubmit();
+      }}
+    />
   );
 }
 

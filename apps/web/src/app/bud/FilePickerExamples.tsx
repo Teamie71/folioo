@@ -15,6 +15,7 @@ import { ChatSendArrowIcon } from '@/components/bud/Icons';
 import { CorrectionPdfExample } from './FileItemExamples';
 import {
   AgentAttachment,
+  AgentMessageInput,
   AgentPromptExamples,
   type AttachmentInfo,
 } from './FilesAgentSamples';
@@ -193,8 +194,8 @@ function AgentPickerExample({ mobile = false }: { mobile?: boolean }) {
         <div
           className={`flex min-w-0 pe-3 ${mobile ? 'ps-6' : 'ps-4'} ${attachment ? 'items-start pb-2' : 'min-h-[3rem] items-center'}`}
         >
-          <input
-            className={`${text.body.body2.regular} ${color.text.default} min-w-0 flex-1 bg-transparent placeholder:text-[color:var(--bud-color-text-placeholder)]`}
+          <AgentMessageInput
+            className='min-w-0 flex-1'
             aria-label={mobile ? '모바일 채팅 입력' : 'PC 채팅 입력'}
             placeholder={
               mobile ? '질문하세요.' : '내용 또는 파일을 추가해 주세요.'
@@ -268,7 +269,7 @@ function AgentPickerExample({ mobile = false }: { mobile?: boolean }) {
           {sent.file && <AgentAttachment file={sent.file} />}
           {sent.message && (
             <p
-              className={`${text.caption.caption1.regular} ${color.text.default} wrap-anywhere`}
+              className={`${text.caption.caption1.regular} ${color.text.default} wrap-anywhere whitespace-pre-wrap`}
             >
               {sent.message}
             </p>

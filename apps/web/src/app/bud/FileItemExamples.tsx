@@ -16,7 +16,11 @@ import {
 } from '@/components/bud/Files/FilePicker';
 import { ChatSendArrowIcon, CloseIcon } from '@/components/bud/Icons';
 import { ConfirmModal } from '@/components/bud/Modal/ConfirmModal';
-import { AgentAttachment, type AttachmentInfo } from './FilesAgentSamples';
+import {
+  AgentAttachment,
+  AgentMessageInput,
+  type AttachmentInfo,
+} from './FilesAgentSamples';
 import {
   PdfExtractionExample,
   type PdfExtractionStage,
@@ -365,6 +369,9 @@ function RemoveButtonStates() {
 type AgentFileState =
   'draft' | 'removed' | 'ticketFailed' | 'sent' | 'responseFailed';
 
+const initialAgentMessage =
+  '이 자기소개서에서 사용한 소재를 경험으로 정리해줘. 200건을 살펴보니 비슷한 질문이 많아서 안내 문구를 바꿨고, 반복 문의가 30% 줄었어';
+
 function AgentFileItemExample() {
   const [state, setState] = useState<AgentFileState>('draft');
   const initialFile = { name: draftName, size: Math.round(1.2 * 1024 ** 2) };
@@ -374,7 +381,9 @@ function AgentFileItemExample() {
     message: string;
     sequence: number;
   }>();
-  const composer = useRef<HTMLDivElement>(null);
+  const [message, setMessage] = useState(initialAgentMessage);
+  const [sentMessage, setSentMessage] = useState('');
+  const composer = useRef<HTMLFormElement>(null);
   const hasDraft = state === 'draft' || state === 'ticketFailed';
   const hasSentAttachment = state === 'sent' || state === 'responseFailed';
 
@@ -392,8 +401,15 @@ function AgentFileItemExample() {
           >
             입력창 · 전송 전
           </h4>
-          <div
+          <form
             ref={composer}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!hasDraft) return;
+              setSentMessage(message.trim());
+              setMessage('');
+              setState('sent');
+            }}
             className={`mt-4 flex w-full max-w-[22.5rem] flex-col gap-2 px-4 pt-3 pb-2 ${radius['2xl']} ${color.bg.default}`}
             style={{
               boxShadow:
@@ -409,11 +425,12 @@ function AgentFileItemExample() {
                 onRemove={() => setState('removed')}
               />
             )}
-            <p className={`${text.body.body2.regular} ${color.text.default}`}>
-              이 자기소개서에서 사용한 소재를 경험으로 정리해줘. 200건을
-              살펴보니 비슷한 질문이 많아서 안내 문구를 바꿨고, 반복 문의가 30%
-              줄었어
-            </p>
+            <AgentMessageInput
+              aria-label='첨부 메시지 입력'
+              placeholder='내용 또는 파일을 추가해 주세요.'
+              value={message}
+              onChange={(event) => setMessage(event.currentTarget.value)}
+            />
             <div className='flex items-center justify-end gap-2'>
               <FilePicker
                 appearance='Icon'
@@ -436,10 +453,10 @@ function AgentFileItemExample() {
                 icon={<ChatSendArrowIcon color='inverse' />}
                 aria-label='예시 첨부 전송'
                 disabled={!hasDraft}
-                onClick={() => setState('sent')}
+                type='submit'
               />
             </div>
-          </div>
+          </form>
           {fileError && (
             <Toast
               key={fileError.sequence}
@@ -487,6 +504,13 @@ function AgentFileItemExample() {
               <AgentAttachment
                 file={hasStoredSize ? file : { name: file.name }}
               />
+              {sentMessage && (
+                <p
+                  className={`${text.caption.caption1.regular} ${color.text.default} wrap-anywhere whitespace-pre-wrap`}
+                >
+                  {sentMessage}
+                </p>
+              )}
               <div className='flex flex-wrap gap-3'>
                 {state === 'sent' && (
                   <TextButton onClick={() => setState('responseFailed')}>
@@ -503,6 +527,8 @@ function AgentFileItemExample() {
                     setState('draft');
                     setFile(initialFile);
                     setHasStoredSize(true);
+                    setMessage(initialAgentMessage);
+                    setSentMessage('');
                   }}
                 >
                   처음으로

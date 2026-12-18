@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { TextField } from '@bud-design/ui';
 import { color, text, vars } from '@bud-design/tokens';
 import { ActionButton } from '@/components/bud/Button/ActionButton';
 import { LoadingSpinnerIcon } from '@/components/bud/Icons';
@@ -102,7 +103,7 @@ export function PdfExtractionExample({
                     value: category,
                     label: category,
                     panel: (
-                      <textarea
+                      <TextField.Input
                         aria-label={label + ' ' + category + ' 텍스트'}
                         value={
                           content[label + category] ??
@@ -117,7 +118,7 @@ export function PdfExtractionExample({
                         }}
                         maxLength={300}
                         rows={4}
-                        className={`w-full resize-y p-4 ${text.caption.caption1.regular} ${color.text.default} ${color.bg.default}`}
+                        className={`min-h-[7.25rem] p-4 ${color.bg.default}`}
                       />
                     ),
                   }))}
