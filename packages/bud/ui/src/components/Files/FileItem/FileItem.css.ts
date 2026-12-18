@@ -48,7 +48,14 @@ export const row = style({
 });
 
 export const pdfIcon = style({
-  '@layer': { [componentLayer]: { display: 'block', flexShrink: 0 } },
+  '@layer': {
+    [componentLayer]: {
+      display: 'block',
+      flexShrink: 0,
+      // Figma FileItem의 PDF 아이콘 고유색.
+      color: '#EF5350',
+    },
+  },
 });
 
 export const tileInfo = style({

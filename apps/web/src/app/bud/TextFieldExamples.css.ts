@@ -14,11 +14,21 @@ globalStyle(`${legacyField} input[aria-invalid="true"]`, {
   borderColor: color.text.error,
 });
 
+globalStyle(`${legacyField} input:focus-visible`, {
+  outline: `1px solid ${color.border.focus}`,
+  '@media': {
+    '(forced-colors: active)': { outline: '2px solid Highlight' },
+  },
+});
+
 export const legacySingleBox = style({});
 
 globalStyle(`${legacySingleBox} input:not([aria-invalid="true"]):focus`, {
   borderColor: color.border.focus,
   outline: 'none',
+  '@media': {
+    '(forced-colors: active)': { outline: '2px solid Highlight' },
+  },
 });
 
 export const withdrawalField = style({});

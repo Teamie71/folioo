@@ -242,7 +242,10 @@ export function CorrectionPdfExample({
             <div ref={stageHeading} tabIndex={-1}>
               <PdfExtractionExample
                 stage={stage}
-                onRetry={() => setStage('pending')}
+                onRetry={() => {
+                  focusExtraction.current = true;
+                  setStage('pending');
+                }}
               />
             </div>
           )}
@@ -334,6 +337,7 @@ function AgentFileItemExample() {
   const [message, setMessage] = useState(initialAgentMessage);
   const [sentMessage, setSentMessage] = useState('');
   const composer = useRef<HTMLFormElement>(null);
+  const agentPicker = useRef<FilePickerHandle>(null);
   const hasDraft = state === 'draft' || state === 'ticketFailed';
   const hasSentAttachment = state === 'sent' || state === 'responseFailed';
 
@@ -372,7 +376,10 @@ function AgentFileItemExample() {
             {hasDraft && (
               <AgentAttachment
                 file={file}
-                onRemove={() => setState('removed')}
+                onRemove={() => {
+                  setState('removed');
+                  agentPicker.current?.focus();
+                }}
               />
             )}
             <AgentMessageInput
@@ -383,6 +390,7 @@ function AgentFileItemExample() {
             />
             <div className='flex items-center justify-end gap-2'>
               <FilePicker
+                ref={agentPicker}
                 appearance='Icon'
                 policy={agentFilePolicy}
                 onFilesSelect={([nextFile]) => {
@@ -509,6 +517,21 @@ function AgentFileItemExample() {
 
 export function FileItemExamples() {
   const [draftAttached, setDraftAttached] = useState(true);
+  const draftRemoveButton = useRef<HTMLButtonElement>(null);
+  const draftRestoreButton = useRef<HTMLButtonElement>(null);
+  const shouldFocusDraftControl = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!shouldFocusDraftControl.current) return;
+    shouldFocusDraftControl.current = false;
+    const button = draftAttached ? draftRemoveButton : draftRestoreButton;
+    button.current?.focus({ preventScroll: true });
+  }, [draftAttached]);
+
+  function changeDraftAttachment(attached: boolean) {
+    shouldFocusDraftControl.current = true;
+    setDraftAttached(attached);
+  }
 
   return (
     <div className='grid gap-[1.5rem]'>
@@ -545,10 +568,14 @@ export function FileItemExamples() {
               fileName={draftName}
               fileSize='1.2 MB'
               showRemove
-              onRemove={() => setDraftAttached(false)}
+              removeButtonRef={draftRemoveButton}
+              onRemove={() => changeDraftAttachment(false)}
             />
           ) : (
-            <TextButton onClick={() => setDraftAttached(true)}>
+            <TextButton
+              ref={draftRestoreButton}
+              onClick={() => changeDraftAttachment(true)}
+            >
               예시 첨부 복원
             </TextButton>
           )}
