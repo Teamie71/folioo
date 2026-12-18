@@ -2,12 +2,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.16
+최근 수정일: 2026.12.19
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.19 | 최진혁 | 숫자 ID 형식 패턴을 입력 오류 안내에서 쓰도록 분리 [FO-250] |
 | 2026.12.16 | 최진혁 | 계약 이관·활동 버전·이동·요청 근거·오류 형식 반영 [FO-246] |
 | 2026.12.15 | 최진혁 | 인증·설정 참조 전환 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
@@ -142,9 +143,10 @@ def _bigint_id(value: str) -> str:
     return value
 
 
+BIGINT_ID_PATTERN = r"^[1-9][0-9]{0,18}$"
 BigintId = Annotated[
     str,
-    StringConstraints(strict=True, pattern=r"^[1-9][0-9]{0,18}$"),
+    StringConstraints(strict=True, pattern=BIGINT_ID_PATTERN),
     AfterValidator(_bigint_id),
 ]
 CommitPlacement = Literal["first", "last", "after"]

@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 |---|---|---|
+| 2026-12-18 | 최진혁 | 기본 도구에 experience_lookup 연결 반영 [FO-250] |
 | 2026-12-18 | 최진혁 | 첨부파일 조회(file_lookup)·형식별 추출 연결 현황·파일 처리 모듈 위치·실행기 조립 위치 반영 [FO-248] |
 | 2026-12-16 | 최진혁 | 신규 에이전트 이관·저장 계약 반영 [FO-246] |
 | 2026-12-16 | 최진혁 | 실제 DB 조회 전용·변경 SQL 사용자 직접 적용 원칙 기록 [FO-247] |
@@ -46,7 +47,7 @@ PPTX 생성 워커와 구형 인터뷰·포트폴리오 생성 API는 제거했�
 세션·기록 조회와 기존 취소 플래그는 `experience_agent/storage`를 사용합니다.
 기존 경험정리 API는 새 `experience_agent/service.py`의 조회·취소 표시·실행 차단을 사용합니다.
 새 에이전트의 HTTP 실행 접수는 아직 활성화하지 않았습니다.
-`AgentRuntime` 내부 실행은 구현했으며 모델·도구·DB를 주입해 검증합니다. 실행기와 기본 도구(`file_lookup`)는 `experience_agent/assembly.py`에서 조립하며 Studio가 사용합니다. HTTP/카카오 실행은 아직 이 조립을 쓰지 않고 503을 유지합니다.
+`AgentRuntime` 내부 실행은 구현했으며 모델·도구·DB를 주입해 검증합니다. 실행기와 기본 도구(`experience_lookup`·`file_lookup`)는 `experience_agent/assembly.py`에서 조립하며 Studio가 사용합니다. HTTP/카카오 실행은 아직 이 조립을 쓰지 않고 503을 유지합니다.
 Studio는 `langgraph.json`·`studio.py`에서 동일한 `AgentRuntime`으로 실제 활동 조회·최근 대화 1턴·대화 저장을 실행합니다.
 Studio 전용 DB 주소와 실행자(`STUDIO_DEVELOPER`)를 명시하고, 테스트 사용자·활동은 화면 입력 또는 `.env` 기본값으로 정하며 서비스 전역 연결을 바꾸거나 실행권 검사를 생략하지 않습니다.
 입력한 활동이 그 사용자 것인지 DB를 쓰기 전에 확인합니다. Studio 실행이 취소되면 그 실행이 확보한 요청만 실패로 정리합니다. 만료 요청 자동 정리·실행 인수는 하지 않습니다.

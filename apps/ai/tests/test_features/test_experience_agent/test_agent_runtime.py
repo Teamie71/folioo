@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 외부 호출 없는 모델·도구 대역과 실제 DB로 실행 흐름 검증·취소 경계·대기 만료·실패 코드 검증 [FO-247] |
 | 2026.12.18 | 최진혁 | 상향한 기본 입력 한도에 맞춰 한도 초과 검증 값 조정 [FO-248] |
+| 2026.12.18 | 최진혁 | experience_lookup 활동 읽기 입력 필수값 반영 [FO-250] |
 """
 
 import asyncio
@@ -152,7 +153,7 @@ async def test_tools_return_sources_and_agent_answers_with_previous_turn(open_sa
                     {
                         "id": "call_1",
                         "name": "experience_lookup",
-                        "args": {"action": "read_activity"},
+                        "args": {"action": "read_activity", "activity_id": "200"},
                     }
                 ],
             ),
