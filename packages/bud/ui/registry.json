@@ -3,7 +3,6 @@
   "ActionButton": ["Button/ActionButton.tsx"],
   "ActionMenu": ["Select/ActionMenu.tsx"],
   "ActivityPreview": ["Modal/ActivityPreview.tsx"],
-  "AgentField": ["TextField/AgentField.tsx"],
   "Banner": ["Alert/Banner.tsx"],
   "BottomSheet": ["Modal/BottomSheet.tsx"],
   "Checkbox": ["Select/Checkbox.tsx"],

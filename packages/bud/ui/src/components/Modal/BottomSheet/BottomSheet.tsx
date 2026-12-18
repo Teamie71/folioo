@@ -1,9 +1,8 @@
 import { CloseIcon, RewardCheckIcon } from '@bud-design/icons';
 import * as Dialog from '@radix-ui/react-dialog';
-import { type CSSProperties, type PointerEvent, useRef, useState } from 'react';
+import { type CSSProperties, type PointerEvent, type ReactNode, useRef, useState } from 'react';
 
 import { ActionButton } from '../../Button';
-import { AgentField, type AgentFieldProps } from '../../TextField/AgentField/AgentField';
 import * as styles from './BottomSheet.css';
 
 export type BottomSheetHeight = 'initial' | 'expanded';
@@ -40,26 +39,11 @@ type PreparingSheetProps = AgentSheetProps & {
   feedbackHref?: string;
 };
 
-type ChatSubmission =
-  | {
-      onSendMessage: (message: string) => void;
-      onAttach?: () => void;
-      onSend?: never;
-      filePicker?: never;
-    }
-  | {
-      onSend: AgentFieldProps['onSend'];
-      filePicker?: AgentFieldProps['filePicker'];
-      onSendMessage?: never;
-      onAttach?: never;
-    };
-
-type ChatSheetProps = AgentSheetProps &
-  Pick<AgentFieldProps, 'isGenerating' | 'onStop'> &
-  ChatSubmission & {
-    content: 'chat';
-    messages: readonly BottomSheetMessage[];
-  };
+type ChatSheetProps = AgentSheetProps & {
+  content: 'chat';
+  messages: readonly BottomSheetMessage[];
+  composer: ReactNode;
+};
 
 export type BottomSheetProps = RewardSheetProps | PreparingSheetProps | ChatSheetProps;
 
@@ -283,20 +267,11 @@ function RewardContent({
   );
 }
 
-function AgentChat(props: ChatSheetProps) {
-  const fieldProps: Pick<AgentFieldProps, 'onSend' | 'filePicker'> = props.onSend
-    ? { onSend: props.onSend, filePicker: props.filePicker }
-    : {
-        onSend: ({ text }) => {
-          props.onSendMessage(text);
-        },
-        filePicker: props.onAttach ? { onClick: props.onAttach } : false,
-      };
-
+function AgentChat({ messages, composer }: ChatSheetProps) {
   return (
     <>
       <div className={styles.chatBody} role="log" aria-label="대화" tabIndex={0}>
-        {props.messages.map((message) => (
+        {messages.map((message) => (
           <p
             key={message.id}
             className={message.sender === 'user' ? styles.userMessage : styles.assistantMessage}
@@ -306,14 +281,7 @@ function AgentChat(props: ChatSheetProps) {
         ))}
       </div>
 
-      <div className={styles.footer}>
-        <AgentField
-          {...fieldProps}
-          layout="sheet"
-          isGenerating={props.isGenerating}
-          onStop={props.onStop}
-        />
-      </div>
+      <div className={styles.footer}>{composer}</div>
     </>
   );
 }

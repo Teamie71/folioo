@@ -1,18 +1,30 @@
+import { ChatAttachmentIcon, ChatSendArrowIcon, CloseIcon } from '@bud-design/icons';
 import {
   type ComponentProps,
   type CSSProperties,
+  type KeyboardEvent,
   useEffect,
   useId,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
+  useState,
 } from 'react';
 
+import { IconButton } from '../../Button/IconButton/IconButton';
+import { FilePicker } from '../../Files/FilePicker/FilePicker';
 import * as styles from './TextField.css';
+import * as agentStyles from './TextFieldAgent.css';
 
 type AccessibleName =
   | { 'aria-label': string; 'aria-labelledby'?: string }
   | { 'aria-label'?: string; 'aria-labelledby': string };
+
+export type TextFieldInputProps = Omit<
+  ComponentProps<'textarea'>,
+  keyof AccessibleName | 'children'
+> &
+  AccessibleName;
 
 type BoxLabel =
   { showLabel?: true; label: string } | (AccessibleName & { showLabel: false; label?: never });
@@ -58,13 +70,24 @@ type LineProps = SharedProps &
     state?: 'default';
   } & Omit<ComponentProps<'input'>, keyof SharedProps | 'type' | 'children' | 'aria-invalid'>;
 
-export type TextFieldProps = BoxProps | LineProps;
+export type TextFieldAgentSubmission = {
+  text: string;
+  attachment: File | null;
+};
 
-export type TextFieldInputProps = Omit<
-  ComponentProps<'textarea'>,
-  keyof AccessibleName | 'children'
-> &
-  AccessibleName;
+export type TextFieldAgentProps = {
+  appearance: 'agent';
+  className?: string;
+  layout?: 'panel' | 'wide' | 'sheet';
+  placeholder?: string;
+  disabled?: boolean;
+  isGenerating?: boolean;
+  filePicker?: false | { accept?: string } | { onClick: () => void };
+  onSend: (submission: TextFieldAgentSubmission) => boolean | void | Promise<boolean | void>;
+  onStop?: () => void | Promise<void>;
+};
+
+export type TextFieldProps = BoxProps | LineProps | TextFieldAgentProps;
 
 function resizeTextarea(textarea: HTMLTextAreaElement) {
   const overflowY = textarea.style.overflowY;
@@ -132,7 +155,7 @@ function TextFieldInput({ className, rows = 1, ...props }: TextFieldInputProps) 
   );
 }
 
-export function TextField(props: TextFieldProps) {
+function StandardTextField(props: BoxProps | LineProps) {
   const generatedId = useId();
   const id = props.id ?? generatedId;
   const fieldClass = [styles.field, props.className].filter(Boolean).join(' ');
@@ -236,6 +259,202 @@ export function TextField(props: TextFieldProps) {
         />
       )}
     </div>
+  );
+}
+
+const agentMaxLength = 500;
+
+function TextFieldAgent({
+  className,
+  layout = 'panel',
+  placeholder = layout === 'sheet' ? '질문하세요.' : '내용 또는 파일을 추가해 주세요.',
+  disabled = false,
+  isGenerating = false,
+  filePicker = {},
+  onSend,
+  onStop,
+}: TextFieldAgentProps) {
+  const [draft, setDraft] = useState('');
+  const [attachment, setAttachment] = useState<File | null>(null);
+  const [isSending, setIsSending] = useState(false);
+  const [isStopping, setIsStopping] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string>();
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const composing = useRef(false);
+  const sendPending = useRef(false);
+  const stopPending = useRef(false);
+
+  const busy = isSending || isStopping;
+  const usesNativePicker = filePicker !== false && !('onClick' in filePicker);
+  const canSend = !disabled && !busy && !isGenerating && Boolean(draft.trim() || attachment);
+
+  async function runAction(action: 'send' | 'stop') {
+    const pending = action === 'send' ? sendPending : stopPending;
+    const setPending = action === 'send' ? setIsSending : setIsStopping;
+
+    if (disabled || pending.current) return;
+    if (action === 'send' && (!canSend || stopPending.current || composing.current)) return;
+    if (action === 'stop' && (!isGenerating || !onStop)) return;
+
+    pending.current = true;
+    setPending(true);
+    setErrorMessage(undefined);
+
+    try {
+      if (action === 'stop') {
+        await onStop?.();
+      } else {
+        const accepted = await onSend({ text: draft.trim(), attachment });
+        if (accepted === false) {
+          setErrorMessage('메시지를 보내지 못했어요. 다시 시도해 주세요.');
+        } else {
+          setDraft('');
+          setAttachment(null);
+        }
+      }
+    } catch {
+      setErrorMessage(
+        action === 'send'
+          ? '메시지를 보내지 못했어요. 다시 시도해 주세요.'
+          : '응답 생성을 중지하지 못했어요. 다시 시도해 주세요.',
+      );
+    } finally {
+      pending.current = false;
+      setPending(false);
+    }
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (
+      event.key !== 'Enter' ||
+      event.shiftKey ||
+      event.defaultPrevented ||
+      composing.current ||
+      event.nativeEvent.isComposing ||
+      event.keyCode === 229
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    event.currentTarget.form?.requestSubmit();
+  }
+
+  return (
+    <div className={className}>
+      <form
+        className={`${agentStyles.composer} ${agentStyles.layout[layout]}`}
+        onSubmit={(event) => {
+          event.preventDefault();
+          void runAction('send');
+        }}
+      >
+        {attachment && (
+          <div className={agentStyles.attachment}>
+            <span className={agentStyles.fileName} title={attachment.name}>
+              {attachment.name}
+            </span>
+            <IconButton
+              size="s"
+              aria-label="첨부 파일 삭제"
+              icon={<CloseIcon />}
+              disabled={disabled || busy}
+              onClick={() => {
+                inputRef.current?.focus();
+                setAttachment(null);
+              }}
+            />
+          </div>
+        )}
+        <TextFieldInput
+          ref={inputRef}
+          className={agentStyles.input}
+          aria-label="에이전트 채팅 입력"
+          placeholder={placeholder}
+          value={draft}
+          maxLength={agentMaxLength}
+          disabled={disabled}
+          readOnly={busy}
+          onChange={(event) => {
+            setDraft(event.currentTarget.value.slice(0, agentMaxLength));
+            setErrorMessage(undefined);
+          }}
+          onCompositionStart={() => {
+            composing.current = true;
+          }}
+          onCompositionEnd={() => {
+            composing.current = false;
+          }}
+          onBlur={() => {
+            composing.current = false;
+          }}
+          onKeyDown={handleKeyDown}
+        />
+        <div className={agentStyles.actions}>
+          {usesNativePicker ? (
+            <FilePicker
+              appearance="Icon"
+              className={agentStyles.attach}
+              policy={{
+                accept: filePicker.accept ?? '',
+                maxFiles: 1,
+                maxSizeBytes: Number.POSITIVE_INFINITY,
+              }}
+              disabled={disabled || busy}
+              onFilesSelect={([file]) => {
+                if (file) {
+                  setAttachment(file);
+                  setErrorMessage(undefined);
+                }
+              }}
+              onValidationError={() => setErrorMessage('첨부할 수 없는 파일이에요.')}
+            />
+          ) : (
+            <IconButton
+              size="hug"
+              className={agentStyles.attach}
+              aria-label="파일 첨부"
+              icon={<ChatAttachmentIcon />}
+              disabled={disabled || busy || filePicker === false}
+              onClick={filePicker === false ? undefined : filePicker.onClick}
+            />
+          )}
+          {isGenerating ? (
+            <IconButton
+              preset="send"
+              aria-label="응답 생성 중지"
+              icon={<span className={agentStyles.stop} />}
+              disabled={disabled || isStopping || !onStop}
+              onClick={(event) => {
+                event.preventDefault();
+                void runAction('stop');
+              }}
+            />
+          ) : (
+            <IconButton
+              preset="send"
+              type="submit"
+              aria-label="보내기"
+              icon={<ChatSendArrowIcon />}
+              disabled={!canSend}
+            />
+          )}
+        </div>
+      </form>
+      {errorMessage && (
+        <p className={agentStyles.error} role="alert">
+          {errorMessage}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function TextField(props: TextFieldProps) {
+  return props.appearance === 'agent' ? (
+    <TextFieldAgent {...props} />
+  ) : (
+    <StandardTextField {...props} />
   );
 }
 

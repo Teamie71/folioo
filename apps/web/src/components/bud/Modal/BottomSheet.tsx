@@ -19,7 +19,7 @@
  * - onHeightChange  : (height: BottomSheetHeight) => void
  * - content         : 'preparing' | 'chat'        (기본 'preparing')
  *   - preparing     : feedbackHref?: string
- *   - chat          : messages (필수), onSendMessage (필수), onAttach?: () => void
+ *   - chat          : messages와 composer가 필수다. composer에 화면에서 구성한 입력 영역을 전달한다.
  *
  * @example 조합
  * ```tsx
@@ -30,7 +30,14 @@
  * <BottomSheet open={open} onOpenChange={setOpen} variant="agent" feedbackHref="/feedback" />
  *
  * // Agent (채팅)
- * <BottomSheet open={open} onOpenChange={setOpen} variant="agent" content="chat" messages={messages} onSendMessage={handleSend} onAttach={handleAttach} />
+ * <BottomSheet
+ *   open={open}
+ *   onOpenChange={setOpen}
+ *   variant="agent"
+ *   content="chat"
+ *   messages={messages}
+ *   composer={<TextField appearance="agent" layout="sheet" onSend={handleSubmission} />}
+ * />
  * ```
  */
 export { BottomSheet } from '@bud-design/ui';

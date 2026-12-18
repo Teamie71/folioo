@@ -54,7 +54,6 @@ import { InputFieldExamples } from './InputFieldExamples';
 import { TextFieldExamples } from './TextFieldExamples';
 import { SearchFieldExamples } from './SearchFieldExamples';
 import { InlineTextEditorExamples } from './InlineTextEditorExamples';
-import { AgentFieldExamples } from './AgentFieldExamples';
 import * as showcaseStyles from './BudShowcase.css';
 
 const FIGMA_NAVIGATION_ITEM =
@@ -787,12 +786,6 @@ const textFieldShowcaseItems = [
     label: 'TextField',
     figmaNode: '14598-209',
     Examples: TextFieldExamples,
-  },
-  {
-    id: 'agent-field',
-    label: 'AgentField',
-    figmaNode: '14598-1256',
-    Examples: AgentFieldExamples,
   },
   {
     id: 'search-field',

@@ -17,6 +17,7 @@ import {
   Tabs,
   TextField,
 } from '@bud-design/ui';
+import { TextFieldAgentExamples } from './TextFieldAgentExamples';
 import {
   TextFieldExampleCard as Card,
   TextFieldExampleGrid as Grid,
@@ -428,6 +429,10 @@ export function TextFieldExamples() {
           <PdfActivityEditor streaming />
         </Card>
       </Grid>
+
+      <div id='agent-field' className='scroll-mt-[2rem]'>
+        <TextFieldAgentExamples />
+      </div>
     </div>
   );
 }

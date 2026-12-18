@@ -10,6 +10,10 @@
  * - box와 line에서 required는 기본 true다.
  * - TextField.Input은 PDF 불릿처럼 다른 컴포넌트 안에 넣는 여러 줄 입력이다.
  *   자체 라벨과 외곽 박스 없이 입력 내용에 따라 높이가 늘어난다.
+ * - appearance="agent"는 TextField.Input, FilePicker, IconButton을 조합한 채팅 입력이다.
+ *   layout은 'panel' | 'wide' | 'sheet'를 지원하고 기본값은 'panel'이다.
+ *   onSend에 { text, attachment }를 전달한다. isGenerating과 onStop으로 중지 상태를 연결한다.
+ *   Enter는 전송, Shift+Enter는 줄바꿈이며 입력은 최대 500자다.
  *
  * @example 채용공고 입력, 기타 의견, PDF 불릿
  * ```tsx
@@ -22,6 +26,22 @@
  * <TextField appearance="line" aria-label="기타 의견" placeholder="기타 의견을 입력해 주세요." required={false} />
  * <TextField.Input aria-label="상세정보 불릿 1" placeholder="내용을 입력하세요." />
  * ```
+ *
+ * @example 경험 에이전트 채팅 입력
+ * ```tsx
+ * <TextField
+ *   appearance="agent"
+ *   layout="sheet"
+ *   onSend={sendMessage}
+ *   isGenerating={isGenerating}
+ *   onStop={stopGeneration}
+ * />
+ * ```
  */
 export { TextField } from '@bud-design/ui';
-export type { TextFieldInputProps, TextFieldProps } from '@bud-design/ui';
+export type {
+  TextFieldAgentProps,
+  TextFieldAgentSubmission,
+  TextFieldInputProps,
+  TextFieldProps,
+} from '@bud-design/ui';

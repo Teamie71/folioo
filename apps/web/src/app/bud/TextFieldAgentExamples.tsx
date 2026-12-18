@@ -1,28 +1,33 @@
 'use client';
 
-import { useState, type ComponentProps } from 'react';
+import { useState } from 'react';
 import { color, text } from '@bud-design/tokens';
-import { AgentField, type AgentFieldSubmission } from '@bud-design/ui';
+import {
+  TextField,
+  type TextFieldAgentProps,
+  type TextFieldAgentSubmission,
+} from '@bud-design/ui';
 import {
   TextFieldExampleCard as Card,
   TextFieldExampleGrid as Grid,
 } from './TextFieldExampleGrid';
 
 type AgentPreviewProps = Pick<
-  ComponentProps<typeof AgentField>,
-  'layout' | 'placeholder' | 'disabled'
+  TextFieldAgentProps,
+  'layout' | 'placeholder' | 'disabled' | 'className'
 > & {
   generating?: boolean;
-  className?: string;
 };
 
 function AgentPreview({ generating = false, ...props }: AgentPreviewProps) {
   const [isGenerating, setGenerating] = useState(generating);
-  const [lastSubmission, setLastSubmission] = useState<AgentFieldSubmission>();
+  const [lastSubmission, setLastSubmission] =
+    useState<TextFieldAgentSubmission>();
 
   return (
     <div className='flex min-w-0 flex-col gap-2'>
-      <AgentField
+      <TextField
+        appearance='agent'
         {...props}
         isGenerating={isGenerating}
         onSend={(submission) => setLastSubmission(submission)}
@@ -42,7 +47,7 @@ function AgentPreview({ generating = false, ...props }: AgentPreviewProps) {
   );
 }
 
-export function AgentFieldExamples() {
+export function TextFieldAgentExamples() {
   return (
     <div className='flex flex-col gap-6'>
       <Grid title='경험 에이전트 · PC'>

@@ -7,6 +7,7 @@ import {
   ActivityPreview,
   ActivityPreviewSection,
 } from '@/components/bud/Modal/ActivityPreview';
+import { TextField } from '@bud-design/ui';
 import {
   BottomSheet,
   type BottomSheetHeight,
@@ -469,8 +470,14 @@ function AgentSheetExample({
         {...sheetProps}
         content={content}
         messages={messages}
-        onSendMessage={addMessage}
-        onAttach={() => attachment.current?.click()}
+        composer={
+          <TextField
+            appearance='agent'
+            layout='sheet'
+            onSend={({ text }) => addMessage(text)}
+            filePicker={{ onClick: () => attachment.current?.click() }}
+          />
+        }
       />
     </>
   );
