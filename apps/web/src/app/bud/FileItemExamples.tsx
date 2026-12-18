@@ -14,7 +14,7 @@ import {
   type FilePickerError,
   type FilePickerHandle,
 } from '@/components/bud/Files/FilePicker';
-import { ChatSendArrowIcon, CloseIcon } from '@/components/bud/Icons';
+import { ChatSendArrowIcon } from '@/components/bud/Icons';
 import { ConfirmModal } from '@/components/bud/Modal/ConfirmModal';
 import {
   AgentAttachment,
@@ -316,56 +316,6 @@ export function CorrectionPdfExample({
   );
 }
 
-function RemoveButtonStates() {
-  return (
-    <div className={fileExamplePanel}>
-      <h3 className={`${fileExampleCell} ${text.body.body2.semibold}`}>
-        제거 버튼 · 크기와 상태
-      </h3>
-      <div
-        className={`${fileExampleGrid} grid-cols-2 border-t ${color.border.divider}`}
-      >
-        {[24, 18].map((size) => (
-          <div
-            key={size}
-            className={`${fileExampleCell} grid content-start gap-3`}
-          >
-            <h4
-              className={`${text.caption.caption1.semibold} ${fileExampleHeading}`}
-            >
-              {size === 24 ? 'Tile · 24px' : 'Row · 18px'}
-            </h4>
-            <div className='flex flex-wrap gap-4'>
-              {(['Default', 'Hover'] as const).map((state) => (
-                <div
-                  key={state}
-                  className='grid content-start justify-items-start gap-1'
-                >
-                  <span className={text.caption.caption2}>{state}</span>
-                  <span
-                    aria-hidden='true'
-                    className={`grid place-items-center ${radius.xs}`}
-                    style={{
-                      width: size,
-                      height: size,
-                      backgroundColor:
-                        state === 'Hover'
-                          ? vars.color.icon.defaultHover
-                          : vars.color.icon.default,
-                    }}
-                  >
-                    <CloseIcon color='inverse' width={size} height={size} />
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 type AgentFileState =
   'draft' | 'removed' | 'ticketFailed' | 'sent' | 'responseFailed';
 
@@ -604,7 +554,6 @@ export function FileItemExamples() {
           )}
         </div>
       </div>
-      <RemoveButtonStates />
       <CorrectionPdfExample initiallySelected />
       <AgentFileItemExample />
     </div>
