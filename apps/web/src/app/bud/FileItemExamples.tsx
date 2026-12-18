@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { color, radius, text, vars } from '@bud-design/tokens';
 import { InlineNotice } from '@/components/bud/Alert/InlineNotice';
 import { Stepper } from '@/components/bud/Alert/Stepper';
@@ -57,9 +57,12 @@ export function CorrectionPdfExample({
   const [error, setError] = useState<FilePickerError>();
   const [stage, setStage] = useState<PdfExtractionStage>('idle');
   const picker = useRef<FilePickerHandle>(null);
+  const pickerSurface = useRef<HTMLDivElement>(null);
+  const removeButton = useRef<HTMLButtonElement>(null);
   const stageHeading = useRef<HTMLDivElement>(null);
   const selection = useRef(0);
   const restorePickerFocus = useRef(false);
+  const focusSelectedFile = useRef(false);
   const focusExtraction = useRef(false);
   const errorId = useId();
 
@@ -75,6 +78,13 @@ export function CorrectionPdfExample({
     }
   }, [fileName, dialog, stage]);
 
+  useLayoutEffect(() => {
+    if (fileName && focusSelectedFile.current) {
+      focusSelectedFile.current = false;
+      removeButton.current?.focus({ preventScroll: true });
+    }
+  }, [fileName]);
+
   function reject(reason: FilePickerError) {
     selection.current += 1;
     setError(reason);
@@ -89,7 +99,12 @@ export function CorrectionPdfExample({
     if (attempt !== selection.current) return;
 
     setError(reason ?? undefined);
-    if (!reason) setFileName(file.name);
+    if (!reason) {
+      const surface = pickerSurface.current;
+      focusSelectedFile.current =
+        surface?.contains(surface.ownerDocument.activeElement) ?? false;
+      setFileName(file.name);
+    }
   }
 
   function showExample(
@@ -116,6 +131,7 @@ export function CorrectionPdfExample({
       <FileItem
         appearance='Tile'
         fileName={fileName}
+        removeButtonRef={removeButton}
         showRemove
         onRemove={() => setDialog('remove')}
       />
@@ -150,13 +166,15 @@ export function CorrectionPdfExample({
             id={errorId}
             appearance='text'
             size='s'
-            style={{ marginTop: vars.spacing.xs }}
+            className='mt-2'
             message={correctionFileErrors[error]}
           />
         )}
       </div>
       {initiallySelected ? (
-        <div className='w-full max-w-[29.75rem]'>{fileSurface}</div>
+        <div ref={pickerSurface} className='w-full max-w-[29.75rem]'>
+          {fileSurface}
+        </div>
       ) : (
         <>
           <div className='w-full max-w-[66rem]'>
@@ -178,7 +196,7 @@ export function CorrectionPdfExample({
                     id={errorId}
                     appearance='text'
                     size='s'
-                    style={{ marginTop: vars.spacing.xs }}
+                    className='mt-2'
                     message={correctionFileErrors[error]}
                   />
                 )}
@@ -208,7 +226,10 @@ export function CorrectionPdfExample({
                     텍스트 추출하기
                   </ActionButton>
                 </div>
-                <div className='w-full max-w-[29.75rem] min-w-0'>
+                <div
+                  ref={pickerSurface}
+                  className='w-full max-w-[29.75rem] min-w-0'
+                >
                   {fileSurface}
                 </div>
               </div>
@@ -373,9 +394,8 @@ function AgentFileItemExample() {
           </h4>
           <div
             ref={composer}
-            className={`mt-4 flex w-full max-w-[22.5rem] flex-col px-4 pt-3 pb-2 ${radius['2xl']} ${color.bg.default}`}
+            className={`mt-4 flex w-full max-w-[22.5rem] flex-col gap-2 px-4 pt-3 pb-2 ${radius['2xl']} ${color.bg.default}`}
             style={{
-              gap: vars.spacing.xs,
               boxShadow:
                 '0 1px 4px ' +
                 vars.shadowColor.default +
@@ -400,6 +420,7 @@ function AgentFileItemExample() {
                 policy={agentFilePolicy}
                 onFilesSelect={([nextFile]) => {
                   setFile(nextFile);
+                  setHasStoredSize(true);
                   setState('draft');
                   setFileError(undefined);
                 }}

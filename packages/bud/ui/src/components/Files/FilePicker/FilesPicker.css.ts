@@ -30,7 +30,6 @@ export const area = style({
       minHeight: '11.125rem',
       flexDirection: 'column',
       gap: vars.spacing.sm,
-      paddingInline: vars.spacing.sm,
       borderWidth: 1,
       borderStyle: 'solid',
       borderColor: vars.color.border.primary,

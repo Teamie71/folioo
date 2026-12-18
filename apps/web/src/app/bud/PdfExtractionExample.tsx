@@ -6,6 +6,7 @@ import { ActionButton } from '@/components/bud/Button/ActionButton';
 import { LoadingSpinnerIcon } from '@/components/bud/Icons';
 import { Tabs } from '@/components/bud/Select/Tabs';
 import { Icon } from '@/components/ui/icon';
+import { pdfExtractionTabs } from './PdfExtractionExample.css';
 
 export type PdfExtractionStage = 'idle' | 'pending' | 'failed' | 'restored';
 
@@ -85,7 +86,7 @@ export function PdfExtractionExample({
         </div>
       )}
       {stage === 'restored' && (
-        <div className='mt-6 min-w-0'>
+        <div className={`mt-6 min-w-0 ${pdfExtractionTabs}`}>
           <Tabs
             aria-label='PDF 활동 목록'
             defaultValue='1'
@@ -95,6 +96,7 @@ export function PdfExtractionExample({
               panel: (
                 <Tabs
                   appearance='category'
+                  className={color.bg.default}
                   aria-label={label + ' 분류'}
                   items={categories.map((category) => ({
                     value: category,

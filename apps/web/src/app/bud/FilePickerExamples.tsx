@@ -173,9 +173,8 @@ function AgentPickerExample({ mobile = false }: { mobile?: boolean }) {
           setInput('');
           setAttachment(undefined);
         }}
-        className={`relative mt-[1rem] grid w-full ${mobile ? 'max-w-[20.5625rem]' : 'max-w-[22.5rem]'} ${radius['2xl']} ${color.bg.default}`}
+        className={`relative mt-[1rem] grid w-full ${mobile ? 'max-w-[20.5625rem]' : 'max-w-[22.5rem]'} ${attachment ? 'gap-y-2' : ''} ${radius['2xl']} ${color.bg.default}`}
         style={{
-          rowGap: attachment ? vars.spacing.xs : undefined,
           boxShadow:
             '0 1px 4px ' +
             vars.shadowColor.default +
@@ -192,12 +191,7 @@ function AgentPickerExample({ mobile = false }: { mobile?: boolean }) {
           </div>
         )}
         <div
-          className={`flex min-w-0 ${attachment ? 'items-start pb-2' : 'min-h-[3rem] items-center'}`}
-          style={{
-            paddingInline: mobile
-              ? vars.spacing.xl + ' ' + vars.spacing.sm
-              : vars.spacing.md + ' ' + vars.spacing.sm,
-          }}
+          className={`flex min-w-0 pe-3 ${mobile ? 'ps-6' : 'ps-4'} ${attachment ? 'items-start pb-2' : 'min-h-[3rem] items-center'}`}
         >
           <input
             className={`${text.body.body2.regular} ${color.text.default} min-w-0 flex-1 bg-transparent placeholder:text-[color:var(--bud-color-text-placeholder)]`}
@@ -208,10 +202,7 @@ function AgentPickerExample({ mobile = false }: { mobile?: boolean }) {
             value={input}
             onChange={(event) => setInput(event.target.value)}
           />
-          <div
-            className='flex shrink-0 items-center'
-            style={{ gap: vars.spacing.xs }}
-          >
+          <div className='flex shrink-0 items-center gap-2'>
             <FilePicker
               ref={picker}
               appearance='Icon'

@@ -3,8 +3,8 @@ import { style } from '@vanilla-extract/css';
 import { pressable, pressTransition } from '../../../interactions/Press/Press.css';
 import { componentLayer } from '../../../layers.css';
 
-const withinBorder = (spacing: string) => 'calc(' + spacing + ' - 1px)';
-const rowRemoveSize = '1.125rem';
+const rowRemoveInset = vars.spacing.xs;
+const rowRemoveSize = `calc(${vars.spacing.md} + ${vars.spacing['3xs']})`;
 
 export const surface = style({
   '@layer': {
@@ -15,8 +15,6 @@ export const surface = style({
       boxSizing: 'border-box',
       gap: vars.spacing.xs,
       minWidth: 0,
-      borderWidth: 1,
-      borderStyle: 'solid',
       borderRadius: vars.radius.lg,
       backgroundColor: vars.color.bg.default,
     },
@@ -30,8 +28,7 @@ export const tile = style({
       minHeight: '11.125rem',
       flexDirection: 'column',
       justifyContent: 'center',
-      padding: withinBorder(vars.spacing.sm),
-      borderColor: vars.color.border.button,
+      boxShadow: `inset 0 0 0 1px ${vars.color.border.button}`,
     },
   },
 });
@@ -42,9 +39,10 @@ export const row = style({
       width: '16.375rem',
       maxWidth: '100%',
       minHeight: '4rem',
-      paddingBlock: withinBorder(vars.spacing.sm),
-      paddingInline: withinBorder(vars.spacing.md),
-      borderColor: vars.color.border.divider,
+      paddingBlock: vars.spacing.sm,
+      paddingInline: vars.spacing.md,
+      // 안쪽 테두리는 Row의 외곽 높이와 패딩에 영향을 주지 않는다.
+      boxShadow: `inset 0 0 0 1px ${vars.color.border.divider}`,
     },
   },
 });
@@ -115,8 +113,8 @@ export const remove = style([
 export const removeFromTile = style({
   '@layer': {
     [componentLayer]: {
-      top: withinBorder(vars.spacing.sm),
-      right: withinBorder(vars.spacing.sm),
+      insetBlockStart: vars.spacing.sm,
+      insetInlineEnd: vars.spacing.sm,
       width: vars.spacing.xl,
       height: vars.spacing.xl,
     },
@@ -126,8 +124,8 @@ export const removeFromTile = style({
 export const removeFromRow = style({
   '@layer': {
     [componentLayer]: {
-      top: withinBorder(vars.spacing.xs),
-      right: withinBorder(vars.spacing.xs),
+      insetBlockStart: rowRemoveInset,
+      insetInlineEnd: rowRemoveInset,
       width: rowRemoveSize,
       height: rowRemoveSize,
     },

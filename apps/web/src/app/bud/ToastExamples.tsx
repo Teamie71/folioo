@@ -220,10 +220,7 @@ export function ToastExamples() {
                 boxShadow: `inset 0 2px 4px 0 ${vars.shadowColor.chatInner}`,
               }}
             />
-            <div
-              className='absolute right-0 bottom-2 z-10 flex items-center'
-              style={{ gap: vars.spacing.xs }}
-            >
+            <div className='absolute right-0 bottom-2 z-10 flex items-center gap-2'>
               <FilePicker
                 appearance='Icon'
                 policy={agentFilePolicy}

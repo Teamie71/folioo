@@ -3,6 +3,7 @@
 import { color, radius, text, vars } from '@bud-design/tokens';
 import { TextButton } from '@/components/bud/Button/TextButton';
 import { FileItem } from '@/components/bud/Files/FileItem';
+import { promptHover } from './FilesAgentSamples.css';
 
 const promptGroups = [
   {
@@ -52,7 +53,7 @@ export function AgentPromptExamples({
                 key={prompt}
                 type='button'
                 onClick={() => onSelect(prompt, kind)}
-                className={`${text.caption.caption1.regular} ${radius.lg} ${color.border.divider} ${color.text.default} cursor-pointer border p-[0.625rem] text-left hover:bg-[var(--bud-color-bg-hover)] ${kind === 'text' && index === 0 ? color.bg.default : color.bg.hover}`}
+                className={`${text.caption.caption1.regular} ${radius.lg} ${color.border.divider} ${color.text.default} cursor-pointer border p-[0.625rem] text-left ${promptHover} ${kind === 'text' && index === 0 ? color.bg.default : color.bg.hover}`}
               >
                 {prompt}
               </button>
