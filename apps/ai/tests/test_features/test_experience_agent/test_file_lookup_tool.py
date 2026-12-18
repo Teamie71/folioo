@@ -130,7 +130,7 @@ async def test_read_registers_sources_and_continues_with_cursor(setup, user_id):
     first = await registry.execute("file_lookup", args, ctx)
     data = first.data
     assert data["read_range"] == "원본 1쪽 (전체 3쪽)"
-    assert data["next_cursor"] == "2:0" and data["reached_end"] is False
+    assert data["next_cursor"].startswith("2:0@") and data["reached_end"] is False
     [source] = first.sources
     assert source.kind == "file" and source.text == "가" * 60
     assert source.location["location"] == "원본 1쪽"
@@ -404,7 +404,7 @@ async def test_dense_file_reads_within_input_limit_instead_of_failing(
     assert result.status == "completed"
     assert 0 < read_chars(first) < len(DENSE_PAGE) * 6
     assert first["next_cursor"] and first["reached_end"] is False
-    assert second["error_code"] == "context_full" and second["next_cursor"] == "4:0"
+    assert second["error_code"] == "context_full" and second["next_cursor"].startswith("4:0@")
     assert "전체를 읽었다고 하지 마세요" in second["notices"][0]
 
 
@@ -524,7 +524,7 @@ async def test_summaries_that_do_not_fit_continue_with_cursor(setup, user_id):
         )
     ).data
     assert data["mode"] == "summary" and len(data["summaries"]) == 2
-    assert data["reached_end"] is False and data["next_cursor"] == "27:0"
+    assert data["reached_end"] is False and data["next_cursor"].startswith("27:0@")
     assert "아직 요약하지 않은 범위" in data["notices"][-1]
 
 
@@ -646,7 +646,7 @@ async def test_range_read_cursor_preserves_end_unit_and_context_full(setup, user
     base = {"action": "read", "file_id": str(file.attachment_id)}
 
     first = await registry.execute("file_lookup", {**base, "page_start": 2, "page_end": 3}, ctx)
-    assert first.data["next_cursor"] == "2:50:3"
+    assert first.data["next_cursor"].startswith("2:50:3@")
     assert first.data["reached_end"] is False
     assert [s.text for s in first.sources] == ["가" * 50]
 
@@ -669,7 +669,7 @@ async def test_range_read_cursor_preserves_end_unit_and_context_full(setup, user
         replace(ctx, fits=lambda result, keep=0.0: not result.sources),
     )
     assert full.data["error_code"] == "context_full"
-    assert full.data["next_cursor"] == "2:0:3"
+    assert full.data["next_cursor"].startswith("2:0:3@")
 
     # 종료 위치가 시작 위치보다 작은 cursor는 거부한다.
     with pytest.raises(ToolDispatchError) as error:
@@ -707,3 +707,139 @@ async def test_summary_failure_cancels_remaining_summary_tasks(setup, user_id):
     assert output.data["mode"] == "original"
     assert cancelled == 1
     assert finished_after_return is False
+
+
+@pytest.mark.asyncio
+async def test_cursor_rejects_mismatched_extraction_id(setup, user_id):
+    """추출 버전(extraction_id)이 바뀐 cursor로 이어 읽으면 처음부터 다시 읽도록 안내한다."""
+    make, _, _, _ = setup
+    registry, file, _ = build(make, ["1쪽", "2쪽"], read_chars=50)
+    ctx = context(user_id, file)
+    stale_cursor = f"2:0@{uuid4()}"
+    output = await registry.execute(
+        "file_lookup",
+        {"action": "read", "file_id": str(file.attachment_id), "cursor": stale_cursor},
+        ctx,
+    )
+    assert output.data["error_code"] == "extraction_changed"
+    assert "처음부터 다시 읽으세요" in output.data["notices"][0]
+
+
+@pytest.mark.asyncio
+async def test_search_empty_followup_page_distinguishes_from_no_attachments(setup, user_id):
+    """offset > 0인 빈 후속 페이지는 첨부가 없는 활동이라고 안내하지 않는다."""
+    make, _, _, _ = setup
+    flow, catalog, _ = make("application/pdf", pdf_bytes(1), runner=page_runner(["본문"]))
+
+    class PagedCatalog(Catalog):
+        async def search_activity_files(self, *, user_id, activity_id, query, limit, offset):
+            if offset > 0:
+                return ActivityFilePage(files=(), next_offset=None)
+            return ActivityFilePage(files=(self.file,), next_offset=1)
+
+    reader = FileReader(flow=flow, repository=flow._repository)
+    registry = ToolRegistry(
+        {"file_lookup": FileLookupTool(catalog=PagedCatalog(catalog.file), reader=reader)}
+    )
+    ctx = context(user_id, catalog.file)
+    page2 = await registry.execute("file_lookup", {"action": "search", "cursor": "10"}, ctx)
+    assert page2.data["files"] == []
+    assert "첨부된 파일이 없습니다" not in page2.data["notices"][0]
+    assert "지정한 위치 이후" in page2.data["notices"][0]
+
+
+@pytest.mark.asyncio
+async def test_retrying_wait_limit_includes_call_duration():
+    """추출 중 대기 한도는 sleep뿐 아니라 확인 호출 시간까지 포함한 단조 시계로 제한한다."""
+    import time
+
+    tool = FileLookupTool(catalog=None, reader=None, wait_limit=0.06, poll_interval=0.02)
+    calls = 0
+
+    class Result:
+        status = "in_progress"
+        retryable = True
+
+    async def slow_call():
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(0.03)
+        return Result()
+
+    started = time.monotonic()
+    res = await tool._retrying(slow_call)
+    elapsed = time.monotonic() - started
+    assert res.status == "in_progress"
+    assert elapsed < 0.2
+    assert calls <= 3
+
+
+@pytest.mark.asyncio
+async def test_min_read_chars_checked_directly_and_summary_notice_counted_in_budget(setup, user_id):
+    """300자 구간에 200자 한도면 200자를 읽고, 요약 실패 안내도 입력 예산에 포함해 검사한다."""
+    make, _, _, _ = setup
+    registry, file, _ = build(make, ["가" * 300], read_chars=3000)
+    ctx = context(user_id, file)
+    base = {"action": "read", "file_id": str(file.attachment_id)}
+    fitted = await registry.execute(
+        "file_lookup",
+        base,
+        replace(ctx, fits=lambda result, keep=0.0: sum(len(s.text) for s in result.sources) <= 200),
+    )
+    assert sum(len(s.text) for s in fitted.sources) == 200
+
+    # 요약 실패 시 추가되는 안내 문구까지 합쳐 예산을 초과하면 context_full을 반환한다.
+    registry_sum, file_sum, _ = build(make, ["가" * 300], summarize=FakeSummarizer(fail=True))
+    ctx_sum = context(user_id, file_sum)
+
+    def tight_fits(result, keep=0.0):
+        notice_len = sum(len(n) for n in result.data.get("notices", []))
+        return sum(len(s.text) for s in result.sources) + notice_len <= 210
+
+    full = await registry_sum.execute(
+        "file_lookup",
+        {"action": "read", "file_id": str(file_sum.attachment_id)},
+        replace(ctx_sum, fits=tight_fits),
+    )
+    assert full.data["error_code"] == "context_full"
+
+
+@pytest.mark.asyncio
+async def test_graph_enforces_final_tool_message_budget_before_checkpoint(
+    setup, open_saver, repo, user_id
+):
+    """도구 결과가 실제 입력 한도를 넘기면 체크포인트에 저장하기 전에 예산 오류로 차단한다."""
+    from features.experience_agent.checkpoint import checkpoint_config
+    from features.experience_agent.tools.contracts import ToolResult
+
+    async def huge_tool(arguments, ctx):
+        return ToolResult(data={"payload": "가" * 10000})
+
+    model = ScriptedModel(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[{"id": "t1", "name": "file_lookup", "args": {"action": "search"}}],
+            ),
+            AIMessage(content="도달하면 안 됨"),
+        ]
+    )
+    turn = await new_turn(repo, user_id, "첨부 확인해줘")
+    async with open_saver() as (_, saver):
+        runtime = AgentRuntime(
+            repo,
+            MemoryMapReader(user_id),
+            saver,
+            model=model,
+            tools=ToolRegistry({"file_lookup": huge_tool}),
+            settings=AgentExecutionSettings(context_tokens=24000, output_tokens=1000),
+        )
+        result = await runtime.run(turn)
+        saved = await saver.aget_tuple(checkpoint_config(turn))
+    assert result.status == "failed" and result.code == "context_budget_exceeded"
+    assert len(model.calls) == 1
+    assert saved is not None
+    # 한도를 초과한 도구 결과 메시지는 체크포인트에 기록되지 않아야 한다.
+    assert [
+        m for m in saved.checkpoint["channel_values"]["tool_messages"] if m["type"] == "tool"
+    ] == []

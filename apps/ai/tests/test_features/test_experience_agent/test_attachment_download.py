@@ -11,7 +11,10 @@
 | 2026.12.17 | 최진혁 | 다운로드·서명 URL 갱신(실측 만료 400·임박 선갱신)·실패 및 자원 정리 검증 [FO-248] |
 """
 
+import asyncio
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import httpx
 import pytest
@@ -33,7 +36,7 @@ FILE_ID = "550e8400-e29b-41d4-a716-446655440000"
 URL = "https://storage.googleapis.com/bucket/file?signature=secret"
 
 
-def file(**kwargs):
+def file(**kwargs: Any) -> ResolvedAttachment:
     return ResolvedAttachment.model_validate(
         {
             "attachment_id": FILE_ID,
@@ -49,18 +52,20 @@ def file(**kwargs):
 
 
 class Resolver:
-    def __init__(self, result):
+    def __init__(self, result: ResolvedAttachment | FailedAttachment) -> None:
         self.result = result
-        self.calls = []
+        self.calls: list[dict[str, Any]] = []
 
-    async def resolve(self, **kwargs):
+    async def resolve(self, **kwargs: Any) -> ResolveAttachmentsResult:
         self.calls.append(kwargs)
         return ResolveAttachmentsResult(files=(self.result,))
 
 
 @pytest.mark.asyncio
-async def test_download_streams_without_api_key_and_closes_file(caplog):
-    async def handler(request):
+async def test_download_streams_without_api_key_and_closes_file(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
         assert request.headers.get("x-api-key") is None
         assert request.headers["accept-encoding"] == "identity"
         return httpx.Response(200, content=b"test")
@@ -88,10 +93,12 @@ async def test_download_streams_without_api_key_and_closes_file(caplog):
     ],
 )
 @pytest.mark.asyncio
-async def test_expired_or_rejected_url_refreshes_once(remaining, rejected):
-    calls = []
+async def test_expired_or_rejected_url_refreshes_once(
+    remaining: timedelta, rejected: int | None
+) -> None:
+    calls: list[str] = []
 
-    async def handler(request):
+    async def handler(request: httpx.Request) -> httpx.Response:
         calls.append(str(request.url))
         status = rejected if rejected and len(calls) == 1 else 200
         return httpx.Response(status, content=b"test")
@@ -109,11 +116,11 @@ async def test_expired_or_rejected_url_refreshes_once(remaining, rejected):
     ):
         assert output.read() == b"test" and metadata == updated
     assert resolver.calls == [{"user_id": "123", "request_id": "request"}]
-    assert len(calls) == (1 if expired else 2)
+    assert calls == ([updated.download_url] if expired else [URL, updated.download_url])
 
 
 @pytest.mark.asyncio
-async def test_refresh_preserves_file_error():
+async def test_refresh_preserves_file_error() -> None:
     failed = FailedAttachment(
         attachment_id=FILE_ID,
         status="error",
@@ -141,7 +148,7 @@ async def test_refresh_preserves_file_error():
     ],
 )
 @pytest.mark.asyncio
-async def test_untrusted_url_is_rejected(bad_url):
+async def test_untrusted_url_is_rejected(bad_url: str) -> None:
     downloader = AttachmentDownloader(Resolver(file()), clock=lambda: NOW)
     with pytest.raises(AttachmentDownloadError, match="invalid_url"):
         async with downloader.download(
@@ -160,8 +167,8 @@ async def test_untrusted_url_is_rejected(bad_url):
     ],
 )
 @pytest.mark.asyncio
-async def test_errors_do_not_expose_url(status, content, expected):
-    async def handler(request):
+async def test_errors_do_not_expose_url(status: int, content: bytes, expected: str) -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(status, content=content, headers={"location": "https://evil.example"})
 
     downloader = AttachmentDownloader(
@@ -174,10 +181,10 @@ async def test_errors_do_not_expose_url(status, content, expected):
 
 
 @pytest.mark.asyncio
-async def test_url_with_time_left_is_used_without_refresh():
+async def test_url_with_time_left_is_used_without_refresh() -> None:
     """여유가 있는 URL은 그대로 쓴다. 갱신은 만료 임박·거절 때만 한다."""
 
-    async def handler(request):
+    async def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, content=b"test")
 
     resolver = Resolver(file())
@@ -195,8 +202,8 @@ async def test_url_with_time_left_is_used_without_refresh():
 
 @pytest.mark.parametrize("status", [400, 403])
 @pytest.mark.asyncio
-async def test_repeated_rejection_refreshes_only_once(status):
-    async def handler(request):
+async def test_repeated_rejection_refreshes_only_once(status: int) -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(status)
 
     resolver = Resolver(file())
@@ -210,20 +217,20 @@ async def test_repeated_rejection_refreshes_only_once(status):
 
 
 @pytest.mark.asyncio
-async def test_streamed_chunks_and_response_are_closed():
+async def test_streamed_chunks_and_response_are_closed() -> None:
     class Stream(httpx.AsyncByteStream):
         closed = False
 
-        async def __aiter__(self):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
             yield b"te"
             yield b"st"
 
-        async def aclose(self):
+        async def aclose(self) -> None:
             self.closed = True
 
     stream = Stream()
 
-    async def handler(request):
+    async def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, stream=stream)
 
     downloader = AttachmentDownloader(
@@ -238,8 +245,8 @@ async def test_streamed_chunks_and_response_are_closed():
 
 
 @pytest.mark.asyncio
-async def test_network_error_sanitizes_url():
-    async def handler(request):
+async def test_network_error_sanitizes_url() -> None:
+    async def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectError(f"failed: {request.url}", request=request)
 
     downloader = AttachmentDownloader(
@@ -353,3 +360,38 @@ async def test_temp_file_close_error_does_not_mask_caller_error(
     with pytest.raises(OSError, match="caller boom"):
         async with downloader.download(user_id="123", request_id="request", attachment=file()):
             raise OSError("caller boom")
+
+
+@pytest.mark.asyncio
+async def test_download_enforces_total_elapsed_timeout() -> None:
+    """느린 청크가 계속 도착해도 전체 다운로드 경과 시간 상한을 넘으면 오류를 반환한다."""
+
+    class SlowStream(httpx.AsyncByteStream):
+        closed = False
+
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            for _ in range(10):
+                await asyncio.sleep(0.03)
+                yield b"a"
+
+        async def aclose(self) -> None:
+            self.closed = True
+
+    stream = SlowStream()
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, stream=stream)
+
+    downloader = AttachmentDownloader(
+        Resolver(file(size_bytes=10)),
+        transport=httpx.MockTransport(handler),
+        clock=lambda: NOW,
+        timeout_seconds=0.08,
+    )
+    with pytest.raises(AttachmentDownloadError) as exc:
+        async with downloader.download(
+            user_id="123", request_id="request", attachment=file(size_bytes=10)
+        ):
+            pytest.fail()
+    assert (exc.value.code, exc.value.retryable) == ("download_timeout", True)
+    assert stream.closed

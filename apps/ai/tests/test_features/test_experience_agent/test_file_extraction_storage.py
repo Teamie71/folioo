@@ -313,3 +313,41 @@ async def test_failed_retry_preserves_confirmed_partial_result_for_reading(extra
     assert snapshot.has_text is True
     assert [(u.unit_no, u.text) for u in snapshot.units] == [(1, "확정된 1쪽"), (2, "")]
     assert await repo.claim(**params, max_attempts=2) is None
+
+
+@pytest.mark.asyncio
+async def test_outer_cancellation_propagates_while_cleaning_up_renewal(extraction):
+    """finish 성공 뒤 renewal 정리 대기 중 호출자가 취소되면 CancelledError가 전파된다."""
+    from features.experience_agent.integrations.files.extraction.job import run_extraction_job
+
+    repo, params, _ = extraction
+    lease = await repo.claim(**params)
+    cleanup_started = asyncio.Event()
+    original_renew = repo.renew
+    renew_calls = 0
+
+    async def slow_cancel_renew(target_lease):
+        nonlocal renew_calls
+        renew_calls += 1
+        if renew_calls == 1:
+            return await original_renew(target_lease)
+        try:
+            await asyncio.sleep(10)
+        except asyncio.CancelledError:
+            cleanup_started.set()
+            await asyncio.sleep(0.05)
+            raise
+        return True
+
+    repo._lease_seconds = 0.03
+    repo.renew = slow_cancel_renew
+
+    async def source(existing):
+        await asyncio.sleep(0.02)
+        yield unit(1, text="완료")
+
+    task = asyncio.create_task(run_extraction_job(source, repository=repo, lease=lease))
+    await cleanup_started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task

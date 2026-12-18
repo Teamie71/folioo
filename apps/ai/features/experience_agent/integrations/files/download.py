@@ -12,9 +12,11 @@
 | 2026.12.18 | 최진혁 | integrations/files 패키지로 이동 [FO-248] |
 """
 
+import asyncio
 import tempfile
+import time
 from collections.abc import AsyncIterator, Callable
-from contextlib import aclosing, asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from typing import BinaryIO
 from urllib.parse import urlsplit
@@ -33,6 +35,9 @@ from features.experience_agent.integrations.files.attachments import (
 _REFRESH_MARGIN = timedelta(seconds=30)
 # GCS는 만료된 서명 URL에 400(ExpiredToken), 서명 불일치에 403을 반환한다(실측).
 _REFRESHABLE_STATUS = frozenset({400, 403})
+# 최초 시도·URL 갱신·정리를 포함한 다운로드 전체 경과 시간 상한.
+DEFAULT_DOWNLOAD_TIMEOUT_SECONDS = 120.0
+_CLEANUP_TIMEOUT_SECONDS = 5.0
 
 
 class AttachmentDownloadError(Exception):
@@ -64,10 +69,12 @@ class AttachmentDownloader:
         *,
         transport: httpx.AsyncBaseTransport | None = None,
         clock: Callable[[], datetime] | None = None,
+        timeout_seconds: float = DEFAULT_DOWNLOAD_TIMEOUT_SECONDS,
     ) -> None:
         self._resolver = resolver
         self._transport = transport
         self._clock = clock or (lambda: datetime.now(UTC))
+        self._timeout_seconds = timeout_seconds
 
     @asynccontextmanager
     async def download(
@@ -76,6 +83,7 @@ class AttachmentDownloader:
         """임시 파일은 호출이 끝나거나 취소돼도 닫히며 만료·거절 시 한 번만 URL을 갱신한다."""
         current = attachment
         refreshed = False
+        deadline = time.monotonic() + self._timeout_seconds
         try:
             output = tempfile.TemporaryFile(mode="w+b")
         except OSError:
@@ -88,16 +96,20 @@ class AttachmentDownloader:
                 if current.url_expires_at - _REFRESH_MARGIN <= self._clock():
                     if refreshed:
                         raise AttachmentDownloadError("url_expired")
-                    current = await self._refresh(user_id, request_id, attachment.attachment_id)
+                    current = await self._refresh(
+                        user_id, request_id, attachment.attachment_id, deadline
+                    )
                     refreshed = True
                     continue
                 try:
-                    await self._download_once(current, output)
+                    await self._download_once(current, output, deadline)
                     break
                 except AttachmentDownloadError as exc:
                     if exc.status_code not in _REFRESHABLE_STATUS or refreshed:
                         raise
-                    current = await self._refresh(user_id, request_id, attachment.attachment_id)
+                    current = await self._refresh(
+                        user_id, request_id, attachment.attachment_id, deadline
+                    )
                     refreshed = True
             try:
                 output.seek(0)
@@ -112,11 +124,24 @@ class AttachmentDownloader:
                 if closing_error_ok:
                     raise AttachmentDownloadError("temp_file_error") from None
 
+    @staticmethod
+    def _remaining(deadline: float) -> float:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise AttachmentDownloadError("download_timeout", retryable=True)
+        return remaining
+
     async def _refresh(
-        self, user_id: str, request_id: str, attachment_id: UUID
+        self, user_id: str, request_id: str, attachment_id: UUID, deadline: float
     ) -> ResolvedAttachment:
+        remaining = self._remaining(deadline)
         try:
-            result = await self._resolver.resolve(user_id=user_id, request_id=request_id)
+            result = await asyncio.wait_for(
+                self._resolver.resolve(user_id=user_id, request_id=request_id),
+                timeout=remaining,
+            )
+        except TimeoutError:
+            raise AttachmentDownloadError("download_timeout", retryable=True) from None
         except AttachmentResolveError as error:
             raise AttachmentDownloadError(
                 error.code or "resolve_failed",
@@ -132,7 +157,9 @@ class AttachmentDownloader:
                 return item
         raise AttachmentDownloadError("attachment_missing")
 
-    async def _download_once(self, attachment: ResolvedAttachment, output: BinaryIO) -> None:
+    async def _download_once(
+        self, attachment: ResolvedAttachment, output: BinaryIO, deadline: float
+    ) -> None:
         try:
             url = urlsplit(attachment.download_url)
             valid = (
@@ -148,34 +175,60 @@ class AttachmentDownloader:
         if not valid:
             raise AttachmentDownloadError("invalid_url")
 
+        remaining = self._remaining(deadline)
         # AsyncClient의 요청 로그에는 서명 URL이 들어간다. transport를 직접 사용해 남기지 않는다.
         transport = self._transport or httpx.AsyncHTTPTransport(retries=0)
         request = httpx.Request(
             "GET",
             attachment.download_url,
             headers={"Accept-Encoding": "identity"},
-            extensions={"timeout": {"connect": 5.0, "read": 30.0, "write": 5.0, "pool": 5.0}},
+            extensions={
+                "timeout": {
+                    "connect": min(5.0, remaining),
+                    "read": min(30.0, remaining),
+                    "write": min(5.0, remaining),
+                    "pool": min(5.0, remaining),
+                }
+            },
         )
+        response: httpx.Response | None = None
         try:
-            response = await transport.handle_async_request(request)
-            async with aclosing(response):
-                if response.status_code != 200:
-                    raise AttachmentDownloadError("http_error", status_code=response.status_code)
-                count = 0
-                if response.headers.get("content-encoding", "identity").lower() != "identity":
-                    raise AttachmentDownloadError("unexpected_encoding")
-                async for chunk in response.aiter_bytes():
-                    count += len(chunk)
-                    if count > attachment.size_bytes:
-                        raise AttachmentDownloadError("size_mismatch")
-                    try:
-                        output.write(chunk)
-                    except OSError:
-                        raise AttachmentDownloadError("temp_file_error") from None
-                if count != attachment.size_bytes:
+            response = await asyncio.wait_for(
+                transport.handle_async_request(request), timeout=remaining
+            )
+            if response.status_code != 200:
+                raise AttachmentDownloadError("http_error", status_code=response.status_code)
+            count = 0
+            if response.headers.get("content-encoding", "identity").lower() != "identity":
+                raise AttachmentDownloadError("unexpected_encoding")
+            chunks = response.aiter_bytes()
+            while True:
+                step_remaining = self._remaining(deadline)
+                try:
+                    chunk = await asyncio.wait_for(anext(chunks), timeout=step_remaining)
+                except StopAsyncIteration:
+                    break
+                count += len(chunk)
+                if count > attachment.size_bytes:
                     raise AttachmentDownloadError("size_mismatch")
+                try:
+                    output.write(chunk)
+                except OSError:
+                    raise AttachmentDownloadError("temp_file_error") from None
+            if count != attachment.size_bytes:
+                raise AttachmentDownloadError("size_mismatch")
+        except TimeoutError:
+            raise AttachmentDownloadError("download_timeout", retryable=True) from None
         except httpx.HTTPError:
             raise AttachmentDownloadError("network_error") from None
         finally:
+            cleanup_timeout = max(0.05, min(_CLEANUP_TIMEOUT_SECONDS, deadline - time.monotonic()))
+            if response is not None:
+                with suppress(TimeoutError):
+                    await asyncio.wait_for(response.aclose(), timeout=cleanup_timeout)
             if self._transport is None:
-                await transport.aclose()
+                cleanup_timeout = max(
+                    0.05, min(_CLEANUP_TIMEOUT_SECONDS, deadline - time.monotonic())
+                )
+                with suppress(TimeoutError):
+                    await asyncio.wait_for(transport.aclose(), timeout=cleanup_timeout)

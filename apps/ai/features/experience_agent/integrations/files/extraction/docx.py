@@ -35,23 +35,42 @@ from features.experience_agent.integrations.files.extraction.visual import (
 from features.experience_agent.storage.file_extraction import ExtractionUnit
 
 DOCX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+# DOCX 판별·파서 규칙이 바뀌면 올려 기존 추출 캐시를 재사용하지 않게 한다.
+DOCX_RULES = "2"
+_W_TRANSITIONAL = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+_W_STRICT = "{http://purl.oclc.org/ooxml/wordprocessingml/main}"
+_W_NAMESPACES = (_W_TRANSITIONAL, _W_STRICT)
+
+
+def _w_tags(*names: str) -> frozenset[str]:
+    return frozenset(f"{ns}{name}" for ns in _W_NAMESPACES for name in names)
+
+
+_P_TAGS = _w_tags("p")
+_T_TAGS = _w_tags("t")
+_TAB_TAGS = _w_tags("tab")
+_BREAK_TAGS = _w_tags("br", "cr")
+_HYPHEN_TAGS = _w_tags("noBreakHyphen")
+_TR_TAGS = _w_tags("tr")
+_TC_TAGS = _w_tags("tc")
+_TBL_TAGS = _w_tags("tbl")
 _BODY = "word/document.xml"
 # 본문 다음에 붙일 부분. 머리글·바닥글은 페이지마다 같은 내용이라 한 번만 넣는다.
 _NOTE_PARTS = ("word/footnotes.xml", "word/endnotes.xml")
 # 그림·도형·차트·수식·OLE처럼 파서가 글자만으로 옮길 수 없는 요소의 네임스페이스.
 _VISUAL_NAMESPACES = (
     "{http://schemas.openxmlformats.org/drawingml/",
+    "{http://purl.oclc.org/ooxml/drawingml/",
     "{urn:schemas-microsoft-com:vml}",
     "{urn:schemas-microsoft-com:office:office}",
     "{http://schemas.openxmlformats.org/officeDocument/2006/math}",
+    "{http://purl.oclc.org/ooxml/officeDocument/math}",
 )
-_VISUAL_TAGS = {f"{_W}drawing", f"{_W}pict", f"{_W}object"}
+# w:sym은 font·char 속성으로 표시 기호(체크 표시 등)를 정하므로 시각 추출 경로로 보낸다.
+_VISUAL_TAGS = _w_tags("drawing", "pict", "object", "sym")
 # 변경 추적에서 삭제·이동 전 위치로 표시된 글자는 현재 문서 내용이 아니고,
 # 호환용 대체본(mc:Fallback)은 같은 글상자를 한 번 더 담는다.
-_DELETED = {
-    f"{_W}del",
-    f"{_W}moveFrom",
+_DELETED = _w_tags("del", "moveFrom") | {
     "{http://schemas.openxmlformats.org/markup-compatibility/2006}Fallback",
 }
 _VISUAL_FOLDERS = ("word/media/", "word/embeddings/", "word/charts/", "word/diagrams/")
@@ -88,7 +107,7 @@ def docx_has_visuals(source: BinaryIO) -> bool:
                         if event == "start":
                             if tag in _VISUAL_TAGS or tag.startswith(_VISUAL_NAMESPACES):
                                 return True
-                        elif tag == f"{_W}p":
+                        elif tag in _P_TAGS:
                             element.clear()
             return False
     except DocxExtractionError:
@@ -110,42 +129,42 @@ def _part_lines(stream: BinaryIO) -> Iterator[str]:
         if event == "start":
             if tag in _DELETED:
                 deleted += 1
-            elif tag == f"{_W}tr":
+            elif tag in _TR_TAGS:
                 rows.append([])
-            elif tag == f"{_W}tc":
+            elif tag in _TC_TAGS:
                 cells.append([])
             continue
         if tag in _DELETED:
             deleted -= 1
         elif deleted:
             pass
-        elif tag == f"{_W}t":
+        elif tag in _T_TAGS:
             texts.append(element.text or "")
-        elif tag == f"{_W}tab":
+        elif tag in _TAB_TAGS:
             texts.append("\t")
-        elif tag in (f"{_W}br", f"{_W}cr"):
+        elif tag in _BREAK_TAGS:
             texts.append("\n")
-        elif tag == f"{_W}noBreakHyphen":
+        elif tag in _HYPHEN_TAGS:
             texts.append("-")
-        if tag == f"{_W}p":
+        if tag in _P_TAGS:
             paragraph = "".join(texts)
             texts.clear()
             if cells:
                 cells[-1].append(paragraph)
             else:
                 yield paragraph
-        elif tag == f"{_W}tc":
+        elif tag in _TC_TAGS:
             text = " ".join(p for p in cells.pop() if p)
             if rows:
                 rows[-1].append(text)
-        elif tag == f"{_W}tr":
+        elif tag in _TR_TAGS:
             row = " | ".join(rows.pop())
             # 칸 안의 표는 바깥 칸의 내용으로 합친다.
             if cells:
                 cells[-1].append(row)
             else:
                 yield row
-        if tag in (f"{_W}p", f"{_W}tbl"):
+        if tag in _P_TAGS or tag in _TBL_TAGS:
             element.clear()
 
 

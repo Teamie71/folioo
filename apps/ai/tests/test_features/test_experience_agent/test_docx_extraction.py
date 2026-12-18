@@ -325,3 +325,22 @@ async def test_closing_docx_visual_units_cancels_inner_visual_tasks(tmp_path, mo
     await stream.aclose()
     assert first.text == "첫 쪽"
     assert sorted(cancelled) == ["page-2", "page-3"]
+
+
+def test_strict_docx_namespace_and_symbol_tag_handling():
+    """Strict OOXML 본문을 추출하고 w:sym 체크 기호는 시각 요소로 분류한다."""
+    strict_w = 'xmlns:w="http://purl.oclc.org/ooxml/wordprocessingml/main"'
+    strict_out = io.BytesIO()
+    with zipfile.ZipFile(strict_out, "w") as archive:
+        archive.writestr(
+            "word/document.xml",
+            f"<w:document {strict_w}><w:body>"
+            "<w:p><w:r><w:t>Strict 본문 문단</w:t></w:r></w:p>"
+            "</w:body></w:document>",
+        )
+    strict_out.seek(0)
+    assert docx_has_visuals(strict_out) is False
+    assert text_of(extract_docx_text_units(strict_out)) == "Strict 본문 문단\n"
+
+    sym_doc = docx('<w:p><w:r><w:sym w:font="Wingdings" w:char="F0FE"/><w:t>항목</w:t></w:r></w:p>')
+    assert docx_has_visuals(sym_doc) is True

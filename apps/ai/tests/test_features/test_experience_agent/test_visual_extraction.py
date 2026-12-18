@@ -168,12 +168,31 @@ async def test_real_pyzerox_pipeline_with_fake_model(tmp_path, monkeypatch, cont
 
 @pytest.mark.asyncio
 async def test_worker_without_api_key_reports_failure(tmp_path, monkeypatch):
-    # litellm이 .env를 다시 읽으므로 삭제 대신 빈 값으로 덮어 실제 유료 호출을 막는다.
-    monkeypatch.setenv("OPENROUTER_API_KEY", "")
-    path = tmp_path / "page.pdf"
-    path.write_bytes(pdf_bytes(1))
-    result = await _run_page(path, timeout_seconds=30)
-    # 인증 오류는 py-zerox가 빈 응답으로 바꾸므로 코드보다 실패 여부를 확인한다.
+    """모델 인증 오류를 외부 네트워크 호출 없이 대역으로 검증한다."""
+    import litellm
+    import pyzerox
+
+    called = False
+
+    async def auth_fail(*args, **kwargs):
+        nonlocal called
+        called = True
+        raise litellm.AuthenticationError(
+            message="invalid api key", llm_provider="openrouter", model="test"
+        )
+
+    async def fake_zerox(**kwargs):
+        try:
+            await litellm.acompletion()
+        except Exception:
+            # py-zerox가 모델 인증 실패를 빈 페이지 응답으로 감싸는 동작을 재현한다.
+            return SimpleNamespace(pages=[SimpleNamespace(page=1, content="")])
+        raise AssertionError("auth error must be raised")
+
+    monkeypatch.setattr(litellm, "acompletion", auth_fail)
+    monkeypatch.setattr(pyzerox, "zerox", fake_zerox)
+    result = await main(str(tmp_path / "page.pdf"))
+    assert called is True
     assert result["status"] == "failed"
 
 
@@ -262,20 +281,24 @@ async def test_worker_stage_diagnostics_and_cancel_cleanup(tmp_path, monkeypatch
 
     worker = tmp_path / "fake_diagnostic_worker.py"
     worker.write_text(
-        "import subprocess, sys, time\n"
-        "open(sys.argv[2], 'w').write('conversion ' + str(time.monotonic()) + '\\n')\n"
+        "import os, subprocess, sys, time\n"
+        "tmp = sys.argv[2] + '.tmp'\n"
+        "with open(tmp, 'w', encoding='utf-8') as f:\n"
+        "    f.write('conversion ' + str(time.monotonic()) + '\\n')\n"
+        "os.replace(tmp, sys.argv[2])\n"
         "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])\n"
         "time.sleep(30)\n"
     )
     monkeypatch.setattr(visual_extraction, "_WORKER", "fake_diagnostic_worker")
     monkeypatch.setenv("PYTHONPATH", str(tmp_path) + os.pathsep + os.environ.get("PYTHONPATH", ""))
     caplog.set_level(logging.INFO, logger=visual_extraction.__name__)
+    stage_file = tmp_path / "page.stage"
     task = asyncio.create_task(_run_page(tmp_path / "page.pdf", timeout_seconds=30))
     for _ in range(100):
-        if (tmp_path / "page.stage").exists():
+        if stage_file.exists() and "conversion " in stage_file.read_text(encoding="utf-8"):
             break
         await asyncio.sleep(0.02)
-    assert (tmp_path / "page.stage").exists()
+    assert stage_file.exists() and "conversion " in stage_file.read_text(encoding="utf-8")
     task.cancel()
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(task, timeout=3)

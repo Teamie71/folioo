@@ -471,7 +471,7 @@ class FileReader:
                     notices=(f"이 위치의 원문은 {len(unit.text)}자까지입니다.",),
                 )
             text = unit.text[offset:]
-            if unit.status == "completed" and text.strip():
+            if unit.status == "completed" and (text.strip() or (offset > 0 and text)):
                 room = limit - used
                 if len(text) > room:
                     if passages:

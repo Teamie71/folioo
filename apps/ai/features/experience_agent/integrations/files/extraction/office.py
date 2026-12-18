@@ -56,17 +56,17 @@ async def converter_version() -> str:
     if _converter_version is None:
         try:
             path = _soffice()
-        except OfficeExtractionError:
+            process = await asyncio.create_subprocess_exec(
+                path,
+                "--headless",
+                "--version",
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        except (OfficeExtractionError, OSError):
             return "unavailable"
-        process = await asyncio.create_subprocess_exec(
-            path,
-            "--headless",
-            "--version",
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-            start_new_session=True,
-        )
         try:
             stdout, _ = await asyncio.wait_for(process.communicate(), timeout=30)
         except (TimeoutError, asyncio.CancelledError):
@@ -119,25 +119,28 @@ async def convert_office_to_pdf(
         env["FONTCONFIG_FILE"] = str(config)
     env["HOME"] = str(directory)
     env["TMPDIR"] = str(directory)
-    process = await asyncio.create_subprocess_exec(
-        _soffice(kind),
-        "--headless",
-        "--norestore",
-        "--nolockcheck",
-        "--nodefault",
-        "--nologo",
-        f"-env:UserInstallation={(directory / 'profile').as_uri()}",
-        "--convert-to",
-        pdf_filter,
-        "--outdir",
-        str(output),
-        str(document),
-        stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.DEVNULL,
-        stderr=asyncio.subprocess.DEVNULL,
-        start_new_session=True,
-        env=env,
-    )
+    try:
+        process = await asyncio.create_subprocess_exec(
+            _soffice(kind),
+            "--headless",
+            "--norestore",
+            "--nolockcheck",
+            "--nodefault",
+            "--nologo",
+            f"-env:UserInstallation={(directory / 'profile').as_uri()}",
+            "--convert-to",
+            pdf_filter,
+            "--outdir",
+            str(output),
+            str(document),
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+            start_new_session=True,
+            env=env,
+        )
+    except OSError:
+        raise OfficeExtractionError(f"{kind}_converter_unavailable") from None
     try:
         await asyncio.wait_for(process.wait(), timeout=timeout_seconds)
     except (TimeoutError, asyncio.CancelledError):

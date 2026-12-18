@@ -13,6 +13,7 @@
 
 import asyncio
 import io
+import shlex
 import zipfile
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -296,7 +297,7 @@ async def test_pptx_is_converted_and_read_visually(setup, tmp_path, monkeypatch)
     soffice = tmp_path / "soffice"
     soffice.write_text(
         '#!/bin/sh\nout=""\nwhile [ $# -gt 0 ]; do [ "$1" = "--outdir" ] && out="$2"; shift; done\n'
-        f'[ -n "$out" ] && mkdir -p "$out" && cp {made} "$out/input.pdf"\nexit 0\n'
+        f'[ -n "$out" ] && mkdir -p "$out" && cp {shlex.quote(str(made))} "$out/input.pdf"\n'
     )
     soffice.chmod(0o755)
     monkeypatch.setenv("LIBREOFFICE_PATH", str(soffice))
@@ -337,3 +338,55 @@ async def test_download_refresh_and_temp_file_errors_map_to_file_source_error(
     with pytest.raises(FileSourceError) as exc:
         await call(flow)
     assert (exc.value.code, exc.value.retryable) == (expected_code, expected_retryable)
+
+
+@pytest.mark.asyncio
+async def test_broken_libreoffice_path_does_not_block_text_docx(setup, monkeypatch):
+    """LIBREOFFICE_PATH가 잘못돼도 텍스트 전용 DOCX는 파서로 정상 추출된다."""
+    from features.experience_agent.integrations.files.extraction import office
+
+    monkeypatch.setattr(office, "_converter_version", None)
+    monkeypatch.setenv("LIBREOFFICE_PATH", "/nonexistent/soffice")
+    make, call, _, _ = setup
+    body = "<w:p><w:r><w:t>텍스트 전용 문서</w:t></w:r></w:p>"
+    flow, _, _ = make(DOCX_CONTENT_TYPE, docx_bytes(body))
+    result = await call(flow)
+    assert (result.status, result.extractor) == ("completed", "parser")
+
+
+@pytest.mark.asyncio
+async def test_lease_lost_at_attempt_limit_returns_interrupted_and_unrecorded_failure_not_in_progress(
+    setup,
+):
+    """실행권 상실 시 재시도 한도를 다시 확인하고, 실패 미기록 오류는 진행 중으로 오판하지 않는다."""
+    from features.experience_agent.storage.file_extraction import ExtractionLeaseLostError
+
+    make, call, db, _ = setup
+    flow, _, _ = make("text/plain", b"hello")
+
+    # 1) 초기 renew가 DB 오류로 실패(실패 미기록)하면 running 행을 in_progress로 오판하지 않고 failed를 반환한다.
+    async def broken_renew(lease):
+        raise RuntimeError("db glitch")
+
+    flow._repository.renew = broken_renew
+    failed = await call(flow)
+    assert (failed.status, failed.error_code) == ("failed", "extraction_failed")
+
+    # 2) 마지막 시도(attempt_count=2)에서 실행권이 만료되면 in_progress 대신 extraction_interrupted를 반환한다.
+    await db.execute(
+        "UPDATE ai_file_extraction SET status='failed', error_code='err', owner_token=NULL, "
+        "lease_expires_at=NULL WHERE id=$1",
+        failed.extraction_id,
+    )
+
+    async def expire_and_lose(lease):
+        await db.execute(
+            "UPDATE ai_file_extraction SET lease_expires_at=clock_timestamp()-interval '1 second' "
+            "WHERE id=$1",
+            lease.extraction_id,
+        )
+        raise ExtractionLeaseLostError()
+
+    flow._repository.renew = expire_and_lose
+    lost = await call(flow)
+    assert (lost.status, lost.error_code) == ("failed", "extraction_interrupted")

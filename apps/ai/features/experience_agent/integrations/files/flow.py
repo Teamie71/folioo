@@ -37,12 +37,16 @@ from features.experience_agent.integrations.files.download import (
 from features.experience_agent.integrations.files.extraction import visual_worker
 from features.experience_agent.integrations.files.extraction.docx import (
     DOCX_CONTENT_TYPE,
+    DOCX_RULES,
     DocxExtractionError,
     docx_has_visuals,
     extract_docx_text_units,
     extract_docx_visual_units,
 )
-from features.experience_agent.integrations.files.extraction.job import run_extraction_job
+from features.experience_agent.integrations.files.extraction.job import (
+    failure_code,
+    run_extraction_job,
+)
 from features.experience_agent.integrations.files.extraction.office import converter_version
 from features.experience_agent.integrations.files.extraction.pptx import (
     PPTX_CONTENT_TYPE,
@@ -130,7 +134,7 @@ async def _versions(kind: Kind) -> dict[str, str]:
     if kind == "pptx":
         return {"pyzerox": f"pptx-{PPTX_RULES}-{converted}"}
     return {
-        "parser": f"docx-text-{_RULES}",
+        "parser": f"docx-text-{DOCX_RULES}",
         "pyzerox": converted,
     }
 
@@ -200,18 +204,35 @@ class FileExtractionFlow:
                 return await self._reuse(file, user_id, record, force=True) or PreparedFile(
                     file, "in_progress"
                 )
+            failure_recorded = False
+
+            def mark_recorded() -> None:
+                nonlocal failure_recorded
+                failure_recorded = True
+
             try:
                 await run_extraction_job(
                     lambda existing: self._units(kind, extractor, file, stream, existing),
                     repository=self._repository,
                     lease=lease,
+                    on_failure_recorded=mark_recorded,
                 )
             except ExtractionLeaseLostError:
-                # 실행권을 잃으면 다른 요청이 이어서 추출한다.
-                return PreparedFile(file, "in_progress", extraction_id=lease.extraction_id)
-            except Exception:
-                # 추출 실패는 작업이 코드로 기록했다. 아래에서 저장된 상태로 반환한다.
-                pass
+                # 실행권을 잃은 뒤 상태를 다시 확인해 교체 실행 중인지·재시도 한도 도달인지 구분한다.
+                record = await self._find(file, user_id, versions)
+                return await self._reuse(file, user_id, record, force=True) or PreparedFile(
+                    file, "in_progress", extraction_id=lease.extraction_id
+                )
+            except Exception as error:
+                if not failure_recorded:
+                    # 실패 기록을 저장하지 못한 경우 현재 호출이 만든 running 행을 진행 중으로 오판하지 않는다.
+                    return PreparedFile(
+                        file,
+                        "failed",
+                        extraction_id=lease.extraction_id,
+                        extractor=extractor,
+                        error_code=failure_code(error),
+                    )
         # 추출하는 동안 삭제·연결 해제된 파일의 결과는 반환하지 않는다.
         file = await self._access(user_id, activity_id, attachment_id, request_id)
         record = await self._find(file, user_id, versions)

@@ -82,7 +82,8 @@ async def test_reading_in_chunks_covers_everything_once(setup, call_args):
         start = result.next_position
     stored = await db.fetch(
         "SELECT unit_no,text FROM ai_file_extraction_unit u JOIN ai_file_extraction e "
-        "ON e.id=u.extraction_id ORDER BY unit_no"
+        "ON e.id=u.extraction_id WHERE e.id=$1 ORDER BY unit_no",
+        result.file.extraction_id,
     )
     assert collected == {r["unit_no"]: r["text"] for r in stored}
     # 3쪽(246자)은 줄 경계에서 나뉘어 여러 번에 걸쳐 읽힌다.
@@ -388,3 +389,21 @@ async def test_concurrent_reextraction_between_prepare_and_read_returns_in_progr
     reader._prepare = stale_partial_prepare
     search_res = await reader.search_document_segments(**args, terms=["첫"])
     assert (search_res.status, search_res.retryable) == ("in_progress", True)
+
+
+@pytest.mark.asyncio
+async def test_continuation_read_preserves_trailing_whitespace(setup, call_args):
+    """이어 읽기에서 남은 원문이 공백뿐이어도 건너뛰지 않고 오프셋과 원문을 반환한다."""
+    make, _, _, _ = setup
+    text = "가나다라마바사아자차" + " " * 15
+    reader, _ = reader_for(make, [text], read_chars=12)
+    args = call_args(reader)
+    first = await reader.read_extracted_file(**args)
+    assert first.next_position is not None
+    second = await reader.read_extracted_file(**args, start=first.next_position)
+    assert second.status == "completed"
+    combined = "".join(p.text for p in first.passages) + "".join(p.text for p in second.passages)
+    while second.next_position is not None:
+        second = await reader.read_extracted_file(**args, start=second.next_position)
+        combined += "".join(p.text for p in second.passages)
+    assert combined == text

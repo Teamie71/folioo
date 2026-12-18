@@ -13,7 +13,7 @@
 """
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, Self
 from uuid import UUID, uuid4
 
 import asyncpg
@@ -40,7 +40,7 @@ class ExtractionUnit(BaseModel):
     error_message: str | None = None
 
     @model_validator(mode="after")
-    def validate_result(self):
+    def validate_result(self) -> Self:
         if self.status == "failed":
             if not self.error_code or not self.error_code.strip():
                 raise ValueError("실패한 구간에는 오류 코드가 필요합니다.")

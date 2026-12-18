@@ -22,6 +22,7 @@ VLM 추출은 py-zerox + Gemini 3.1 Flash Lite를 사용하고 파서 경로는 
 
 import asyncio
 import re
+import time
 from typing import Literal, Self
 from uuid import UUID
 
@@ -78,7 +79,7 @@ MAX_READ_CHARS = 1_000_000
 KEEP_INPUT_RATIO = 0.3
 # 입력 한도에 맞춰 줄여 읽을 때의 최소 글자 수. 이보다 작으면 이번 요청에서 그만 읽는다.
 MIN_READ_CHARS = 200
-_CURSOR = re.compile(r"([0-9]{1,9}):([0-9]{1,9})(?::([0-9]{1,9}))?")
+_CURSOR = re.compile(r"([0-9]{1,9}):([0-9]{1,9})(?::([0-9]{1,9}))?(?:@([0-9a-fA-F-]{36}))?")
 _OFFSET = re.compile(r"[0-9]{1,9}")
 _TERM_SEPARATOR = re.compile(r"[,\n]")
 
@@ -145,15 +146,22 @@ class FileLookupInput(ToolInput):
         return self
 
 
-def encode_cursor(position: Position | None, end_unit: int | None = None) -> str | None:
+def encode_cursor(
+    position: Position | None,
+    end_unit: int | None = None,
+    extraction_id: UUID | None = None,
+) -> str | None:
     if position is None:
         return None
-    if end_unit is not None:
-        return f"{position.unit_no}:{position.offset}:{end_unit}"
-    return f"{position.unit_no}:{position.offset}"
+    base = (
+        f"{position.unit_no}:{position.offset}:{end_unit}"
+        if end_unit is not None
+        else f"{position.unit_no}:{position.offset}"
+    )
+    return f"{base}@{extraction_id}" if extraction_id is not None else base
 
 
-def _decode_cursor(cursor: str) -> tuple[Position, int | None]:
+def _decode_cursor(cursor: str) -> tuple[Position, int | None, UUID | None]:
     match = _CURSOR.fullmatch(cursor.strip())
     if not match:
         raise ToolDispatchError(
@@ -162,11 +170,19 @@ def _decode_cursor(cursor: str) -> tuple[Position, int | None]:
     unit_no = int(match.group(1))
     offset = int(match.group(2))
     end_unit = int(match.group(3)) if match.group(3) is not None else None
+    extraction_id: UUID | None = None
+    if match.group(4) is not None:
+        try:
+            extraction_id = UUID(match.group(4))
+        except ValueError:
+            raise ToolDispatchError(
+                "invalid_cursor", "cursor에는 직전 결과의 next_cursor 값을 그대로 넣어주세요."
+            ) from None
     if unit_no < 1 or (end_unit is not None and end_unit < unit_no):
         raise ToolDispatchError(
             "invalid_cursor", "cursor에는 직전 결과의 next_cursor 값을 그대로 넣어주세요."
         )
-    return Position(unit_no, offset), end_unit
+    return Position(unit_no, offset), end_unit, extraction_id
 
 
 def _file_data(info: FileInfo) -> dict[str, JsonValue]:
@@ -273,13 +289,22 @@ class FileLookupTool:
         return await self._search_content(arguments, scope, context)
 
     async def _retrying(self, call):
-        """다른 요청의 추출은 잠시 기다리고, 다운로드·조회의 일시 장애는 한 번 더 시도한다."""
+        """다른 요청의 추출은 기한 안에서 기다리고, 다운로드·조회의 일시 장애는 한 번 더 시도한다."""
         result = await call()
-        waited = 0.0
-        while result.status == "in_progress" and waited < self._wait_limit:
-            await asyncio.sleep(self._poll_interval)
-            waited += self._poll_interval
-            result = await call()
+        if result.status == "in_progress":
+            deadline = time.monotonic() + self._wait_limit
+            while result.status == "in_progress":
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                await asyncio.sleep(min(self._poll_interval, remaining))
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    break
+                try:
+                    result = await asyncio.wait_for(call(), timeout=remaining)
+                except TimeoutError:
+                    break
         if result.status == "failed" and result.retryable:
             await asyncio.sleep(self._retry_delay)
             result = await call()
@@ -331,11 +356,12 @@ class FileLookupTool:
         )
         notices = []
         if not files:
-            notices.append(
-                "조건에 맞는 첨부파일이 없습니다."
-                if arguments.query
-                else "이 활동에 첨부된 파일이 없습니다."
-            )
+            if arguments.query:
+                notices.append("조건에 맞는 첨부파일이 없습니다.")
+            elif offset > 0:
+                notices.append("지정한 위치 이후에 더 이상 첨부파일이 없습니다.")
+            else:
+                notices.append("이 활동에 첨부된 파일이 없습니다.")
         elif len(files) > 1:
             notices.append(
                 "후보가 여러 개입니다. 요청에 맞는 파일이 분명하지 않으면 사용자에게 선택을 요청하세요."
@@ -358,8 +384,8 @@ class FileLookupTool:
             raise ToolDispatchError(
                 "invalid_position", "cursor와 시작 위치를 함께 지정할 수 없습니다."
             )
-        position, cursor_end = (
-            _decode_cursor(arguments.cursor) if arguments.cursor else (None, None)
+        position, cursor_end, cursor_extraction_id = (
+            _decode_cursor(arguments.cursor) if arguments.cursor else (None, None, None)
         )
         if cursor_end is not None:
             end = cursor_end
@@ -385,6 +411,12 @@ class FileLookupTool:
 
         if context.fits is None:
             result = await read(None)
+            if (
+                cursor_extraction_id is not None
+                and result.file.extraction_id is not None
+                and result.file.extraction_id != cursor_extraction_id
+            ):
+                return _extraction_changed(result.file)
             return self._read_output(result, end)
 
         def fits(output: ToolResult) -> bool:
@@ -392,6 +424,12 @@ class FileLookupTool:
 
         # 남은 입력 한도에 들어가면 요청 범위를 한 번에 모두 돌려준다.
         result = await read(MAX_READ_CHARS)
+        if (
+            cursor_extraction_id is not None
+            and result.file.extraction_id is not None
+            and result.file.extraction_id != cursor_extraction_id
+        ):
+            return _extraction_changed(result.file)
         output = self._read_output(result, end)
         if fits(output) or not result.passages:
             return output
@@ -405,23 +443,35 @@ class FileLookupTool:
                 "나눠 읽기 요약에 실패해 들어가는 만큼만 원문으로 읽었습니다. "
                 "나머지는 next_cursor로 이어 읽으세요."
             )
-        # 들어가지 않으면 들어가는 가장 큰 양을 찾는다. 저장 원문은 자르지 않는다.
-        best: ToolResult | None = None
-        low, high = 0, _read_length(result)
+
+        def with_notices(candidate_output: ToolResult) -> ToolResult:
+            if not notices:
+                return candidate_output
+            return candidate_output.model_copy(
+                update={
+                    "data": {
+                        **candidate_output.data,
+                        "notices": [*candidate_output.data["notices"], *notices],
+                    }
+                }
+            )
+
+        # 먼저 최소 읽기 길이가 안내를 포함해 들어가는지 검사한 뒤, 들어가면 더 큰 양을 탐색한다.
+        total_chars = _read_length(result)
+        min_chars = min(MIN_READ_CHARS, total_chars)
+        min_output = with_notices(self._read_output(await read(min_chars), end))
+        if not fits(min_output):
+            return _context_full(result.file, first, end)
+        best: ToolResult = min_output
+        low, high = min_chars, total_chars
         while high - low > max(MIN_READ_CHARS, high // 20):
             middle = (low + high) // 2
             candidate = await read(middle)
-            output = self._read_output(candidate, end)
+            output = with_notices(self._read_output(candidate, end))
             if fits(output):
                 best, low = output, middle
             else:
                 high = middle
-        if best is None:
-            return _context_full(result.file, first, end)
-        if notices:
-            best = best.model_copy(
-                update={"data": {**best.data, "notices": [*best.data["notices"], *notices]}}
-            )
         return best
 
     async def _summarized_read(
@@ -483,7 +533,7 @@ class FileLookupTool:
             )
             for p in result.passages
         )
-        next_cursor = encode_cursor(result.next_position, end)
+        next_cursor = encode_cursor(result.next_position, end, result.file.extraction_id)
         total = result.file.total_units or 0
         readable = result.status in ("completed", "partial")
         # 범위 읽기를 끝낸 것과 파일 끝까지 읽은 것을 구분한다.
@@ -585,7 +635,7 @@ def _summary_output(
     first, last = chunks[0][0], chunks[-1][0]
     info = first.file
     location_type = info.location_type or "segment"
-    next_cursor = encode_cursor(rest)
+    next_cursor = encode_cursor(rest, extraction_id=info.extraction_id)
     notices = [
         "파일이 한 번에 담기지 않아 자동으로 나눠 읽고 조각별로 요약했습니다. "
         "요약은 원문 근거가 아닙니다. 경험 정리에 쓸 수치·문장은 표시된 쪽을 "
@@ -633,13 +683,31 @@ def _context_full(
             "status": "failed",
             "file": _file_data(info),
             "error_code": "context_full",
-            "next_cursor": encode_cursor(position, end_unit),
+            "next_cursor": encode_cursor(position, end_unit, info.extraction_id),
             "reached_end": False,
             "retryable": False,
             "notices": [
                 "이번 요청에서는 더 읽을 수 없습니다(입력 한도). 파일 조회를 더 호출하지 말고 "
                 "지금까지 읽은 내용으로 답하세요. 읽지 못한 범위가 있다는 것과 다음 요청에서 "
                 "이어 읽을 수 있다는 것을 사용자에게 알리고, 전체를 읽었다고 하지 마세요."
+            ],
+        }
+    )
+
+
+def _extraction_changed(info: FileInfo) -> ToolResult:
+    """이어 읽기 대상 추출 버전이 바뀌었을 때 처음부터 다시 읽도록 안내한다."""
+    return ToolResult(
+        data={
+            "status": "failed",
+            "file": _file_data(info),
+            "error_code": "extraction_changed",
+            "next_cursor": None,
+            "reached_end": False,
+            "retryable": False,
+            "notices": [
+                "파일 추출 버전이 바뀌어 이전 이어 읽기 위치를 사용할 수 없습니다. "
+                "cursor 없이 파일을 처음부터 다시 읽으세요."
             ],
         }
     )
