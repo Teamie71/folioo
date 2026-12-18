@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.18
-최근 수정일: 2026.12.18
+최근 수정일: 2026.12.19
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.18 | 최진혁 | 재사용·권한·형식 분기(PPTX 포함)·재시도 한도·동시 요청·삭제 재확인 검증, 다운로드 오류 재시도 여부·부분 결과 보존·실패 기록 실패·실행권 상실 검증 [FO-248] |
+| 2026.12.19 | 최진혁 | 시각 결과 검증 규칙 버전 변경 시 추출 버전 변경 검증 [FO-248] |
 """
 
 import asyncio
@@ -287,6 +288,10 @@ def test_versions_change_with_prompt(monkeypatch):
     before = file_extraction_flow._visual_version()
     monkeypatch.setattr(visual_worker, "PROMPT", visual_worker.PROMPT + " ")
     assert file_extraction_flow._visual_version() != before
+    # 결과 검증 규칙이 바뀌어도 이전 규칙으로 저장된 추출본을 재사용하지 않는다.
+    monkeypatch.setattr(file_extraction_flow, "VISUAL_RULES", "next")
+    assert file_extraction_flow._visual_version() not in {before}
+    assert "-next:" in file_extraction_flow._visual_version()
 
 
 @pytest.mark.asyncio

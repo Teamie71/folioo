@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 페이지별 처리·실패·격리와 실제 py-zerox 경로 검증 [FO-248] |
 | 2026.12.18 | 최진혁 | 이미지 페이지 단일 호출과 결정적 출력 설정, 페이지 동시 처리 순서·중단 검증, poppler 없는 환경에서 실제 py-zerox 검증 건너뜀, 표 열 순서·쪽 번호 생략 허용과 지어낸 단어 차단 검증, 표 값 바뀜·한 글자 숫자 누락 차단과 글자 위치 기반 칸 나누기 검증, 숫자와 단위 사이 공백 차이 허용 검증 [FO-248] |
-| 2026.12.19 | 최진혁 | 숫자 뒤 기호(%) 누락 차단, 반복 항목 누락 차단 검증 [FO-248] |
+| 2026.12.19 | 최진혁 | 숫자 뒤 기호(%) 누락 차단(표 구분자로 나뉜 기호 허용), 반복 항목 누락 차단(한 칸 띄운 단위 포함) 검증 [FO-248] |
 """
 
 import asyncio
@@ -634,6 +634,16 @@ def test_native_text_comparison_detects_swapped_table_values_and_single_digit_lo
     assert status("지출 10원\n지출 10원\n합계 20원", spend) == "completed"
     assert status("지출 10 원\n지출 10 원\n합계 20 원", spend) == "completed"
     assert status("지출 10원\n합계 20원\n10", spend) == "visual_text_mismatch"
+    # 원문이 '10 원'처럼 한 칸 띄어 있어도 반복 항목으로 센다.
+    spaced = "지출 10 원\n지출 10 원\n합계 20 원"
+    assert status("지출 10원\n지출 10원\n합계 20원", spaced) == "completed"
+    assert status("지출 10원\n합계 20원\n10", spaced) == "visual_text_mismatch"
+    # 숫자와 기호가 다른 칸이면 표 구분자로 나뉘어도 같은 값이다.
+    cells = "매출 30 %\n비용 12 %\n항목 증가율 단위"
+    assert status("항목 | 증가율 | 단위\n매출 | 30 | %\n비용 | 12 | %", cells) == "completed"
+    assert (
+        status("항목 | 증가율 | 단위\n매출 | 30 |\n비용 | 12 | %", cells) == "visual_text_mismatch"
+    )
 
 
 class _FakeTextPage:

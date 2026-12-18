@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | PDF·이미지 페이지별 py-zerox 추출 [FO-248] |
 | 2026.12.18 | 최진혁 | 이미지 페이지 이중 호출 제거와 단일 호출 검증, 변환본 페이지 위치, 페이지 동시 처리·integrations/files 패키지로 이동, 표·다단 읽기 순서를 허용하는 단어 단위 원문 대조, 숫자 개수 대조·글자 위치로 나눈 표 칸 순서 대조로 표 값 바뀜·한 글자 숫자 누락 차단, 숫자와 단위 사이 공백 차이 허용 [FO-248] |
-| 2026.12.19 | 최진혁 | 숫자 뒤 기호(%·‰·°) 누락 차단, 숫자가 붙은 반복 항목의 출현 횟수 대조 [FO-248] |
+| 2026.12.19 | 최진혁 | 숫자 뒤 기호(%·‰·°) 누락 차단(표 구분자로 나뉜 기호 허용), 숫자·단위 반복 항목의 출현 횟수 대조(한 칸 띄운 단위 포함), 검증 규칙 버전 [FO-248] |
 """
 
 import asyncio
@@ -37,6 +37,8 @@ from PIL import Image, ImageOps
 from features.experience_agent.storage.file_extraction import ExtractionUnit
 
 logger = logging.getLogger(__name__)
+# 결과 검증 규칙을 바꾸면 올려 이전 규칙으로 통과해 저장된 추출본을 다시 만든다.
+VISUAL_RULES = "2"
 _STAGES = {"startup", "imports", "access", "conversion", "model", "finalize"}
 _WORKER = "features.experience_agent.integrations.files.extraction.visual_worker"
 _IMAGE_FORMATS = {"image/png": "PNG", "image/jpeg": "JPEG"}
@@ -259,7 +261,10 @@ def _text_rows(native_text: str) -> list[list[NativeCell]]:
 _THOUSANDS = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
 _DIGITS = re.compile(r"\d+")
 # 숫자 뒤에 붙어 값의 뜻을 바꾸는 기호(30% / 30). 글자·숫자가 아니라 토큰 대조에서 빠진다.
-_DIGIT_SYMBOL = re.compile(r"(\d+)\s*([%‰‱°])")
+# 숫자와 기호가 다른 칸이면 결과가 '30 | %'처럼 표 구분자로 나뉠 수 있어 함께 허용한다.
+_DIGIT_SYMBOL = re.compile(r"(\d+)[\s|]*([%‰‱°])")
+# 한 칸 안에서 숫자와 한 칸 띄운 단위(10 원)는 한 항목으로 센다. 다른 칸·줄과는 묶지 않는다.
+_DIGIT_UNIT_SPACE = re.compile(r"(?<=\d) (?=[^\W\d_])")
 
 
 def _digit_tokens_missing(native_text: str, output_text: str) -> bool:
@@ -316,16 +321,21 @@ def _occurrences(tokens: list[str], output: list[str]) -> list[int]:
     return found
 
 
-def _digit_items_missing(native_text: str, output_text: str) -> bool:
-    """'10원'처럼 숫자와 글자가 붙은 원문 항목이 결과에 원문 개수만큼 남았는지 확인한다.
+def _digit_items_missing(rows: list[list[NativeCell]], output_text: str) -> bool:
+    """'10원'·'10 원'처럼 숫자와 단위로 된 원문 항목이 결과에 원문 개수만큼 남았는지 확인한다.
 
     숫자 개수만 세면 같은 숫자가 다른 곳에 남은 경우(지출 10원 두 줄 → 한 줄과 숫자 10)를 놓친다.
     결과는 토큰을 이어 붙여 찾으므로 숫자와 단위 사이 공백 차이(10 원)는 같은 항목으로 본다.
+    pdfium은 표 칸·두 단을 한 칸 공백으로 잇기 때문에 원문 줄이 아니라 위치로 나눈 칸 안에서만 묶는다.
     """
     output = _alnum_tokens(_THOUSANDS.sub("", output_text))
     items = Counter(
         token
-        for token in _alnum_tokens(_THOUSANDS.sub("", native_text))
+        for row in rows
+        for _, text in row
+        for token in _alnum_tokens(
+            _DIGIT_UNIT_SPACE.sub("", unicodedata.normalize("NFKC", _THOUSANDS.sub("", text)))
+        )
         if any(c.isdigit() for c in token) and not token.isdigit()
     )
     return any(len(_occurrences([item], output)) < count for item, count in items.items())
@@ -406,13 +416,12 @@ def _verify_visual_result(
     # 토큰 개수 대조는 순서를 보지 않아 표 값이 서로 바뀌거나 이미 있는 숫자가 빠져도 통과한다.
     # 숫자 개수와 숫자가 있는 행의 칸 순서를 따로 확인한다.
     output_tokens = _alnum_tokens(text)
+    rows = native_rows if native_rows is not None else _text_rows(native_text)
     if (
         _digit_tokens_missing(native_text, text)
         or _digit_symbols_missing(native_text, text)
-        or _digit_items_missing(native_text, text)
-        or not _rows_kept(
-            native_rows if native_rows is not None else _text_rows(native_text), output_tokens
-        )
+        or _digit_items_missing(rows, text)
+        or not _rows_kept(rows, output_tokens)
     ):
         logger.info("visual extraction verification=row_order_mismatch")
         return {"status": "failed", "code": "visual_text_mismatch"}

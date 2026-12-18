@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.18
-최근 수정일: 2026.12.18
+최근 수정일: 2026.12.19
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.18 | 최진혁 | 권한 확인·저장 결과 재사용·다운로드·형식별(TXT·MD·PDF·이미지·DOCX·PPTX) 추출·저장 연결·PPTX 규칙 버전·integrations/files 패키지로 이동, 다운로드 오류 재시도 여부 전달, 부분 결과 보존, 실패 기록 실패·실행권 상실 시 상태 재확인 [FO-248] |
+| 2026.12.19 | 최진혁 | 시각 결과 검증 규칙 버전을 추출 버전에 반영 [FO-248] |
 """
 
 import asyncio
@@ -55,6 +56,7 @@ from features.experience_agent.integrations.files.extraction.pptx import (
 )
 from features.experience_agent.integrations.files.extraction.text import extract_text_units
 from features.experience_agent.integrations.files.extraction.visual import (
+    VISUAL_RULES,
     PageRunner,
     extract_visual_units,
 )
@@ -121,7 +123,8 @@ def _kind(content_type: str) -> Kind | None:
 
 def _visual_version() -> str:
     prompt = hashlib.sha256(visual_worker.PROMPT.encode()).hexdigest()[:8]
-    return f"visual-{_RULES}:{visual_worker.MODEL}:{prompt}:{visual_worker.MAX_OUTPUT_TOKENS}"
+    # 시각 결과 검증 규칙이 바뀌면 PDF·이미지·변환 문서의 저장 결과를 다시 만든다.
+    return f"visual-{_RULES}-{VISUAL_RULES}:{visual_worker.MODEL}:{prompt}:{visual_worker.MAX_OUTPUT_TOKENS}"
 
 
 async def _versions(kind: Kind) -> dict[str, str]:
