@@ -17,7 +17,7 @@ import {
 } from '@/components/bud/Button/ActionButton';
 import { Spinner, type SpinnerSize } from '@/components/bud/Alert/Spinner';
 import { color, text } from '@bud-design/tokens';
-import { PlusIcon } from '@bud-design/icons';
+import { PlusIcon, TrashIcon } from '@/components/bud/Icons';
 import { IconButtonExamples } from './IconButtonExamples';
 import { modalShowcaseItems } from './ModalExamples';
 import { TextButtonExamples, TextButtonStateTable } from './TextButtonExamples';
@@ -50,6 +50,11 @@ import { MobileNavbarExamples } from './MobileNavbarExamples';
 import { FooterExamples } from './FooterExamples';
 import { RichTextExamples } from './RichTextExamples';
 import { VideoExamples } from './VideoExamples';
+import { InputFieldExamples } from './InputFieldExamples';
+import { TextFieldExamples } from './TextFieldExamples';
+import { SearchFieldExamples } from './SearchFieldExamples';
+import { InlineTextEditorExamples } from './InlineTextEditorExamples';
+import { AgentFieldExamples } from './AgentFieldExamples';
 import * as showcaseStyles from './BudShowcase.css';
 
 const FIGMA_NAVIGATION_ITEM =
@@ -144,18 +149,6 @@ const variantLabel: Record<ActionButtonVariant, string> = {
 const wait = (ms = 2000) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-/** Figma M 시안의 삭제 아이콘(material-symbols:delete-outline, 20px) */
-function TrashIcon() {
-  return (
-    <svg width='20' height='20' viewBox='0 0 20 20' fill='none'>
-      <path
-        d='M5.3125 18.4375C4.79688 18.4375 4.35562 18.2541 3.98875 17.8872C3.62187 17.5203 3.43813 17.0788 3.4375 16.5625V4.84375C3.4375 4.58487 3.22763 4.375 2.96875 4.375C2.70987 4.375 2.5 4.16513 2.5 3.90625V3.4375C2.5 2.91973 2.91973 2.5 3.4375 2.5H6.71875C6.97763 2.5 7.1875 2.29013 7.1875 2.03125C7.1875 1.77237 7.39737 1.5625 7.65625 1.5625H12.3438C12.6026 1.5625 12.8125 1.77237 12.8125 2.03125C12.8125 2.29013 13.0224 2.5 13.2812 2.5H16.5625C17.0803 2.5 17.5 2.91973 17.5 3.4375V3.90625C17.5 4.16513 17.2901 4.375 17.0312 4.375C16.7724 4.375 16.5625 4.58487 16.5625 4.84375V16.5625C16.5625 17.0781 16.3791 17.5197 16.0122 17.8872C15.6453 18.2547 15.2037 18.4381 14.6875 18.4375H5.3125ZM14.6875 5.375C14.6875 4.82272 14.2398 4.375 13.6875 4.375H6.3125C5.76022 4.375 5.3125 4.82272 5.3125 5.375V15.5625C5.3125 16.1148 5.76022 16.5625 6.3125 16.5625H13.6875C14.2398 16.5625 14.6875 16.1148 14.6875 15.5625V5.375ZM7.1875 13.75C7.1875 14.2678 7.60723 14.6875 8.125 14.6875C8.64277 14.6875 9.0625 14.2678 9.0625 13.75V7.1875C9.0625 6.66973 8.64277 6.25 8.125 6.25C7.60723 6.25 7.1875 6.66973 7.1875 7.1875V13.75ZM10.9375 13.75C10.9375 14.2678 11.3572 14.6875 11.875 14.6875C12.3928 14.6875 12.8125 14.2678 12.8125 13.75V7.1875C12.8125 6.66973 12.3928 6.25 11.875 6.25C11.3572 6.25 10.9375 6.66973 10.9375 7.1875V13.75Z'
-        fill='currentColor'
-      />
-    </svg>
-  );
-}
-
 /** Figma의 Size × State 표와 같은 크기·외형 짝 */
 const sizeStateRows: {
   size: ActionButtonSize;
@@ -168,7 +161,7 @@ const sizeStateRows: {
   {
     size: 'm',
     variant: 'neutralOutline',
-    icon: <TrashIcon />,
+    icon: <TrashIcon width={20} height={20} />,
     label: '활동 삭제',
     height: 40,
   },
@@ -780,6 +773,39 @@ function SpinnerLabel() {
   );
 }
 
+const textFieldShowcaseItems = [
+  {
+    id: 'input-field',
+    label: 'InputField',
+    figmaNode: '14597-209',
+    Examples: InputFieldExamples,
+  },
+  {
+    id: 'text-field',
+    label: 'TextField',
+    figmaNode: '14598-209',
+    Examples: TextFieldExamples,
+  },
+  {
+    id: 'agent-field',
+    label: 'AgentField',
+    figmaNode: '14598-1256',
+    Examples: AgentFieldExamples,
+  },
+  {
+    id: 'search-field',
+    label: 'SearchField',
+    figmaNode: '14599-241',
+    Examples: SearchFieldExamples,
+  },
+  {
+    id: 'inline-text-editor',
+    label: 'InlineTextEditor',
+    figmaNode: '14599-725',
+    Examples: InlineTextEditorExamples,
+  },
+] as const;
+
 // Figma 카테고리 페이지 순서. 아직 만들지 않은 카테고리는 비활성으로 표시한다.
 const nav = [
   {
@@ -840,7 +866,7 @@ const nav = [
       { id: 'action-menu', label: 'ActionMenu' },
     ],
   },
-  { category: 'TextField', items: [] },
+  { category: 'TextField', items: textFieldShowcaseItems },
 ];
 
 const navItemIds = nav.flatMap(({ items }) => items.map((item) => item.id));
@@ -1236,13 +1262,27 @@ export function BudShowcase() {
           <h1 className={text.header.h2}>BUD 컴포넌트 확인</h1>
           <p className={`${text.body.body2.regular} ${color.text.secondary}`}>
             <code>@bud-design/ui</code>의 공개 API로 렌더링한다. Hover·Pressed는
-            마우스로, Focus visible은 Tab 키로 확인한다. 개발 서버에서만 열린다.
+            마우스로, Focus visible은 Tab 키로 확인한다.
           </p>
           <nav
             aria-label='Modal 쇼케이스 바로가기'
             className='flex flex-wrap gap-x-3 gap-y-2 lg:hidden'
           >
             {modalShowcaseItems.map(({ id, label }) => (
+              <a
+                key={id}
+                href={`#${id}`}
+                className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+              >
+                {label}
+              </a>
+            ))}
+          </nav>
+          <nav
+            aria-label='TextField 쇼케이스 바로가기'
+            className='flex flex-wrap gap-x-3 gap-y-2 lg:hidden'
+          >
+            {textFieldShowcaseItems.map(({ id, label }) => (
               <a
                 key={id}
                 href={`#${id}`}
@@ -2113,6 +2153,34 @@ export function BudShowcase() {
             <ActionMenuExamples />
           </Section>
         </article>
+
+        {textFieldShowcaseItems.map(({ id, label, figmaNode, Examples }) => (
+          <article
+            key={id}
+            id={id}
+            className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+          >
+            <div className='flex flex-col gap-[0.25rem]'>
+              <span
+                className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+              >
+                TextField
+              </span>
+              <h2 className={text.header.h3}>{label}</h2>
+              <a
+                href={`https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=${figmaNode}`}
+                target='_blank'
+                rel='noreferrer'
+                className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+              >
+                Figma {label}
+              </a>
+            </div>
+            <Section id={`${id}-examples`} title='상태와 사용 조합'>
+              <Examples />
+            </Section>
+          </article>
+        ))}
       </main>
     </div>
   );
