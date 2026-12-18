@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.18 | 최진혁 | 찾기·읽기·이어 읽기·검색·근거 등록·범위 고정·조회 한도·재시도·실행기 연결, 한 번에 읽기·자동 나눠 읽기 요약·입력 한도 맞춤 읽기·추출 중 대기·활동 첨부 목록 Context 검증, 범위 cursor 끝 위치·추출본 변경·요약 취소·안내 포함 맞춤 읽기·대기 기한 검증, 원문 없는 실패 결과의 실패 위치 목록 축소 검증 [FO-248] |
+| 2026.12.18 | 최진혁 | 찾기·읽기·이어 읽기·검색·근거 등록·범위 고정·조회 한도·재시도·실행기 연결, 한 번에 읽기·자동 나눠 읽기 요약·입력 한도 맞춤 읽기·추출 중 대기·활동 첨부 목록 Context 검증, 범위 cursor 끝 위치·추출본 변경·요약 취소·안내 포함 맞춤 읽기·대기 기한 검증, 원문 없는 실패 결과의 실패 위치 목록 축소 검증, 실패 안내문 포함 크기 축소·파일 밖 시작 위치 cursor 미발급 검증 [FO-248] |
 """
 
 import asyncio
@@ -906,17 +906,31 @@ async def test_failed_only_result_trims_failed_locations_to_fit(setup, user_id):
     ctx = context(user_id, file)
     arguments = {"action": "read", "file_id": str(file.attachment_id), "page_start": 2}
 
-    def few(result, keep=0.0):
-        return len(result.data.get("failed_locations") or []) <= 3
-
-    result = await registry.execute("file_lookup", arguments, replace(ctx, fits=few))
-    assert result.sources == ()
-    assert 0 < len(result.data["failed_locations"]) <= 3
-    assert result.data["failed_locations"][0]["location"] == "원본 2쪽"
-    assert result.data["failed_locations_omitted"] == 12 - len(result.data["failed_locations"])
-    assert "생략했습니다" in result.data["notices"][-1]
-
     small = await registry.execute("file_lookup", arguments, ctx)
     assert (
         len(small.data["failed_locations"]) == 12 and "failed_locations_omitted" not in small.data
     )
+    full_size = len(json.dumps(small.data, ensure_ascii=False))
+
+    def few(result, keep=0.0):
+        # 목록뿐 아니라 실패 위치를 나열한 안내문까지 포함한 전체 크기로 판단한다.
+        return len(json.dumps(result.data, ensure_ascii=False)) <= full_size // 2
+
+    result = await registry.execute("file_lookup", arguments, replace(ctx, fits=few))
+    assert result.sources == () and result.data.get("error_code") != "context_full"
+    kept = result.data["failed_locations"]
+    assert kept and kept[0]["location"] == "원본 2쪽"
+    assert len(kept) < 12 and result.data["failed_locations_omitted"] == 12 - len(kept)
+    assert not any(n.startswith("추출에 실패해 내용이 없는 위치") for n in result.data["notices"])
+    assert "12곳" in result.data["notices"][-1] and "생략했습니다" in result.data["notices"][-1]
+
+
+def test_context_full_has_no_cursor_for_start_outside_file():
+    """파일 밖 시작 위치로는 이어 읽을 수 없으므로 cursor를 만들지 않는다."""
+    from features.experience_agent.integrations.files.reader import FileInfo, Position
+    from features.experience_agent.tools.file_lookup import _context_full
+
+    info = FileInfo(uuid4(), "자료.pdf", 2, None)
+    assert _context_full(info, Position(3), 4).data["next_cursor"] is None
+    inside = _context_full(info, Position(2), 1000).data["next_cursor"]
+    assert inside and inside.startswith("2:0:2")

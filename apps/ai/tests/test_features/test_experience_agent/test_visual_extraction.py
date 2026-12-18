@@ -9,7 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 페이지별 처리·실패·격리와 실제 py-zerox 경로 검증 [FO-248] |
-| 2026.12.18 | 최진혁 | 이미지 페이지 단일 호출과 결정적 출력 설정, 페이지 동시 처리 순서·중단 검증, poppler 없는 환경에서 실제 py-zerox 검증 건너뜀, 표 열 순서·쪽 번호 생략 허용과 지어낸 단어 차단 검증, 표 값 바뀜·한 글자 숫자 누락 차단과 글자 위치 기반 칸 나누기 검증 [FO-248] |
+| 2026.12.18 | 최진혁 | 이미지 페이지 단일 호출과 결정적 출력 설정, 페이지 동시 처리 순서·중단 검증, poppler 없는 환경에서 실제 py-zerox 검증 건너뜀, 표 열 순서·쪽 번호 생략 허용과 지어낸 단어 차단 검증, 표 값 바뀜·한 글자 숫자 누락 차단과 글자 위치 기반 칸 나누기 검증, 숫자와 단위 사이 공백 차이 허용 검증 [FO-248] |
 """
 
 import asyncio
@@ -610,6 +610,10 @@ def test_native_text_comparison_detects_swapped_table_values_and_single_digit_lo
     # 천 단위 쉼표 유무는 같은 숫자로 본다.
     assert status("매출 1000원", "매출 1,000원") == "completed"
     assert status("매출 1,000원", "매출 1000원") == "completed"
+    # 숫자와 단위 사이 공백 차이는 숫자 누락이 아니다.
+    two_col = "경력 사항   학력 사항\n인턴 2025 년   서울대 2024 년"
+    assert status("경력 사항\n인턴 2025년\n학력 사항\n서울대 2024년", two_col) == "completed"
+    assert status("경력 사항\n인턴 년\n학력 사항\n서울대 2024년", two_col) == "visual_text_mismatch"
     # 글자 간격이 넓은 원문·줄 끝 하이픈 분리·쪽 번호 생략은 그대로 허용
     assert status("Sales 2026", "S a l e s 2026") == "completed"
     assert status("management in 2026 was", "manage-\nment in 2026 was") == "completed"

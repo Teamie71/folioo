@@ -9,7 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | PDF·이미지 페이지별 py-zerox 추출 [FO-248] |
-| 2026.12.18 | 최진혁 | 이미지 페이지 이중 호출 제거와 단일 호출 검증, 변환본 페이지 위치, 페이지 동시 처리·integrations/files 패키지로 이동, 표·다단 읽기 순서를 허용하는 단어 단위 원문 대조, 숫자 개수 대조·글자 위치로 나눈 표 칸 순서 대조로 표 값 바뀜·한 글자 숫자 누락 차단 [FO-248] |
+| 2026.12.18 | 최진혁 | 이미지 페이지 이중 호출 제거와 단일 호출 검증, 변환본 페이지 위치, 페이지 동시 처리·integrations/files 패키지로 이동, 표·다단 읽기 순서를 허용하는 단어 단위 원문 대조, 숫자 개수 대조·글자 위치로 나눈 표 칸 순서 대조로 표 값 바뀜·한 글자 숫자 누락 차단, 숫자와 단위 사이 공백 차이 허용 [FO-248] |
 """
 
 import asyncio
@@ -256,6 +256,7 @@ def _text_rows(native_text: str) -> list[list[NativeCell]]:
 
 
 _THOUSANDS = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
+_DIGITS = re.compile(r"\d+")
 
 
 def _digit_tokens_missing(native_text: str, output_text: str) -> bool:
@@ -263,13 +264,16 @@ def _digit_tokens_missing(native_text: str, output_text: str) -> bool:
 
     천 단위 쉼표 유무(1,000 / 1000)는 같은 숫자로 본다.
     """
-    output = Counter(_alnum_tokens(_THOUSANDS.sub("", output_text)))
+    # 숫자와 단위 사이 공백(2025 년 / 2025년)은 달라도 되도록 연속한 숫자만 센다.
+    output = Counter(
+        _DIGITS.findall(unicodedata.normalize("NFKC", _THOUSANDS.sub("", output_text)))
+    )
     expected: Counter = Counter()
-    for line in _THOUSANDS.sub("", native_text).splitlines():
+    for line in unicodedata.normalize("NFKC", _THOUSANDS.sub("", native_text)).splitlines():
         tokens = _alnum_tokens(line)
         if tokens and not all(token.isdigit() for token in tokens):
-            expected.update(token for token in tokens if any(c.isdigit() for c in token))
-    return any(output[token] < count for token, count in expected.items())
+            expected.update(_DIGITS.findall(line))
+    return any(output[number] < count for number, count in expected.items())
 
 
 def _occurrences(tokens: list[str], output: list[str]) -> list[int]:

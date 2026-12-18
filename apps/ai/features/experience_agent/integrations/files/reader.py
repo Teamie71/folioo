@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.18 | 최진혁 | 나눠 읽기·이어 읽기·범위 읽기·검색어 검색과 출처·읽은 범위 반환, 근거용 추출 ID·원문 문맥, 기본 3,000자·호출별 읽기 양 지정·integrations/files 패키지로 이동, 검색 발췌 최대 길이, 상태·원문 한 시점 읽기, 이어 읽기 위치 뒤 공백 처리, 발췌에 일치 전체가 들어간 검색어만 표시·잘린 일치 표시 [FO-248] |
+| 2026.12.18 | 최진혁 | 나눠 읽기·이어 읽기·범위 읽기·검색어 검색과 출처·읽은 범위 반환, 근거용 추출 ID·원문 문맥, 기본 3,000자·호출별 읽기 양 지정·integrations/files 패키지로 이동, 검색 발췌 최대 길이, 상태·원문 한 시점 읽기, 이어 읽기 위치 뒤 공백 처리, 발췌에 일치 전체가 들어간 검색어만 표시·잘린 일치 표시, 실패 위치 안내 문구 공통 접두어 [FO-248] |
 """
 
 import re
@@ -146,11 +146,14 @@ class _Unavailable:
     failed_units: tuple[FailedUnit, ...] = ()
 
 
+FAILED_NOTICE_PREFIX = "추출에 실패해 내용이 없는 위치가 있습니다: "
+
+
 def _failed_notice(failed: tuple[FailedUnit, ...]) -> tuple[str, ...]:
     if not failed:
         return ()
     places = ", ".join(location_label(f.location_type, f.unit_no) for f in failed)
-    return (f"추출에 실패해 내용이 없는 위치가 있습니다: {places}.",)
+    return (f"{FAILED_NOTICE_PREFIX}{places}.",)
 
 
 def _cut(text: str, room: int) -> int:

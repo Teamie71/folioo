@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.17 | 최진혁 | 도구 입력 계약·py-zerox 추출 모델 방침 정의 [FO-247] |
-| 2026.12.18 | 최진혁 | 파일 찾기·원문 읽기·내용 검색 핸들러, 원문 근거·이어 읽기 cursor·조회 한도·일시 오류 재시도, 남은 입력 한도에 들어가는 만큼 한 번에 읽기·범위 생략 시 전체 읽기 안내·안 들어가면 자동 나눠 읽기·조각 요약·추출 중 대기·검색 조각 다시 읽기 안내, 범위 이어 읽기 cursor 끝 위치·추출본 ID, 요약 실패 시 나머지 취소, 안내 포함 맞춤 읽기, 경과 시간 기준 추출 대기, cursor와 범위 동시 지정 차단, 원문 없는 실패 결과의 실패 위치 목록을 입력 한도에 맞춤·검색 발췌 잘림 표시 [FO-248] |
+| 2026.12.18 | 최진혁 | 파일 찾기·원문 읽기·내용 검색 핸들러, 원문 근거·이어 읽기 cursor·조회 한도·일시 오류 재시도, 남은 입력 한도에 들어가는 만큼 한 번에 읽기·범위 생략 시 전체 읽기 안내·안 들어가면 자동 나눠 읽기·조각 요약·추출 중 대기·검색 조각 다시 읽기 안내, 범위 이어 읽기 cursor 끝 위치·추출본 ID, 요약 실패 시 나머지 취소, 안내 포함 맞춤 읽기, 경과 시간 기준 추출 대기, cursor와 범위 동시 지정 차단, 원문 없는 실패 결과의 실패 위치 목록을 입력 한도에 맞춤·검색 발췌 잘림 표시, 실패 위치 축소 시 안내문도 다시 구성·파일 밖 시작 위치에는 cursor 미발급 [FO-248] |
 
 ## 역할
 
@@ -41,6 +41,7 @@ from features.experience_agent.integrations.files.download import AttachmentDown
 from features.experience_agent.integrations.files.extraction.visual import PageRunner
 from features.experience_agent.integrations.files.flow import FileExtractionFlow
 from features.experience_agent.integrations.files.reader import (
+    FAILED_NOTICE_PREFIX,
     MORE_NOTICE,
     FileInfo,
     FileReader,
@@ -234,13 +235,21 @@ def _fit_failed_locations(
     keep = len(locations) // 2
     while True:
         omitted = len(locations) - keep
+        # 실패 위치를 모두 나열한 안내문도 남긴 위치만으로 다시 만든다.
+        kept_places = ", ".join(str(item["location"]) for item in locations[:keep])
         data = {
             **output.data,
             "failed_locations": locations[:keep],
             "failed_locations_omitted": omitted,
             "notices": [
-                *output.data.get("notices", []),
-                f"추출하지 못한 위치가 많아 앞의 {keep}곳만 표시하고 {omitted}곳은 생략했습니다.",
+                *(
+                    notice
+                    for notice in output.data.get("notices", [])
+                    if not str(notice).startswith(FAILED_NOTICE_PREFIX)
+                ),
+                f"추출하지 못한 위치가 {len(locations)}곳 있습니다"
+                + (f"(표시: {kept_places})" if keep else "")
+                + f". {omitted}곳은 생략했습니다.",
             ],
         }
         trimmed = output.model_copy(update={"data": data})
@@ -741,6 +750,9 @@ def _context_full(
     """이번 요청에 더 담을 수 없을 때 읽지 못한 위치를 알려 다음 요청에서 이어 읽게 한다."""
     total = info.total_units or 0
     effective_end = min(end_unit, total) if end_unit is not None and total > 0 else end_unit
+    if position is not None and total > 0 and position.unit_no > total:
+        # 파일 밖 시작 위치로는 이어 읽을 수 없으므로 cursor를 만들지 않는다.
+        position = None
     return ToolResult(
         data={
             "status": "failed",
