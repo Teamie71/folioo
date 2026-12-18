@@ -97,6 +97,7 @@ async def convert_office_to_pdf(
     *,
     kind: str,
     expected_letters: Callable[[BinaryIO], int],
+    expected_page_letters: Callable[[BinaryIO], list[int]] | None = None,
     timeout_seconds: float = 120,
     pdf_filter: str = "pdf",
 ) -> Path:
@@ -155,17 +156,33 @@ async def convert_office_to_pdf(
     result = output / "input.pdf"
     if process.returncode != 0 or not result.is_file() or result.stat().st_size == 0:
         raise OfficeExtractionError(f"{kind}_conversion_failed")
-    _check_converted_text(source, result, kind=kind, expected_letters=expected_letters)
+    _check_converted_text(
+        source,
+        result,
+        kind=kind,
+        expected_letters=expected_letters,
+        expected_page_letters=expected_page_letters,
+    )
     return result
 
 
 def _check_converted_text(
-    source: BinaryIO, pdf: Path, *, kind: str, expected_letters: Callable[[BinaryIO], int]
+    source: BinaryIO,
+    pdf: Path,
+    *,
+    kind: str,
+    expected_letters: Callable[[BinaryIO], int],
+    expected_page_letters: Callable[[BinaryIO], list[int]] | None = None,
 ) -> None:
     """글꼴이 없어 글자가 빈칸으로 바뀐 변환본을 시각 모델에 넘기지 않는다."""
+    expected_pages: list[int] | None = None
     try:
         source.seek(0)
-        expected = expected_letters(source)
+        if expected_page_letters is not None:
+            expected_pages = expected_page_letters(source)
+            expected = sum(expected_pages)
+        else:
+            expected = expected_letters(source)
     except Exception:
         # 파서로 셀 수 없는 문서는 비교 기준이 없어 변환 결과를 그대로 쓴다.
         return
@@ -176,11 +193,11 @@ def _check_converted_text(
     try:
         document = pdfium.PdfDocument(pdf)
         try:
-            actual = 0
+            actual_pages: list[int] = []
             for page in document:
                 text_page = page.get_textpage()
                 try:
-                    actual += letters(text_page.get_text_range())
+                    actual_pages.append(letters(text_page.get_text_range()))
                 finally:
                     text_page.close()
                     page.close()
@@ -188,5 +205,12 @@ def _check_converted_text(
             document.close()
     except Exception:
         raise OfficeExtractionError(f"{kind}_conversion_failed") from None
-    if actual < expected * _MIN_CONVERTED_RATIO:
+    if expected_pages is not None:
+        for index, page_expected in enumerate(expected_pages):
+            if page_expected < _MIN_CHECKED_LETTERS:
+                continue
+            page_actual = actual_pages[index] if index < len(actual_pages) else 0
+            if page_actual < page_expected * _MIN_CONVERTED_RATIO:
+                raise OfficeExtractionError(f"{kind}_conversion_text_lost")
+    if sum(actual_pages) < expected * _MIN_CONVERTED_RATIO:
         raise OfficeExtractionError(f"{kind}_conversion_text_lost")

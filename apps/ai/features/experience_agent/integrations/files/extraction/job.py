@@ -41,6 +41,7 @@ async def run_extraction_job(
     repository: FileExtractionRepository,
     lease: ExtractionLease,
     on_failure_recorded: Callable[[], None] | None = None,
+    on_lease_lost: Callable[[], None] | None = None,
 ) -> str:
     """확보된 실행권을 유지하면서 이미 완료한 구간은 건너뛰고 새 구간만 저장한다."""
 
@@ -75,8 +76,14 @@ async def run_extraction_job(
         with suppress(asyncio.CancelledError, Exception):
             await work
         if not isinstance(error, ExtractionLeaseLostError):
-            with suppress(ExtractionLeaseLostError, Exception):
+            try:
                 await repository.fail(lease, code=failure_code(error))
+            except ExtractionLeaseLostError:
+                if on_lease_lost is not None:
+                    on_lease_lost()
+            except Exception:
+                pass
+            else:
                 if on_failure_recorded is not None:
                     on_failure_recorded()
         raise

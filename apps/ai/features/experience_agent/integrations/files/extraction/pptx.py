@@ -137,26 +137,33 @@ def _with_notes(unit: ExtractionUnit, notes: str | None) -> ExtractionUnit:
     )
 
 
+def pptx_slide_letter_counts(source: BinaryIO) -> list[int]:
+    """발표 순서별 슬라이드 글자 수 목록. 숨긴 슬라이드는 포함하고 발표자 노트는 뺀다."""
+    counts: list[int] = []
+    source.seek(0)
+    try:
+        with zipfile.ZipFile(source) as archive:
+            for name in _slide_order(archive):
+                slide_total = 0
+                with archive.open(name) as stream:
+                    for _, element in ElementTree.iterparse(stream):
+                        if element.tag == _A_TEXT:
+                            slide_total += letters(element.text or "")
+                        element.clear()
+                counts.append(slide_total)
+    except Exception:
+        raise OfficeExtractionError("invalid_pptx") from None
+    finally:
+        source.seek(0)
+    return counts
+
+
 def pptx_slide_letters(source: BinaryIO) -> int:
     """변환본과 비교할 슬라이드 글자 수. 숨긴 슬라이드는 포함하고 발표자 노트는 PDF에 없어 뺀다.
 
     발표 목록에 없는 슬라이드 파일은 변환되지 않으므로 세지 않는다.
     """
-    total = 0
-    source.seek(0)
-    try:
-        with zipfile.ZipFile(source) as archive:
-            for name in _slide_order(archive):
-                with archive.open(name) as stream:
-                    for _, element in ElementTree.iterparse(stream):
-                        if element.tag == _A_TEXT:
-                            total += letters(element.text or "")
-                        element.clear()
-    except Exception:
-        raise OfficeExtractionError("invalid_pptx") from None
-    finally:
-        source.seek(0)
-    return total
+    return sum(pptx_slide_letter_counts(source))
 
 
 async def convert_pptx_to_pdf(
@@ -168,6 +175,7 @@ async def convert_pptx_to_pdf(
         directory,
         kind="pptx",
         expected_letters=pptx_slide_letters,
+        expected_page_letters=pptx_slide_letter_counts,
         timeout_seconds=timeout_seconds,
         pdf_filter=PPTX_PDF_FILTER,
     )

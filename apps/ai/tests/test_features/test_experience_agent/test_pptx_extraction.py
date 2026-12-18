@@ -339,3 +339,57 @@ async def test_closing_pptx_units_cancels_inner_visual_tasks(tmp_path, monkeypat
     await stream.aclose()
     assert first.text == "첫 장"
     assert sorted(cancelled) == ["page-2", "page-3"]
+
+
+@pytest.mark.asyncio
+async def test_per_slide_text_loss_is_rejected_even_if_total_ratio_passes(tmp_path, monkeypatch):
+    """전체 글자 비율이 50% 이상이어도 글자가 있던 슬라이드 한 장이 비면 변환을 거절한다."""
+    import shlex
+
+    # 1쪽에는 영문 36자, 2쪽은 빈 2페이지 PDF를 직접 생성해 2번 슬라이드만 글자 손실된 상황을 만든다.
+    page1_text = "ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890"
+    stream = f"BT /F1 12 Tf 50 700 Td ({page1_text}) Tj ET".encode("ascii")
+    objects = [
+        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>\nendobj\n",
+        b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 6 0 R >>\nendobj\n",
+        b"4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>\nendobj\n",
+        b"5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+        b"6 0 obj\n<< /Length "
+        + str(len(stream)).encode("ascii")
+        + b" >>\nstream\n"
+        + stream
+        + b"\nendstream\nendobj\n",
+    ]
+    buf = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for obj in objects:
+        offsets.append(len(buf))
+        buf.extend(obj)
+    xref = len(buf)
+    buf.extend(f"xref\n0 {len(offsets)}\n0000000000 65535 f \n".encode("ascii"))
+    for off in offsets[1:]:
+        buf.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+    buf.extend(
+        f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode(
+            "ascii"
+        )
+    )
+    made = tmp_path / "half_lost.pdf"
+    made.write_bytes(bytes(buf))
+
+    soffice = tmp_path / "fake_soffice_half"
+    soffice.write_text(
+        '#!/bin/sh\nout=""\nwhile [ $# -gt 0 ]; do [ "$1" = "--outdir" ] && out="$2"; shift; done\n'
+        f'mkdir -p "$out" && cp {shlex.quote(str(made))} "$out/input.pdf"\n'
+    )
+    soffice.chmod(0o755)
+    monkeypatch.setenv("LIBREOFFICE_PATH", str(soffice))
+
+    deck = pptx(
+        slide(page1_text),
+        slide("둘째 슬라이드의 글자가 변환 중 통째로 사라진 경우입니다"),
+    )
+    with pytest.raises(OfficeExtractionError) as error:
+        await convert_pptx_to_pdf(deck, tmp_path)
+    assert error.value.code == "pptx_conversion_text_lost"

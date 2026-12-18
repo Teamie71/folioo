@@ -322,6 +322,7 @@ async def test_outer_cancellation_propagates_while_cleaning_up_renewal(extractio
 
     repo, params, _ = extraction
     lease = await repo.claim(**params)
+    second_renew_entered = asyncio.Event()
     cleanup_started = asyncio.Event()
     original_renew = repo.renew
     renew_calls = 0
@@ -331,6 +332,7 @@ async def test_outer_cancellation_propagates_while_cleaning_up_renewal(extractio
         renew_calls += 1
         if renew_calls == 1:
             return await original_renew(target_lease)
+        second_renew_entered.set()
         try:
             await asyncio.sleep(10)
         except asyncio.CancelledError:
@@ -343,11 +345,21 @@ async def test_outer_cancellation_propagates_while_cleaning_up_renewal(extractio
     repo.renew = slow_cancel_renew
 
     async def source(existing):
-        await asyncio.sleep(0.02)
+        await asyncio.wait_for(second_renew_entered.wait(), timeout=2)
         yield unit(1, text="완료")
 
     task = asyncio.create_task(run_extraction_job(source, repository=repo, lease=lease))
-    await cleanup_started.wait()
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
+    cleanup_wait = asyncio.create_task(cleanup_started.wait())
+    try:
+        done, _ = await asyncio.wait(
+            {task, cleanup_wait}, timeout=2, return_when=asyncio.FIRST_COMPLETED
+        )
+        assert cleanup_wait in done, f"정리 시작 전 작업 종료: {task.done()}"
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(task, timeout=2)
+    finally:
+        cleanup_wait.cancel()
+        if not task.done():
+            task.cancel()
+        await asyncio.gather(cleanup_wait, task, return_exceptions=True)

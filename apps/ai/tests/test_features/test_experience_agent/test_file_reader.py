@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.18 | 최진혁 | 나눠 읽기·이어 읽기·범위 읽기·실패 위치·검색(기호·유니코드 형태)·입력 한도·읽을 내용 없음·접근 실패·다른 사용자 차단 검증, 검색 발췌 최대 길이·재추출 중 읽기·이어 읽기 공백 검증 [FO-248] |
+| 2026.12.18 | 최진혁 | 나눠 읽기·이어 읽기·범위 읽기·실패 위치·검색(기호·유니코드 형태)·입력 한도·읽을 내용 없음·접근 실패·다른 사용자 차단 검증, 검색 발췌 최대 길이·재추출 중 읽기·이어 읽기 공백 검증, 잘린 일치의 검색어 제외·잘림 표시 검증 [FO-248] |
 """
 
 import pytest
@@ -407,3 +407,36 @@ async def test_continuation_read_preserves_trailing_whitespace(setup, call_args)
         second = await reader.read_extracted_file(**args, start=second.next_position)
         combined += "".join(p.text for p in second.passages)
     assert combined == text
+
+
+@pytest.mark.asyncio
+async def test_whitespace_only_segment_is_preserved_in_non_empty_file(setup, call_args):
+    """읽을 내용이 있는 TXT 파일에서는 공백만으로 이뤄진 독립 구간도 offset=0에서 건너뛰지 않는다."""
+    make, _, _, _ = setup
+    raw = "A\n" + " " * 3001 + "\nB"
+    flow, _, _ = make("text/plain", raw.encode("utf-8"))
+    reader = FileReader(flow=flow, repository=flow._repository, read_chars=10_000)
+    args = call_args(reader)
+    full = await reader.read_extracted_file(**args)
+    assert full.status == "completed"
+    assert "".join(p.text for p in full.passages) == raw
+    # 공백만으로 이뤄진 구간을 단독 범위로 읽어도 그대로 반환한다.
+    blank_unit = next(p.unit_no for p in full.passages if not p.text.strip())
+    single = await reader.read_extracted_range(**args, start_unit=blank_unit, end_unit=blank_unit)
+    assert single.status == "completed" and len(single.passages) == 1
+    assert single.passages[0].text and not single.passages[0].text.strip()
+
+
+@pytest.mark.asyncio
+async def test_search_terms_list_only_matches_fully_inside_excerpt(setup, call_args):
+    """일치가 발췌 길이보다 길어 잘리면 그 검색어를 terms에 넣지 않고 잘림을 표시한다."""
+    make, _, _, _ = setup
+    unit_text = "A" + " " * 1000 + "B 끝"
+    reader, _ = reader_for(make, [unit_text])
+    result = await reader.search_document_segments(**call_args(reader), terms=["AB"])
+    [hit] = result.hits
+    assert hit.terms == () and hit.match_cut is True
+    assert result.matched_terms == ("AB",)
+
+    whole = await reader.search_document_segments(**call_args(reader), terms=["끝"])
+    assert whole.hits[0].terms == ("끝",) and whole.hits[0].match_cut is False

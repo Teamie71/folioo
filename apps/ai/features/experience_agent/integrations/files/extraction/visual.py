@@ -9,7 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | PDF·이미지 페이지별 py-zerox 추출 [FO-248] |
-| 2026.12.18 | 최진혁 | 이미지 페이지 이중 호출 제거와 단일 호출 검증, 변환본 페이지 위치, 페이지 동시 처리·integrations/files 패키지로 이동, 표·다단 읽기 순서를 허용하는 단어 단위 원문 대조 [FO-248] |
+| 2026.12.18 | 최진혁 | 이미지 페이지 이중 호출 제거와 단일 호출 검증, 변환본 페이지 위치, 페이지 동시 처리·integrations/files 패키지로 이동, 표·다단 읽기 순서를 허용하는 단어 단위 원문 대조, 숫자 개수 대조·글자 위치로 나눈 표 칸 순서 대조로 표 값 바뀜·한 글자 숫자 누락 차단 [FO-248] |
 """
 
 import asyncio
@@ -194,7 +194,149 @@ def _alnum_tokens(value: str) -> list[str]:
     return tokens
 
 
-def _verify_visual_result(result: dict, native_text: str) -> dict:
+NativeCell = tuple[float, str]
+"""원문 한 행의 칸: (가로 시작 위치, 글자). 위치를 모르면 칸 순번을 쓴다."""
+
+
+def _native_rows(text_page) -> list[list[NativeCell]]:
+    """내장 원문을 행·칸으로 나눈다. 같은 높이에서 글자 사이가 줄 높이보다 넓으면 다른 칸이다.
+
+    pdfium은 표의 칸과 다단 문서의 두 단을 한 칸 공백으로 이어 한 줄로 돌려주므로,
+    순서 대조 전에 글자 위치로 칸을 다시 나눈다.
+    """
+    rows: list[list[NativeCell]] = []
+    cells: list[NativeCell] = []
+    chars: list[str] = []
+    cell_x = 0.0
+    previous_right: float | None = None
+    previous_height = 0.0
+
+    def close_cell() -> None:
+        if "".join(chars).strip():
+            cells.append((cell_x, "".join(chars)))
+        chars.clear()
+
+    for index in range(text_page.count_chars()):
+        char = text_page.get_text_range(index, 1)
+        if char in "\r\n":
+            close_cell()
+            if cells:
+                rows.append(cells.copy())
+                cells.clear()
+            previous_right = None
+            continue
+        left, bottom, right, top = text_page.get_charbox(index)
+        if char.isspace() or right <= left:
+            chars.append(char)
+            continue
+        # 마침표처럼 낮은 글자에서 칸이 나뉘지 않도록 앞뒤 글자 중 큰 높이를 기준으로 한다.
+        if previous_right is not None and left - previous_right > max(
+            top - bottom, previous_height, 1.0
+        ):
+            close_cell()
+        if not chars or not "".join(chars).strip():
+            cell_x = left
+        chars.append(char)
+        previous_right = right
+        previous_height = top - bottom
+    close_cell()
+    if cells:
+        rows.append(cells)
+    return rows
+
+
+def _text_rows(native_text: str) -> list[list[NativeCell]]:
+    """위치 정보가 없을 때 줄을 행으로, 탭·두 칸 이상 공백을 칸 경계로 본다."""
+    rows = []
+    for line in native_text.splitlines():
+        parts = [part for part in re.split(r"\t|\s{2,}", line) if part.strip()]
+        if parts:
+            rows.append([(float(index), part) for index, part in enumerate(parts)])
+    return rows
+
+
+_THOUSANDS = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
+
+
+def _digit_tokens_missing(native_text: str, output_text: str) -> bool:
+    """원문 숫자가 결과에서 빠졌는지 개수로 확인한다. 숫자만 있는 줄(쪽 번호)은 생략을 허용한다.
+
+    천 단위 쉼표 유무(1,000 / 1000)는 같은 숫자로 본다.
+    """
+    output = Counter(_alnum_tokens(_THOUSANDS.sub("", output_text)))
+    expected: Counter = Counter()
+    for line in _THOUSANDS.sub("", native_text).splitlines():
+        tokens = _alnum_tokens(line)
+        if tokens and not all(token.isdigit() for token in tokens):
+            expected.update(token for token in tokens if any(c.isdigit() for c in token))
+    return any(output[token] < count for token, count in expected.items())
+
+
+def _occurrences(tokens: list[str], output: list[str]) -> list[int]:
+    """토큰들을 이어 붙인 글자가 결과(토큰을 이어 붙인 글자)에서 끝나는 위치 목록.
+
+    글자 간격이 넓은 원문(S a l e s)·줄 끝 하이픈 분리도 맞도록 이어 붙여 비교한다.
+    숫자로 시작·끝나는 쪽은 토큰 경계에서 맞아야 해 10이 100의 일부로 통과하지 않는다.
+    """
+    joined = "".join(output)
+    boundaries = {0}
+    offset = 0
+    for token in output:
+        offset += len(token)
+        boundaries.add(offset)
+    needle = "".join(tokens)
+    check_start, check_end = tokens[0][0].isdigit(), tokens[-1][-1].isdigit()
+    found = []
+    start = joined.find(needle)
+    while start != -1:
+        end = start + len(needle)
+        if (not check_start or start in boundaries) and (not check_end or end in boundaries):
+            found.append(end)
+        start = joined.find(needle, start + 1)
+    return found
+
+
+def _rows_kept(rows: list[list[NativeCell]], output: list[str]) -> bool:
+    """숫자가 있는 행은 칸 글자가 결과에 그대로 있고, 칸 다음에 같은 행 다음 칸(행 단위 읽기)
+    또는 아래 행의 같은 열 칸(열·단 단위 읽기)이 이어져야 한다. 아래 칸이 없으면 열의 끝이다.
+    """
+    joined = "".join(output)
+    for row_index, row in enumerate(rows):
+        cells = [(x, _alnum_tokens(text)) for x, text in row]
+        cells = [(x, tokens) for x, tokens in cells if tokens]
+        row_tokens = [token for _, tokens in cells for token in tokens]
+        # 숫자가 없는 행과 숫자만 있는 행(쪽 번호)은 비교하지 않는다.
+        if not any(c.isdigit() for token in row_tokens for c in token) or all(
+            token.isdigit() for token in row_tokens
+        ):
+            continue
+        for x, tokens in cells:
+            if not _occurrences(tokens, output):
+                return False
+        for (x, tokens), (_, next_tokens) in zip(cells, cells[1:], strict=False):
+            if _occurrences(tokens + next_tokens, output):
+                continue
+            below = next(
+                (
+                    _alnum_tokens(text)
+                    for lower in rows[row_index + 1 :]
+                    for lower_x, text in lower
+                    if abs(lower_x - x) <= 3 and _alnum_tokens(text)
+                ),
+                None,
+            )
+            if below is None:
+                continue
+            if not any(
+                joined.startswith("".join(below), end) for end in _occurrences(tokens, output)
+            ):
+                return False
+    return True
+
+
+def _verify_visual_result(
+    result: dict, native_text: str, native_rows: list[list[NativeCell]] | None = None
+) -> dict:
     """내장 텍스트 누락·추가와 출처를 확인할 수 없는 이미지 링크를 실패로 분류한다."""
     if result.get("status") not in {"completed", "empty"}:
         return result
@@ -225,6 +367,14 @@ def _verify_visual_result(result: dict, native_text: str) -> dict:
         token not in original for token in extra_tokens
     ):
         logger.info("visual extraction verification=mismatch")
+        return {"status": "failed", "code": "visual_text_mismatch"}
+    # 토큰 개수 대조는 순서를 보지 않아 표 값이 서로 바뀌거나 이미 있는 숫자가 빠져도 통과한다.
+    # 숫자 개수와 숫자가 있는 행의 칸 순서를 따로 확인한다.
+    output_tokens = _alnum_tokens(text)
+    if _digit_tokens_missing(native_text, text) or not _rows_kept(
+        native_rows if native_rows is not None else _text_rows(native_text), output_tokens
+    ):
+        logger.info("visual extraction verification=row_order_mismatch")
         return {"status": "failed", "code": "visual_text_mismatch"}
     logger.info("visual extraction verification=native_text_matched")
     return result
@@ -343,6 +493,7 @@ async def extract_visual_units(
                     if not isinstance(result, dict):
                         result = {"status": "failed", "code": "invalid_page_response"}
                     native_text = ""
+                    native_rows: list[list[NativeCell]] | None = None
                     text_only = False
                     if mime == "application/pdf":
                         page = document[index]
@@ -351,6 +502,7 @@ async def extract_visual_units(
                             text_page = page.get_textpage()
                             try:
                                 native_text = text_page.get_text_range()
+                                native_rows = _native_rows(text_page) if text_only else None
                             finally:
                                 text_page.close()
                         finally:
@@ -358,7 +510,9 @@ async def extract_visual_units(
                     result = _native_correction(result, native_text, text_only=text_only)
                     # 이미지가 있는 페이지의 내장 원문에는 그림에 가려 보이지 않는 글자가 있어
                     # 누락 검사를 하면 정상 결과도 실패한다(실측). 생성 링크만 확인한다.
-                    result = _verify_visual_result(result, native_text if text_only else "")
+                    result = _verify_visual_result(
+                        result, native_text if text_only else "", native_rows
+                    )
                 except asyncio.CancelledError:
                     raise
                 except Exception:

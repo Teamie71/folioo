@@ -390,3 +390,46 @@ async def test_lease_lost_at_attempt_limit_returns_interrupted_and_unrecorded_fa
     flow._repository.renew = expire_and_lose
     lost = await call(flow)
     assert (lost.status, lost.error_code) == ("failed", "extraction_interrupted")
+
+
+@pytest.mark.asyncio
+async def test_fail_lease_lost_returns_replacement_completed_result(setup):
+    """추출 오류 뒤 fail() 시점에 이미 다른 호출이 완료했으면 실패 대신 완료 결과를 반환한다."""
+    from features.experience_agent.storage.file_extraction import ExtractionUnit
+
+    make, call, db, _ = setup
+    flow, _, _ = make("text/plain", b"hello")
+    original_fail = flow._repository.fail
+
+    async def broken_units(*args, **kwargs):
+        raise RuntimeError("extractor boom")
+        yield  # pragma: no cover
+
+    async def replaced_before_fail(lease, *, code, message=None):
+        await db.execute(
+            "UPDATE ai_file_extraction SET lease_expires_at=clock_timestamp()-interval '1 second' "
+            "WHERE id=$1",
+            lease.extraction_id,
+        )
+        replacement = await flow._repository.claim(
+            user_id=lease.user_id,
+            attachment_id=flow._catalog.file.attachment_id,
+            source_version=flow._catalog.file.source_version,
+            pipeline_version="text-1",
+            extractor="parser",
+            max_attempts=5,
+        )
+        assert replacement is not None
+        await flow._repository.save_unit(
+            replacement,
+            ExtractionUnit(
+                unit_no=1, location_type="segment", status="completed", text="교체 완료"
+            ),
+        )
+        await flow._repository.finish(replacement, unit_count=1)
+        await original_fail(lease, code=code, message=message)
+
+    flow._units = broken_units
+    flow._repository.fail = replaced_before_fail
+    result = await call(flow)
+    assert result.status == "completed" and result.unit_count == 1

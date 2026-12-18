@@ -164,6 +164,23 @@ class FileExtractionFlow:
         self._downloader = downloader
         self._runner = runner
 
+    async def is_extraction_in_progress(
+        self,
+        *,
+        user_id: int,
+        activity_id: int,
+        attachment_id: UUID,
+        request_id: UUID,
+    ) -> bool:
+        """다른 요청이 이 파일의 추출 실행권을 활성 상태로 보유 중인지 읽기 전용으로 확인한다."""
+        file = await self._access(user_id, activity_id, attachment_id, request_id)
+        kind = _kind(file.content_type)
+        if kind is None:
+            return False
+        versions = await _versions(kind)
+        record = await self._find(file, user_id, versions)
+        return bool(record is not None and record.status == "running" and record.lease_active)
+
     async def ensure_file_extracted(
         self,
         *,
@@ -205,10 +222,15 @@ class FileExtractionFlow:
                     file, "in_progress"
                 )
             failure_recorded = False
+            fail_lease_lost = False
 
             def mark_recorded() -> None:
                 nonlocal failure_recorded
                 failure_recorded = True
+
+            def mark_fail_lease_lost() -> None:
+                nonlocal fail_lease_lost
+                fail_lease_lost = True
 
             try:
                 await run_extraction_job(
@@ -216,6 +238,7 @@ class FileExtractionFlow:
                     repository=self._repository,
                     lease=lease,
                     on_failure_recorded=mark_recorded,
+                    on_lease_lost=mark_fail_lease_lost,
                 )
             except ExtractionLeaseLostError:
                 # 실행권을 잃은 뒤 상태를 다시 확인해 교체 실행 중인지·재시도 한도 도달인지 구분한다.
@@ -224,6 +247,12 @@ class FileExtractionFlow:
                     file, "in_progress", extraction_id=lease.extraction_id
                 )
             except Exception as error:
+                if fail_lease_lost:
+                    # 실패 기록 중 실행권이 이미 교체된 경우 최신 저장 상태를 조회해 반환한다.
+                    record = await self._find(file, user_id, versions)
+                    return await self._reuse(file, user_id, record, force=True) or PreparedFile(
+                        file, "in_progress", extraction_id=lease.extraction_id
+                    )
                 if not failure_recorded:
                     # 실패 기록을 저장하지 못한 경우 현재 호출이 만든 running 행을 진행 중으로 오판하지 않는다.
                     return PreparedFile(

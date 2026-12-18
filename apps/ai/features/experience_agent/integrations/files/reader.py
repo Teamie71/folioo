@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.18 | 최진혁 | 나눠 읽기·이어 읽기·범위 읽기·검색어 검색과 출처·읽은 범위 반환, 근거용 추출 ID·원문 문맥, 기본 3,000자·호출별 읽기 양 지정·integrations/files 패키지로 이동, 검색 발췌 최대 길이, 상태·원문 한 시점 읽기, 이어 읽기 위치 뒤 공백 처리 [FO-248] |
+| 2026.12.18 | 최진혁 | 나눠 읽기·이어 읽기·범위 읽기·검색어 검색과 출처·읽은 범위 반환, 근거용 추출 ID·원문 문맥, 기본 3,000자·호출별 읽기 양 지정·integrations/files 패키지로 이동, 검색 발췌 최대 길이, 상태·원문 한 시점 읽기, 이어 읽기 위치 뒤 공백 처리, 발췌에 일치 전체가 들어간 검색어만 표시·잘린 일치 표시 [FO-248] |
 """
 
 import re
@@ -95,6 +95,8 @@ class SearchHit:
     end_offset: int
     # 근거로 쓸 원문 그대로의 문맥. snippet은 공백을 줄이고 생략 표시를 붙인 표시용이다.
     text: str = ""
+    # 발췌 길이 상한 때문에 일치한 글자 일부가 잘렸으면 True. 잘린 일치의 검색어는 terms에 넣지 않는다.
+    match_cut: bool = False
 
 
 @dataclass(frozen=True)
@@ -216,6 +218,25 @@ class FileReader:
         """읽을 양을 따로 정하지 않았을 때 한 번에 돌려주는 글자 수."""
         return self._read_chars
 
+    async def is_in_progress(
+        self,
+        *,
+        user_id: int,
+        activity_id: int,
+        attachment_id: UUID,
+        request_id: UUID,
+    ) -> bool:
+        """다른 요청이 이 파일을 추출 중인지 부수 효과 없이 확인한다."""
+        try:
+            return await self._flow.is_extraction_in_progress(
+                user_id=user_id,
+                activity_id=activity_id,
+                attachment_id=attachment_id,
+                request_id=request_id,
+            )
+        except FileAccessError:
+            return False
+
     async def read_extracted_file(
         self,
         *,
@@ -313,7 +334,7 @@ class FileReader:
         if units:
             info = replace(info, location_type=units[0].location_type)
         keys = [(term, _compact(term)[0]) for term in terms]
-        clusters: list[tuple[StoredUnit, int, int, list[str], int]] = []
+        clusters: list[tuple[StoredUnit, int, int, list[tuple[int, int, str]], int]] = []
         found: set[str] = set()
         total = 0
         for unit in units:
@@ -331,7 +352,7 @@ class FileReader:
             total += len(matches)
             matches.sort()
             # 가까운 일치는 한 문맥으로 묶되, 발췌 원문이 최대 길이를 넘기기 전에 분리한다.
-            start, end, hit_terms, count = matches[0][0], matches[0][1], [matches[0][2]], 1
+            start, end, hit_terms, count = matches[0][0], matches[0][1], [matches[0]], 1
             for m_start, m_end, term in matches[1:]:
                 merged_end = max(end, m_end)
                 merged_left = max(0, start - CONTEXT_CHARS)
@@ -341,14 +362,14 @@ class FileReader:
                     and merged_right - merged_left <= MAX_EXCERPT_CHARS
                 ):
                     end = merged_end
-                    hit_terms.append(term)
+                    hit_terms.append((m_start, m_end, term))
                     count += 1
                 else:
                     clusters.append((unit, start, end, hit_terms, count))
-                    start, end, hit_terms, count = m_start, m_end, [term], 1
+                    start, end, hit_terms, count = m_start, m_end, [(m_start, m_end, term)], 1
             clusters.append((unit, start, end, hit_terms, count))
             found.update(term for _, _, term in matches)
-        clusters.sort(key=lambda c: (-len(set(c[3])), -c[4], c[0].unit_no, c[1]))
+        clusters.sort(key=lambda c: (-len({m[2] for m in c[3]}), -c[4], c[0].unit_no, c[1]))
         hits = tuple(self._hit(*c[:4]) for c in clusters[: max(1, min(limit, SEARCH_LIMIT))])
         notices = list(_failed_notice(failed))
         if not hits:
@@ -365,7 +386,9 @@ class FileReader:
         )
 
     @staticmethod
-    def _hit(unit: StoredUnit, start: int, end: int, terms: list[str]) -> SearchHit:
+    def _hit(
+        unit: StoredUnit, start: int, end: int, matches: list[tuple[int, int, str]]
+    ) -> SearchHit:
         left = max(0, start - CONTEXT_CHARS)
         right = min(len(unit.text), end + CONTEXT_CHARS)
         if right - left > MAX_EXCERPT_CHARS:
@@ -379,11 +402,14 @@ class FileReader:
                 left = max(0, right - MAX_EXCERPT_CHARS)
         snippet = _SPACE.sub(" ", unit.text[left:right]).strip()
         snippet = ("…" if left > 0 else "") + snippet + ("…" if right < len(unit.text) else "")
+        # 발췌 안에 일치 전체가 들어간 검색어만 표시하고, 잘린 일치는 따로 알린다.
+        inside = [term for m_start, m_end, term in matches if left <= m_start and m_end <= right]
         return SearchHit(
             unit_no=unit.unit_no,
             location=location_label(unit.location_type, unit.unit_no),
             snippet=snippet,
-            terms=tuple(dict.fromkeys(terms)),
+            terms=tuple(dict.fromkeys(inside)),
+            match_cut=len(inside) < len(matches),
             start_offset=left,
             end_offset=right,
             text=unit.text[left:right],
@@ -471,7 +497,7 @@ class FileReader:
                     notices=(f"이 위치의 원문은 {len(unit.text)}자까지입니다.",),
                 )
             text = unit.text[offset:]
-            if unit.status == "completed" and (text.strip() or (offset > 0 and text)):
+            if unit.status == "completed" and text and snapshot.has_text:
                 room = limit - used
                 if len(text) > room:
                     if passages:

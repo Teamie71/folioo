@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.18 | 최진혁 | 찾기·읽기·이어 읽기·검색·근거 등록·범위 고정·조회 한도·재시도·실행기 연결, 한 번에 읽기·자동 나눠 읽기 요약·입력 한도 맞춤 읽기·추출 중 대기·활동 첨부 목록 Context 검증, 범위 cursor 끝 위치·추출본 변경·요약 취소·안내 포함 맞춤 읽기·대기 기한 검증 [FO-248] |
+| 2026.12.18 | 최진혁 | 찾기·읽기·이어 읽기·검색·근거 등록·범위 고정·조회 한도·재시도·실행기 연결, 한 번에 읽기·자동 나눠 읽기 요약·입력 한도 맞춤 읽기·추출 중 대기·활동 첨부 목록 Context 검증, 범위 cursor 끝 위치·추출본 변경·요약 취소·안내 포함 맞춤 읽기·대기 기한 검증, 원문 없는 실패 결과의 실패 위치 목록 축소 검증 [FO-248] |
 """
 
 import asyncio
@@ -777,31 +777,84 @@ async def test_retrying_wait_limit_includes_call_duration():
 @pytest.mark.asyncio
 async def test_min_read_chars_checked_directly_and_summary_notice_counted_in_budget(setup, user_id):
     """300자 구간에 200자 한도면 200자를 읽고, 요약 실패 안내도 입력 예산에 포함해 검사한다."""
+    from features.experience_agent.integrations.files.reader import MORE_NOTICE
+
     make, _, _, _ = setup
     registry, file, _ = build(make, ["가" * 300], read_chars=3000)
     ctx = context(user_id, file)
     base = {"action": "read", "file_id": str(file.attachment_id)}
-    fitted = await registry.execute(
-        "file_lookup",
-        base,
-        replace(ctx, fits=lambda result, keep=0.0: sum(len(s.text) for s in result.sources) <= 200),
-    )
+
+    def exact_budget(result, keep=0.0):
+        notice_len = sum(len(n) for n in result.data.get("notices", []))
+        return sum(len(s.text) for s in result.sources) + notice_len <= 200 + len(MORE_NOTICE)
+
+    # 대조군(요약 실패 안내 없음): 200자 + MORE_NOTICE가 한도에 맞아 200자를 반환한다.
+    fitted = await registry.execute("file_lookup", base, replace(ctx, fits=exact_budget))
     assert sum(len(s.text) for s in fitted.sources) == 200
 
-    # 요약 실패 시 추가되는 안내 문구까지 합쳐 예산을 초과하면 context_full을 반환한다.
+    # 요약 실패 시 추가되는 안내 문구까지 합쳐 같은 한도를 넘으면 context_full을 반환한다.
     registry_sum, file_sum, _ = build(make, ["가" * 300], summarize=FakeSummarizer(fail=True))
     ctx_sum = context(user_id, file_sum)
-
-    def tight_fits(result, keep=0.0):
-        notice_len = sum(len(n) for n in result.data.get("notices", []))
-        return sum(len(s.text) for s in result.sources) + notice_len <= 210
-
     full = await registry_sum.execute(
         "file_lookup",
         {"action": "read", "file_id": str(file_sum.attachment_id)},
-        replace(ctx_sum, fits=tight_fits),
+        replace(ctx_sum, fits=exact_budget),
     )
     assert full.data["error_code"] == "context_full"
+
+
+@pytest.mark.asyncio
+async def test_large_page_end_is_clamped_in_cursor_and_context_full(setup, user_id):
+    """10자리 page_end를 요청해도 실제 파일 끝으로 제한해 다시 읽을 수 있는 cursor를 발급한다."""
+    make, _, _, _ = setup
+    registry, file, _ = build(make, ["가" * 80, "나" * 40], read_chars=50)
+    ctx = context(user_id, file)
+    base = {"action": "read", "file_id": str(file.attachment_id)}
+    first = await registry.execute(
+        "file_lookup", {**base, "page_start": 1, "page_end": 1_000_000_000}, ctx
+    )
+    assert first.data["next_cursor"].startswith("1:50:2@")
+    second = await registry.execute(
+        "file_lookup", {**base, "cursor": first.data["next_cursor"]}, ctx
+    )
+    assert second.data["status"] == "completed"
+
+    full = await registry.execute(
+        "file_lookup",
+        {**base, "page_start": 1, "page_end": 1_000_000_000},
+        replace(ctx, fits=lambda result, keep=0.0: not result.sources),
+    )
+    assert full.data["error_code"] == "context_full"
+    assert full.data["next_cursor"].startswith("1:0:2@")
+
+
+@pytest.mark.asyncio
+async def test_retrying_wait_deadline_does_not_cancel_self_started_extraction():
+    """다른 요청이 끝난 뒤 자체 추출을 시작하면 대기 기한으로 그 추출을 취소하지 않는다."""
+    tool = FileLookupTool(catalog=None, reader=None, wait_limit=0.05, poll_interval=0.01)
+    call_count = 0
+    busy_checks = 0
+
+    class Result:
+        def __init__(self, status):
+            self.status, self.retryable = status, status == "in_progress"
+
+    async def still_in_progress():
+        nonlocal busy_checks
+        busy_checks += 1
+        return busy_checks < 2
+
+    async def call():
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            return Result("in_progress")
+        # 대기 기한(0.05s)보다 오래 걸리는 자체 추출이 취소되지 않고 완료돼야 한다.
+        await asyncio.sleep(0.08)
+        return Result("completed")
+
+    result = await tool._retrying(call, still_in_progress=still_in_progress)
+    assert result.status == "completed" and call_count == 2 and busy_checks == 2
 
 
 @pytest.mark.asyncio
@@ -843,3 +896,27 @@ async def test_graph_enforces_final_tool_message_budget_before_checkpoint(
     assert [
         m for m in saved.checkpoint["channel_values"]["tool_messages"] if m["type"] == "tool"
     ] == []
+
+
+@pytest.mark.asyncio
+async def test_failed_only_result_trims_failed_locations_to_fit(setup, user_id):
+    """원문 없이 실패 위치만 많은 결과도 한도에 맞게 목록을 줄이고 생략 수를 알린다."""
+    make, _, _, _ = setup
+    registry, file, _ = build(make, ["본문", *[None] * 12])
+    ctx = context(user_id, file)
+    arguments = {"action": "read", "file_id": str(file.attachment_id), "page_start": 2}
+
+    def few(result, keep=0.0):
+        return len(result.data.get("failed_locations") or []) <= 3
+
+    result = await registry.execute("file_lookup", arguments, replace(ctx, fits=few))
+    assert result.sources == ()
+    assert 0 < len(result.data["failed_locations"]) <= 3
+    assert result.data["failed_locations"][0]["location"] == "원본 2쪽"
+    assert result.data["failed_locations_omitted"] == 12 - len(result.data["failed_locations"])
+    assert "생략했습니다" in result.data["notices"][-1]
+
+    small = await registry.execute("file_lookup", arguments, ctx)
+    assert (
+        len(small.data["failed_locations"]) == 12 and "failed_locations_omitted" not in small.data
+    )

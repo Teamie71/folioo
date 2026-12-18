@@ -9,7 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 페이지별 처리·실패·격리와 실제 py-zerox 경로 검증 [FO-248] |
-| 2026.12.18 | 최진혁 | 이미지 페이지 단일 호출과 결정적 출력 설정, 페이지 동시 처리 순서·중단 검증, poppler 없는 환경에서 실제 py-zerox 검증 건너뜀, 표 열 순서·쪽 번호 생략 허용과 지어낸 단어 차단 검증 [FO-248] |
+| 2026.12.18 | 최진혁 | 이미지 페이지 단일 호출과 결정적 출력 설정, 페이지 동시 처리 순서·중단 검증, poppler 없는 환경에서 실제 py-zerox 검증 건너뜀, 표 열 순서·쪽 번호 생략 허용과 지어낸 단어 차단 검증, 표 값 바뀜·한 글자 숫자 누락 차단과 글자 위치 기반 칸 나누기 검증 [FO-248] |
 """
 
 import asyncio
@@ -585,3 +585,94 @@ async def test_stopping_early_cancels_pending_pages():
     await pages.aclose()
     assert first.text == "첫 쪽"
     assert sorted(cancelled) == ["page-2", "page-3"]
+
+
+def test_native_text_comparison_detects_swapped_table_values_and_single_digit_loss():
+    """숫자가 있는 원문 줄은 순서까지 대조해 값 바뀜·한 자리 숫자 누락을 막는다."""
+    from features.experience_agent.integrations.files.extraction.visual import _verify_visual_result
+
+    def status(text: str, native: str) -> str:
+        result = _verify_visual_result({"status": "completed", "text": text}, native)
+        return result.get("code") or result["status"]
+
+    row_native = "Item Amount\nSales 100\nCosts 50"
+    assert status("| Item | Amount |\n| Sales | 100 |\n| Costs | 50 |", row_native) == "completed"
+    # 표 값이 서로 바뀜
+    assert (
+        status("| Item | Amount |\n| Sales | 50 |\n| Costs | 100 |", row_native)
+        == "visual_text_mismatch"
+    )
+    # 이미 다른 곳에 있는 한 자리 숫자가 빠짐
+    assert status("Sales 9\nCosts 9\nTax 9", "Sales 9\nCosts 9\nTax 9") == "completed"
+    assert status("Sales 9\nCosts 9\nTax", "Sales 9\nCosts 9\nTax 9") == "visual_text_mismatch"
+    # 10이 100의 일부로 통과하지 않음
+    assert status("매출 100", "매출 10") == "visual_text_mismatch"
+    # 천 단위 쉼표 유무는 같은 숫자로 본다.
+    assert status("매출 1000원", "매출 1,000원") == "completed"
+    assert status("매출 1,000원", "매출 1000원") == "completed"
+    # 글자 간격이 넓은 원문·줄 끝 하이픈 분리·쪽 번호 생략은 그대로 허용
+    assert status("Sales 2026", "S a l e s 2026") == "completed"
+    assert status("management in 2026 was", "manage-\nment in 2026 was") == "completed"
+    assert status("회고 본문\n매출 30% 증가", "회고 본문\n매출 30% 증가\n3") == "completed"
+
+
+class _FakeTextPage:
+    """pdfium 글자 상자 대역. (글자, 왼쪽, 아래) 목록으로 한 글자 폭 6pt·높이 8pt 상자를 만든다."""
+
+    def __init__(self, chars):
+        self.chars = chars
+
+    def count_chars(self):
+        return len(self.chars)
+
+    def get_text_range(self, index, count):
+        return self.chars[index][0]
+
+    def get_charbox(self, index):
+        char, left, bottom = self.chars[index]
+        if char in " \r\n":
+            return (left, bottom, left, bottom)
+        return (left, bottom, left + 6, bottom + 8)
+
+
+def _line(cells, bottom):
+    """[(시작 x, 글자)] 칸을 pdfium처럼 한 칸 공백으로 이은 한 줄로 만든다."""
+    chars = []
+    for index, (x, text) in enumerate(cells):
+        if index:
+            chars.append((" ", chars[-1][1] + 6, bottom))
+        chars += [(c, x + i * 6.5, bottom) for i, c in enumerate(text)]
+    return chars + [("\r", 0, bottom), ("\n", 0, bottom)]
+
+
+def test_position_based_cells_allow_columns_and_reject_swapped_values():
+    """pdfium이 한 줄로 이은 표 칸·두 단을 글자 위치로 나눠 행 단위·단 단위 읽기를 모두 허용한다."""
+    from features.experience_agent.integrations.files.extraction.visual import (
+        _native_rows,
+        _verify_visual_result,
+    )
+
+    page = _FakeTextPage(
+        _line([(72, "Sales"), (250, "100")], 700)
+        + _line([(72, "Costs"), (250, "50")], 680)
+        + _line([(72, "Intern 2025"), (320, "GPA 4.1")], 560)
+        + _line([(72, "grew 30%"), (320, "Seoul")], 540)
+    )
+    native = "Sales 100\r\nCosts 50\r\nIntern 2025 GPA 4.1\r\ngrew 30% Seoul"
+    rows = _native_rows(page)
+    assert [[text.strip() for _, text in row] for row in rows] == [
+        ["Sales", "100"],
+        ["Costs", "50"],
+        ["Intern 2025", "GPA 4.1"],
+        ["grew 30%", "Seoul"],
+    ]
+
+    def status(text):
+        result = _verify_visual_result({"status": "completed", "text": text}, native, rows)
+        return result.get("code") or result["status"]
+
+    table = "| Sales | 100 |\n| Costs | 50 |\n"
+    assert status(table + "Intern 2025\ngrew 30%\n\nGPA 4.1\nSeoul") == "completed"
+    assert status(table + "Intern 2025 GPA 4.1\ngrew 30% Seoul") == "completed"
+    swapped = "| Sales | 50 |\n| Costs | 100 |\n"
+    assert status(swapped + "Intern 2025\ngrew 30%\n\nGPA 4.1\nSeoul") == "visual_text_mismatch"

@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.17 | 최진혁 | 도구 입력 계약·py-zerox 추출 모델 방침 정의 [FO-247] |
-| 2026.12.18 | 최진혁 | 파일 찾기·원문 읽기·내용 검색 핸들러, 원문 근거·이어 읽기 cursor·조회 한도·일시 오류 재시도, 남은 입력 한도에 들어가는 만큼 한 번에 읽기·범위 생략 시 전체 읽기 안내·안 들어가면 자동 나눠 읽기·조각 요약·추출 중 대기·검색 조각 다시 읽기 안내, 범위 이어 읽기 cursor 끝 위치·추출본 ID, 요약 실패 시 나머지 취소, 안내 포함 맞춤 읽기, 경과 시간 기준 추출 대기, cursor와 범위 동시 지정 차단 [FO-248] |
+| 2026.12.18 | 최진혁 | 파일 찾기·원문 읽기·내용 검색 핸들러, 원문 근거·이어 읽기 cursor·조회 한도·일시 오류 재시도, 남은 입력 한도에 들어가는 만큼 한 번에 읽기·범위 생략 시 전체 읽기 안내·안 들어가면 자동 나눠 읽기·조각 요약·추출 중 대기·검색 조각 다시 읽기 안내, 범위 이어 읽기 cursor 끝 위치·추출본 ID, 요약 실패 시 나머지 취소, 안내 포함 맞춤 읽기, 경과 시간 기준 추출 대기, cursor와 범위 동시 지정 차단, 원문 없는 실패 결과의 실패 위치 목록을 입력 한도에 맞춤·검색 발췌 잘림 표시 [FO-248] |
 
 ## 역할
 
@@ -23,6 +23,7 @@ VLM 추출은 py-zerox + Gemini 3.1 Flash Lite를 사용하고 파서 경로는 
 import asyncio
 import re
 import time
+from collections.abc import Callable
 from typing import Literal, Self
 from uuid import UUID
 
@@ -220,6 +221,36 @@ def _failed(result: ReadResult | SearchResult) -> list[JsonValue]:
     ]
 
 
+def _fit_failed_locations(
+    output: ToolResult, fits: Callable[[ToolResult], bool]
+) -> ToolResult | None:
+    """원문 없이 실패 위치만 많은 결과를 입력 한도에 맞춘다. 앞 위치부터 남기고 생략 수를 알린다.
+
+    실패 위치를 모두 빼도 맞지 않으면 None을 돌려 호출한 쪽이 context_full로 처리하게 한다.
+    """
+    if fits(output):
+        return output
+    locations = list(output.data.get("failed_locations") or [])
+    keep = len(locations) // 2
+    while True:
+        omitted = len(locations) - keep
+        data = {
+            **output.data,
+            "failed_locations": locations[:keep],
+            "failed_locations_omitted": omitted,
+            "notices": [
+                *output.data.get("notices", []),
+                f"추출하지 못한 위치가 많아 앞의 {keep}곳만 표시하고 {omitted}곳은 생략했습니다.",
+            ],
+        }
+        trimmed = output.model_copy(update={"data": data})
+        if fits(trimmed):
+            return trimmed
+        if keep == 0:
+            return None
+        keep //= 2
+
+
 class FileLookupTool:
     """에이전트의 file_lookup 호출을 파일 찾기·읽기·검색 기능에 연결한다."""
 
@@ -288,7 +319,7 @@ class FileLookupTool:
             return await self._read(arguments, scope, context)
         return await self._search_content(arguments, scope, context)
 
-    async def _retrying(self, call):
+    async def _retrying(self, call, *, still_in_progress=None):
         """다른 요청의 추출은 기한 안에서 기다리고, 다운로드·조회의 일시 장애는 한 번 더 시도한다."""
         result = await call()
         if result.status == "in_progress":
@@ -301,10 +332,20 @@ class FileLookupTool:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     break
-                try:
-                    result = await asyncio.wait_for(call(), timeout=remaining)
-                except TimeoutError:
-                    break
+                if still_in_progress is not None:
+                    try:
+                        busy = await asyncio.wait_for(still_in_progress(), timeout=remaining)
+                    except TimeoutError:
+                        break
+                    if busy:
+                        continue
+                    # 다른 요청의 실행이 끝난 뒤에는 대기 기한으로 자체 추출을 취소하지 않는다.
+                    result = await call()
+                else:
+                    try:
+                        result = await asyncio.wait_for(call(), timeout=remaining)
+                    except TimeoutError:
+                        break
         if result.status == "failed" and result.retryable:
             await asyncio.sleep(self._retry_delay)
             result = await call()
@@ -407,7 +448,9 @@ class FileLookupTool:
                     max_chars=max_chars,
                 )
 
-            return await self._retrying(call)
+            return await self._retrying(
+                call, still_in_progress=lambda: self._reader.is_in_progress(**scope)
+            )
 
         if context.fits is None:
             result = await read(None)
@@ -431,8 +474,11 @@ class FileLookupTool:
         ):
             return _extraction_changed(result.file)
         output = self._read_output(result, end)
-        if fits(output) or not result.passages:
+        if fits(output):
             return output
+        if not result.passages:
+            # 원문이 없는 실패 결과도 크면 실패 위치 목록을 줄여 한도를 지킨다.
+            return _fit_failed_locations(output, fits) or _context_full(result.file, first, end)
         # 파일 끝까지 읽는 요청이면 자동으로 나눠 읽고 조각별 요약을 돌려준다.
         notices: list[str] = []
         if end is None and self._summarize is not None:
@@ -487,7 +533,9 @@ class FileLookupTool:
                     **scope, start=start, max_chars=SUMMARY_CHUNK_CHARS
                 )
 
-            result = await self._retrying(call)
+            result = await self._retrying(
+                call, still_in_progress=lambda: self._reader.is_in_progress(**scope)
+            )
             if result.status not in ("completed", "partial"):
                 return None
             if result.passages:
@@ -533,8 +581,9 @@ class FileLookupTool:
             )
             for p in result.passages
         )
-        next_cursor = encode_cursor(result.next_position, end, result.file.extraction_id)
         total = result.file.total_units or 0
+        effective_end = min(end, total) if end is not None and total > 0 else end
+        next_cursor = encode_cursor(result.next_position, effective_end, result.file.extraction_id)
         readable = result.status in ("completed", "partial")
         # 범위 읽기를 끝낸 것과 파일 끝까지 읽은 것을 구분한다.
         reached_end = readable and next_cursor is None and (end is None or end >= total)
@@ -582,11 +631,17 @@ class FileLookupTool:
                     **scope, terms=terms, limit=max_hits
                 )
 
-            result = await self._retrying(call)
+            result = await self._retrying(
+                call, still_in_progress=lambda: self._reader.is_in_progress(**scope)
+            )
             output = _search_output(result)
             if context.fits is None or context.fits(output, KEEP_INPUT_RATIO):
                 return output
-            if not result.hits or limit <= 1:
+            if not result.hits:
+                return _fit_failed_locations(
+                    output, lambda item: context.fits(item, KEEP_INPUT_RATIO)
+                ) or _context_full(result.file, None)
+            if limit <= 1:
                 return _context_full(result.file, None)
             limit = max(1, min(limit, len(result.hits)) // 2)
 
@@ -614,7 +669,13 @@ def _search_output(result: SearchResult) -> ToolResult:
             "status": result.status,
             "file": _file_data(result.file),
             "hits": [
-                {"source_id": source.source_id, "location": h.location, "terms": list(h.terms)}
+                {
+                    "source_id": source.source_id,
+                    "location": h.location,
+                    "terms": list(h.terms),
+                    # 일치한 글자가 발췌 밖까지 이어지면 그 위치를 read로 다시 읽어야 한다.
+                    **({"match_cut": True} if h.match_cut else {}),
+                }
                 for source, h in zip(sources, result.hits, strict=True)
             ],
             "total_matches": result.total_matches,
@@ -678,12 +739,14 @@ def _context_full(
     info: FileInfo, position: Position | None, end_unit: int | None = None
 ) -> ToolResult:
     """이번 요청에 더 담을 수 없을 때 읽지 못한 위치를 알려 다음 요청에서 이어 읽게 한다."""
+    total = info.total_units or 0
+    effective_end = min(end_unit, total) if end_unit is not None and total > 0 else end_unit
     return ToolResult(
         data={
             "status": "failed",
             "file": _file_data(info),
             "error_code": "context_full",
-            "next_cursor": encode_cursor(position, end_unit, info.extraction_id),
+            "next_cursor": encode_cursor(position, effective_end, info.extraction_id),
             "reached_end": False,
             "retryable": False,
             "notices": [
