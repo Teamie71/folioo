@@ -73,6 +73,18 @@ const editable = style({
   },
 });
 
+const roundedFocus = style({
+  '@layer': {
+    [componentLayer]: {
+      selectors: {
+        '&:focus-visible': {
+          borderRadius: vars.radius.xs,
+        },
+      },
+    },
+  },
+});
+
 const box = style([
   control,
   text.textfield,
@@ -112,6 +124,7 @@ export const embeddedInput = style([
   control,
   text.caption.caption1.regular,
   editable,
+  roundedFocus,
   autoResize,
   {
     '@layer': {
@@ -139,6 +152,7 @@ export const line = style([
   control,
   text.textfield,
   editable,
+  roundedFocus,
   {
     '@layer': {
       [componentLayer]: {

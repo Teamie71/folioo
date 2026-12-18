@@ -25,7 +25,6 @@ type PreviewProps = {
   label: string;
   initialValue: string;
   editExample?: boolean;
-  editClassName?: string;
   maxLength?: number;
   children?: ReactNode;
 } & EditorLayout;
@@ -34,7 +33,6 @@ function EditorPreview({
   label,
   initialValue,
   editExample,
-  editClassName,
   maxLength,
   children,
   ...layout
@@ -49,7 +47,6 @@ function EditorPreview({
     label,
     value,
     mode,
-    className: mode === 'edit' ? editClassName : undefined,
     maxLength,
     onModeChange: setMode,
     onSave: setValue,
@@ -274,7 +271,6 @@ export function InlineTextEditorExamples() {
             initialValue={longName}
             maxLength={25}
             editExample
-            editClassName='w-[29.5rem] gap-x-5 [&>div]:px-3 [&>div]:py-2'
           />
         </Card>
         <Card title='PC 이전 시안 · 표시'>
