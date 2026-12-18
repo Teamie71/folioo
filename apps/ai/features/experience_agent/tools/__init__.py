@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.18
+최근 수정일: 2026.12.19
 
 ## 수정 이력
 
@@ -11,6 +11,8 @@
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.17 | 최진혁 | 여섯 도구의 SDK 스키마·실행 핸들러 등록과 입력 검증 [FO-247] |
 | 2026.12.18 | 최진혁 | 입력 오류에 잘못된 항목·사유 안내(입력값 제외), file_lookup 호출 예시, 기본 등록 위치(assembly) 안내 [FO-248] |
+| 2026.12.18 | 최진혁 | experience_lookup 설명에 기능별 호출 예시·활동 범위 검색·이어 읽기 안내 추가 [FO-250] |
+| 2026.12.19 | 최진혁 | 숫자 ID 칸에 이름을 넣은 오류에 이름 입력 항목 안내, experience_lookup 설명에 그룹·활동 이름 입력 추가 [FO-250] |
 
 ## 역할
 
@@ -27,6 +29,7 @@ from dataclasses import dataclass
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from pydantic import ValidationError
 
+from features.experience_agent.integrations.contracts import BIGINT_ID_PATTERN
 from features.experience_agent.tools.block_edit import BlockEditInput
 from features.experience_agent.tools.contracts import (
     ToolDispatchError,
@@ -61,7 +64,12 @@ class ToolDefinition:
 TOOL_DEFINITIONS = (
     ToolDefinition(
         "experience_lookup",
-        "현재 저장된 경험 검색·활동 읽기·블록 읽기. 저장 전 변경안은 읽지 않습니다.",
+        "현재 저장된 경험 검색·활동 읽기·블록 읽기. 저장 전 변경안은 읽지 않습니다. "
+        "단어 찾기는 search(활동 안이면 activity_id, 이름으로 말한 그룹·활동은 group_name·activity_name), "
+        "has_more가 true면 next_cursor로 이어 읽기. "
+        '예: {"action": "search", "query": "결제 오류"} '
+        '→ {"action": "read_block", "block_id": "<검색 결과 block_id>", "include_children": true} '
+        '또는 {"action": "read_activity", "activity_id": "<활동 ID>"}',
         ExperienceLookupInput,
     ),
     ToolDefinition(
@@ -106,6 +114,15 @@ def _input_problems(error: ValidationError) -> str:
         elif item["type"].startswith("uuid"):
             # 오류 문구에 입력 글자가 섞이지 않게 형식만 알린다.
             reason = "UUID 형식이어야 합니다. 이름이 아니라 조회 결과의 ID를 넣으세요"
+        elif (
+            item["type"] == "string_pattern_mismatch"
+            and item.get("ctx", {}).get("pattern") == BIGINT_ID_PATTERN
+        ):
+            # 이름을 ID 칸에 넣는 실수가 잦아, ID를 얻는 방법까지 알린다.
+            reason = (
+                "숫자 ID여야 합니다. 이름은 넣을 수 없습니다. 그룹·활동 이름은 experience_lookup의 "
+                "group_name·activity_name에, 그 밖의 이름은 search의 query에 넣어 ID를 얻으세요"
+            )
         else:
             reason = str(item["msg"]).removeprefix("Value error, ")
         problems.append(f"{field}: {reason}")
