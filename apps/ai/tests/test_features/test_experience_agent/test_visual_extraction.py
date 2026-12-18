@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.18
+최근 수정일: 2026.12.19
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 페이지별 처리·실패·격리와 실제 py-zerox 경로 검증 [FO-248] |
 | 2026.12.18 | 최진혁 | 이미지 페이지 단일 호출과 결정적 출력 설정, 페이지 동시 처리 순서·중단 검증, poppler 없는 환경에서 실제 py-zerox 검증 건너뜀, 표 열 순서·쪽 번호 생략 허용과 지어낸 단어 차단 검증, 표 값 바뀜·한 글자 숫자 누락 차단과 글자 위치 기반 칸 나누기 검증, 숫자와 단위 사이 공백 차이 허용 검증 [FO-248] |
+| 2026.12.19 | 최진혁 | 숫자 뒤 기호(%) 누락 차단, 반복 항목 누락 차단 검증 [FO-248] |
 """
 
 import asyncio
@@ -618,6 +619,21 @@ def test_native_text_comparison_detects_swapped_table_values_and_single_digit_lo
     assert status("Sales 2026", "S a l e s 2026") == "completed"
     assert status("management in 2026 was", "manage-\nment in 2026 was") == "completed"
     assert status("회고 본문\n매출 30% 증가", "회고 본문\n매출 30% 증가\n3") == "completed"
+    # 숫자 뒤 기호가 빠지면 값의 뜻이 바뀐다. 기호 앞 공백·전각 기호 차이는 허용한다.
+    rows = "분기 매출 증가율\n1분기 매출 30% 증가\n2분기 매출 12% 감소"
+    assert status("1분기 매출 30% 증가\n분기 매출 증가율\n2분기 매출 12% 감소", rows) == "completed"
+    assert (
+        status("분기 매출 증가율\n1분기 매출 30 % 증가\n2분기 매출 12％ 감소", rows) == "completed"
+    )
+    assert (
+        status("분기 매출 증가율\n1분기 매출 30 증가\n2분기 매출 12% 감소", rows)
+        == "visual_text_mismatch"
+    )
+    # 같은 숫자가 다른 곳에 남아도 반복 항목('지출 10원' 두 번)이 빠지면 실패한다.
+    spend = "지출 10원\n지출 10원\n합계 20원"
+    assert status("지출 10원\n지출 10원\n합계 20원", spend) == "completed"
+    assert status("지출 10 원\n지출 10 원\n합계 20 원", spend) == "completed"
+    assert status("지출 10원\n합계 20원\n10", spend) == "visual_text_mismatch"
 
 
 class _FakeTextPage:

@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.18
+최근 수정일: 2026.12.19
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | PDF·이미지 페이지별 py-zerox 추출 [FO-248] |
 | 2026.12.18 | 최진혁 | 이미지 페이지 이중 호출 제거와 단일 호출 검증, 변환본 페이지 위치, 페이지 동시 처리·integrations/files 패키지로 이동, 표·다단 읽기 순서를 허용하는 단어 단위 원문 대조, 숫자 개수 대조·글자 위치로 나눈 표 칸 순서 대조로 표 값 바뀜·한 글자 숫자 누락 차단, 숫자와 단위 사이 공백 차이 허용 [FO-248] |
+| 2026.12.19 | 최진혁 | 숫자 뒤 기호(%·‰·°) 누락 차단, 숫자가 붙은 반복 항목의 출현 횟수 대조 [FO-248] |
 """
 
 import asyncio
@@ -257,6 +258,8 @@ def _text_rows(native_text: str) -> list[list[NativeCell]]:
 
 _THOUSANDS = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
 _DIGITS = re.compile(r"\d+")
+# 숫자 뒤에 붙어 값의 뜻을 바꾸는 기호(30% / 30). 글자·숫자가 아니라 토큰 대조에서 빠진다.
+_DIGIT_SYMBOL = re.compile(r"(\d+)\s*([%‰‱°])")
 
 
 def _digit_tokens_missing(native_text: str, output_text: str) -> bool:
@@ -274,6 +277,19 @@ def _digit_tokens_missing(native_text: str, output_text: str) -> bool:
         if tokens and not all(token.isdigit() for token in tokens):
             expected.update(_DIGITS.findall(line))
     return any(output[number] < count for number, count in expected.items())
+
+
+def _digit_symbols_missing(native_text: str, output_text: str) -> bool:
+    """원문의 '숫자+기호'(30%)가 결과에서 기호 없이 남았는지 개수로 확인한다.
+
+    숫자와 기호 사이 공백 차이(30 %)와 천 단위 쉼표 유무는 같은 값으로 본다.
+    """
+
+    def pairs(value: str) -> Counter:
+        normalized = unicodedata.normalize("NFKC", _THOUSANDS.sub("", value))
+        return Counter(_DIGIT_SYMBOL.findall(normalized))
+
+    return bool(pairs(native_text) - pairs(output_text))
 
 
 def _occurrences(tokens: list[str], output: list[str]) -> list[int]:
@@ -298,6 +314,21 @@ def _occurrences(tokens: list[str], output: list[str]) -> list[int]:
             found.append(end)
         start = joined.find(needle, start + 1)
     return found
+
+
+def _digit_items_missing(native_text: str, output_text: str) -> bool:
+    """'10원'처럼 숫자와 글자가 붙은 원문 항목이 결과에 원문 개수만큼 남았는지 확인한다.
+
+    숫자 개수만 세면 같은 숫자가 다른 곳에 남은 경우(지출 10원 두 줄 → 한 줄과 숫자 10)를 놓친다.
+    결과는 토큰을 이어 붙여 찾으므로 숫자와 단위 사이 공백 차이(10 원)는 같은 항목으로 본다.
+    """
+    output = _alnum_tokens(_THOUSANDS.sub("", output_text))
+    items = Counter(
+        token
+        for token in _alnum_tokens(_THOUSANDS.sub("", native_text))
+        if any(c.isdigit() for c in token) and not token.isdigit()
+    )
+    return any(len(_occurrences([item], output)) < count for item, count in items.items())
 
 
 def _rows_kept(rows: list[list[NativeCell]], output: list[str]) -> bool:
@@ -375,8 +406,13 @@ def _verify_visual_result(
     # 토큰 개수 대조는 순서를 보지 않아 표 값이 서로 바뀌거나 이미 있는 숫자가 빠져도 통과한다.
     # 숫자 개수와 숫자가 있는 행의 칸 순서를 따로 확인한다.
     output_tokens = _alnum_tokens(text)
-    if _digit_tokens_missing(native_text, text) or not _rows_kept(
-        native_rows if native_rows is not None else _text_rows(native_text), output_tokens
+    if (
+        _digit_tokens_missing(native_text, text)
+        or _digit_symbols_missing(native_text, text)
+        or _digit_items_missing(native_text, text)
+        or not _rows_kept(
+            native_rows if native_rows is not None else _text_rows(native_text), output_tokens
+        )
     ):
         logger.info("visual extraction verification=row_order_mismatch")
         return {"status": "failed", "code": "visual_text_mismatch"}
