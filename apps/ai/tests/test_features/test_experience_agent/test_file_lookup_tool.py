@@ -11,6 +11,7 @@
 | 2026.12.18 | 최진혁 | 찾기·읽기·이어 읽기·검색·근거 등록·범위 고정·조회 한도·재시도·실행기 연결, 한 번에 읽기·자동 나눠 읽기 요약·입력 한도 맞춤 읽기·추출 중 대기·활동 첨부 목록 Context 검증 [FO-248] |
 """
 
+import asyncio
 import json
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -634,3 +635,75 @@ async def test_activity_files_are_given_to_model_up_front(setup, open_saver, rep
         assert entry["attached_this_turn"] is False and entry["readable"] is True
         # 목록에는 파일 정보만 있고 원문은 넣지 않는다.
         assert "1쪽" not in json.dumps(listed, ensure_ascii=False)
+
+
+@pytest.mark.asyncio
+async def test_range_read_cursor_preserves_end_unit_and_context_full(setup, user_id):
+    """범위 읽기가 중간에 끊겨도 next_cursor가 종료 위치를 보존해 같은 범위만 이어 읽는다."""
+    make, _, _, _ = setup
+    registry, file, _ = build(make, ["1쪽", "가" * 80, "나" * 40, "4쪽"], read_chars=50)
+    ctx = context(user_id, file)
+    base = {"action": "read", "file_id": str(file.attachment_id)}
+
+    first = await registry.execute("file_lookup", {**base, "page_start": 2, "page_end": 3}, ctx)
+    assert first.data["next_cursor"] == "2:50:3"
+    assert first.data["reached_end"] is False
+    assert [s.text for s in first.sources] == ["가" * 50]
+
+    collected = [s.text for s in first.sources]
+    cursor = first.data["next_cursor"]
+    while cursor is not None:
+        step = await registry.execute("file_lookup", {**base, "cursor": cursor}, ctx)
+        collected.extend(s.text for s in step.sources)
+        cursor = step.data["next_cursor"]
+        if cursor is None:
+            assert step.data["reached_end"] is False
+            assert any("나머지는 읽지 않았습니다" in n for n in step.data["notices"])
+    assert "".join(collected) == "가" * 80 + "나" * 40
+    assert "4쪽" not in "".join(collected)
+
+    # context_full도 범위 종료 위치를 보존한다.
+    full = await registry.execute(
+        "file_lookup",
+        {**base, "page_start": 2, "page_end": 3},
+        replace(ctx, fits=lambda result, keep=0.0: not result.sources),
+    )
+    assert full.data["error_code"] == "context_full"
+    assert full.data["next_cursor"] == "2:0:3"
+
+    # 종료 위치가 시작 위치보다 작은 cursor는 거부한다.
+    with pytest.raises(ToolDispatchError) as error:
+        await registry.execute("file_lookup", {**base, "cursor": "3:0:2"}, ctx)
+    assert error.value.code == "invalid_cursor"
+
+
+@pytest.mark.asyncio
+async def test_summary_failure_cancels_remaining_summary_tasks(setup, user_id):
+    """요약 조각 하나가 실패하면 남은 요약 작업을 취소하고 정리가 끝난 뒤 원문으로 전환한다."""
+    make, _, _, _ = setup
+    cancelled = 0
+    finished_after_return = False
+    started = asyncio.Event()
+
+    async def slow_or_fail(request: str, chunk: str) -> str:
+        nonlocal cancelled, finished_after_return
+        if "원본 1쪽" in chunk:
+            await started.wait()
+            raise RuntimeError("첫 조각 요약 실패")
+        started.set()
+        try:
+            await asyncio.sleep(10)
+            finished_after_return = True
+            return "완료"
+        except asyncio.CancelledError:
+            cancelled += 1
+            raise
+
+    registry, file, _ = build(make, [DENSE_PAGE] * 26, summarize=slow_or_fail)
+    ctx = replace(context(user_id, file), fits=small_window)
+    output = await registry.execute(
+        "file_lookup", {"action": "read", "file_id": str(file.attachment_id)}, ctx
+    )
+    assert output.data["mode"] == "original"
+    assert cancelled == 1
+    assert finished_after_return is False

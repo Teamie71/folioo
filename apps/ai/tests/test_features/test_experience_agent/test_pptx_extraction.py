@@ -151,6 +151,37 @@ def test_broken_notes_are_skipped_and_unlisted_slides_are_not_counted():
     assert pptx_slide_letters(broken) == len("첫장둘째")
 
 
+def test_root_relative_relationships_are_normalized():
+    """선행 슬래시가 있는 루트 상대 관계도 ZIP 항목 이름으로 정규화해 읽는다."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr("ppt/slides/slide1.xml", slide("첫장"))
+        archive.writestr("ppt/slides/slide2.xml", slide("둘째장"))
+        archive.writestr("ppt/notesSlides/notesSlide1.xml", notes_slide("루트 상대 노트"))
+        archive.writestr(
+            "ppt/slides/_rels/slide1.xml.rels",
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            f'<Relationship Id="rId1" Type="{REL}/notesSlide" Target="/ppt/notesSlides/notesSlide1.xml"/>'
+            "</Relationships>",
+        )
+        archive.writestr(
+            "ppt/presentation.xml",
+            f'<p:presentation {P} xmlns:r="{REL}"><p:sldIdLst>'
+            '<p:sldId id="256" r:id="rId2"/><p:sldId id="257" r:id="rId1"/>'
+            "</p:sldIdLst></p:presentation>",
+        )
+        archive.writestr(
+            "ppt/_rels/presentation.xml.rels",
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+            '<Relationship Id="rId1" Target="/ppt/slides/slide1.xml"/>'
+            '<Relationship Id="rId2" Target="/ppt/slides/slide2.xml"/>'
+            "</Relationships>",
+        )
+    out.seek(0)
+    assert pptx_slide_notes(out) == {2: "루트 상대 노트"}
+    assert pptx_slide_letters(out) == len("둘째장첫장")
+
+
 def test_invalid_pptx_has_code():
     with pytest.raises(OfficeExtractionError) as error:
         pptx_slide_letters(io.BytesIO(b"not a zip"))

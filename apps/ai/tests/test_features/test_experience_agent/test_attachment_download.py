@@ -17,6 +17,7 @@ import httpx
 import pytest
 
 from features.experience_agent.integrations.files.attachments import (
+    AttachmentResolveError,
     FailedAttachment,
     ResolveAttachmentsResult,
     ResolvedAttachment,
@@ -248,3 +249,107 @@ async def test_network_error_sanitizes_url():
         async with downloader.download(user_id="123", request_id="request", attachment=file()):
             pytest.fail()
     assert exc.value.code == "network_error" and "signature=secret" not in str(exc.value)
+
+
+@pytest.mark.parametrize("trigger", ["expiring", "status_400"])
+@pytest.mark.parametrize(
+    "error,expected_code,expected_retryable",
+    [
+        (AttachmentResolveError(404, "ATTACHMENT4041", "stop"), "ATTACHMENT4041", False),
+        (AttachmentResolveError(503, "BACKEND503", "retry"), "BACKEND503", True),
+        (httpx.ReadTimeout("timeout"), "resolve_failed", True),
+    ],
+)
+@pytest.mark.asyncio
+async def test_refresh_maps_resolve_and_transient_errors(
+    trigger: str, error: Exception, expected_code: str, expected_retryable: bool
+) -> None:
+    """만료 임박·거절 후 URL 갱신 오류도 최초 resolve와 같은 복구 규칙으로 변환한다."""
+
+    class FailingResolver:
+        async def resolve(self, **kwargs: str) -> ResolveAttachmentsResult:
+            raise error
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(400)
+
+    initial = file(url_expires_at=NOW if trigger == "expiring" else NOW + timedelta(minutes=5))
+    downloader = AttachmentDownloader(
+        FailingResolver(), transport=httpx.MockTransport(handler), clock=lambda: NOW
+    )
+    with pytest.raises(AttachmentDownloadError) as exc:
+        async with downloader.download(user_id="123", request_id="request", attachment=initial):
+            pytest.fail()
+    assert (exc.value.code, exc.value.retryable) == (expected_code, expected_retryable)
+
+
+@pytest.mark.parametrize("fail_at", ["open", "write", "seek", "close"])
+@pytest.mark.asyncio
+async def test_temp_file_io_errors_become_download_error(
+    monkeypatch: pytest.MonkeyPatch, fail_at: str
+) -> None:
+    """다운로더가 소유한 임시 파일 작업의 OSError는 파일별 다운로드 오류로 변환한다."""
+    import tempfile as tempfile_module
+
+    class BrokenTempFile:
+        def write(self, data: bytes) -> int:
+            if fail_at == "write":
+                raise OSError("disk full")
+            return len(data)
+
+        def seek(self, offset: int) -> int:
+            if fail_at == "seek":
+                raise OSError("flush failed")
+            return offset
+
+        def close(self) -> None:
+            if fail_at == "close":
+                raise OSError("close failed")
+
+    def fake_temp(*args: object, **kwargs: object) -> BrokenTempFile:
+        if fail_at == "open":
+            raise OSError("no space")
+        return BrokenTempFile()
+
+    monkeypatch.setattr(tempfile_module, "TemporaryFile", fake_temp)
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"test")
+
+    downloader = AttachmentDownloader(
+        Resolver(file()), transport=httpx.MockTransport(handler), clock=lambda: NOW
+    )
+    with pytest.raises(AttachmentDownloadError) as exc:
+        async with downloader.download(user_id="123", request_id="request", attachment=file()):
+            pass
+    assert exc.value.code == "temp_file_error"
+
+
+@pytest.mark.asyncio
+async def test_temp_file_close_error_does_not_mask_caller_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """yield 이후 호출자 본문의 OSError는 다운로드 오류로 바뀌지 않는다."""
+    import tempfile as tempfile_module
+
+    class CloseBrokenTempFile:
+        def write(self, data: bytes) -> int:
+            return len(data)
+
+        def seek(self, offset: int) -> int:
+            return offset
+
+        def close(self) -> None:
+            raise OSError("close failed")
+
+    monkeypatch.setattr(tempfile_module, "TemporaryFile", lambda *a, **kw: CloseBrokenTempFile())
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"test")
+
+    downloader = AttachmentDownloader(
+        Resolver(file()), transport=httpx.MockTransport(handler), clock=lambda: NOW
+    )
+    with pytest.raises(OSError, match="caller boom"):
+        async with downloader.download(user_id="123", request_id="request", attachment=file()):
+            raise OSError("caller boom")

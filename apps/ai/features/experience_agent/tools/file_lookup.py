@@ -78,7 +78,7 @@ MAX_READ_CHARS = 1_000_000
 KEEP_INPUT_RATIO = 0.3
 # 입력 한도에 맞춰 줄여 읽을 때의 최소 글자 수. 이보다 작으면 이번 요청에서 그만 읽는다.
 MIN_READ_CHARS = 200
-_CURSOR = re.compile(r"([0-9]{1,9}):([0-9]{1,9})")
+_CURSOR = re.compile(r"([0-9]{1,9}):([0-9]{1,9})(?::([0-9]{1,9}))?")
 _OFFSET = re.compile(r"[0-9]{1,9}")
 _TERM_SEPARATOR = re.compile(r"[,\n]")
 
@@ -145,17 +145,28 @@ class FileLookupInput(ToolInput):
         return self
 
 
-def encode_cursor(position: Position | None) -> str | None:
-    return None if position is None else f"{position.unit_no}:{position.offset}"
+def encode_cursor(position: Position | None, end_unit: int | None = None) -> str | None:
+    if position is None:
+        return None
+    if end_unit is not None:
+        return f"{position.unit_no}:{position.offset}:{end_unit}"
+    return f"{position.unit_no}:{position.offset}"
 
 
-def _decode_cursor(cursor: str) -> Position:
+def _decode_cursor(cursor: str) -> tuple[Position, int | None]:
     match = _CURSOR.fullmatch(cursor.strip())
-    if not match or int(match.group(1)) < 1:
+    if not match:
         raise ToolDispatchError(
             "invalid_cursor", "cursor에는 직전 결과의 next_cursor 값을 그대로 넣어주세요."
         )
-    return Position(int(match.group(1)), int(match.group(2)))
+    unit_no = int(match.group(1))
+    offset = int(match.group(2))
+    end_unit = int(match.group(3)) if match.group(3) is not None else None
+    if unit_no < 1 or (end_unit is not None and end_unit < unit_no):
+        raise ToolDispatchError(
+            "invalid_cursor", "cursor에는 직전 결과의 next_cursor 값을 그대로 넣어주세요."
+        )
+    return Position(unit_no, offset), end_unit
 
 
 def _file_data(info: FileInfo) -> dict[str, JsonValue]:
@@ -343,11 +354,15 @@ class FileLookupTool:
     ) -> ToolResult:
         start = arguments.page_start or arguments.unit_start
         end = arguments.page_end or arguments.unit_end
-        if arguments.cursor and start is not None:
+        if arguments.cursor and (start is not None or end is not None):
             raise ToolDispatchError(
                 "invalid_position", "cursor와 시작 위치를 함께 지정할 수 없습니다."
             )
-        position = _decode_cursor(arguments.cursor) if arguments.cursor else None
+        position, cursor_end = (
+            _decode_cursor(arguments.cursor) if arguments.cursor else (None, None)
+        )
+        if cursor_end is not None:
+            end = cursor_end
         if position is None and start is not None:
             position = Position(start)
         first = position or Position(1)
@@ -402,7 +417,7 @@ class FileLookupTool:
             else:
                 high = middle
         if best is None:
-            return _context_full(result.file, first)
+            return _context_full(result.file, first, end)
         if notices:
             best = best.model_copy(
                 update={"data": {**best.data, "notices": [*best.data["notices"], *notices]}}
@@ -439,10 +454,15 @@ class FileLookupTool:
                     request, chunk_text([(p.location, p.text) for p in result.passages])
                 )
 
+        failed = False
         try:
-            summaries = await asyncio.gather(*(summarize(result) for result, _ in chunks))
-        except Exception:
+            async with asyncio.TaskGroup() as group:
+                tasks = [group.create_task(summarize(result)) for result, _ in chunks]
+        except* Exception:
+            failed = True
+        if failed:
             return None
+        summaries = [task.result() for task in tasks]
         # 요약도 입력 한도에 들어가는 만큼만 돌려주고 나머지는 이어 읽을 위치를 준다.
         for count in range(len(chunks), 0, -1):
             rest = chunks[count][1] if count < len(chunks) else position
@@ -463,7 +483,7 @@ class FileLookupTool:
             )
             for p in result.passages
         )
-        next_cursor = encode_cursor(result.next_position)
+        next_cursor = encode_cursor(result.next_position, end)
         total = result.file.total_units or 0
         readable = result.status in ("completed", "partial")
         # 범위 읽기를 끝낸 것과 파일 끝까지 읽은 것을 구분한다.
@@ -604,14 +624,16 @@ def _read_length(result: ReadResult) -> int:
     return sum(p.end_offset - p.start_offset for p in result.passages)
 
 
-def _context_full(info: FileInfo, position: Position | None) -> ToolResult:
+def _context_full(
+    info: FileInfo, position: Position | None, end_unit: int | None = None
+) -> ToolResult:
     """이번 요청에 더 담을 수 없을 때 읽지 못한 위치를 알려 다음 요청에서 이어 읽게 한다."""
     return ToolResult(
         data={
             "status": "failed",
             "file": _file_data(info),
             "error_code": "context_full",
-            "next_cursor": encode_cursor(position),
+            "next_cursor": encode_cursor(position, end_unit),
             "reached_end": False,
             "retryable": False,
             "notices": [

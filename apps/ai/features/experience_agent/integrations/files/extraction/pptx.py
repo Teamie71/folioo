@@ -35,7 +35,7 @@ PPTX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.presentationm
 # 숨긴 슬라이드도 일반 슬라이드처럼 변환본에 넣는다.
 PPTX_PDF_FILTER = 'pdf:impress_pdf_Export:{"ExportHiddenSlides":{"type":"boolean","value":"true"}}'
 # 추출 결과가 바뀌는 규칙을 고치면 올려서 저장된 추출본을 다시 만든다.
-PPTX_RULES = "hidden-notes-1"
+PPTX_RULES = "hidden-notes-2"
 NOTES_HEADING = "발표자 노트"
 _SLIDE = re.compile(r"ppt/slides/slide(\d+)\.xml")
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
@@ -43,6 +43,13 @@ _A_TEXT = f"{_A}t"
 _P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
 _R_ID = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
 _REL = "{http://schemas.openxmlformats.org/package/2006/relationships}Relationship"
+
+
+def _normalize_target(folder: str, target: str) -> str:
+    """관계 Target을 선행 슬래시 없는 ZIP 항목 이름으로 정규화한다."""
+    if target.startswith("/"):
+        return posixpath.normpath(target).lstrip("/")
+    return posixpath.normpath(posixpath.join(folder, target)).lstrip("/")
 
 
 def _relations(archive: zipfile.ZipFile, part: str) -> list[tuple[str, str, str]]:
@@ -56,7 +63,7 @@ def _relations(archive: zipfile.ZipFile, part: str) -> list[tuple[str, str, str]
         (
             r.get("Id", ""),
             r.get("Type", ""),
-            posixpath.normpath(posixpath.join(folder, r.get("Target", ""))),
+            _normalize_target(folder, r.get("Target", "")),
         )
         for r in root.iter(_REL)
     ]

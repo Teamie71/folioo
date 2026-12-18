@@ -323,7 +323,12 @@ class FileExtractionFlow:
                 error.result.code, retryable=error.result.recovery == "retry"
             ) from None
         except AttachmentDownloadError as error:
-            raise FileSourceError(error.code, retryable=error.code in _RETRYABLE_DOWNLOAD) from None
+            retryable = (
+                error.retryable
+                if error.retryable is not None
+                else error.code in _RETRYABLE_DOWNLOAD
+            )
+            raise FileSourceError(error.code, retryable=retryable) from None
 
     async def _extractor(self, kind: Kind, stream: BinaryIO) -> Literal["parser", "pyzerox"]:
         if kind == "text":

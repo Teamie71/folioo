@@ -32,6 +32,7 @@ from features.experience_agent.storage.file_extraction import (
 READ_CHARS = 3_000
 SEARCH_LIMIT = 10
 CONTEXT_CHARS = 150
+MAX_EXCERPT_CHARS = 1_000
 MAX_TERMS = 10
 MAX_TERM_CHARS = 100
 
@@ -316,11 +317,17 @@ class FileReader:
                 continue
             total += len(matches)
             matches.sort()
-            # 가까운 일치는 한 문맥으로 묶는다.
+            # 가까운 일치는 한 문맥으로 묶되, 발췌 원문이 최대 길이를 넘기기 전에 분리한다.
             start, end, hit_terms, count = matches[0][0], matches[0][1], [matches[0][2]], 1
             for m_start, m_end, term in matches[1:]:
-                if m_start <= end + CONTEXT_CHARS:
-                    end = max(end, m_end)
+                merged_end = max(end, m_end)
+                merged_left = max(0, start - CONTEXT_CHARS)
+                merged_right = min(len(unit.text), merged_end + CONTEXT_CHARS)
+                if (
+                    m_start <= end + CONTEXT_CHARS
+                    and merged_right - merged_left <= MAX_EXCERPT_CHARS
+                ):
+                    end = merged_end
                     hit_terms.append(term)
                     count += 1
                 else:
@@ -348,6 +355,15 @@ class FileReader:
     def _hit(unit: StoredUnit, start: int, end: int, terms: list[str]) -> SearchHit:
         left = max(0, start - CONTEXT_CHARS)
         right = min(len(unit.text), end + CONTEXT_CHARS)
+        if right - left > MAX_EXCERPT_CHARS:
+            if end - start >= MAX_EXCERPT_CHARS:
+                left = start
+                right = min(len(unit.text), left + MAX_EXCERPT_CHARS)
+            else:
+                pad = (MAX_EXCERPT_CHARS - (end - start)) // 2
+                left = max(0, start - pad)
+                right = min(len(unit.text), left + MAX_EXCERPT_CHARS)
+                left = max(0, right - MAX_EXCERPT_CHARS)
         snippet = _SPACE.sub(" ", unit.text[left:right]).strip()
         snippet = ("…" if left > 0 else "") + snippet + ("…" if right < len(unit.text) else "")
         return SearchHit(

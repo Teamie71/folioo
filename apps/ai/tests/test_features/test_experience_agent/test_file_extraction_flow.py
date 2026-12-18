@@ -28,6 +28,7 @@ from features.experience_agent.integrations.files.attachments import (
     ResolvedAttachment,
 )
 from features.experience_agent.integrations.files.catalog import ActivityFile, FileAccessError
+from features.experience_agent.integrations.files.download import AttachmentDownloadError
 from features.experience_agent.integrations.files.extraction.docx import DOCX_CONTENT_TYPE
 from features.experience_agent.integrations.files.extraction.pptx import PPTX_CONTENT_TYPE
 from features.experience_agent.integrations.files.flow import (
@@ -309,3 +310,30 @@ async def test_pptx_is_converted_and_read_visually(setup, tmp_path, monkeypatch)
     flow, _, _ = make(PPTX_CONTENT_TYPE, deck.getvalue(), runner=runner)
     result = await call(flow)
     assert (result.status, result.extractor, result.unit_count) == ("completed", "pyzerox", 2)
+
+
+@pytest.mark.parametrize(
+    "error,expected_code,expected_retryable",
+    [
+        (AttachmentDownloadError("resolve_failed", retryable=True), "resolve_failed", True),
+        (AttachmentDownloadError("ATTACHMENT4041", retryable=False), "ATTACHMENT4041", False),
+        (AttachmentDownloadError("temp_file_error"), "temp_file_error", False),
+    ],
+)
+@pytest.mark.asyncio
+async def test_download_refresh_and_temp_file_errors_map_to_file_source_error(
+    setup, error, expected_code, expected_retryable
+):
+    """다운로더의 갱신·임시 파일 오류는 FileSourceError로 변환되어 복구 규칙을 유지한다."""
+    make, call, _, _ = setup
+    flow, _, downloader = make("text/plain", b"hello")
+
+    @asynccontextmanager
+    async def broken_download(**kwargs):
+        raise error
+        yield  # pragma: no cover
+
+    downloader.download = broken_download
+    with pytest.raises(FileSourceError) as exc:
+        await call(flow)
+    assert (exc.value.code, exc.value.retryable) == (expected_code, expected_retryable)

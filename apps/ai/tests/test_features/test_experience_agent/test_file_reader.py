@@ -15,7 +15,7 @@ import pytest
 
 from features.experience_agent.integrations.files.catalog import FileAccessError
 from features.experience_agent.integrations.files.flow import PreparedFile
-from features.experience_agent.integrations.files.reader import FileReader
+from features.experience_agent.integrations.files.reader import MAX_EXCERPT_CHARS, FileReader
 from features.experience_agent.storage.file_extraction import FileExtractionRepository
 from tests.test_features.test_experience_agent.test_file_extraction_flow import pdf_bytes
 from tests.test_features.test_experience_agent.test_file_extraction_flow import (
@@ -284,3 +284,17 @@ async def test_search_and_position_input_limits(setup, call_args):
         assert result.error_code == "invalid_position"
     beyond = await reader.read_extracted_range(**args, start_unit=1, start_offset=999)
     assert beyond.error_code == "position_out_of_range"
+
+
+@pytest.mark.asyncio
+async def test_search_splits_merged_excerpts_at_max_length(setup, call_args):
+    """반복 일치가 150자 이내로 이어져도 발췌 원문이 최대 길이를 넘기기 전에 분리한다."""
+    make, _, _, _ = setup
+    unit_text = ("프로젝트 " + "가" * 60 + " ") * 40
+    reader, _ = reader_for(make, [unit_text])
+    result = await reader.search_document_segments(**call_args(reader), terms=["프로젝트"])
+    assert result.total_matches == 40
+    assert len(result.hits) > 1
+    for hit in result.hits:
+        assert len(hit.text) <= MAX_EXCERPT_CHARS
+        assert hit.text == unit_text[hit.start_offset : hit.end_offset]

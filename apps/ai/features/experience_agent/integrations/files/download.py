@@ -24,6 +24,7 @@ import httpx
 
 from features.experience_agent.integrations.files.attachments import (
     AttachmentResolveClient,
+    AttachmentResolveError,
     FailedAttachment,
     ResolvedAttachment,
 )
@@ -37,9 +38,12 @@ _REFRESHABLE_STATUS = frozenset({400, 403})
 class AttachmentDownloadError(Exception):
     """서명 URL과 파일 본문을 제외한 다운로드 실패 정보."""
 
-    def __init__(self, code: str, *, status_code: int | None = None) -> None:
+    def __init__(
+        self, code: str, *, status_code: int | None = None, retryable: bool | None = None
+    ) -> None:
         self.code = code
         self.status_code = status_code
+        self.retryable = retryable
         super().__init__(f"첨부파일 다운로드 실패: {code}")
 
 
@@ -72,7 +76,12 @@ class AttachmentDownloader:
         """임시 파일은 호출이 끝나거나 취소돼도 닫히며 만료·거절 시 한 번만 URL을 갱신한다."""
         current = attachment
         refreshed = False
-        with tempfile.TemporaryFile(mode="w+b") as output:
+        try:
+            output = tempfile.TemporaryFile(mode="w+b")
+        except OSError:
+            raise AttachmentDownloadError("temp_file_error") from None
+        closing_error_ok = False
+        try:
             while True:
                 if current.url_expires_at.tzinfo is None:
                     raise AttachmentDownloadError("invalid_expiry")
@@ -90,13 +99,32 @@ class AttachmentDownloader:
                         raise
                     current = await self._refresh(user_id, request_id, attachment.attachment_id)
                     refreshed = True
-            output.seek(0)
+            try:
+                output.seek(0)
+            except OSError:
+                raise AttachmentDownloadError("temp_file_error") from None
             yield current, output
+            closing_error_ok = True
+        finally:
+            try:
+                output.close()
+            except OSError:
+                if closing_error_ok:
+                    raise AttachmentDownloadError("temp_file_error") from None
 
     async def _refresh(
         self, user_id: str, request_id: str, attachment_id: UUID
     ) -> ResolvedAttachment:
-        result = await self._resolver.resolve(user_id=user_id, request_id=request_id)
+        try:
+            result = await self._resolver.resolve(user_id=user_id, request_id=request_id)
+        except AttachmentResolveError as error:
+            raise AttachmentDownloadError(
+                error.code or "resolve_failed",
+                status_code=error.status_code,
+                retryable=error.recovery != "stop",
+            ) from None
+        except Exception:
+            raise AttachmentDownloadError("resolve_failed", retryable=True) from None
         for item in result.files:
             if item.attachment_id == attachment_id:
                 if isinstance(item, FailedAttachment):
@@ -140,7 +168,10 @@ class AttachmentDownloader:
                     count += len(chunk)
                     if count > attachment.size_bytes:
                         raise AttachmentDownloadError("size_mismatch")
-                    output.write(chunk)
+                    try:
+                        output.write(chunk)
+                    except OSError:
+                        raise AttachmentDownloadError("temp_file_error") from None
                 if count != attachment.size_bytes:
                     raise AttachmentDownloadError("size_mismatch")
         except httpx.HTTPError:
