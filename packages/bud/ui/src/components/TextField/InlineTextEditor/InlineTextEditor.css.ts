@@ -75,15 +75,19 @@ export const field = style({
       minInlineSize: 0,
       paddingInline: vars.spacing.sm,
       paddingBlock: vars.spacing.xs,
-      border: '1px solid transparent',
       borderRadius: vars.radius.md,
       selectors: {
         '&[data-editing]': {
-          borderColor: vars.color.border.placeholder,
           backgroundColor: vars.color.bg.default,
+          boxShadow: `inset 0 0 0 1px ${vars.color.border.placeholder}`,
         },
-        '&:focus-within': {
-          outline: `0.125rem solid ${vars.color.border.focus}`,
+      },
+      '@media': {
+        '(forced-colors: active)': {
+          selectors: {
+            '&[data-editing]': { outline: '1px solid CanvasText' },
+            '&[data-editing]:focus-within': { outline: '2px solid Highlight' },
+          },
         },
       },
     },
@@ -135,7 +139,7 @@ export const button = styleVariants({
         position: 'relative',
         inlineSize: vars.spacing.lg,
         blockSize: vars.spacing.lg,
-        marginBlockStart: `calc(${vars.spacing.xs} + 1px + (1lh - ${vars.spacing.lg}) / 2)`,
+        marginBlockStart: `calc(${vars.spacing.xs} + (1lh - ${vars.spacing.lg}) / 2)`,
         borderRadius: vars.radius.xs,
       },
     },
