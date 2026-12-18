@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.18
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.17 | 최진혁 | 여섯 도구의 SDK 스키마·실행 핸들러 등록과 입력 검증 [FO-247] |
+| 2026.12.18 | 최진혁 | 입력 오류에 잘못된 항목·사유 안내(입력값 제외), file_lookup 호출 예시 [FO-248] |
 
 ## 역할
 
@@ -70,7 +71,9 @@ TOOL_DEFINITIONS = (
     ),
     ToolDefinition(
         "file_lookup",
-        "첨부파일 찾기·원문 검색·읽기. 읽은 범위·남은 범위와 출처를 확인합니다.",
+        "첨부파일 찾기·원문 검색·읽기. 읽은 범위·남은 범위와 출처를 확인합니다. "
+        '예: {"action": "search"} → {"action": "read", "file_id": "<search 결과 file_id>"} '
+        '→ {"action": "search_content", "file_id": "<file_id>", "query": "검색어1, 검색어2"}',
         FileLookupInput,
     ),
     ToolDefinition(
@@ -91,6 +94,22 @@ TOOL_DEFINITIONS = (
         MapChangeLookupInput,
     ),
 )
+
+
+def _input_problems(error: ValidationError) -> str:
+    """모델이 고칠 수 있도록 잘못된 항목과 사유만 알리고 입력값은 되돌려 보내지 않는다."""
+    problems = []
+    for item in error.errors(include_input=False, include_url=False)[:3]:
+        field = ".".join(str(part) for part in item["loc"]) or "입력 전체"
+        if item["type"] == "extra_forbidden":
+            reason = "허용되지 않는 항목입니다"
+        elif item["type"].startswith("uuid"):
+            # 오류 문구에 입력 글자가 섞이지 않게 형식만 알린다.
+            reason = "UUID 형식이어야 합니다. 이름이 아니라 조회 결과의 ID를 넣으세요"
+        else:
+            reason = str(item["msg"]).removeprefix("Value error, ")
+        problems.append(f"{field}: {reason}")
+    return "확인할 항목 — " + "; ".join(problems)
 
 
 class ToolRegistry:
@@ -120,9 +139,11 @@ class ToolRegistry:
         definition = self._definitions[name]
         try:
             arguments = definition.input_model.model_validate(arguments)
-        except ValidationError:
+        except ValidationError as error:
             raise ToolDispatchError(
-                "invalid_tool_input", "도구 입력을 이름·입력 스키마에 맞게 수정해주세요."
+                "invalid_tool_input",
+                "도구 입력을 이름·입력 스키마에 맞게 수정해 다시 호출해주세요. "
+                + _input_problems(error),
             ) from None
         if isinstance(arguments, ExperienceOrganizeInput):
             known = {source.source_id for source in context.sources}
