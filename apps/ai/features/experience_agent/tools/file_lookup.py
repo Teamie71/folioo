@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.17 | 최진혁 | 도구 입력 계약·py-zerox 추출 모델 방침 정의 [FO-247] |
-| 2026.12.18 | 최진혁 | 파일 찾기·원문 읽기·내용 검색 핸들러, 원문 근거·이어 읽기 cursor·조회 한도·일시 오류 재시도, 남은 입력 한도에 들어가는 만큼 한 번에 읽기·범위 생략 시 전체 읽기 안내·안 들어가면 자동 나눠 읽기·조각 요약·추출 중 대기 [FO-248] |
+| 2026.12.18 | 최진혁 | 파일 찾기·원문 읽기·내용 검색 핸들러, 원문 근거·이어 읽기 cursor·조회 한도·일시 오류 재시도, 남은 입력 한도에 들어가는 만큼 한 번에 읽기·범위 생략 시 전체 읽기 안내·안 들어가면 자동 나눠 읽기·조각 요약·추출 중 대기·검색 조각 다시 읽기 안내 [FO-248] |
 
 ## 역할
 
@@ -521,6 +521,12 @@ class FileLookupTool:
             limit = max(1, min(limit, len(result.hits)) // 2)
 
 
+SEARCH_EXCERPT_NOTICE = (
+    "검색 결과는 일치한 곳 앞뒤 일부만 담습니다. 답하기 전에 그 위치를 read의 "
+    "page_start·page_end(쪽이 없으면 unit_start·unit_end)로 읽어 빠진 내용이 없는지 확인하세요."
+)
+
+
 def _search_output(result: SearchResult) -> ToolResult:
     sources = tuple(
         _source(
@@ -547,7 +553,7 @@ def _search_output(result: SearchResult) -> ToolResult:
             "failed_locations": _failed(result),
             "error_code": result.error_code,
             "retryable": result.retryable,
-            "notices": list(result.notices),
+            "notices": [*result.notices, *([SEARCH_EXCERPT_NOTICE] if result.hits else [])],
         },
         sources=sources,
     )

@@ -32,7 +32,11 @@ from features.experience_agent.runtime import AgentRuntime
 from features.experience_agent.state import DraftState
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
-from features.experience_agent.tools.file_lookup import MAX_CALLS_PER_REQUEST, FileLookupTool
+from features.experience_agent.tools.file_lookup import (
+    MAX_CALLS_PER_REQUEST,
+    SEARCH_EXCERPT_NOTICE,
+    FileLookupTool,
+)
 from tests.test_features.test_experience_agent.test_agent_runtime import (
     MemoryMapReader,
     ScriptedModel,
@@ -184,6 +188,14 @@ async def test_search_content_splits_terms_by_comma_and_returns_raw_context(setu
     assert hit["location"] == "원본 2쪽"
     # 근거에는 공백·줄바꿈을 바꾸지 않은 원문을 넣는다.
     assert result.sources[0].text == "결제  오류를 고치고\n환불 절차를 바꿨습니다."
+    # 조각만으로 답하지 않도록 그 위치를 다시 읽으라고 안내한다.
+    assert result.data["notices"][-1] == SEARCH_EXCERPT_NOTICE
+    none = await registry.execute(
+        "file_lookup",
+        {"action": "search_content", "file_id": str(file.attachment_id), "query": "없는말"},
+        ctx,
+    )
+    assert none.data["hits"] == [] and SEARCH_EXCERPT_NOTICE not in none.data["notices"]
 
 
 @pytest.mark.asyncio
