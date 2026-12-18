@@ -316,3 +316,26 @@ async def test_real_libreoffice_keeps_korean_slides(tmp_path):
         page.close()
     finally:
         document.close()
+
+
+@pytest.mark.asyncio
+async def test_closing_pptx_units_cancels_inner_visual_tasks(tmp_path, monkeypatch):
+    """PPTX 추출 반복자를 닫으면 내부 페이지 추출 작업도 즉시 취소되고 정리된다."""
+    import asyncio
+
+    monkeypatch.setenv("LIBREOFFICE_PATH", str(fake_soffice(tmp_path, 3)))
+    cancelled = []
+
+    async def runner(path):
+        try:
+            await asyncio.sleep(0 if path.stem == "page-1" else 10)
+        except asyncio.CancelledError:
+            cancelled.append(path.stem)
+            raise
+        return {"status": "completed", "text": "첫 장"}
+
+    stream = extract_pptx_units(pptx(slide("a"), slide("b"), slide("c")), runner=runner)
+    first = await anext(stream)
+    await stream.aclose()
+    assert first.text == "첫 장"
+    assert sorted(cancelled) == ["page-2", "page-3"]

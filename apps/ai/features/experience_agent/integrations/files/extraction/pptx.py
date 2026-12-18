@@ -15,7 +15,8 @@ import posixpath
 import re
 import tempfile
 import zipfile
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
+from contextlib import aclosing
 from pathlib import Path
 from typing import BinaryIO
 from xml.etree import ElementTree
@@ -178,21 +179,24 @@ async def extract_pptx_units(
     runner: PageRunner | None = None,
     existing_units: dict[int, ExtractionUnit] | None = None,
     timeout_seconds: float = 120,
-) -> AsyncIterator[ExtractionUnit]:
+) -> AsyncGenerator[ExtractionUnit, None]:
     """슬라이드는 시각 추출하고, 발표자 노트는 원문 그대로 그 슬라이드 글 뒤에 붙인다."""
     notes = pptx_slide_notes(source)
     with tempfile.TemporaryDirectory(prefix="folioo-pptx-") as directory:
         pdf = await convert_pptx_to_pdf(source, Path(directory), timeout_seconds=timeout_seconds)
         with pdf.open("rb") as converted:
-            async for unit in extract_visual_units(
-                converted,
-                content_type="application/pdf",
-                runner=runner,
-                existing_units=existing_units,
-                converted=True,
-            ):
-                # 저장본에서 이어 쓴 쪽에는 이미 노트가 붙어 있다.
-                if existing_units and existing_units.get(unit.unit_no) is unit:
-                    yield unit
-                else:
-                    yield _with_notes(unit, notes.get(unit.unit_no))
+            async with aclosing(
+                extract_visual_units(
+                    converted,
+                    content_type="application/pdf",
+                    runner=runner,
+                    existing_units=existing_units,
+                    converted=True,
+                )
+            ) as units:
+                async for unit in units:
+                    # 저장본에서 이어 쓴 쪽에는 이미 노트가 붙어 있다.
+                    if existing_units and existing_units.get(unit.unit_no) is unit:
+                        yield unit
+                    else:
+                        yield _with_notes(unit, notes.get(unit.unit_no))

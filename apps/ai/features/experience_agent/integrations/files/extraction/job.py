@@ -12,8 +12,8 @@
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Callable
-from contextlib import suppress
+from collections.abc import AsyncGenerator, Callable
+from contextlib import aclosing, suppress
 
 from features.experience_agent.storage.file_extraction import (
     ExtractionLease,
@@ -22,7 +22,7 @@ from features.experience_agent.storage.file_extraction import (
     FileExtractionRepository,
 )
 
-UnitSource = Callable[[dict[int, ExtractionUnit]], AsyncIterator[ExtractionUnit]]
+UnitSource = Callable[[dict[int, ExtractionUnit]], AsyncGenerator[ExtractionUnit, None]]
 
 
 def failure_code(error: BaseException) -> str:
@@ -52,10 +52,11 @@ async def run_extraction_job(
     async def extract() -> str:
         existing = await repository.completed_units(lease)
         count = 0
-        async for unit in units(existing):
-            count = unit.unit_no
-            if unit.unit_no not in existing:
-                await repository.save_unit(lease, unit)
+        async with aclosing(units(existing)) as stream:
+            async for unit in stream:
+                count = unit.unit_no
+                if unit.unit_no not in existing:
+                    await repository.save_unit(lease, unit)
         return await repository.finish(lease, unit_count=count)
 
     if not await repository.renew(lease):

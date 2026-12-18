@@ -298,3 +298,93 @@ async def test_search_splits_merged_excerpts_at_max_length(setup, call_args):
     for hit in result.hits:
         assert len(hit.text) <= MAX_EXCERPT_CHARS
         assert hit.text == unit_text[hit.start_offset : hit.end_offset]
+
+
+@pytest.mark.asyncio
+async def test_cancelled_retry_still_reads_previously_completed_page(setup, call_args):
+    """1차 부분 성공 후 2차 재시도가 취소돼도 기존 성공 페이지를 계속 읽을 수 있다."""
+    import asyncio
+
+    make, _, _, _ = setup
+    attempt = 0
+
+    async def runner(path):
+        nonlocal attempt
+        if path.name == "page-1.pdf":
+            return {"status": "completed", "text": "첫 쪽 원문"}
+        attempt += 1
+        if attempt == 1:
+            return {"status": "failed", "code": "visual_worker_failed"}
+        raise asyncio.CancelledError()
+
+    flow, _, _ = make("application/pdf", pdf_bytes(2), runner=runner)
+    reader = FileReader(flow=flow, repository=flow._repository)
+    args = call_args(reader)
+
+    first = await reader.read_extracted_file(**args)
+    assert first.status == "partial" and [p.text for p in first.passages] == ["첫 쪽 원문"]
+
+    with pytest.raises(asyncio.CancelledError):
+        await reader.read_extracted_file(**args)
+
+    after = await reader.read_extracted_file(**args)
+    assert after.status == "partial"
+    assert [p.text for p in after.passages] == ["첫 쪽 원문"]
+    assert [(f.unit_no, f.error_code) for f in after.failed_units] == [(2, "visual_worker_failed")]
+
+
+@pytest.mark.asyncio
+async def test_concurrent_reextraction_between_prepare_and_read_returns_in_progress(
+    setup, call_args
+):
+    """partial 확인 직후 다른 요청이 재추출을 시작하면 빈 결과 대신 in_progress를 반환한다."""
+    make, _, _, _ = setup
+    reader, _ = reader_for(make, ["첫 쪽 원문", None])
+    args = call_args(reader)
+
+    first = await reader.read_extracted_file(**args)
+    assert first.status == "partial"
+    extraction_id = first.file.extraction_id
+
+    original_prepare = reader._prepare
+    record = await reader._repository.find(
+        user_id=args["user_id"],
+        attachment_id=args["attachment_id"],
+        source_version=reader._flow._catalog.file.source_version,
+        pipeline_versions=[
+            await reader._repository._pool.fetchval(
+                "SELECT pipeline_version FROM ai_file_extraction WHERE id=$1", extraction_id
+            )
+        ],
+    )
+    assert record is not None
+
+    async def prepare_then_start_retry(*p_args, **p_kwargs):
+        prepared = await original_prepare(*p_args, **p_kwargs)
+        await reader._repository.claim(
+            user_id=args["user_id"],
+            attachment_id=args["attachment_id"],
+            source_version=reader._flow._catalog.file.source_version,
+            pipeline_version=record.pipeline_version,
+            extractor=record.extractor,
+            max_attempts=5,
+        )
+        return prepared
+
+    reader._prepare = prepare_then_start_retry
+    read_res = await reader.read_extracted_file(**args)
+    assert (read_res.status, read_res.retryable) == ("in_progress", True)
+
+    # 이미 running 상태에서도 snapshot 조회는 동일하게 in_progress를 반환한다.
+    async def stale_partial_prepare(*p_args, **p_kwargs):
+        return PreparedFile(
+            reader._flow._catalog.file,
+            "partial",
+            extraction_id=extraction_id,
+            extractor=record.extractor,
+            unit_count=2,
+        )
+
+    reader._prepare = stale_partial_prepare
+    search_res = await reader.search_document_segments(**args, terms=["첫"])
+    assert (search_res.status, search_res.retryable) == ("in_progress", True)

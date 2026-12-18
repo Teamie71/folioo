@@ -296,3 +296,32 @@ async def test_converted_flag_requires_pdf():
                 io.BytesIO(b""), content_type="image/png", converted=True
             )
         ]
+
+
+@pytest.mark.asyncio
+async def test_closing_docx_visual_units_cancels_inner_visual_tasks(tmp_path, monkeypatch):
+    """DOCX 시각 추출 반복자를 닫으면 내부 페이지 추출 작업도 즉시 취소되고 정리된다."""
+    import pypdfium2 as pdfium
+
+    with pdfium.PdfDocument.new() as pdf:
+        for _ in range(3):
+            pdf.new_page(30, 30).close()
+        pdf.save(tmp_path / "made.pdf")
+    script = 'out=""\nwhile [ $# -gt 0 ]; do [ "$1" = "--outdir" ] && out="$2"; shift; done\n'
+    script += f'mkdir -p "$out" && cp {tmp_path / "made.pdf"} "$out/input.pdf"\n'
+    monkeypatch.setenv("LIBREOFFICE_PATH", str(fake_soffice(tmp_path, script)))
+    cancelled = []
+
+    async def runner(path):
+        try:
+            await asyncio.sleep(0 if path.stem == "page-1" else 10)
+        except asyncio.CancelledError:
+            cancelled.append(path.stem)
+            raise
+        return {"status": "completed", "text": "첫 쪽"}
+
+    stream = extract_docx_visual_units(docx(p("x")), runner=runner)
+    first = await anext(stream)
+    await stream.aclose()
+    assert first.text == "첫 쪽"
+    assert sorted(cancelled) == ["page-2", "page-3"]

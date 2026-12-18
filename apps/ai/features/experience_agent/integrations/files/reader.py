@@ -293,10 +293,23 @@ class FileReader:
                 retryable=prepared.retryable,
                 notices=prepared.notices,
             )
-        info, failed = self._info(prepared), prepared.failed_units
-        units = await self._repository.read_units(
+        info = self._info(prepared)
+        snapshot = await self._repository.read_snapshot(
             user_id=user_id, extraction_id=prepared.extraction_id
         )
+        if snapshot.status == "in_progress":
+            return SearchResult("in_progress", info, retryable=True, notices=(_IN_PROGRESS,))
+        if snapshot.status == "failed":
+            return SearchResult(
+                "failed",
+                info,
+                failed_units=snapshot.failed_units,
+                error_code=snapshot.error_code,
+                notices=(_UNREADABLE,),
+            )
+        info = replace(info, total_units=snapshot.unit_count)
+        failed = snapshot.failed_units
+        units = snapshot.units
         if units:
             info = replace(info, location_type=units[0].location_type)
         keys = [(term, _compact(term)[0]) for term in terms]
@@ -341,7 +354,7 @@ class FileReader:
         if not hits:
             notices.insert(0, _NO_HIT)
         return SearchResult(
-            prepared.status,
+            snapshot.status,
             info,
             hits=hits,
             total_matches=total,
@@ -409,8 +422,28 @@ class FileReader:
                 retryable=prepared.retryable,
                 notices=prepared.notices,
             )
-        info, failed = self._info(prepared), prepared.failed_units
-        total = prepared.unit_count or 0
+        info = self._info(prepared)
+        snapshot = await self._repository.read_snapshot(
+            user_id=user_id,
+            extraction_id=prepared.extraction_id,
+            start_unit=start.unit_no,
+            end_unit=end_unit,
+            start_offset=start.offset,
+            max_chars=limit,
+        )
+        if snapshot.status == "in_progress":
+            return ReadResult("in_progress", info, retryable=True, notices=(_IN_PROGRESS,))
+        if snapshot.status == "failed":
+            return ReadResult(
+                "failed",
+                info,
+                failed_units=snapshot.failed_units,
+                error_code=snapshot.error_code,
+                notices=(_UNREADABLE,),
+            )
+        info = replace(info, total_units=snapshot.unit_count)
+        failed = snapshot.failed_units
+        total = snapshot.unit_count or 0
         last = min(end_unit or total, total)
         if start.unit_no > total:
             return ReadResult(
@@ -420,14 +453,7 @@ class FileReader:
                 error_code="position_out_of_range",
                 notices=(f"읽을 수 있는 위치는 1~{total}입니다.",),
             )
-        units = await self._repository.read_units(
-            user_id=user_id,
-            extraction_id=prepared.extraction_id,
-            start_unit=start.unit_no,
-            end_unit=last,
-            start_offset=start.offset,
-            max_chars=limit,
-        )
+        units = snapshot.units
         if units:
             info = replace(info, location_type=units[0].location_type)
         passages: list[Passage] = []
@@ -463,9 +489,7 @@ class FileReader:
         if next_position is None and read_end < last:
             next_position = Position(read_end + 1)
         notices: list[str] = []
-        if not passages and not await self._repository.has_text(
-            user_id=user_id, extraction_id=prepared.extraction_id
-        ):
+        if not passages and not snapshot.has_text:
             return ReadResult(
                 "failed",
                 info,
@@ -479,7 +503,7 @@ class FileReader:
             _failed_notice(tuple(f for f in failed if start.unit_no <= f.unit_no <= read_end))
         )
         return ReadResult(
-            prepared.status,
+            snapshot.status,
             info,
             passages=tuple(passages),
             read_range=range_label(info.location_type or "segment", start.unit_no, read_end, total),

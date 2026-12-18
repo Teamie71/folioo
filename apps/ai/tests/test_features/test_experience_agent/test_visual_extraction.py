@@ -325,6 +325,79 @@ def test_native_text_comparison_detects_omission_and_generated_links():
     )
 
 
+def test_native_text_comparison_allows_table_and_multicolumn_reading_order():
+    """표 열 순서·쪽 번호 생략·제목 반복은 허용하되 누락·지어낸 단어·철자 오류는 차단한다."""
+    from features.experience_agent.integrations.files.extraction.visual import _verify_visual_result
+
+    column_table = "Item\nSales\nCosts\nAmount\n100\n50"
+    row_table = "| Item | Amount |\n| Sales | 100 |\n| Costs | 50 |"
+    assert (
+        _verify_visual_result({"status": "completed", "text": row_table}, column_table)["status"]
+        == "completed"
+    )
+
+    # 원문 끝의 한 자리 쪽 번호 생략 허용
+    assert (
+        _verify_visual_result(
+            {"status": "completed", "text": "프로젝트 회고\n본문 내용"},
+            "프로젝트 회고\n본문 내용\n3",
+        )["status"]
+        == "completed"
+    )
+    # 제목 반복 허용
+    assert (
+        _verify_visual_result(
+            {"status": "completed", "text": "# 프로젝트 회고\n프로젝트 회고\n본문 내용"},
+            "프로젝트 회고\n본문 내용",
+        )["status"]
+        == "completed"
+    )
+
+    two_col_native = "경력 사항   학력 사항\n인턴 2025   서울대 2024"
+    two_col_output = "경력 사항\n인턴 2025\n학력 사항\n서울대 2024"
+    assert (
+        _verify_visual_result({"status": "completed", "text": two_col_output}, two_col_native)[
+            "status"
+        ]
+        == "completed"
+    )
+    # 줄바꿈·띄어쓰기 차이도 원문 토큰과 맞으면 허용한다.
+    assert (
+        _verify_visual_result({"status": "completed", "text": "결제오류"}, "결제\n오류")["status"]
+        == "completed"
+    )
+
+    # 지어낸 단어 추가 차단
+    assert (
+        _verify_visual_result({"status": "completed", "text": "매출 100 증가"}, "매출 100")["code"]
+        == "visual_text_mismatch"
+    )
+    # 단어 누락 차단
+    assert (
+        _verify_visual_result(
+            {"status": "completed", "text": "| Item | Amount |\n| Sales | 100 |"},
+            column_table,
+        )["code"]
+        == "visual_text_mismatch"
+    )
+    # 철자 바뀜 차단 ("Sales" -> "Salse")
+    assert (
+        _verify_visual_result(
+            {"status": "completed", "text": "| Item | Amount |\n| Salse | 100 |\n| Costs | 50 |"},
+            column_table,
+        )["code"]
+        == "visual_text_mismatch"
+    )
+    # 숫자 변조 차단 (100/50 -> 150/00)
+    assert (
+        _verify_visual_result(
+            {"status": "completed", "text": "| Item | Amount |\n| Sales | 150 |\n| Costs | 00 |"},
+            column_table,
+        )["code"]
+        == "visual_text_mismatch"
+    )
+
+
 @pytest.mark.asyncio
 async def test_worker_saves_provider_usage_including_failed_generation(tmp_path, monkeypatch):
     import json

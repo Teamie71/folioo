@@ -13,7 +13,8 @@
 
 import tempfile
 import zipfile
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, Iterator
+from contextlib import aclosing
 from pathlib import Path
 from typing import BinaryIO
 from xml.etree import ElementTree
@@ -198,16 +199,19 @@ async def extract_docx_visual_units(
     runner: PageRunner | None = None,
     existing_units: dict[int, ExtractionUnit] | None = None,
     timeout_seconds: float = 120,
-) -> AsyncIterator[ExtractionUnit]:
+) -> AsyncGenerator[ExtractionUnit, None]:
     """시각 요소가 있는 DOCX를 PDF로 바꿔 변환본 페이지 번호로 추출한다."""
     with tempfile.TemporaryDirectory(prefix="folioo-docx-") as directory:
         pdf = await convert_docx_to_pdf(source, Path(directory), timeout_seconds=timeout_seconds)
         with pdf.open("rb") as converted:
-            async for unit in extract_visual_units(
-                converted,
-                content_type="application/pdf",
-                runner=runner,
-                existing_units=existing_units,
-                converted=True,
-            ):
-                yield unit
+            async with aclosing(
+                extract_visual_units(
+                    converted,
+                    content_type="application/pdf",
+                    runner=runner,
+                    existing_units=existing_units,
+                    converted=True,
+                )
+            ) as units:
+                async for unit in units:
+                    yield unit

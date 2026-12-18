@@ -249,3 +249,67 @@ async def test_visual_job_stops_when_lease_lost(extraction):
         == 0
     )
     assert await repo.renew(replacement)
+
+
+@pytest.mark.asyncio
+async def test_save_unit_failure_closes_unit_source_before_returning(extraction):
+    """구간 저장이 실패해도 추출 반복자를 닫고 정리가 끝난 뒤 반환한다."""
+    from features.experience_agent.integrations.files.extraction.job import run_extraction_job
+
+    repo, params, _ = extraction
+    lease = await repo.claim(**params)
+    cleaned = False
+
+    async def source(existing):
+        nonlocal cleaned
+        try:
+            yield unit(1, text="1쪽")
+            yield unit(1, text="중복 저장으로 ValueError 유발")
+        finally:
+            await asyncio.sleep(0.02)
+            cleaned = True
+
+    with pytest.raises(ValueError):
+        await run_extraction_job(source, repository=repo, lease=lease)
+    assert cleaned is True
+
+
+@pytest.mark.asyncio
+async def test_failed_retry_preserves_confirmed_partial_result_for_reading(extraction):
+    """부분 성공 후 재시도가 취소·실패해도 확정된 부분 결과는 읽을 수 있고 취소 사유도 보존된다."""
+    repo, params, db = extraction
+    lease = await repo.claim(**params, max_attempts=2)
+    await repo.save_unit(lease, unit(1, text="확정된 1쪽"))
+    await repo.save_unit(lease, unit(2, status="failed", text="", code="visual_timeout"))
+    assert await repo.finish(lease, unit_count=2) == "partial"
+
+    retry = await repo.claim(**params, max_attempts=2)
+    assert retry is not None
+    await repo.fail(retry, code="extraction_cancelled")
+
+    record = await repo.find(
+        user_id=params["user_id"],
+        attachment_id=params["attachment_id"],
+        source_version=params["source_version"],
+        pipeline_versions=[params["pipeline_version"]],
+    )
+    assert record is not None
+    assert (record.status, record.error_code, record.attempt_count, record.has_partial_result) == (
+        "failed",
+        "extraction_cancelled",
+        2,
+        True,
+    )
+    units = await repo.read_units(user_id=params["user_id"], extraction_id=lease.extraction_id)
+    assert [(u.unit_no, u.text, u.status) for u in units] == [
+        (1, "확정된 1쪽", "completed"),
+        (2, "", "failed"),
+    ]
+    snapshot = await repo.read_snapshot(
+        user_id=params["user_id"], extraction_id=lease.extraction_id
+    )
+    assert snapshot.status == "partial"
+    assert snapshot.error_code == "extraction_cancelled"
+    assert snapshot.has_text is True
+    assert [(u.unit_no, u.text) for u in snapshot.units] == [(1, "확정된 1쪽"), (2, "")]
+    assert await repo.claim(**params, max_attempts=2) is None

@@ -13,7 +13,7 @@
 
 import asyncio
 import hashlib
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncGenerator, AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import BinaryIO, Literal
@@ -135,7 +135,7 @@ async def _versions(kind: Kind) -> dict[str, str]:
     }
 
 
-async def _from_sync(units: Iterator[ExtractionUnit]) -> AsyncIterator[ExtractionUnit]:
+async def _from_sync(units: Iterator[ExtractionUnit]) -> AsyncGenerator[ExtractionUnit, None]:
     """파서 결과를 구간마다 이벤트 루프에 양보하며 전달한다."""
     for unit in units:
         yield unit
@@ -254,6 +254,10 @@ class FileExtractionFlow:
             return await self._result(file, user_id, record, reused=True)
         if record.attempt_count >= MAX_ATTEMPTS or force:
             if record.status == "running":
+                if record.has_partial_result:
+                    return await self._result(
+                        file, user_id, record, reused=True, error_code="extraction_interrupted"
+                    )
                 # 실행 중 중단된 뒤 한도에 이른 기록은 실패로 본다.
                 return PreparedFile(
                     file,
@@ -273,20 +277,29 @@ class FileExtractionFlow:
         record: ExtractionRecord | None,
         *,
         reused: bool,
+        error_code: str | None = None,
     ) -> PreparedFile:
-        if record is None or record.status not in ("completed", "partial", "failed"):
+        if record is None or record.status == "pending":
             return PreparedFile(file, "in_progress")
+        if record.status == "running":
+            if record.lease_active or not record.has_partial_result:
+                return PreparedFile(file, "in_progress", extraction_id=record.extraction_id)
+        status: Status = (
+            "partial"
+            if record.has_partial_result and record.status in ("failed", "running")
+            else record.status
+        )
         failed = await self._repository.failed_units(
             user_id=user_id, extraction_id=record.extraction_id
         )
         return PreparedFile(
             file,
-            record.status,
+            status,
             extraction_id=record.extraction_id,
             extractor=record.extractor,
             unit_count=record.unit_count,
             failed_units=tuple(failed),
-            error_code=record.error_code,
+            error_code=error_code or record.error_code,
             reused=reused,
         )
 
@@ -344,7 +357,7 @@ class FileExtractionFlow:
         file: ActivityFile,
         stream: BinaryIO,
         existing: dict[int, ExtractionUnit],
-    ) -> AsyncIterator[ExtractionUnit]:
+    ) -> AsyncGenerator[ExtractionUnit, None]:
         stream.seek(0)
         if kind == "text":
             return _from_sync(extract_text_units(stream, content_type=file.content_type))

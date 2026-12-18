@@ -24,7 +24,8 @@ import sys
 import tempfile
 import time
 import unicodedata
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections import Counter
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from pathlib import Path
 from typing import BinaryIO, Literal
 
@@ -177,8 +178,24 @@ def _unit(
     )
 
 
+def _alnum_tokens(value: str) -> list[str]:
+    """공백·구두점을 경계로 정규화된 문자·숫자 토큰 목록을 추출한다."""
+    normalized = unicodedata.normalize("NFKC", value).casefold()
+    tokens: list[str] = []
+    current: list[str] = []
+    for ch in normalized:
+        if ch.isalnum():
+            current.append(ch)
+        elif current:
+            tokens.append("".join(current))
+            current.clear()
+    if current:
+        tokens.append("".join(current))
+    return tokens
+
+
 def _verify_visual_result(result: dict, native_text: str) -> dict:
-    """내장 텍스트 누락과 출처를 확인할 수 없는 이미지 링크를 실패로 분류한다."""
+    """내장 텍스트 누락·추가와 출처를 확인할 수 없는 이미지 링크를 실패로 분류한다."""
     if result.get("status") not in {"completed", "empty"}:
         return result
     text = result.get("text")
@@ -194,22 +211,21 @@ def _verify_visual_result(result: dict, native_text: str) -> dict:
     if not original:
         logger.info("visual extraction verification=unavailable")
         return result
-    output = normalize(text)
-    for line in native_text.splitlines():
-        normalized = normalize(line)
-        if len(normalized) >= 2 and normalized not in output:
-            logger.info("visual extraction verification=mismatch")
-            return {"status": "failed", "code": "visual_text_mismatch"}
     # 생성된 주소는 내장 텍스트에 동일한 주소가 있는 경우에만 허용한다.
     for url in re.findall(r"https?://[^\s<>\])]+", text, re.IGNORECASE):
         if url not in native_text:
             return {"status": "failed", "code": "visual_generated_link"}
-    # 원문에 없는 글자도 허용하지 않는다. 줄 분할 차이는 정규화한 전체 원문에서 찾는다.
-    for line in text.splitlines():
-        normalized = normalize(line)
-        if normalized and normalized not in original:
-            logger.info("visual extraction verification=mismatch")
-            return {"status": "failed", "code": "visual_text_mismatch"}
+    output = normalize(text)
+    # 표·다단 문서는 PDF 내부 순서와 읽기 순서가 다를 수 있어 토큰 단위로 누락·추가를 대조한다.
+    orig_tokens = Counter(_alnum_tokens(native_text))
+    out_tokens = Counter(_alnum_tokens(text))
+    missing_tokens = orig_tokens - out_tokens
+    extra_tokens = out_tokens - orig_tokens
+    if any(len(token) >= 2 and token not in output for token in missing_tokens) or any(
+        token not in original for token in extra_tokens
+    ):
+        logger.info("visual extraction verification=mismatch")
+        return {"status": "failed", "code": "visual_text_mismatch"}
     logger.info("visual extraction verification=native_text_matched")
     return result
 
@@ -269,7 +285,7 @@ async def extract_visual_units(
     existing_units: dict[int, ExtractionUnit] | None = None,
     converted: bool = False,
     concurrency: int = DEFAULT_PAGE_CONCURRENCY,
-) -> AsyncIterator[ExtractionUnit]:
+) -> AsyncGenerator[ExtractionUnit, None]:
     """원본 PDF는 페이지별, PNG·JPEG는 한 구간, 변환한 PDF는 변환본 페이지로 반환한다.
 
     페이지는 동시에 처리하되 결과는 항상 페이지 순서대로 반환한다.

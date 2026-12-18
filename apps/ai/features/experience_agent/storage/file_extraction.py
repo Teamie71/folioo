@@ -63,6 +63,7 @@ class ExtractionRecord:
     attempt_count: int
     error_code: str | None
     lease_active: bool
+    has_partial_result: bool = False
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,18 @@ class StoredUnit:
     text: str
     status: str
     error_code: str | None
+
+
+@dataclass(frozen=True)
+class UnitSnapshot:
+    """한 읽기 시점에서 확인한 추출 상태와 구간 목록."""
+
+    status: Literal["completed", "partial", "failed", "in_progress"]
+    unit_count: int | None
+    units: tuple[StoredUnit, ...] = ()
+    failed_units: tuple[FailedUnit, ...] = ()
+    has_text: bool = False
+    error_code: str | None = None
 
 
 @dataclass(frozen=True)
@@ -154,7 +167,12 @@ class FileExtractionRepository:
         """같은 원본 버전에서 후보 추출 버전 중 가장 최근 기록을 찾는다."""
         row = await self._pool.fetchrow(
             """SELECT id,pipeline_version,extractor,status,unit_count,attempt_count,error_code,
-                      (status='running' AND lease_expires_at > clock_timestamp()) AS lease_active
+                      (status='running' AND lease_expires_at > clock_timestamp()) AS lease_active,
+                      (unit_count IS NOT NULL AND EXISTS(
+                          SELECT 1 FROM ai_file_extraction_unit u
+                           WHERE u.extraction_id=ai_file_extraction.id
+                             AND u.status IN ('completed','empty')
+                      )) AS has_partial_result
                  FROM ai_file_extraction
                 WHERE user_id=$1 AND attachment_id=$2 AND source_version=$3
                   AND pipeline_version=ANY($4::text[])
@@ -190,7 +208,7 @@ class FileExtractionRepository:
         start_offset: int = 0,
         max_chars: int | None = None,
     ) -> list[StoredUnit]:
-        """종료된 추출의 구간을 순서대로 읽는다.
+        """종료된 추출 또는 확정된 부분 결과가 있는 추출의 구간을 순서대로 읽는다.
 
         max_chars가 있으면 앞 구간까지의 글자 수가 한도를 넘기 전 구간까지만 가져온다.
         """
@@ -200,7 +218,21 @@ class FileExtractionRepository:
                         sum(length(u.text)) OVER (ORDER BY u.unit_no) - length(u.text) AS before
                    FROM ai_file_extraction_unit u
                    JOIN ai_file_extraction e ON e.id=u.extraction_id
-                  WHERE e.id=$1 AND e.user_id=$2 AND e.status IN ('completed','partial')
+                  WHERE e.id=$1 AND e.user_id=$2
+                    AND (
+                      e.status IN ('completed','partial')
+                      OR (
+                        e.unit_count IS NOT NULL
+                        AND (
+                          e.status='failed'
+                          OR (e.status='running' AND e.lease_expires_at <= clock_timestamp())
+                        )
+                        AND EXISTS(
+                          SELECT 1 FROM ai_file_extraction_unit cu
+                           WHERE cu.extraction_id=e.id AND cu.status IN ('completed','empty')
+                        )
+                      )
+                    )
                     AND u.unit_no >= $3 AND ($4::int IS NULL OR u.unit_no <= $4)
                ) units
                WHERE $6::int IS NULL OR before - $5 < $6
@@ -213,6 +245,96 @@ class FileExtractionRepository:
             max_chars,
         )
         return [StoredUnit(**dict(r)) for r in rows]
+
+    async def read_snapshot(
+        self,
+        *,
+        user_id: int,
+        extraction_id: UUID,
+        start_unit: int = 1,
+        end_unit: int | None = None,
+        start_offset: int = 0,
+        max_chars: int | None = None,
+    ) -> UnitSnapshot:
+        """추출 상태·구간·실패 위치·원문 유무를 같은 트랜잭션 스냅샷에서 읽는다."""
+        async with (
+            self._pool.acquire() as conn,
+            conn.transaction(isolation="repeatable_read", readonly=True),
+        ):
+            row = await conn.fetchrow(
+                """SELECT status,unit_count,error_code,
+                          (status='running' AND lease_expires_at > clock_timestamp()) AS lease_active,
+                          (unit_count IS NOT NULL AND EXISTS(
+                              SELECT 1 FROM ai_file_extraction_unit u
+                               WHERE u.extraction_id=ai_file_extraction.id
+                                 AND u.status IN ('completed','empty')
+                          )) AS has_partial_result
+                     FROM ai_file_extraction
+                    WHERE id=$1 AND user_id=$2""",
+                extraction_id,
+                user_id,
+            )
+            if row is None:
+                return UnitSnapshot("failed", None, error_code="extraction_not_found")
+            if row["lease_active"]:
+                return UnitSnapshot("in_progress", row["unit_count"])
+            failed_rows = await conn.fetch(
+                """SELECT unit_no,location_type,error_code FROM ai_file_extraction_unit
+                    WHERE extraction_id=$1 AND status='failed' ORDER BY unit_no""",
+                extraction_id,
+            )
+            failed = tuple(FailedUnit(**dict(r)) for r in failed_rows)
+            status = row["status"]
+            readable_status: Literal["completed", "partial"] | None
+            if status in ("completed", "partial"):
+                readable_status = status
+            elif row["has_partial_result"] and status in ("failed", "running"):
+                readable_status = "partial"
+            else:
+                readable_status = None
+            if readable_status is None:
+                error_code = (
+                    "extraction_interrupted"
+                    if status == "running" and not row["error_code"]
+                    else row["error_code"]
+                )
+                return UnitSnapshot(
+                    "failed",
+                    row["unit_count"],
+                    failed_units=failed,
+                    error_code=error_code,
+                )
+            unit_rows = await conn.fetch(
+                """SELECT unit_no,location_type,text,status,error_code FROM (
+                     SELECT u.unit_no,u.location_type,u.text,u.status,u.error_code,
+                            sum(length(u.text)) OVER (ORDER BY u.unit_no) - length(u.text) AS before
+                       FROM ai_file_extraction_unit u
+                      WHERE u.extraction_id=$1
+                        AND u.unit_no >= $2 AND ($3::int IS NULL OR u.unit_no <= $3)
+                   ) units
+                   WHERE $5::int IS NULL OR before - $4 < $5
+                   ORDER BY unit_no""",
+                extraction_id,
+                start_unit,
+                end_unit,
+                start_offset,
+                max_chars,
+            )
+            has_text = bool(
+                await conn.fetchval(
+                    r"""SELECT EXISTS(SELECT 1 FROM ai_file_extraction_unit
+                         WHERE extraction_id=$1 AND status='completed' AND text ~ '\S')""",
+                    extraction_id,
+                )
+            )
+            return UnitSnapshot(
+                readable_status,
+                row["unit_count"],
+                units=tuple(StoredUnit(**dict(r)) for r in unit_rows),
+                failed_units=failed,
+                has_text=has_text,
+                error_code=row["error_code"],
+            )
 
     async def has_text(self, *, user_id: int, extraction_id: UUID) -> bool:
         """공백이 아닌 원문이 한 구간이라도 있는지 확인한다."""
