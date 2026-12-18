@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.18 | 최진혁 | 나눠 읽기·이어 읽기·범위 읽기·검색어 검색과 출처·읽은 범위 반환, 근거용 추출 ID·원문 문맥, 기본 3,000자·호출별 읽기 양 지정 [FO-248] |
+| 2026.12.18 | 최진혁 | 나눠 읽기·이어 읽기·범위 읽기·검색어 검색과 출처·읽은 범위 반환, 근거용 추출 ID·원문 문맥, 기본 3,000자·호출별 읽기 양 지정·integrations/files 패키지로 이동 [FO-248] |
 """
 
 import re
@@ -16,8 +16,8 @@ import unicodedata
 from dataclasses import dataclass, replace
 from uuid import UUID
 
-from features.experience_agent.integrations.file_catalog import FileAccessError
-from features.experience_agent.integrations.file_extraction_flow import (
+from features.experience_agent.integrations.files.catalog import FileAccessError
+from features.experience_agent.integrations.files.flow import (
     FileExtractionFlow,
     FileSourceError,
     PreparedFile,

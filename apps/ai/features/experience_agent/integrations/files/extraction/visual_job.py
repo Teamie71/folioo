@@ -9,13 +9,13 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 시각 추출 실행권 갱신과 재시도 연결 [FO-248] |
-| 2026.12.18 | 최진혁 | 공통 추출 작업으로 이동하고 실패 코드를 추출기 기준으로 기록 [FO-248] |
+| 2026.12.18 | 최진혁 | 공통 추출 작업으로 이동하고 실패 코드를 추출기 기준으로 기록·integrations/files 패키지로 이동 [FO-248] |
 """
 
 from typing import BinaryIO
 
-from features.experience_agent.integrations.extraction_job import run_extraction_job
-from features.experience_agent.integrations.visual_extraction import (
+from features.experience_agent.integrations.files.extraction.job import run_extraction_job
+from features.experience_agent.integrations.files.extraction.visual import (
     PageRunner,
     extract_visual_units,
 )

@@ -9,7 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | PDF·이미지 페이지별 py-zerox 추출 [FO-248] |
-| 2026.12.18 | 최진혁 | 이미지 페이지 이중 호출 제거와 단일 호출 검증, 변환본 페이지 위치, 페이지 동시 처리 [FO-248] |
+| 2026.12.18 | 최진혁 | 이미지 페이지 이중 호출 제거와 단일 호출 검증, 변환본 페이지 위치, 페이지 동시 처리·integrations/files 패키지로 이동 [FO-248] |
 """
 
 import asyncio
@@ -36,7 +36,7 @@ from features.experience_agent.storage.file_extraction import ExtractionUnit
 
 logger = logging.getLogger(__name__)
 _STAGES = {"startup", "imports", "access", "conversion", "model", "finalize"}
-_WORKER = "features.experience_agent.integrations.visual_worker"
+_WORKER = "features.experience_agent.integrations.files.extraction.visual_worker"
 _IMAGE_FORMATS = {"image/png": "PNG", "image/jpeg": "JPEG"}
 PageRunner = Callable[[Path], Awaitable[dict]]
 # 실측(64쪽)에서 6장 동시 처리도 페이지당 시간이 거의 늘지 않았다. 제공자 한도를 고려해 4장으로 둔다.

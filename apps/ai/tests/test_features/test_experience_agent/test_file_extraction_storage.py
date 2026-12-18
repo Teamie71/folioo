@@ -140,7 +140,7 @@ async def test_visual_job_renews_and_retries_only_failed_page(extraction):
 
     import pypdfium2 as pdfium
 
-    from features.experience_agent.integrations.visual_extraction_job import (
+    from features.experience_agent.integrations.files.extraction.visual_job import (
         run_visual_extraction_job,
     )
 
@@ -200,7 +200,7 @@ async def test_visual_job_stops_when_lease_lost(extraction):
 
     import pypdfium2 as pdfium
 
-    from features.experience_agent.integrations.visual_extraction_job import (
+    from features.experience_agent.integrations.files.extraction.visual_job import (
         run_visual_extraction_job,
     )
 

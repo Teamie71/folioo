@@ -13,9 +13,9 @@
 
 import pytest
 
-from features.experience_agent.integrations.file_catalog import FileAccessError
-from features.experience_agent.integrations.file_extraction_flow import PreparedFile
-from features.experience_agent.integrations.file_reader import FileReader
+from features.experience_agent.integrations.files.catalog import FileAccessError
+from features.experience_agent.integrations.files.flow import PreparedFile
+from features.experience_agent.integrations.files.reader import FileReader
 from features.experience_agent.storage.file_extraction import FileExtractionRepository
 from tests.test_features.test_experience_agent.test_file_extraction_flow import pdf_bytes
 from tests.test_features.test_experience_agent.test_file_extraction_flow import (

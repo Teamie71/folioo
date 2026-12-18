@@ -19,8 +19,8 @@ import zipfile
 import pypdfium2 as pdfium
 import pytest
 
-from features.experience_agent.integrations.office_conversion import OfficeExtractionError
-from features.experience_agent.integrations.pptx_extraction import (
+from features.experience_agent.integrations.files.extraction.office import OfficeExtractionError
+from features.experience_agent.integrations.files.extraction.pptx import (
     NOTES_HEADING,
     PPTX_PDF_FILTER,
     convert_pptx_to_pdf,

@@ -15,7 +15,7 @@ import io
 
 import pytest
 
-from features.experience_agent.integrations.text_extraction import (
+from features.experience_agent.integrations.files.extraction.text import (
     TextExtractionError,
     extract_text_units,
 )

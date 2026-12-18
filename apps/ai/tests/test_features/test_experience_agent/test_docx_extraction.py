@@ -20,8 +20,8 @@ import zipfile
 
 import pytest
 
-from features.experience_agent.integrations import office_conversion
-from features.experience_agent.integrations.docx_extraction import (
+from features.experience_agent.integrations.files.extraction import office as office_conversion
+from features.experience_agent.integrations.files.extraction.docx import (
     DocxExtractionError,
     docx_has_visuals,
     extract_docx_text_units,
@@ -268,7 +268,7 @@ async def test_conversion_that_lost_letters_is_rejected(tmp_path, monkeypatch):
 async def test_real_libreoffice_keeps_korean_text(tmp_path):
     import pypdfium2 as pdfium
 
-    from features.experience_agent.integrations.docx_extraction import convert_docx_to_pdf
+    from features.experience_agent.integrations.files.extraction.docx import convert_docx_to_pdf
 
     sentence = "한글 변환 확인 문장입니다"
     source = docx(p(sentence) + '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' + p("둘째 쪽"))
@@ -287,7 +287,7 @@ async def test_real_libreoffice_keeps_korean_text(tmp_path):
 
 @pytest.mark.asyncio
 async def test_converted_flag_requires_pdf():
-    from features.experience_agent.integrations.visual_extraction import extract_visual_units
+    from features.experience_agent.integrations.files.extraction.visual import extract_visual_units
 
     with pytest.raises(ValueError):
         [

@@ -42,7 +42,7 @@ from features.experience_agent.context import (
     load_recent_turns,
 )
 from features.experience_agent.graph import build_agent_graph
-from features.experience_agent.integrations.file_catalog import ActivityFilePage
+from features.experience_agent.integrations.files.catalog import ActivityFilePage
 from features.experience_agent.integrations.map_reader import ExperienceMapRepository
 from features.experience_agent.state import AgentState, SourceEvidence, create_initial_state
 from features.experience_agent.storage import ExperienceRepository

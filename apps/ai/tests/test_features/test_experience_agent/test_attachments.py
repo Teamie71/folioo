@@ -15,7 +15,7 @@ import httpx
 import pytest
 
 from common.http_client import MainServerError
-from features.experience_agent.integrations.attachments import (
+from features.experience_agent.integrations.files.attachments import (
     RESOLVE_PATH,
     AttachmentResolveClient,
     AttachmentResolveError,

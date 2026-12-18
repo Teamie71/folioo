@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.18 | 최진혁 | DOCX 시각 요소 판별·본문 파서·LibreOffice PDF 변환 추출·글자 손실 차단, 변환 공용 모듈 분리 [FO-248] |
+| 2026.12.18 | 최진혁 | DOCX 시각 요소 판별·본문 파서·LibreOffice PDF 변환 추출·글자 손실 차단, 변환 공용 모듈 분리·integrations/files 패키지로 이동 [FO-248] |
 """
 
 import tempfile
@@ -18,16 +18,16 @@ from pathlib import Path
 from typing import BinaryIO
 from xml.etree import ElementTree
 
-from features.experience_agent.integrations.office_conversion import (
+from features.experience_agent.integrations.files.extraction.office import (
     OfficeExtractionError,
     convert_office_to_pdf,
     letters,
 )
-from features.experience_agent.integrations.text_extraction import (
+from features.experience_agent.integrations.files.extraction.text import (
     TARGET_SEGMENT_CHARS,
     extract_text_units,
 )
-from features.experience_agent.integrations.visual_extraction import (
+from features.experience_agent.integrations.files.extraction.visual import (
     PageRunner,
     extract_visual_units,
 )

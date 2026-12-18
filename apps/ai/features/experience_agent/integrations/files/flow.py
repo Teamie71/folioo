@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.18 | 최진혁 | 권한 확인·저장 결과 재사용·다운로드·형식별(TXT·MD·PDF·이미지·DOCX·PPTX) 추출·저장 연결·PPTX 규칙 버전 [FO-248] |
+| 2026.12.18 | 최진혁 | 권한 확인·저장 결과 재사용·다운로드·형식별(TXT·MD·PDF·이미지·DOCX·PPTX) 추출·저장 연결·PPTX 규칙 버전·integrations/files 패키지로 이동 [FO-248] |
 """
 
 import asyncio
@@ -19,38 +19,38 @@ from dataclasses import dataclass
 from typing import BinaryIO, Literal
 from uuid import UUID
 
-from features.experience_agent.integrations import visual_worker
-from features.experience_agent.integrations.attachment_download import (
-    AttachmentDownloader,
-    AttachmentDownloadError,
-    AttachmentFileError,
-)
-from features.experience_agent.integrations.attachments import (
+from features.experience_agent.integrations.files.attachments import (
     AttachmentResolveClient,
     AttachmentResolveError,
     FailedAttachment,
     ResolvedAttachment,
 )
-from features.experience_agent.integrations.docx_extraction import (
+from features.experience_agent.integrations.files.catalog import (
+    ActivityFile,
+    ActivityFileRepository,
+)
+from features.experience_agent.integrations.files.download import (
+    AttachmentDownloader,
+    AttachmentDownloadError,
+    AttachmentFileError,
+)
+from features.experience_agent.integrations.files.extraction import visual_worker
+from features.experience_agent.integrations.files.extraction.docx import (
     DOCX_CONTENT_TYPE,
     DocxExtractionError,
     docx_has_visuals,
     extract_docx_text_units,
     extract_docx_visual_units,
 )
-from features.experience_agent.integrations.extraction_job import run_extraction_job
-from features.experience_agent.integrations.file_catalog import (
-    ActivityFile,
-    ActivityFileRepository,
-)
-from features.experience_agent.integrations.office_conversion import converter_version
-from features.experience_agent.integrations.pptx_extraction import (
+from features.experience_agent.integrations.files.extraction.job import run_extraction_job
+from features.experience_agent.integrations.files.extraction.office import converter_version
+from features.experience_agent.integrations.files.extraction.pptx import (
     PPTX_CONTENT_TYPE,
     PPTX_RULES,
     extract_pptx_units,
 )
-from features.experience_agent.integrations.text_extraction import extract_text_units
-from features.experience_agent.integrations.visual_extraction import (
+from features.experience_agent.integrations.files.extraction.text import extract_text_units
+from features.experience_agent.integrations.files.extraction.visual import (
     PageRunner,
     extract_visual_units,
 )

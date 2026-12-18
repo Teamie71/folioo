@@ -22,18 +22,18 @@ import pypdfium2 as pdfium
 import pytest
 import pytest_asyncio
 
-from features.experience_agent.integrations.attachments import (
+from features.experience_agent.integrations.files.attachments import (
     FailedAttachment,
     ResolveAttachmentsResult,
     ResolvedAttachment,
 )
-from features.experience_agent.integrations.docx_extraction import DOCX_CONTENT_TYPE
-from features.experience_agent.integrations.file_catalog import ActivityFile, FileAccessError
-from features.experience_agent.integrations.file_extraction_flow import (
+from features.experience_agent.integrations.files.catalog import ActivityFile, FileAccessError
+from features.experience_agent.integrations.files.extraction.docx import DOCX_CONTENT_TYPE
+from features.experience_agent.integrations.files.extraction.pptx import PPTX_CONTENT_TYPE
+from features.experience_agent.integrations.files.flow import (
     FileExtractionFlow,
     FileSourceError,
 )
-from features.experience_agent.integrations.pptx_extraction import PPTX_CONTENT_TYPE
 from features.experience_agent.storage.file_extraction import FileExtractionRepository
 
 
@@ -279,7 +279,8 @@ async def test_failed_source_is_reported_without_extraction(setup):
 
 
 def test_versions_change_with_prompt(monkeypatch):
-    from features.experience_agent.integrations import file_extraction_flow, visual_worker
+    from features.experience_agent.integrations.files import flow as file_extraction_flow
+    from features.experience_agent.integrations.files.extraction import visual_worker
 
     before = file_extraction_flow._visual_version()
     monkeypatch.setattr(visual_worker, "PROMPT", visual_worker.PROMPT + " ")

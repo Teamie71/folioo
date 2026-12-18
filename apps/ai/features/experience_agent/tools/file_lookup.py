@@ -29,15 +29,16 @@ import asyncpg
 from pydantic import Field, JsonValue, model_validator
 
 from features.experience_agent.config import load_execution_settings
-from features.experience_agent.integrations.attachment_download import AttachmentDownloader
-from features.experience_agent.integrations.attachments import AttachmentResolveClient
 from features.experience_agent.integrations.contracts import BigintId
-from features.experience_agent.integrations.file_catalog import (
+from features.experience_agent.integrations.files.attachments import AttachmentResolveClient
+from features.experience_agent.integrations.files.catalog import (
     ActivityFileRepository,
     FileAccessError,
 )
-from features.experience_agent.integrations.file_extraction_flow import FileExtractionFlow
-from features.experience_agent.integrations.file_reader import (
+from features.experience_agent.integrations.files.download import AttachmentDownloader
+from features.experience_agent.integrations.files.extraction.visual import PageRunner
+from features.experience_agent.integrations.files.flow import FileExtractionFlow
+from features.experience_agent.integrations.files.reader import (
     MORE_NOTICE,
     FileInfo,
     FileReader,
@@ -47,7 +48,7 @@ from features.experience_agent.integrations.file_reader import (
     location_label,
     range_label,
 )
-from features.experience_agent.integrations.file_summary import (
+from features.experience_agent.integrations.files.summary import (
     MAX_SUMMARY_CHUNKS,
     SUMMARY_CHUNK_CHARS,
     SUMMARY_CONCURRENCY,
@@ -55,7 +56,6 @@ from features.experience_agent.integrations.file_summary import (
     chunk_text,
     model_summarizer,
 )
-from features.experience_agent.integrations.visual_extraction import PageRunner
 from features.experience_agent.state import SourceEvidence
 from features.experience_agent.storage.file_extraction import FileExtractionRepository
 from features.experience_agent.tools.contracts import (

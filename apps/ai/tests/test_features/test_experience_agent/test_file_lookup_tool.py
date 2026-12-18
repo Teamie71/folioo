@@ -25,9 +25,9 @@ from features.experience_agent.context import (
     ContextRequest,
     CurrentActivity,
 )
-from features.experience_agent.integrations.attachment_download import AttachmentDownloadError
-from features.experience_agent.integrations.file_catalog import ActivityFilePage, FileAccessError
-from features.experience_agent.integrations.file_reader import FileReader
+from features.experience_agent.integrations.files.catalog import ActivityFilePage, FileAccessError
+from features.experience_agent.integrations.files.download import AttachmentDownloadError
+from features.experience_agent.integrations.files.reader import FileReader
 from features.experience_agent.runtime import AgentRuntime
 from features.experience_agent.state import DraftState
 from features.experience_agent.tools import ToolRegistry

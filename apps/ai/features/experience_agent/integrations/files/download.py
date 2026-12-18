@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.18
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 첨부 원본 스트리밍 다운로드·URL 갱신(만료 400·임박 시 선갱신) [FO-248] |
+| 2026.12.18 | 최진혁 | integrations/files 패키지로 이동 [FO-248] |
 """
 
 import tempfile
@@ -21,7 +22,7 @@ from uuid import UUID
 
 import httpx
 
-from features.experience_agent.integrations.attachments import (
+from features.experience_agent.integrations.files.attachments import (
     AttachmentResolveClient,
     FailedAttachment,
     ResolvedAttachment,

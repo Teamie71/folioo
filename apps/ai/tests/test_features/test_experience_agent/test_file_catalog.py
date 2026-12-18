@@ -20,7 +20,7 @@ import pytest
 import pytest_asyncio
 
 from features.experience_agent.errors import SessionNotFoundError
-from features.experience_agent.integrations.file_catalog import (
+from features.experience_agent.integrations.files.catalog import (
     ActivityFileRepository,
     FileAccessError,
 )

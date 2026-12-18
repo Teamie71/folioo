@@ -35,7 +35,7 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from common.checkpointer.factory import _validate_schema
-from features.experience_agent.integrations.file_catalog import ActivityFileRepository
+from features.experience_agent.integrations.files.catalog import ActivityFileRepository
 from features.experience_agent.integrations.map_reader import ExperienceMapRepository
 from features.experience_agent.runtime import AgentRuntime
 from features.experience_agent.storage import ExperienceRepository

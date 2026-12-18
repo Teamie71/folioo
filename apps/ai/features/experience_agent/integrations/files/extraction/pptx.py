@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.18 | 최진혁 | LibreOffice PDF 변환 후 슬라이드별 시각 추출·글자 손실 차단·숨긴 슬라이드·발표자 노트도 슬라이드 글로 포함(깨진 노트는 건너뜀)·발표 목록 기준 글자 검사 [FO-248] |
+| 2026.12.18 | 최진혁 | LibreOffice PDF 변환 후 슬라이드별 시각 추출·글자 손실 차단·숨긴 슬라이드·발표자 노트도 슬라이드 글로 포함(깨진 노트는 건너뜀)·발표 목록 기준 글자 검사·integrations/files 패키지로 이동 [FO-248] |
 """
 
 import posixpath
@@ -20,12 +20,12 @@ from pathlib import Path
 from typing import BinaryIO
 from xml.etree import ElementTree
 
-from features.experience_agent.integrations.office_conversion import (
+from features.experience_agent.integrations.files.extraction.office import (
     OfficeExtractionError,
     convert_office_to_pdf,
     letters,
 )
-from features.experience_agent.integrations.visual_extraction import (
+from features.experience_agent.integrations.files.extraction.visual import (
     PageRunner,
     extract_visual_units,
 )

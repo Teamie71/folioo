@@ -16,15 +16,15 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 
-from features.experience_agent.integrations.attachment_download import (
-    AttachmentDownloader,
-    AttachmentDownloadError,
-    AttachmentFileError,
-)
-from features.experience_agent.integrations.attachments import (
+from features.experience_agent.integrations.files.attachments import (
     FailedAttachment,
     ResolveAttachmentsResult,
     ResolvedAttachment,
+)
+from features.experience_agent.integrations.files.download import (
+    AttachmentDownloader,
+    AttachmentDownloadError,
+    AttachmentFileError,
 )
 
 NOW = datetime(2026, 12, 17, tzinfo=UTC)

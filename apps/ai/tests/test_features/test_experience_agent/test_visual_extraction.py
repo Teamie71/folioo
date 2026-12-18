@@ -20,12 +20,12 @@ import pypdfium2 as pdfium
 import pytest
 from PIL import Image
 
-from features.experience_agent.integrations.visual_extraction import (
+from features.experience_agent.integrations.files.extraction.visual import (
     VisualExtractionError,
     _run_page,
     extract_visual_units,
 )
-from features.experience_agent.integrations.visual_worker import EMPTY_MARKER, main
+from features.experience_agent.integrations.files.extraction.visual_worker import EMPTY_MARKER, main
 
 
 def pdf_bytes(count=3):
@@ -198,7 +198,7 @@ async def test_timeout_kills_descendant_holding_stdout(tmp_path, monkeypatch):
     import os
     import time
 
-    from features.experience_agent.integrations import visual_extraction
+    from features.experience_agent.integrations.files.extraction import visual as visual_extraction
 
     worker = tmp_path / "fake_visual_worker.py"
     worker.write_text(
@@ -256,7 +256,7 @@ async def test_worker_stage_diagnostics_and_cancel_cleanup(tmp_path, monkeypatch
     import logging
     import os
 
-    from features.experience_agent.integrations import visual_extraction
+    from features.experience_agent.integrations.files.extraction import visual as visual_extraction
 
     worker = tmp_path / "fake_diagnostic_worker.py"
     worker.write_text(
@@ -283,7 +283,7 @@ async def test_worker_stage_diagnostics_and_cancel_cleanup(tmp_path, monkeypatch
 
 
 def test_native_text_comparison_detects_omission_and_generated_links():
-    from features.experience_agent.integrations.visual_extraction import _verify_visual_result
+    from features.experience_agent.integrations.files.extraction.visual import _verify_visual_result
 
     source = "표지 제목\n대외비\n2026-12-05"
     assert (
@@ -357,7 +357,7 @@ async def test_worker_usage_logged_without_content(tmp_path, monkeypatch, caplog
     import logging
     import os
 
-    from features.experience_agent.integrations import visual_extraction
+    from features.experience_agent.integrations.files.extraction import visual as visual_extraction
 
     worker = tmp_path / "fake_usage_worker.py"
     worker.write_text(
@@ -375,7 +375,7 @@ async def test_worker_usage_logged_without_content(tmp_path, monkeypatch, caplog
 
 
 def test_native_correction_requires_safe_page_and_high_similarity():
-    from features.experience_agent.integrations.visual_extraction import _native_correction
+    from features.experience_agent.integrations.files.extraction.visual import _native_correction
 
     native = "Meeting agenda " + "important content " * 12 + "SUNG HANBIN TZUYU"
     model = native.replace("TZUYU", "TZUYUI")
@@ -429,7 +429,9 @@ async def test_image_page_still_rejects_generated_image_link():
 async def test_worker_requests_deterministic_bounded_output(tmp_path, monkeypatch):
     import pyzerox
 
-    from features.experience_agent.integrations.visual_worker import MAX_OUTPUT_TOKENS
+    from features.experience_agent.integrations.files.extraction.visual_worker import (
+        MAX_OUTPUT_TOKENS,
+    )
 
     seen = {}
 
