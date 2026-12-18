@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.18 | 최진혁 | 권한 확인·저장 결과 재사용·다운로드·형식별(TXT·MD·PDF·이미지·DOCX·PPTX) 추출·저장 연결 [FO-248] |
+| 2026.12.18 | 최진혁 | 권한 확인·저장 결과 재사용·다운로드·형식별(TXT·MD·PDF·이미지·DOCX·PPTX) 추출·저장 연결·PPTX 규칙 버전 [FO-248] |
 """
 
 import asyncio
@@ -46,6 +46,7 @@ from features.experience_agent.integrations.file_catalog import (
 from features.experience_agent.integrations.office_conversion import converter_version
 from features.experience_agent.integrations.pptx_extraction import (
     PPTX_CONTENT_TYPE,
+    PPTX_RULES,
     extract_pptx_units,
 )
 from features.experience_agent.integrations.text_extraction import extract_text_units
@@ -127,7 +128,7 @@ async def _versions(kind: Kind) -> dict[str, str]:
         return {"pyzerox": _visual_version()}
     converted = f"{_visual_version()}:libreoffice-{await converter_version()}"
     if kind == "pptx":
-        return {"pyzerox": f"pptx-{converted}"}
+        return {"pyzerox": f"pptx-{PPTX_RULES}-{converted}"}
     return {
         "parser": f"docx-text-{_RULES}",
         "pyzerox": converted,

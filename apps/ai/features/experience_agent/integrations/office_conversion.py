@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.18 | 최진혁 | DOCX·PPTX 공용 변환·시간 제한·글자 손실 차단·변환기 버전 조회 [FO-248] |
+| 2026.12.18 | 최진혁 | DOCX·PPTX 공용 변환·시간 제한·글자 손실 차단·변환기 버전 조회·PDF 변환 옵션 지정 [FO-248] |
 """
 
 import asyncio
@@ -98,10 +98,11 @@ async def convert_office_to_pdf(
     kind: str,
     expected_letters: Callable[[BinaryIO], int],
     timeout_seconds: float = 120,
+    pdf_filter: str = "pdf",
 ) -> Path:
     """격리한 LibreOffice 프로필로 PDF를 만들고 시간 초과 시 프로세스 그룹을 종료한다.
 
-    kind는 확장자이자 오류 코드 접두어(docx·pptx)다.
+    kind는 확장자이자 오류 코드 접두어(docx·pptx)다. pdf_filter는 --convert-to 값이다.
     """
     document = directory / f"input.{kind}"
     output = directory / "converted"
@@ -127,7 +128,7 @@ async def convert_office_to_pdf(
         "--nologo",
         f"-env:UserInstallation={(directory / 'profile').as_uri()}",
         "--convert-to",
-        "pdf",
+        pdf_filter,
         "--outdir",
         str(output),
         str(document),
