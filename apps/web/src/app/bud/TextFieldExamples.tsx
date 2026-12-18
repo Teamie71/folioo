@@ -1,11 +1,16 @@
 'use client';
 
-import { useRef, useState } from 'react';
-import { FileUploadIcon, PlusIcon } from '@/components/bud/Icons';
+import { useId, useState } from 'react';
+import {
+  FilePicker,
+  type FilePickerError,
+} from '@/components/bud/Files/FilePicker';
+import { PlusIcon } from '@/components/bud/Icons';
 import { color, radius, text } from '@bud-design/tokens';
 import {
   ActionButton,
   Checkbox,
+  InlineNotice,
   InlineTextEditor,
   Spinner,
   Stepper,
@@ -17,6 +22,10 @@ import {
   TextFieldExampleGrid as Grid,
 } from './TextFieldExampleGrid';
 import * as styles from './TextFieldExamples.css';
+import {
+  correctionFileErrors,
+  correctionFilePolicy,
+} from './fileExamplePolicies';
 
 const jd = {
   label: 'Job Description',
@@ -214,8 +223,9 @@ function PdfTitle() {
 }
 
 function PdfSelection() {
-  const picker = useRef<HTMLInputElement>(null);
+  const errorId = useId();
   const [fileName, setFileName] = useState<string>();
+  const [fileError, setFileError] = useState<FilePickerError>();
   const [showExtractedText, setShowExtractedText] = useState(true);
 
   return (
@@ -244,40 +254,27 @@ function PdfSelection() {
               텍스트 추출하기
             </ActionButton>
           </div>
-          <div
-            className={`flex min-w-0 flex-col gap-2 ${color.border.primary} ${radius.md}`}
-          >
-            <input
-              ref={picker}
-              hidden
-              type='file'
-              accept='application/pdf,.pdf'
-              onChange={(event) => {
-                const nextFile = event.currentTarget.files?.[0];
-                if (nextFile) {
-                  setFileName(nextFile.name);
-                  setShowExtractedText(false);
-                }
+          <div className='flex min-w-0 flex-col gap-2'>
+            <FilePicker
+              appearance='Area'
+              policy={correctionFilePolicy}
+              label={fileName ? 'PDF 파일 변경' : undefined}
+              aria-describedby={fileError ? errorId : undefined}
+              onFilesSelect={([file]) => {
+                setFileName(file.name);
+                setFileError(undefined);
+                setShowExtractedText(false);
               }}
+              onValidationError={setFileError}
             />
-            <ActionButton
-              size='s'
-              variant='neutralOutline'
-              width='fill'
-              className='min-h-44 [border-radius:inherit] [border-color:inherit]'
-              onClick={() => picker.current?.click()}
-            >
-              <span
-                className={`flex flex-col items-center gap-2 ${text.caption.caption1.regular} ${color.text.secondary}`}
-              >
-                <FileUploadIcon
-                  color='default'
-                  aria-hidden='true'
-                  focusable={false}
-                />
-                {fileName ? 'PDF 파일 변경' : '클릭하여 파일을 업로드하세요.'}
-              </span>
-            </ActionButton>
+            {fileError && (
+              <InlineNotice
+                id={errorId}
+                appearance='text'
+                size='s'
+                message={correctionFileErrors[fileError]}
+              />
+            )}
             {fileName && (
               <span
                 className={`wrap-anywhere ${text.caption.caption1.regular}`}
