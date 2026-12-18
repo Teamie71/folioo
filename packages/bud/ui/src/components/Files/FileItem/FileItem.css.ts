@@ -52,8 +52,19 @@ export const pdfIcon = style({
     [componentLayer]: {
       display: 'block',
       flexShrink: 0,
-      // Figma FileItem의 PDF 아이콘 고유색.
-      color: '#EF5350',
+    },
+  },
+});
+
+export const customIcon = style({
+  '@layer': {
+    [componentLayer]: {
+      display: 'grid',
+      placeItems: 'center',
+      inlineSize: '2.5rem',
+      blockSize: '2.5rem',
+      flexShrink: 0,
+      color: vars.color.icon.default,
     },
   },
 });

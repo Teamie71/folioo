@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   FilePicker,
   type FilePickerError,
@@ -42,35 +42,51 @@ const emphasis = {
 };
 
 const applicationResults = [
-  { label: jd.label, minHeight: '22rem', paragraphLengths: [10, 794] },
+  {
+    label: jd.label,
+    minHeight: '22rem',
+    labelGap: 'gap-y-5',
+    paragraphLengths: [10, 794],
+  },
   {
     label: '기업 분석 정보',
     minHeight: '17.125rem',
+    labelGap: 'gap-y-5',
     paragraphLengths: [10, 589],
   },
   {
     label: emphasis.label,
     minHeight: '10.625rem',
-    paragraphLengths: [10, 220, 90],
+    labelGap: 'gap-y-[1.0625rem]',
+    paragraphLengths: [10, 220, 70],
   },
 ];
 
-function FeedbackOther({ placeholder }: { placeholder: string }) {
+function FeedbackOther({
+  placeholder,
+  className,
+}: {
+  placeholder: string;
+  className: string;
+}) {
   const [selected, setSelected] = useState(false);
+  const labelId = useId();
 
   return (
-    <div className='flex flex-wrap items-baseline gap-3'>
+    <div className='flex min-w-0 items-baseline gap-2'>
       <Checkbox
         shape='square'
-        label='기타:'
+        className='shrink-0'
+        label={<span id={labelId}>기타:</span>}
         checked={selected}
         onCheckedChange={setSelected}
       />
       <TextField
-        className='min-w-[10rem] flex-1'
+        className={className}
         appearance='line'
-        aria-label={placeholder}
+        aria-labelledby={labelId}
         placeholder={placeholder}
+        maxLength={200}
         required={selected}
         onFocus={() => setSelected(true)}
         onChange={() => setSelected(true)}
@@ -79,10 +95,34 @@ function FeedbackOther({ placeholder }: { placeholder: string }) {
   );
 }
 
+function FeedbackResponse({
+  question,
+  placeholder,
+}: {
+  question: string;
+  placeholder: string;
+}) {
+  const questionId = useId();
+
+  return (
+    <div className='flex max-w-[64.75rem] flex-col gap-7'>
+      <p id={questionId} className={text.header.h5}>
+        {question}
+      </p>
+      <TextField
+        showLabel={false}
+        aria-labelledby={questionId}
+        className='ms-5'
+        placeholder={placeholder}
+        required={false}
+        maxLength={500}
+      />
+    </div>
+  );
+}
+
 const pdfContentLayout = 'min-h-[24.6875rem] px-4 py-6 md:px-9';
 const jobDescriptionLayout = 'max-w-[66rem]';
-const feedbackResponseLayout =
-  'max-w-[64.75rem] gap-y-7 [&_textarea]:ms-5 [&_textarea]:w-[calc(100%-1.25rem)]';
 
 const pdfSections = ['상세정보', '담당업무', '문제해결', '배운 점'] as const;
 const pdfSteps = ['지원 정보', '포트폴리오 업로드', '기업 분석', '첨삭 결과'];
@@ -98,6 +138,31 @@ function PdfBullets({
   initialBullets: readonly string[];
 }) {
   const [bullets, setBullets] = useState(initialBullets);
+  const inputs = useRef<(HTMLTextAreaElement | null)[]>([]);
+  const pendingFocus = useRef<{ index: number; caret: number } | null>(null);
+  useLayoutEffect(() => {
+    const focus = pendingFocus.current;
+    if (!focus) return;
+
+    pendingFocus.current = null;
+    const input = inputs.current[focus.index];
+    input?.focus();
+    input?.setSelectionRange(focus.caret, focus.caret);
+  }, [bullets]);
+
+  function replaceBullet(
+    index: number,
+    replacement: string[],
+    focus: { index: number; caret: number },
+  ) {
+    pendingFocus.current = focus;
+    setBullets((current) => [
+      ...current.slice(0, index),
+      ...replacement,
+      ...current.slice(index + 1),
+    ]);
+  }
+
   const length = bullets.reduce((sum, bullet) => sum + bullet.length, 0);
   const captionColor = length > limit ? color.text.error : color.text.secondary;
 
@@ -107,8 +172,11 @@ function PdfBullets({
         {bullets.map((bullet, index) => (
           <li key={index} className='flex items-start gap-2'>
             <span aria-hidden='true'>•</span>
-            <div className={`min-w-0 flex-1 ${text.textfield}`}>
+            <div className={`min-w-0 flex-1 ${text.body.body2.regular}`}>
               <TextField.Input
+                ref={(input) => {
+                  inputs.current[index] = input;
+                }}
                 aria-label={`${section} 불릿 ${index + 1}`}
                 placeholder='내용을 입력하세요.'
                 value={bullet}
@@ -119,6 +187,52 @@ function PdfBullets({
                       position === index ? nextValue : value,
                     ),
                   );
+                }}
+                onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229)
+                    return;
+                  const { selectionStart, selectionEnd } = event.currentTarget;
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    if (event.repeat) return;
+                    replaceBullet(
+                      index,
+                      [
+                        bullet.slice(0, selectionStart),
+                        bullet.slice(selectionEnd),
+                      ],
+                      { index: index + 1, caret: 0 },
+                    );
+                  } else if (
+                    event.key === 'Backspace' &&
+                    bullet === '' &&
+                    bullets.length > 1
+                  ) {
+                    event.preventDefault();
+                    if (event.repeat) return;
+                    const previous = Math.max(0, index - 1);
+                    replaceBullet(index, [], {
+                      index: previous,
+                      caret: index > 0 ? bullets[previous].length : 0,
+                    });
+                  }
+                }}
+                onPaste={(event) => {
+                  const lines = event.clipboardData
+                    .getData('text')
+                    .split(/\r\n|[\r\n]/);
+                  if (lines.length === 1) return;
+                  event.preventDefault();
+
+                  const { selectionStart, selectionEnd } = event.currentTarget;
+                  const lastIndex = lines.length - 1;
+                  const caret = lines[lastIndex].length;
+                  lines[0] = bullet.slice(0, selectionStart) + lines[0];
+                  lines[lastIndex] += bullet.slice(selectionEnd);
+                  replaceBullet(index, lines, {
+                    index: index + lastIndex,
+                    caret,
+                  });
                 }}
                 className='[font:inherit]'
               />
@@ -310,11 +424,13 @@ function PdfEditorHeading() {
 }
 
 export function TextFieldExamples() {
+  const withdrawalLabelId = useId();
+
   return (
     <div className='flex flex-col gap-6'>
       <Grid title='Box · Line'>
         <Card title='Box · 기본'>
-          <TextField {...jd} />
+          <TextField {...jd} maxLength={1000} />
         </Card>
         <Card title='Box · 입력된 값'>
           <TextField
@@ -326,6 +442,7 @@ export function TextFieldExamples() {
         <Card title='Box · 미입력 오류'>
           <TextField
             {...jd}
+            maxLength={1000}
             state='invalid'
             errorMessage='Job Description을 입력해주세요.'
           />
@@ -346,13 +463,15 @@ export function TextFieldExamples() {
             {...jd}
             className={jobDescriptionLayout}
             minHeight='23.625rem'
+            maxLength={1000}
           />
         </Card>
         <Card title='채용 공고 JD · 미입력 오류 이전 시안' wide>
           <TextField
             {...jd}
-            className={jobDescriptionLayout}
+            className={`${jobDescriptionLayout} ${styles.previousJdInvalidField}`}
             minHeight='23.625rem'
+            maxLength={1000}
             state='invalid'
             errorMessage='Job Description을 입력해주세요.'
           />
@@ -361,60 +480,73 @@ export function TextFieldExamples() {
           <TextField
             {...emphasis}
             className={jobDescriptionLayout}
+            maxLength={200}
             required={false}
           />
         </Card>
       </Grid>
 
       <Grid title='첨삭 결과 · 지원 정보'>
-        {applicationResults.map(({ label, minHeight, paragraphLengths }) => (
-          <Card key={label} title={label} wide>
-            <TextField
-              label={label}
-              required={false}
-              minHeight={minHeight}
-              value={paragraphLengths
-                .map((length) =>
-                  '일이삼사오육칠팔구십'
-                    .repeat(Math.ceil(length / 10))
-                    .slice(0, length),
-                )
-                .join('\n')}
-              showValue
-            />
-          </Card>
-        ))}
+        {applicationResults.map(
+          ({ label, minHeight, labelGap, paragraphLengths }) => (
+            <Card key={label} title={label} wide>
+              <div className='overflow-x-auto'>
+                <TextField
+                  label={label}
+                  className={`w-[80rem] ${labelGap}`}
+                  showDescription={false}
+                  required={false}
+                  minHeight={minHeight}
+                  value={paragraphLengths
+                    .map((length) =>
+                      '일이삼사오육칠팔구십'
+                        .repeat(Math.ceil(length / 10))
+                        .slice(0, length),
+                    )
+                    .join('\n')}
+                  showValue
+                />
+              </div>
+            </Card>
+          ),
+        )}
       </Grid>
 
       <Grid title='피드백 · 탈퇴 사유'>
         <Card title='서술형 답변 · 이유' wide>
-          <TextField
-            label='2-1. 그렇게 답변하신 주된 이유는 무엇인가요?'
+          <FeedbackResponse
+            question='2-1. 그렇게 답변하신 주된 이유는 무엇인가요?'
             placeholder='이유를 자유롭게 입력해 주세요.'
-            required={false}
-            className={feedbackResponseLayout}
           />
         </Card>
         <Card title='서술형 답변 · 의견' wide>
-          <TextField
-            label='3-1. 위에서 선택한 내용에 대해 조금만 더 자세히 설명해주세요.'
+          <FeedbackResponse
+            question='3-1. 위에서 선택한 내용에 대해 조금만 더 자세히 설명해주세요.'
             placeholder='의견을 자유롭게 입력해 주세요.'
-            required={false}
-            className={feedbackResponseLayout}
           />
         </Card>
-        <Card title='기타 경로'>
-          <FeedbackOther placeholder='기타 경로를 입력해 주세요.' />
+        <Card title='기타 경로' wide>
+          <FeedbackOther
+            placeholder='기타 경로를 입력해 주세요.'
+            className='w-[31.25rem]'
+          />
         </Card>
-        <Card title='기타 의견'>
-          <FeedbackOther placeholder='기타 의견을 입력해 주세요.' />
+        <Card title='기타 의견' wide>
+          <FeedbackOther
+            placeholder='기타 의견을 입력해 주세요.'
+            className='w-[36.25rem]'
+          />
         </Card>
         <Card title='탈퇴 · 기타 사유' wide>
+          <p id={withdrawalLabelId} className={text.body.body2.regular}>
+            기타
+          </p>
           <TextField
             showLabel={false}
             className={`max-w-[64.25rem] [&>textarea]:[border-radius:inherit] ${radius.md} ${styles.withdrawalField}`}
-            aria-label='탈퇴 기타 사유'
+            aria-labelledby={withdrawalLabelId}
             placeholder='이유를 알려주세요.'
+            required={false}
             minHeight='6rem'
           />
         </Card>

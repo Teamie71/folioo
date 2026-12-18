@@ -65,19 +65,17 @@ const editable = style({
           color: vars.color.text.placeholder,
           opacity: 1,
         },
-        '&:focus-visible': {
-          outline: `0.125rem solid ${vars.color.border.focus}`,
-        },
       },
     },
   },
 });
 
-const roundedFocus = style({
+const embeddedFocus = style({
   '@layer': {
     [componentLayer]: {
       selectors: {
         '&:focus-visible': {
+          outline: `0.125rem solid ${vars.color.border.focus}`,
           borderRadius: vars.radius.xs,
         },
       },
@@ -118,13 +116,36 @@ const autoResize = style({
   },
 });
 
-export const textarea = style([box, editable, autoResize]);
+export const textarea = style([
+  box,
+  editable,
+  autoResize,
+  {
+    '@layer': {
+      [componentLayer]: {
+        selectors: {
+          '&:focus': {
+            outline: 'none',
+            boxShadow: `inset 0 0 0 1px ${vars.color.border.focus}`,
+          },
+        },
+        '@media': {
+          '(forced-colors: active)': {
+            selectors: {
+              '&:focus': { outline: '1px solid Highlight', outlineOffset: -1 },
+            },
+          },
+        },
+      },
+    },
+  },
+]);
 
 export const embeddedInput = style([
   control,
   text.caption.caption1.regular,
   editable,
-  roundedFocus,
+  embeddedFocus,
   autoResize,
   {
     '@layer': {
@@ -152,7 +173,6 @@ export const line = style([
   control,
   text.textfield,
   editable,
-  roundedFocus,
   {
     '@layer': {
       [componentLayer]: {
@@ -162,6 +182,20 @@ export const line = style([
         borderBlockEnd: border,
         borderRadius: vars.radius.none,
         backgroundColor: 'transparent',
+        selectors: {
+          '&:focus': {
+            outline: 'none',
+            borderBlockEndColor: vars.color.border.primary,
+            boxShadow: `inset 0 -0.5px 0 ${vars.color.border.primary}`,
+          },
+        },
+        '@media': {
+          '(forced-colors: active)': {
+            selectors: {
+              '&:focus': { borderBlockEndColor: 'Highlight' },
+            },
+          },
+        },
       },
     },
   },

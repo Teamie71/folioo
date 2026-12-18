@@ -13,12 +13,12 @@ import {
 } from '@/components/bud/Files/FilePicker';
 import { ChatSendArrowIcon } from '@/components/bud/Icons';
 import { CorrectionPdfExample } from './FileItemExamples';
+import { AgentPromptExamples } from './FilesAgentSamples';
 import {
   AgentAttachment,
   AgentMessageInput,
-  AgentPromptExamples,
   type AttachmentInfo,
-} from './FilesAgentSamples';
+} from './AgentChatComposer';
 import {
   fileExampleCell,
   fileExampleGrid,

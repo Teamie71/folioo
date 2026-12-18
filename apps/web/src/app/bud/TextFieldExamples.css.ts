@@ -31,6 +31,11 @@ globalStyle(`${legacySingleBox} input:not([aria-invalid="true"]):focus`, {
   },
 });
 
+export const previousJdInvalidField = style({});
+globalStyle(`${previousJdInvalidField} textarea`, {
+  lineHeight: typography.body.body2.regular.lineHeight,
+});
+
 export const withdrawalField = style({});
 globalStyle(`${withdrawalField} textarea`, {
   paddingInline: vars.spacing.lg,

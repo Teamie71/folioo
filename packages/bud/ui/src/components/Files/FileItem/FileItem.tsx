@@ -1,5 +1,5 @@
 import { CloseIcon, PdfFileIcon } from '@bud-design/icons';
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { pressEvents } from '../../../interactions/Press/PressEvents';
 import { cx } from '../../../utils/cx';
 import * as styles from './FileItem.css';
@@ -20,14 +20,15 @@ export type FileItemProps = {
   fileName: string;
   className?: string;
 } & (
-  | ({ appearance?: 'Row'; fileSize?: string } & (Removable | ReadOnly))
-  | ({ appearance: 'Tile'; fileSize?: never } & Removable)
+  | ({ appearance?: 'Row'; fileSize?: string; icon?: ReactNode } & (Removable | ReadOnly))
+  | ({ appearance: 'Tile'; fileSize?: never; icon?: never } & Removable)
 );
 
 export function FileItem({
   appearance = 'Row',
   fileName,
   fileSize,
+  icon,
   showRemove,
   onRemove,
   removeButtonRef,
@@ -38,13 +39,17 @@ export function FileItem({
 
   return (
     <div className={cx(styles.surface, isTile ? styles.tile : styles.row, className)}>
-      <PdfFileIcon
-        className={styles.pdfIcon}
-        width={pdfIconSize}
-        height={pdfIconSize}
-        aria-hidden="true"
-        focusable={false}
-      />
+      {icon ? (
+        <span className={styles.customIcon}>{icon}</span>
+      ) : (
+        <PdfFileIcon
+          className={styles.pdfIcon}
+          width={pdfIconSize}
+          height={pdfIconSize}
+          aria-hidden="true"
+          focusable={false}
+        />
+      )}
       <div className={isTile ? styles.tileInfo : styles.rowInfo}>
         <span
           className={cx(styles.fileName, isTile ? styles.tileName : styles.rowName)}

@@ -1,10 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
-import { TextField, type TextFieldInputProps } from '@bud-design/ui';
 import { color, radius, text, vars } from '@bud-design/tokens';
-import { TextButton } from '@/components/bud/Button/TextButton';
-import { FileItem } from '@/components/bud/Files/FileItem';
 import { promptHover } from './FilesAgentSamples.css';
 
 const promptGroups = [
@@ -63,97 +59,6 @@ export function AgentPromptExamples({
           </div>
         </div>
       ))}
-    </div>
-  );
-}
-
-export function AgentMessageInput({
-  className,
-  ...props
-}: TextFieldInputProps) {
-  const composing = useRef(false);
-
-  return (
-    <TextField.Input
-      {...props}
-      className={`${text.body.body2.regular} max-h-32 overflow-y-auto ${className ?? ''}`}
-      onCompositionStart={() => {
-        composing.current = true;
-      }}
-      onCompositionEnd={() => {
-        composing.current = false;
-      }}
-      onBlur={() => {
-        composing.current = false;
-      }}
-      onKeyDown={(event) => {
-        if (
-          event.key !== 'Enter' ||
-          event.shiftKey ||
-          composing.current ||
-          event.nativeEvent.isComposing ||
-          event.keyCode === 229
-        ) {
-          return;
-        }
-
-        event.preventDefault();
-        event.currentTarget.form?.requestSubmit();
-      }}
-    />
-  );
-}
-
-export type AttachmentInfo = { name: string; size?: number };
-
-function formatFileSize(bytes: number) {
-  const kibibyte = 1024;
-  if (bytes < kibibyte) return bytes + ' B';
-  if (bytes < kibibyte ** 2) return (bytes / kibibyte).toFixed(1) + ' KB';
-  return (bytes / kibibyte ** 2).toFixed(1) + ' MB';
-}
-
-export function AgentAttachment({
-  file,
-  onRemove,
-}: {
-  file: AttachmentInfo;
-  onRemove?: () => void;
-}) {
-  const fileSize =
-    file.size === undefined ? undefined : formatFileSize(file.size);
-  if (file.name.toLowerCase().endsWith('.pdf')) {
-    const fileProps = { fileName: file.name, fileSize };
-    return onRemove ? (
-      <FileItem {...fileProps} showRemove onRemove={onRemove} />
-    ) : (
-      <FileItem {...fileProps} />
-    );
-  }
-
-  return (
-    <div className='flex min-w-0 flex-wrap items-center gap-2'>
-      <div className='min-w-0'>
-        <div
-          className={`${text.caption.caption1.regular} ${color.text.default} truncate`}
-          title={file.name}
-        >
-          {file.name}
-        </div>
-        {fileSize && (
-          <div className={`${text.caption.caption2} ${color.text.secondary}`}>
-            {fileSize}
-          </div>
-        )}
-      </div>
-      {onRemove && (
-        <TextButton
-          aria-label={'첨부 파일 제거 (' + file.name + ')'}
-          onClick={onRemove}
-        >
-          첨부 파일 제거
-        </TextButton>
-      )}
     </div>
   );
 }

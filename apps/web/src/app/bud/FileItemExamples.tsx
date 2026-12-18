@@ -20,7 +20,7 @@ import {
   AgentAttachment,
   AgentMessageInput,
   type AttachmentInfo,
-} from './FilesAgentSamples';
+} from './AgentChatComposer';
 import {
   PdfExtractionExample,
   type PdfExtractionStage,

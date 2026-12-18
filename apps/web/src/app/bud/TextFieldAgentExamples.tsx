@@ -3,17 +3,17 @@
 import { useState } from 'react';
 import { color, text } from '@bud-design/tokens';
 import {
-  TextField,
-  type TextFieldAgentProps,
-  type TextFieldAgentSubmission,
-} from '@bud-design/ui';
+  AgentChatComposer,
+  type AgentChatComposerProps,
+  type AgentSubmission,
+} from './AgentChatComposer';
 import {
   TextFieldExampleCard as Card,
   TextFieldExampleGrid as Grid,
 } from './TextFieldExampleGrid';
 
 type AgentPreviewProps = Pick<
-  TextFieldAgentProps,
+  AgentChatComposerProps,
   'layout' | 'placeholder' | 'disabled' | 'className'
 > & {
   generating?: boolean;
@@ -21,13 +21,11 @@ type AgentPreviewProps = Pick<
 
 function AgentPreview({ generating = false, ...props }: AgentPreviewProps) {
   const [isGenerating, setGenerating] = useState(generating);
-  const [lastSubmission, setLastSubmission] =
-    useState<TextFieldAgentSubmission>();
+  const [lastSubmission, setLastSubmission] = useState<AgentSubmission>();
 
   return (
     <div className='flex min-w-0 flex-col gap-2'>
-      <TextField
-        appearance='agent'
+      <AgentChatComposer
         {...props}
         isGenerating={isGenerating}
         onSend={(submission) => setLastSubmission(submission)}

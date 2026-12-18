@@ -7,8 +7,6 @@ export {
 export { SearchField, type SearchFieldProps } from './SearchField/SearchField';
 export {
   TextField,
-  type TextFieldAgentProps,
-  type TextFieldAgentSubmission,
   type TextFieldInputProps,
   type TextFieldProps,
 } from './TextField/TextField';

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { color, text } from '@bud-design/tokens';
 
 import { ActionButton } from '@/components/bud/Button/ActionButton';
@@ -7,7 +7,7 @@ import {
   ActivityPreview,
   ActivityPreviewSection,
 } from '@/components/bud/Modal/ActivityPreview';
-import { TextField } from '@bud-design/ui';
+import { AgentChatComposer } from './AgentChatComposer';
 import {
   BottomSheet,
   type BottomSheetHeight,
@@ -425,7 +425,6 @@ function AgentSheetExample({
 }) {
   const [height, setHeight] = useState(initialHeight);
   const [messages, setMessages] = useState(initialMessages);
-  const attachment = useRef<HTMLInputElement>(null);
 
   function addMessage(message: string) {
     setMessages((current) => [
@@ -455,31 +454,19 @@ function AgentSheetExample({
   }
 
   return (
-    <>
-      <input
-        ref={attachment}
-        type='file'
-        hidden
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (file) addMessage(file.name);
-          event.target.value = '';
-        }}
-      />
-      <BottomSheet
-        {...sheetProps}
-        content={content}
-        messages={messages}
-        composer={
-          <TextField
-            appearance='agent'
-            layout='sheet'
-            onSend={({ text }) => addMessage(text)}
-            filePicker={{ onClick: () => attachment.current?.click() }}
-          />
-        }
-      />
-    </>
+    <BottomSheet
+      {...sheetProps}
+      content={content}
+      messages={messages}
+      composer={
+        <AgentChatComposer
+          layout='sheet'
+          onSend={({ text, attachment }) =>
+            addMessage([text, attachment?.name].filter(Boolean).join(' · '))
+          }
+        />
+      }
+    />
   );
 }
 

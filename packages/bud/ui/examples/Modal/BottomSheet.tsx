@@ -36,7 +36,7 @@
  *   variant="agent"
  *   content="chat"
  *   messages={messages}
- *   composer={<TextField appearance="agent" layout="sheet" onSend={handleSubmission} />}
+ *   composer={composer}
  * />
  * ```
  */
