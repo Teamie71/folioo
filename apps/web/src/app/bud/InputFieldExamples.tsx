@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { text } from '@bud-design/tokens';
 import { ActionButton, InputField } from '@bud-design/ui';
 import {
@@ -24,6 +24,25 @@ const applicationFields = [
   },
 ];
 
+function InputFieldExampleRow({
+  title,
+  columns = 'sm:grid-cols-[repeat(2,32.25rem)]',
+  children,
+}: {
+  title: string;
+  columns?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-label={title} className='flex min-w-0 flex-col gap-3'>
+      <h4 className={text.body.body1.semibold}>{title}</h4>
+      <div className='overflow-x-auto'>
+        <div className={`grid gap-x-10 gap-y-4 ${columns}`}>{children}</div>
+      </div>
+    </section>
+  );
+}
+
 export function InputFieldExamples() {
   const focusExample = useRef<HTMLInputElement>(null);
   const company = applicationFields[0];
@@ -31,14 +50,14 @@ export function InputFieldExamples() {
   return (
     <div className='flex flex-col gap-6'>
       <Grid title='Default · Invalid · 값 표시'>
-        <Card title='기본'>
+        <Card title='기본' wide>
           <InputField
             className='max-w-[32.25rem]'
             label={company.label}
             placeholder={company.placeholder}
           />
         </Card>
-        <Card title='미입력 오류'>
+        <Card title='미입력 오류' wide>
           <InputField
             className='max-w-[32.25rem]'
             label={company.label}
@@ -47,7 +66,7 @@ export function InputFieldExamples() {
             errorMessage='지원 기업명을 입력해주세요.'
           />
         </Card>
-        <Card title='입력된 값'>
+        <Card title='입력된 값' wide>
           <InputField
             className='max-w-[32.25rem]'
             label={company.label}
@@ -57,34 +76,44 @@ export function InputFieldExamples() {
         </Card>
       </Grid>
 
-      <Grid title='첨삭 지원 정보'>
-        {applicationFields.map(({ label, placeholder, value }) => (
-          <Card key={label} title={label}>
-            <InputField
-              label={label}
-              placeholder={placeholder}
-              maxLength={20}
-            />
-            <InputField
-              label={label}
-              placeholder={placeholder}
-              maxLength={20}
-              state='invalid'
-              errorMessage={
-                label === '지원 기업명'
-                  ? '지원 기업명을 입력해주세요.'
-                  : '지원 직무명을 입력해주세요.'
-              }
-            />
-            <InputField
-              label={label}
-              value={value}
-              required={false}
-              showValue
-            />
-          </Card>
+      <InputFieldExampleRow title='첨삭 지원 정보'>
+        {applicationFields.map(({ label, placeholder }) => (
+          <InputField
+            key={label}
+            label={label}
+            placeholder={placeholder}
+            maxLength={20}
+          />
         ))}
-      </Grid>
+      </InputFieldExampleRow>
+
+      <InputFieldExampleRow
+        title='첨삭 결과 · 지원 정보'
+        columns='sm:grid-cols-[repeat(2,39rem)]'
+      >
+        {applicationFields.map(({ label, value }) => (
+          <InputField
+            key={label}
+            label={label}
+            value={value}
+            required={false}
+            showValue
+          />
+        ))}
+      </InputFieldExampleRow>
+
+      <InputFieldExampleRow title='첨삭 미입력 오류 · 이전 시안'>
+        {applicationFields.map(({ label, placeholder }) => (
+          <InputField
+            key={label}
+            label={label}
+            placeholder={placeholder}
+            maxLength={20}
+            state='invalid'
+            errorMessage={`${label}을 입력해주세요.`}
+          />
+        ))}
+      </InputFieldExampleRow>
 
       <Grid title='경험 맵 확대율'>
         {([100, 25, 200] as const).map((zoom) => (
@@ -98,16 +127,21 @@ export function InputFieldExamples() {
         ))}
       </Grid>
 
-      <Grid title='이전 가이드 · Single Box'>
-        <Card title='Default'>
+      <InputFieldExampleRow
+        title='이전 가이드 · Single Box'
+        columns='sm:grid-cols-[repeat(3,32.25rem)]'
+      >
+        <div className='flex min-w-0 flex-col gap-2'>
+          <h5 className={text.caption.caption1.semibold}>Default</h5>
           <InputField
             className={singleBoxClassName}
             label={company.label}
             required={false}
             placeholder={company.placeholder}
           />
-        </Card>
-        <Card title='Focus'>
+        </div>
+        <div className='flex min-w-0 flex-col gap-2'>
+          <h5 className={text.caption.caption1.semibold}>Focus</h5>
           <InputField
             className={singleBoxClassName}
             ref={focusExample}
@@ -122,8 +156,9 @@ export function InputFieldExamples() {
           >
             입력창에 포커스
           </ActionButton>
-        </Card>
-        <Card title='Error'>
+        </div>
+        <div className='flex min-w-0 flex-col gap-2'>
+          <h5 className={text.caption.caption1.semibold}>Error</h5>
           <InputField
             className={singleBoxClassName}
             label={company.label}
@@ -131,8 +166,8 @@ export function InputFieldExamples() {
             state='invalid'
             errorMessage='오류 메세지'
           />
-        </Card>
-      </Grid>
+        </div>
+      </InputFieldExampleRow>
     </div>
   );
 }
