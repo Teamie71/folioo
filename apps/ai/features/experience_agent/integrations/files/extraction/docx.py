@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.18 | 최진혁 | DOCX 시각 요소 판별·본문 파서·LibreOffice PDF 변환 추출·글자 손실 차단, 변환 공용 모듈 분리·integrations/files 패키지로 이동 [FO-248] |
+| 2026.12.18 | 최진혁 | DOCX 시각 요소 판별·본문 파서·LibreOffice PDF 변환 추출·글자 손실 차단, 변환 공용 모듈 분리·integrations/files 패키지로 이동, 추출기 닫힘 정리(aclosing), Strict OOXML·기호(w:sym) 판별, DOCX 규칙 버전 [FO-248] |
 """
 
 import tempfile
