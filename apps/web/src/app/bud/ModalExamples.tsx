@@ -7,7 +7,11 @@ import {
   ActivityPreview,
   ActivityPreviewSection,
 } from '@/components/bud/Modal/ActivityPreview';
-import { AgentChatComposer } from './AgentChatComposer';
+import {
+  AgentAttachment,
+  AgentChatComposer,
+  type AgentSubmission,
+} from './AgentChatComposer';
 import {
   BottomSheet,
   type BottomSheetHeight,
@@ -426,10 +430,17 @@ function AgentSheetExample({
   const [height, setHeight] = useState(initialHeight);
   const [messages, setMessages] = useState(initialMessages);
 
-  function addMessage(message: string) {
+  function addMessage({ text, attachment }: AgentSubmission) {
     setMessages((current) => [
       ...current,
-      { id: `message-${current.length}`, sender: 'user', text: message },
+      {
+        id: `message-${current.length}`,
+        sender: 'user',
+        text,
+        attachment: attachment ? (
+          <AgentAttachment file={attachment} />
+        ) : undefined,
+      },
     ]);
   }
 
@@ -458,14 +469,7 @@ function AgentSheetExample({
       {...sheetProps}
       content={content}
       messages={messages}
-      composer={
-        <AgentChatComposer
-          layout='sheet'
-          onSend={({ text, attachment }) =>
-            addMessage([text, attachment?.name].filter(Boolean).join(' · '))
-          }
-        />
-      }
+      composer={<AgentChatComposer layout='sheet' onSend={addMessage} />}
     />
   );
 }

@@ -11,6 +11,7 @@ export interface BottomSheetMessage {
   id: string;
   sender: 'user' | 'assistant';
   text: string;
+  attachment?: ReactNode;
 }
 
 interface SheetProps {
@@ -272,12 +273,16 @@ function AgentChat({ messages, composer }: ChatSheetProps) {
     <>
       <div className={styles.chatBody} role="log" aria-label="대화" tabIndex={0}>
         {messages.map((message) => (
-          <p
-            key={message.id}
-            className={message.sender === 'user' ? styles.userMessage : styles.assistantMessage}
-          >
-            {message.text}
-          </p>
+          <div key={message.id} className={styles.messageGroup} data-sender={message.sender}>
+            {message.attachment}
+            {message.text && (
+              <p
+                className={message.sender === 'user' ? styles.userMessage : styles.assistantMessage}
+              >
+                {message.text}
+              </p>
+            )}
+          </div>
         ))}
       </div>
 
