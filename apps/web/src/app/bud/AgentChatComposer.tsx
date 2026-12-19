@@ -6,6 +6,7 @@ import {
   FilePicker,
   IconButton,
   TextField,
+  Toast,
   type TextFieldInputProps,
 } from '@bud-design/ui';
 import { useRef, useState } from 'react';
@@ -127,6 +128,11 @@ export function AgentChatComposer({
   const [isSending, setIsSending] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string>();
+  const [fileNotice, setFileNotice] = useState<{
+    message: string;
+    sequence: number;
+  }>();
+  const composerRef = useRef<HTMLFormElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const sendPending = useRef(false);
   const stopPending = useRef(false);
@@ -174,6 +180,7 @@ export function AgentChatComposer({
   return (
     <div className={className}>
       <form
+        ref={composerRef}
         className={`${agentStyles.composer} ${agentStyles.layout[layout]}`}
         onSubmit={(event) => {
           event.preventDefault();
@@ -215,11 +222,15 @@ export function AgentChatComposer({
             onFilesSelect={([file]) => {
               if (file) {
                 setAttachment(file);
+                setFileNotice(undefined);
                 setErrorMessage(undefined);
               }
             }}
             onValidationError={(error) =>
-              setErrorMessage(agentFileErrors[error])
+              setFileNotice((current) => ({
+                message: agentFileErrors[error],
+                sequence: (current?.sequence ?? 0) + 1,
+              }))
             }
           />
           {isGenerating ? (
@@ -244,6 +255,19 @@ export function AgentChatComposer({
           )}
         </div>
       </form>
+      {fileNotice && (
+        <Toast
+          key={fileNotice.sequence}
+          placement='anchor'
+          anchor={composerRef}
+          message={fileNotice.message}
+          showIcon
+          duration={3500}
+          onOpenChange={(open) => {
+            if (!open) setFileNotice(undefined);
+          }}
+        />
+      )}
       {errorMessage && (
         <p className={agentStyles.error} role='alert'>
           {errorMessage}

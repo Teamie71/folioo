@@ -169,7 +169,7 @@ export function CorrectionPdfExample({
           <InlineNotice
             id={errorId}
             appearance='text'
-            size='s'
+            size='m'
             className='mt-2'
             message={correctionFileErrors[error]}
           />
@@ -199,7 +199,7 @@ export function CorrectionPdfExample({
                   <InlineNotice
                     id={errorId}
                     appearance='text'
-                    size='s'
+                    size='m'
                     className='mt-2'
                     message={correctionFileErrors[error]}
                   />

@@ -111,7 +111,7 @@ function PickerVariants() {
           {'error' in result && result.appearance === 'Area' && (
             <InlineNotice
               appearance='text'
-              size='s'
+              size='m'
               message={correctionFileErrors[result.error]}
             />
           )}

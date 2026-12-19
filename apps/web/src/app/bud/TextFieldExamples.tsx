@@ -4,12 +4,14 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   FilePicker,
   type FilePickerError,
+  type FilePickerHandle,
 } from '@/components/bud/Files/FilePicker';
 import { PlusIcon } from '@/components/bud/Icons';
 import { color, radius, text } from '@bud-design/tokens';
 import {
   ActionButton,
   Checkbox,
+  FileItem,
   InlineNotice,
   InlineTextEditor,
   Spinner,
@@ -26,6 +28,7 @@ import * as styles from './TextFieldExamples.css';
 import {
   correctionFileErrors,
   correctionFilePolicy,
+  validateCorrectionPdfSelection,
 } from './fileExamplePolicies';
 
 const jd = {
@@ -343,6 +346,41 @@ function PdfSelection() {
   const [fileName, setFileName] = useState<string>();
   const [fileError, setFileError] = useState<FilePickerError>();
   const [showExtractedText, setShowExtractedText] = useState(true);
+  const picker = useRef<FilePickerHandle>(null);
+  const fileSurface = useRef<HTMLDivElement>(null);
+  const removeButton = useRef<HTMLButtonElement>(null);
+  const selection = useRef(0);
+  const moveFocus = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    if (fileName) removeButton.current?.focus({ preventScroll: true });
+    else picker.current?.focus();
+  }, [fileName]);
+
+  function reject(error: FilePickerError) {
+    selection.current += 1;
+    setFileError(error);
+  }
+
+  async function selectPdf(files: File[]) {
+    const [file] = files;
+    if (!file) return;
+
+    const attempt = ++selection.current;
+    const error = await validateCorrectionPdfSelection(files);
+    if (attempt !== selection.current) return;
+
+    setFileError(error ?? undefined);
+    if (!error) {
+      const surface = fileSurface.current;
+      moveFocus.current =
+        surface?.contains(surface.ownerDocument.activeElement) ?? false;
+      setFileName(file.name);
+      setShowExtractedText(false);
+    }
+  }
 
   return (
     <div className='flex max-w-[66rem] min-w-0 flex-col gap-6'>
@@ -352,8 +390,29 @@ function PdfSelection() {
         <h6 className={text.header.h5}>
           PDF 포트폴리오 업로드 <span className={color.text.error}>*</span>
         </h6>
+        {fileError && (
+          <InlineNotice
+            id={errorId}
+            appearance='text'
+            size='m'
+            message={correctionFileErrors[fileError]}
+          />
+        )}
         <div
           className={`grid min-h-[13.625rem] gap-4 border p-4 sm:grid-cols-2 ${radius.xl} ${styles.uploadPanel} ${color.border.divider}`}
+          onDragOver={(event) => {
+            if (!event.dataTransfer.types.includes('Files')) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'copy';
+          }}
+          onDrop={(event) => {
+            if (!event.dataTransfer.types.includes('Files')) return;
+            event.preventDefault();
+            const files = Array.from(event.dataTransfer.files);
+            if (!files.length) return;
+            if (fileName) reject('too_many');
+            else void selectPdf(files);
+          }}
         >
           <div className='flex flex-col items-start justify-center gap-6 md:ps-10'>
             <p className={text.caption.caption1.regular}>
@@ -370,33 +429,33 @@ function PdfSelection() {
               텍스트 추출하기
             </ActionButton>
           </div>
-          <div className='flex min-w-0 flex-col gap-2'>
-            <FilePicker
-              appearance='Area'
-              policy={correctionFilePolicy}
-              label={fileName ? 'PDF 파일 변경' : undefined}
-              aria-describedby={fileError ? errorId : undefined}
-              onFilesSelect={([file]) => {
-                setFileName(file.name);
-                setFileError(undefined);
-                setShowExtractedText(false);
-              }}
-              onValidationError={setFileError}
-            />
-            {fileError && (
-              <InlineNotice
-                id={errorId}
-                appearance='text'
-                size='s'
-                message={correctionFileErrors[fileError]}
+          <div
+            ref={fileSurface}
+            className='w-full max-w-[29.75rem] min-w-0 sm:justify-self-end'
+          >
+            {fileName ? (
+              <FileItem
+                appearance='Tile'
+                fileName={fileName}
+                removeButtonRef={removeButton}
+                showRemove
+                onRemove={() => {
+                  selection.current += 1;
+                  moveFocus.current = true;
+                  setFileName(undefined);
+                  setFileError(undefined);
+                  setShowExtractedText(false);
+                }}
               />
-            )}
-            {fileName && (
-              <span
-                className={`wrap-anywhere ${text.caption.caption1.regular}`}
-              >
-                {fileName}
-              </span>
+            ) : (
+              <FilePicker
+                ref={picker}
+                appearance='Area'
+                policy={correctionFilePolicy}
+                aria-describedby={fileError ? errorId : undefined}
+                onFilesSelect={selectPdf}
+                onValidationError={reject}
+              />
             )}
           </div>
         </div>

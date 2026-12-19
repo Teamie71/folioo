@@ -42,7 +42,8 @@
  * ```tsx
  * 'use client';
  *
- * import { useState } from 'react';
+ * import { useRef, useState } from 'react';
+ * import { Toast } from '@/components/bud/Alert/Toast';
  * import { FileItem } from '@/components/bud/Files/FileItem';
  * import { FilePicker } from '@/components/bud/Files/FilePicker';
  * import { BottomSheet, type BottomSheetMessage } from '@/components/bud/Modal/BottomSheet';
@@ -64,6 +65,8 @@
  *   const [attachment, setAttachment] = useState<File | null>(null);
  *   const [sending, setSending] = useState(false);
  *   const [error, setError] = useState('');
+ *   const [fileError, setFileError] = useState('');
+ *   const composerRef = useRef<HTMLFormElement>(null);
  *   const canSend = !sending && Boolean(draft.trim() || attachment);
  *
  *   return (
@@ -75,6 +78,7 @@
  *       messages={messages}
  *       composer={
  *         <form
+ *           ref={composerRef}
  *           onSubmit={async (event) => {
  *             event.preventDefault();
  *             if (!canSend) return;
@@ -137,11 +141,23 @@
  *             disabled={sending}
  *             onFilesSelect={([file]) => {
  *               setAttachment(file ?? null);
- *               setError('');
+ *               setFileError('');
  *             }}
- *             onValidationError={() => setError('5MB 이하의 PDF 파일을 선택해 주세요.')}
+ *             onValidationError={() => setFileError('5MB 이하의 PDF 파일을 선택해 주세요.')}
  *           />
  *           <button type='submit' disabled={!canSend}>보내기</button>
+ *           {fileError && (
+ *             <Toast
+ *               placement='anchor'
+ *               anchor={composerRef}
+ *               message={fileError}
+ *               showIcon
+ *               duration={3500}
+ *               onOpenChange={(nextOpen) => {
+ *                 if (!nextOpen) setFileError('');
+ *               }}
+ *             />
+ *           )}
  *           {error && <p role='alert'>{error}</p>}
  *         </form>
  *       }
