@@ -330,7 +330,7 @@ function MapField({
   const inputLimit = Math.max(limit, value.length);
 
   return (
-    <div
+    <label
       className={`box-border max-w-full self-start border px-[0.6875rem] py-[0.4375rem] ${radius.md} ${color.border.divider} ${color.bg.default} ${styles.mapBlock}`}
       style={{ inlineSize: width }}
       data-preview={preview}
@@ -342,6 +342,7 @@ function MapField({
         value={draft}
         maxLength={inputLimit}
         className='w-full'
+        onClick={() => setEditing(true)}
         onChange={(event) => {
           const next = event.currentTarget.value;
           if (next.length <= inputLimit) {
@@ -367,7 +368,7 @@ function MapField({
           }
         }}
       />
-    </div>
+    </label>
   );
 }
 
