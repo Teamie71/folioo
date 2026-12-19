@@ -1,7 +1,7 @@
 import { text, vars } from '@bud-design/tokens';
 import { style } from '@vanilla-extract/css';
 
-import { componentLayer } from '../../../layers.css';
+import { componentLayer } from '@/styles/layers.css';
 
 const markerSize = `calc(${vars.spacing['2xs']} + ${vars.spacing['3xs']})`;
 

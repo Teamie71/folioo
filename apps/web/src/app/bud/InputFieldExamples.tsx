@@ -3,6 +3,7 @@
 import { useRef, type ReactNode } from 'react';
 import { text } from '@bud-design/tokens';
 import { ActionButton, InputField } from '@bud-design/ui';
+import { MapZoomController } from './MapZoomController';
 import {
   TextFieldExampleCard as Card,
   TextFieldExampleGrid as Grid,
@@ -118,8 +119,7 @@ export function InputFieldExamples() {
       <Grid title='경험 맵 확대율'>
         {([100, 25, 200] as const).map((zoom) => (
           <Card key={zoom} title={`${zoom}%`}>
-            <InputField
-              appearance='zoom'
+            <MapZoomController
               label={`경험 맵 확대율 ${zoom}%`}
               defaultValue={zoom}
             />

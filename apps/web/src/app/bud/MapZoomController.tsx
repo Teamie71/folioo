@@ -1,4 +1,7 @@
+'use client';
+
 import { MapZoomInIcon, MapZoomOutIcon } from '@bud-design/icons';
+import { ActionButton, IconButton } from '@bud-design/ui';
 import {
   type ComponentProps,
   type KeyboardEvent,
@@ -8,10 +11,7 @@ import {
   useState,
 } from 'react';
 
-import { cx } from '../../../utils/cx';
-import { ActionButton } from '../../Button/ActionButton/ActionButton';
-import { IconButton } from '../../Button/IconButton/IconButton';
-import * as styles from './InputFieldZoom.css';
+import * as styles from './MapZoomController.css';
 
 const zoomStops = [25, 50, 100, 200] as const;
 const descendingStops = [...zoomStops].reverse();
@@ -21,11 +21,10 @@ const maxZoom = zoomStops[zoomStops.length - 1];
 const thumbStops = [5, 50, 101, 145];
 const fillStops = [5, 50, 104, styles.trackLength];
 
-export type InputFieldZoomProps = Pick<
+type MapZoomControllerProps = Pick<
   ComponentProps<'input'>,
   'id' | 'ref' | 'aria-describedby'
 > & {
-  appearance: 'zoom';
   label: string;
   className?: string;
   /** 표시 배율. 경험 맵의 실제 캔버스 배율로 변환하는 일은 호출 화면이 맡는다. */
@@ -47,7 +46,8 @@ function positionForZoom(value: number, stops: readonly number[]) {
   const end = zoomStops[upperIndex];
   const fraction = (value - start) / (end - start);
   const startPosition = stops[upperIndex - 1];
-  const position = startPosition + (stops[upperIndex] - startPosition) * fraction;
+  const position =
+    startPosition + (stops[upperIndex] - startPosition) * fraction;
 
   return `${(position / styles.trackLength) * 100}%`;
 }
@@ -66,7 +66,7 @@ function zoomForPosition(position: number) {
   return Math.round(startZoom + (zoomStops[upperIndex] - startZoom) * fraction);
 }
 
-export function InputFieldZoom({
+export function MapZoomController({
   id,
   ref,
   'aria-describedby': describedBy,
@@ -76,7 +76,7 @@ export function InputFieldZoom({
   defaultValue = 100,
   onValueChange,
   disabled = false,
-}: InputFieldZoomProps) {
+}: MapZoomControllerProps) {
   const generatedId = useId();
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue);
   const sliderRef = useRef<HTMLDivElement>(null);
@@ -110,7 +110,8 @@ export function InputFieldZoom({
 
   function updateFromPointer(event: PointerEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
-    if (rect.height > 0) updateZoom(zoomForPosition((rect.bottom - event.clientY) / rect.height));
+    if (rect.height > 0)
+      updateZoom(zoomForPosition((rect.bottom - event.clientY) / rect.height));
   }
 
   function handleSliderKey(event: KeyboardEvent<HTMLDivElement>) {
@@ -142,14 +143,20 @@ export function InputFieldZoom({
   }
 
   return (
-    <div className={cx(styles.root, className)}>
+    <div className={[styles.root, className].filter(Boolean).join(' ')}>
       <div
         className={styles.editor}
         onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setDraft(null);
+          if (!event.currentTarget.contains(event.relatedTarget))
+            setDraft(null);
         }}
         onKeyDown={(event) => {
-          if (event.key !== 'Escape' || event.nativeEvent.isComposing || draft === null) return;
+          if (
+            event.key !== 'Escape' ||
+            event.nativeEvent.isComposing ||
+            draft === null
+          )
+            return;
 
           event.preventDefault();
           event.stopPropagation();
@@ -168,8 +175,8 @@ export function InputFieldZoom({
           aria-label={label}
           aria-describedby={describedBy}
           disabled={disabled}
-          inputMode="numeric"
-          enterKeyHint="done"
+          inputMode='numeric'
+          enterKeyHint='done'
           value={`${draft ?? shownZoom}%`}
           onFocus={(event) => {
             if (draft !== null) return;
@@ -178,7 +185,9 @@ export function InputFieldZoom({
             setDraft(digits);
             event.currentTarget.setSelectionRange(0, digits.length);
           }}
-          onChange={(event) => setDraft(event.currentTarget.value.replace(/%/g, ''))}
+          onChange={(event) =>
+            setDraft(event.currentTarget.value.replace(/%/g, ''))
+          }
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
 
@@ -188,29 +197,32 @@ export function InputFieldZoom({
             event.currentTarget.blur();
           }}
         />
-        {!disabled && Number.isFinite(parsedDraft) && draft !== String(shownZoom) && (
-          <ActionButton
-            variant="brandOutline"
-            size="s"
-            className={styles.applyButton}
-            aria-label={`${label} 적용`}
-            onPointerDown={(event) => {
-              // 버튼을 탭할 때 입력창 blur가 먼저 실행되면 적용할 초안이 사라진다.
-              if (event.isPrimary && event.button === 0) event.preventDefault();
-            }}
-            onClick={() => {
-              applyDraft();
-              sliderRef.current?.focus({ preventScroll: true });
-            }}
-          >
-            적용
-          </ActionButton>
-        )}
+        {!disabled &&
+          Number.isFinite(parsedDraft) &&
+          draft !== String(shownZoom) && (
+            <ActionButton
+              variant='brandOutline'
+              size='s'
+              className={styles.applyButton}
+              aria-label={`${label} 적용`}
+              onPointerDown={(event) => {
+                // 버튼을 탭할 때 입력창 blur가 먼저 실행되면 적용할 초안이 사라진다.
+                if (event.isPrimary && event.button === 0)
+                  event.preventDefault();
+              }}
+              onClick={() => {
+                applyDraft();
+                sliderRef.current?.focus({ preventScroll: true });
+              }}
+            >
+              적용
+            </ActionButton>
+          )}
       </div>
       <div className={styles.controls}>
         <IconButton
           className={styles.zoomButton}
-          size="hug"
+          size='hug'
           aria-label={`${label} 늘리기`}
           icon={<MapZoomInIcon />}
           disabled={disabled || zoom === maxZoom}
@@ -218,12 +230,12 @@ export function InputFieldZoom({
         />
         <div
           ref={sliderRef}
-          role="slider"
+          role='slider'
           className={styles.slider}
           tabIndex={disabled ? -1 : 0}
           aria-disabled={disabled || undefined}
           aria-label={`${label} 조절`}
-          aria-orientation="vertical"
+          aria-orientation='vertical'
           aria-valuemin={minZoom}
           aria-valuemax={maxZoom}
           aria-valuenow={shownZoom}
@@ -238,14 +250,20 @@ export function InputFieldZoom({
             updateFromPointer(event);
           }}
           onPointerMove={(event) => {
-            if (!disabled && event.currentTarget.hasPointerCapture(event.pointerId)) {
+            if (
+              !disabled &&
+              event.currentTarget.hasPointerCapture(event.pointerId)
+            ) {
               event.stopPropagation();
               updateFromPointer(event);
             }
           }}
         >
-          <div className={styles.rail} aria-hidden="true">
-            <div className={styles.fill} style={{ blockSize: positionForZoom(zoom, fillStops) }} />
+          <div className={styles.rail} aria-hidden='true'>
+            <div
+              className={styles.fill}
+              style={{ blockSize: positionForZoom(zoom, fillStops) }}
+            />
             {zoomStops.slice(1, -1).map((stop) => (
               <span
                 key={stop}
@@ -262,7 +280,7 @@ export function InputFieldZoom({
         </div>
         <IconButton
           className={styles.zoomButton}
-          size="hug"
+          size='hug'
           aria-label={`${label} 줄이기`}
           icon={<MapZoomOutIcon />}
           disabled={disabled || zoom === minZoom}
