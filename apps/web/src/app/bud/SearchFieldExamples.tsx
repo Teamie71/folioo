@@ -46,17 +46,29 @@ function CorrectionSearch({
   const [searchedQuery, setSearchedQuery] = useState('');
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setSearchedQuery(query.trim()), 300);
+    const nextQuery = query.trim();
+    if (nextQuery === searchedQuery) return;
+
+    const timer = window.setTimeout(() => setSearchedQuery(nextQuery), 300);
     return () => window.clearTimeout(timer);
-  }, [query]);
+  }, [query, searchedQuery]);
 
   return (
     <div className={className}>
-      <SearchField
+      <form
+        role='search'
         aria-label={label}
-        value={query}
-        onChange={(event) => setQuery(event.currentTarget.value)}
-      />
+        onSubmit={(event) => {
+          event.preventDefault();
+          setSearchedQuery(query.trim());
+        }}
+      >
+        <SearchField
+          aria-label={label}
+          value={query}
+          onChange={(event) => setQuery(event.currentTarget.value)}
+        />
+      </form>
       <CorrectionSearchResults query={searchedQuery} />
     </div>
   );
@@ -105,7 +117,7 @@ export function SearchFieldExamples() {
       </Grid>
 
       <Grid title='첨삭 목록 · PC'>
-        <Card title='메인 · 입력 후 300ms에 검색' wide>
+        <Card title='메인 · 자동 검색과 즉시 검색' wide>
           <CorrectionSearch />
         </Card>
         <Card title='폼 제출 · 돋보기 또는 Enter' wide>

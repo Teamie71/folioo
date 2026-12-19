@@ -23,6 +23,7 @@ import * as styles from './TextFieldExamples.css';
 type EditorLayout = Pick<InlineTextEditorProps, 'size' | 'width' | 'device'>;
 type PreviewProps = {
   label: string;
+  className?: string;
   initialValue: string;
   editExample?: boolean;
   maxLength?: number;
@@ -31,6 +32,7 @@ type PreviewProps = {
 
 function EditorPreview({
   label,
+  className,
   initialValue,
   editExample,
   maxLength,
@@ -45,6 +47,7 @@ function EditorPreview({
       ? { size: 'l', width: 'hug' }
       : { device: layout.device }),
     label,
+    className,
     value,
     mode,
     maxLength,
@@ -127,6 +130,7 @@ function CorrectionTitlePreview({ result }: { result?: boolean }) {
             initialValue={correctionTitle}
             size='l'
             width='hug'
+            maxLength={20}
           />
         )}
         {result && !deleted && (
@@ -163,12 +167,14 @@ function CorrectionTitlePreview({ result }: { result?: boolean }) {
 function BareField({
   label,
   placeholder,
+  typography = text.body.body2.regular,
 }: {
   label: string;
   placeholder: string;
+  typography?: string;
 }) {
   return (
-    <div className={text.body.body2.regular}>
+    <div className={typography}>
       <TextField.Input
         aria-label={label}
         placeholder={placeholder}
@@ -232,7 +238,12 @@ export function InlineTextEditorExamples() {
     <div className='flex flex-col gap-6'>
       <Grid title='Mode · Size · Width · Device'>
         <Card title='M · Fixed · PC'>
-          <EditorPreview label='PC 이름' initialValue='김폴리오' editExample />
+          <EditorPreview
+            label='PC 이름'
+            initialValue='김폴리오'
+            maxLength={25}
+            editExample
+          />
         </Card>
         <Card title='M · Fixed · 모바일'>
           <div className='max-w-[18.5rem]'>
@@ -240,6 +251,7 @@ export function InlineTextEditorExamples() {
               label='모바일 이름'
               initialValue='김폴리오'
               device='mobile'
+              maxLength={25}
               editExample
             />
           </div>
@@ -250,6 +262,7 @@ export function InlineTextEditorExamples() {
             initialValue='김폴리오'
             size='l'
             width='hug'
+            maxLength={20}
             editExample
           />
         </Card>
@@ -267,6 +280,7 @@ export function InlineTextEditorExamples() {
         </Card>
         <Card title='PC 프로필 모달 · 편집'>
           <EditorPreview
+            className={styles.profileModalNameEditor}
             label='프로필 이름'
             initialValue={longName}
             maxLength={25}
@@ -347,6 +361,7 @@ export function InlineTextEditorExamples() {
             <BareField
               label='문제해결 요약'
               placeholder={`1. ${summaryPrompt}`}
+              typography={text.textfield}
             />
             <ul className='flex flex-col pl-6'>
               {problemPrompts.map((prompt) => (
@@ -354,7 +369,11 @@ export function InlineTextEditorExamples() {
                   <span aria-hidden='true' className={color.text.placeholder}>
                     •
                   </span>
-                  <BareField label={prompt} placeholder={prompt} />
+                  <BareField
+                    label={prompt}
+                    placeholder={prompt}
+                    typography={text.textfield}
+                  />
                 </li>
               ))}
             </ul>

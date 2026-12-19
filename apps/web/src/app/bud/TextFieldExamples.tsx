@@ -332,6 +332,7 @@ function PdfTitle() {
       size='l'
       width='hug'
       value={title}
+      maxLength={20}
       onSave={setTitle}
     />
   );

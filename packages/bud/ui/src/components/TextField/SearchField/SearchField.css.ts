@@ -20,8 +20,15 @@ export const field = style({
       borderRadius: vars.radius.full,
       backgroundColor: vars.color.bg.default,
       selectors: {
-        '&:focus-within': {
-          outline: `0.125rem solid ${vars.color.border.focus}`,
+        '&:has(> input:focus)': {
+          boxShadow: `inset 0 0 0 1px ${vars.color.border.primary}`,
+        },
+      },
+      '@media': {
+        '(forced-colors: active)': {
+          selectors: {
+            '&:has(> input:focus)': { outline: '1px solid Highlight', outlineOffset: -1 },
+          },
         },
       },
     },

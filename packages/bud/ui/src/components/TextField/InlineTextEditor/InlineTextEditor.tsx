@@ -122,11 +122,11 @@ function EditControl({
 
   return (
     <div ref={rowRef} className={className} data-mode="edit" aria-busy={isSaving || undefined}>
-      <div className={cx(styles.field, !hug && styles.fill)} data-editing="">
-        <span
-          className={cx(styles.value, hug && styles.hugValue, styles.measure)}
-          aria-hidden="true"
-        >
+      <div
+        className={cx(styles.field, device === 'mobile' && styles.mobileField, !hug && styles.fill)}
+        data-editing=""
+      >
+        <span className={cx(styles.value, styles.measure)} aria-hidden="true">
           {(hug ? draft : value) || '\u00a0'}
         </span>
         <input
@@ -218,8 +218,12 @@ export function InlineTextEditor({
 
   return (
     <div className={rowClassName} data-mode="display">
-      <div className={cx(styles.field, !hug && styles.fill)}>
-        <span className={cx(styles.value, hug && styles.hugValue)}>{value || '\u00a0'}</span>
+      <div
+        className={cx(styles.field, device === 'mobile' && styles.mobileField, !hug && styles.fill)}
+      >
+        <span className={cx(styles.value, device === 'pc' && styles.singleLineValue)}>
+          {value || '\u00a0'}
+        </span>
       </div>
       <IconButton
         ref={editButtonRef}
