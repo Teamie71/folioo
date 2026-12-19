@@ -27,7 +27,4 @@
  * ```
  */
 export { TextField } from '@bud-design/ui';
-export type {
-  TextFieldInputProps,
-  TextFieldProps,
-} from '@bud-design/ui';
+export type { TextFieldInputProps, TextFieldProps } from '@bud-design/ui';
