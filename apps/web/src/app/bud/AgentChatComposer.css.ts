@@ -66,15 +66,6 @@ export const input = style({
   },
 });
 
-globalStyle(`form:has(textarea.${input}:focus-visible)`, {
-  '@layer': {
-    [componentLayer]: {
-      outline: `0.125rem solid ${vars.color.border.primary}`,
-      outlineOffset: vars.spacing['3xs'],
-    },
-  },
-});
-
 export const actions = style({
   '@layer': {
     [componentLayer]: {
