@@ -150,10 +150,8 @@ function ActivityBlocks({
     end: number,
   ) {
     const block = blocks[index];
-    let left = value.slice(0, start);
-    let right = value.slice(end);
-    if (left.endsWith('\n')) left = left.slice(0, -1);
-    else if (right.startsWith('\n')) right = right.slice(1);
+    const left = value.slice(0, start);
+    const right = value.slice(end);
 
     const next = {
       id: nextId.current++,

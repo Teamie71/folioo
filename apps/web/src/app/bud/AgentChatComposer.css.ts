@@ -1,5 +1,5 @@
 import { text, vars } from '@bud-design/tokens';
-import { style } from '@vanilla-extract/css';
+import { globalStyle, style } from '@vanilla-extract/css';
 
 import { componentLayer } from '@/styles/layers.css';
 
@@ -62,6 +62,15 @@ export const input = style({
       selectors: {
         '&:focus-visible': { outline: 'none' },
       },
+    },
+  },
+});
+
+globalStyle(`form:has(textarea.${input}:focus-visible)`, {
+  '@layer': {
+    [componentLayer]: {
+      outline: `0.125rem solid ${vars.color.border.primary}`,
+      outlineOffset: vars.spacing['3xs'],
     },
   },
 });
