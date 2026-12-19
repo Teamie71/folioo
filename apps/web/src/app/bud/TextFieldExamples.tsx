@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {
   FilePicker,
   type FilePickerError,
@@ -11,6 +11,7 @@ import { color, radius, text } from '@bud-design/tokens';
 import {
   ActionButton,
   Checkbox,
+  ConfirmModal,
   FileItem,
   InlineNotice,
   InlineTextEditor,
@@ -346,18 +347,31 @@ function PdfSelection() {
   const [fileName, setFileName] = useState<string>();
   const [fileError, setFileError] = useState<FilePickerError>();
   const [showExtractedText, setShowExtractedText] = useState(true);
+  const [removeOpen, setRemoveOpen] = useState(false);
   const picker = useRef<FilePickerHandle>(null);
   const fileSurface = useRef<HTMLDivElement>(null);
   const removeButton = useRef<HTMLButtonElement>(null);
+  const extractedPanel = useRef<HTMLDivElement>(null);
   const selection = useRef(0);
   const moveFocus = useRef(false);
+  const extractionComplete = Boolean(fileName && showExtractedText);
 
   useLayoutEffect(() => {
-    if (!moveFocus.current) return;
+    if (extractionComplete) {
+      extractedPanel.current?.focus({ preventScroll: true });
+      return;
+    }
+
+    if (!fileName || !moveFocus.current) return;
     moveFocus.current = false;
-    if (fileName) removeButton.current?.focus({ preventScroll: true });
-    else picker.current?.focus();
-  }, [fileName]);
+    removeButton.current?.focus({ preventScroll: true });
+  }, [extractionComplete, fileName]);
+
+  useEffect(() => {
+    if (removeOpen || fileName || !moveFocus.current) return;
+    moveFocus.current = false;
+    picker.current?.focus();
+  }, [fileName, removeOpen]);
 
   function reject(error: FilePickerError) {
     selection.current += 1;
@@ -386,84 +400,96 @@ function PdfSelection() {
     <div className='flex max-w-[66rem] min-w-0 flex-col gap-6'>
       <PdfTitle />
       <Stepper steps={pdfSteps} currentStep={2} />
-      <section className='flex flex-col gap-3'>
-        <h6 className={text.header.h5}>
-          PDF 포트폴리오 업로드 <span className={color.text.error}>*</span>
-        </h6>
-        {fileError && (
-          <InlineNotice
-            id={errorId}
-            appearance='text'
-            size='m'
-            message={correctionFileErrors[fileError]}
-          />
-        )}
-        <div
-          className={`grid min-h-[13.625rem] gap-4 border p-4 sm:grid-cols-2 ${radius.xl} ${styles.uploadPanel} ${color.border.divider}`}
-          onDragOver={(event) => {
-            if (!event.dataTransfer.types.includes('Files')) return;
-            event.preventDefault();
-            event.dataTransfer.dropEffect = 'copy';
-          }}
-          onDrop={(event) => {
-            if (!event.dataTransfer.types.includes('Files')) return;
-            event.preventDefault();
-            const files = Array.from(event.dataTransfer.files);
-            if (!files.length) return;
-            if (fileName) reject('too_many');
-            else void selectPdf(files);
-          }}
-        >
-          <div className='flex flex-col items-start justify-center gap-6 md:ps-10'>
-            <p className={text.caption.caption1.regular}>
-              업로드하신 포트폴리오 파일의 텍스트를 추출하여 첨삭을 진행해요.
-              <br />
-              최대 10MB의 파일, 최대 4개의 활동 첨삭이 가능해요.
-            </p>
-            <ActionButton
-              size='l'
-              variant='primary'
-              disabled={!fileName}
-              onClick={() => setShowExtractedText(true)}
-            >
-              텍스트 추출하기
-            </ActionButton>
-          </div>
+      {!extractionComplete && (
+        <section className='flex flex-col gap-3'>
+          <h6 className={text.header.h5}>
+            PDF 포트폴리오 업로드 <span className={color.text.error}>*</span>
+          </h6>
+          {fileError && (
+            <InlineNotice
+              id={errorId}
+              appearance='text'
+              size='m'
+              message={correctionFileErrors[fileError]}
+            />
+          )}
           <div
-            ref={fileSurface}
-            className='w-full max-w-[29.75rem] min-w-0 sm:justify-self-end'
+            className={`grid min-h-[13.625rem] gap-4 border p-4 sm:grid-cols-2 ${radius.xl} ${styles.uploadPanel} ${color.border.divider}`}
+            onDragOver={(event) => {
+              if (!event.dataTransfer.types.includes('Files')) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = 'copy';
+            }}
+            onDrop={(event) => {
+              if (!event.dataTransfer.types.includes('Files')) return;
+              event.preventDefault();
+              const files = Array.from(event.dataTransfer.files);
+              if (!files.length) return;
+              if (fileName) reject('too_many');
+              else void selectPdf(files);
+            }}
           >
-            {fileName ? (
-              <FileItem
-                appearance='Tile'
-                fileName={fileName}
-                removeButtonRef={removeButton}
-                showRemove
-                onRemove={() => {
-                  selection.current += 1;
-                  moveFocus.current = true;
-                  setFileName(undefined);
-                  setFileError(undefined);
-                  setShowExtractedText(false);
-                }}
-              />
-            ) : (
-              <FilePicker
-                ref={picker}
-                appearance='Area'
-                policy={correctionFilePolicy}
-                aria-describedby={fileError ? errorId : undefined}
-                onFilesSelect={selectPdf}
-                onValidationError={reject}
-              />
-            )}
+            <div className='flex flex-col items-start justify-center gap-6 md:ps-10'>
+              <p className={text.caption.caption1.regular}>
+                업로드하신 포트폴리오 파일의 텍스트를 추출하여 첨삭을 진행해요.
+                <br />
+                최대 10MB의 파일, 최대 4개의 활동 첨삭이 가능해요.
+              </p>
+              <ActionButton
+                size='l'
+                variant='primary'
+                disabled={!fileName}
+                onClick={() => setShowExtractedText(true)}
+              >
+                텍스트 추출하기
+              </ActionButton>
+            </div>
+            <div
+              ref={fileSurface}
+              className='w-full max-w-[29.75rem] min-w-0 sm:justify-self-end'
+            >
+              {fileName ? (
+                <FileItem
+                  appearance='Tile'
+                  fileName={fileName}
+                  removeButtonRef={removeButton}
+                  showRemove
+                  onRemove={() => setRemoveOpen(true)}
+                />
+              ) : (
+                <FilePicker
+                  ref={picker}
+                  appearance='Area'
+                  policy={correctionFilePolicy}
+                  aria-describedby={fileError ? errorId : undefined}
+                  onFilesSelect={selectPdf}
+                  onValidationError={reject}
+                />
+              )}
+            </div>
           </div>
-        </div>
-      </section>
-      <PdfEditorHeading />
-      <PdfActivityEditor
-        key={String(showExtractedText)}
-        showExtractedText={showExtractedText}
+        </section>
+      )}
+      <div ref={extractedPanel} tabIndex={-1} className='flex flex-col gap-6'>
+        <PdfEditorHeading />
+        <PdfActivityEditor
+          key={String(showExtractedText)}
+          showExtractedText={showExtractedText}
+        />
+      </div>
+      <ConfirmModal
+        open={removeOpen}
+        onOpenChange={setRemoveOpen}
+        title='이 파일을 정말 삭제하시겠습니까?'
+        confirmLabel='삭제'
+        confirmButtonColor='default'
+        onConfirm={() => {
+          selection.current += 1;
+          moveFocus.current = true;
+          setFileName(undefined);
+          setFileError(undefined);
+          setShowExtractedText(false);
+        }}
       />
     </div>
   );
