@@ -9,7 +9,6 @@ import {
   IconButton,
   InputField,
   InlineTextEditor,
-  type InlineTextEditorMode,
   type InlineTextEditorProps,
 } from '@bud-design/ui';
 import {
@@ -24,7 +23,6 @@ type PreviewProps = {
   label: string;
   className?: string;
   initialValue: string;
-  editExample?: boolean;
   maxLength?: number;
   children?: ReactNode;
 } & EditorLayout;
@@ -33,13 +31,11 @@ function EditorPreview({
   label,
   className,
   initialValue,
-  editExample,
   maxLength,
   children,
   ...layout
 }: PreviewProps) {
   const [value, setValue] = useState(initialValue);
-  const [mode, setMode] = useState<InlineTextEditorMode>('display');
 
   const editorProps: InlineTextEditorProps = {
     ...(layout.width === 'hug'
@@ -48,9 +44,7 @@ function EditorPreview({
     label,
     className,
     value,
-    mode,
     maxLength,
-    onModeChange: setMode,
     onSave: setValue,
   };
 
@@ -58,16 +52,6 @@ function EditorPreview({
     <div className='flex min-w-0 flex-col gap-2'>
       <InlineTextEditor {...editorProps} />
       {children}
-      {editExample && mode === 'display' && (
-        <ActionButton
-          size='s'
-          variant='brandOutline'
-          className='self-start'
-          onClick={() => setMode('edit')}
-        >
-          편집 상태 열기
-        </ActionButton>
-      )}
     </div>
   );
 }
@@ -160,7 +144,6 @@ export function InlineTextEditorExamples() {
             label='PC 이름'
             initialValue='김폴리오'
             maxLength={25}
-            editExample
           />
         </Card>
         <Card title='M · Fixed · 모바일'>
@@ -170,7 +153,6 @@ export function InlineTextEditorExamples() {
               initialValue='김폴리오'
               device='mobile'
               maxLength={25}
-              editExample
             />
           </div>
         </Card>
@@ -181,7 +163,6 @@ export function InlineTextEditorExamples() {
             size='l'
             width='hug'
             maxLength={20}
-            editExample
           />
         </Card>
       </Grid>
@@ -202,7 +183,6 @@ export function InlineTextEditorExamples() {
             label='프로필 이름'
             initialValue={longName}
             maxLength={25}
-            editExample
           />
         </Card>
         <Card title='PC 이전 시안 · 표시'>
@@ -222,7 +202,6 @@ export function InlineTextEditorExamples() {
               label='프로필 이름'
               initialValue='이름이름이름'
               maxLength={25}
-              editExample
             >
               <ProfileEmail editing />
             </EditorPreview>
@@ -255,7 +234,6 @@ export function InlineTextEditorExamples() {
               device='mobile'
               initialValue={longName.slice(0, 15)}
               maxLength={25}
-              editExample
             />
           </div>
         </Card>
