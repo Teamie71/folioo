@@ -1,5 +1,5 @@
 import { vars } from '@bud-design/tokens';
-import { globalStyle, style, styleVariants } from '@vanilla-extract/css';
+import { globalStyle, style } from '@vanilla-extract/css';
 
 const { color, typography, shadowColor } = vars;
 
@@ -14,8 +14,11 @@ globalStyle(`${legacyField} input[aria-invalid="true"]`, {
   borderColor: color.text.error,
 });
 
-globalStyle(`${legacyField} input:focus-visible`, {
+globalStyle(`${legacyField} input:not([aria-invalid="true"]):focus-visible`, {
   outline: `1px solid ${color.border.focus}`,
+});
+
+globalStyle(`${legacyField} input:focus-visible`, {
   '@media': {
     '(forced-colors: active)': { outline: '2px solid Highlight' },
   },
@@ -71,12 +74,56 @@ export const legacyProfile = style({
   backgroundColor: '#fdfdfd',
 });
 
+export const activityBlockPadding = style({ padding: vars.spacing.md });
+
+export const activityBlockRow = style({
+  paddingInline: vars.spacing['2xs'],
+  borderRadius: vars.radius.sm,
+  selectors: {
+    '&:focus-within': { backgroundColor: color.bg.secondary },
+  },
+  '@media': {
+    '(hover: hover)': {
+      selectors: {
+        '&:hover': { backgroundColor: color.bg.secondary },
+      },
+    },
+  },
+});
+
+globalStyle(`${activityBlockRow} > textarea:focus-visible`, {
+  outline: 'none',
+});
+
+export const activityDropdownContent = style({});
+
+// 이 드롭다운 예제에서는 Accordion이 감싸는 본문 표면도 테두리 없이 표시한다.
+globalStyle(`div:has(> ${activityDropdownContent})`, {
+  padding: vars.spacing.none,
+  boxShadow: 'none',
+  backgroundColor: 'transparent',
+});
+
+const mapHover = {
+  backgroundColor: color.bg.hover,
+  borderColor: color.bg.hover,
+};
 export const mapBlock = style({
   filter: `drop-shadow(0 2px 3px ${shadowColor.mapblock})`,
   selectors: {
-    '&:focus-within': { borderColor: color.border.focus },
+    '&[data-preview="hover"]:not(:focus-within)': mapHover,
+    '&:focus-within': { backgroundColor: color.bg.default },
+    '&[data-editing], &[data-preview="edit"]': {
+      backgroundColor: color.bg.default,
+      borderColor: color.border.focus,
+    },
   },
   '@media': {
+    '(hover: hover)': {
+      selectors: {
+        '&:hover:not([data-preview], [data-editing], :focus-within)': mapHover,
+      },
+    },
     '(forced-colors: active)': {
       selectors: {
         '&:focus-within': { outline: '2px solid Highlight' },
@@ -87,11 +134,6 @@ export const mapBlock = style({
 
 globalStyle(`${mapBlock} > textarea:focus-visible`, {
   outline: 'none',
-});
-
-export const mapBlockState = styleVariants({
-  hover: { backgroundColor: color.bg.hover, borderColor: color.bg.hover },
-  edit: { borderColor: color.border.focus },
 });
 
 export const pdfPanel = style({

@@ -126,7 +126,7 @@ export const textarea = style([
         selectors: {
           '&:focus': {
             outline: 'none',
-            boxShadow: `inset 0 0 0 1px ${vars.color.border.focus}`,
+            borderColor: vars.color.border.focus,
           },
         },
         '@media': {
