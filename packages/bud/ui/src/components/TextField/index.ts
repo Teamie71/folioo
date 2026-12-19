@@ -5,8 +5,4 @@ export {
   type InlineTextEditorProps,
 } from './InlineTextEditor/InlineTextEditor';
 export { SearchField, type SearchFieldProps } from './SearchField/SearchField';
-export {
-  TextField,
-  type TextFieldInputProps,
-  type TextFieldProps,
-} from './TextField/TextField';
+export { TextField, type TextFieldInputProps, type TextFieldProps } from './TextField/TextField';
