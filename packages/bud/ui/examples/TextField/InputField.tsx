@@ -27,8 +27,6 @@
  *   onValueChange={setZoomPercent}
  * />
  * ```
- *
- * @see apps/web/src/app/bud/MapZoomController.tsx
  */
 export { InputField } from '@bud-design/ui';
 export type { InputFieldProps } from '@bud-design/ui';
