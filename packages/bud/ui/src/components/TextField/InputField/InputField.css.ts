@@ -105,13 +105,6 @@ export const input = style([
             boxShadow: `inset 0 0 0 1px ${vars.color.border.focus}`,
           },
         },
-        '@media': {
-          '(forced-colors: active)': {
-            selectors: {
-              '&:focus-visible': { outline: '2px solid Highlight' },
-            },
-          },
-        },
       },
     },
   },

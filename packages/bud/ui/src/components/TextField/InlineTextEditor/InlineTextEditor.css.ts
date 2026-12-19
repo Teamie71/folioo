@@ -85,14 +85,6 @@ export const field = style({
           boxShadow: `inset 0 0 0 1px ${vars.color.border.placeholder}`,
         },
       },
-      '@media': {
-        '(forced-colors: active)': {
-          selectors: {
-            '&[data-editing]': { outline: '1px solid CanvasText' },
-            '&[data-editing]:focus-within': { outline: '2px solid Highlight' },
-          },
-        },
-      },
     },
   },
 });

@@ -189,13 +189,6 @@ export const line = style([
             boxShadow: `inset 0 -0.5px 0 ${vars.color.border.primary}`,
           },
         },
-        '@media': {
-          '(forced-colors: active)': {
-            selectors: {
-              '&:focus': { borderBlockEndColor: 'Highlight' },
-            },
-          },
-        },
       },
     },
   },

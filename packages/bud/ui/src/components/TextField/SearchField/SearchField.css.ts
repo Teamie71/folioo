@@ -24,13 +24,6 @@ export const field = style({
           boxShadow: `inset 0 0 0 1px ${vars.color.border.primary}`,
         },
       },
-      '@media': {
-        '(forced-colors: active)': {
-          selectors: {
-            '&:has(> input:focus)': { outline: '1px solid Highlight', outlineOffset: -1 },
-          },
-        },
-      },
     },
   },
 });
