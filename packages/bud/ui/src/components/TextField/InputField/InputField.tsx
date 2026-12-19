@@ -1,7 +1,6 @@
 import { type ComponentProps, useId } from 'react';
 
 import * as styles from './InputField.css';
-import { InputFieldZoom, type InputFieldZoomProps } from './InputFieldZoom';
 
 type InputFieldState =
   { state?: 'default'; errorMessage?: never } | { state: 'invalid'; errorMessage: string };
@@ -21,7 +20,7 @@ type DisplayInputFieldProps = {
   errorMessage?: never;
 };
 
-type TextInputFieldProps = {
+export type InputFieldProps = {
   appearance?: 'text';
   id?: string;
   className?: string;
@@ -29,17 +28,7 @@ type TextInputFieldProps = {
   required?: boolean;
 } & (EditableInputFieldProps | DisplayInputFieldProps);
 
-export type InputFieldProps = TextInputFieldProps | InputFieldZoomProps;
-
-export function InputField(props: InputFieldProps) {
-  return props.appearance === 'zoom' ? (
-    <InputFieldZoom {...props} />
-  ) : (
-    <TextInputField {...props} />
-  );
-}
-
-function TextInputField({
+export function InputField({
   appearance: _appearance,
   id,
   className,
@@ -49,7 +38,7 @@ function TextInputField({
   errorMessage,
   showValue,
   ...inputProps
-}: TextInputFieldProps) {
+}: InputFieldProps) {
   const generatedId = useId();
   const fieldId = id ?? generatedId;
   const labelId = `${fieldId}-label`;

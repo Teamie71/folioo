@@ -1,7 +1,7 @@
 import { text, vars } from '@bud-design/tokens';
 import { style } from '@vanilla-extract/css';
 
-import { componentLayer } from '../../../layers.css';
+import { componentLayer } from '@/styles/layers.css';
 
 const markerSize = `calc(${vars.spacing['2xs']} + ${vars.spacing['3xs']})`;
 
@@ -41,8 +41,8 @@ export const percentInput = style([
         backgroundColor: vars.color.bg.default,
         color: vars.color.text.default,
         textAlign: 'center',
+        outline: 'none',
         selectors: {
-          '&:focus-visible': { outline: `2px solid ${vars.color.border.focus}` },
           '&:disabled': { color: vars.color.text.unactive },
         },
       },
@@ -103,8 +103,8 @@ export const slider = style({
       borderRadius: vars.radius.full,
       cursor: 'pointer',
       touchAction: 'none',
+      outline: 'none',
       selectors: {
-        '&:focus-visible': { outline: `2px solid ${vars.color.border.focus}` },
         '&[aria-disabled="true"]': { cursor: 'not-allowed' },
       },
     },

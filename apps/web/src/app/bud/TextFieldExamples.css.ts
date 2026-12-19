@@ -1,5 +1,5 @@
 import { vars } from '@bud-design/tokens';
-import { globalStyle, style, styleVariants } from '@vanilla-extract/css';
+import { globalStyle, style } from '@vanilla-extract/css';
 
 const { color, typography, shadowColor } = vars;
 
@@ -14,11 +14,29 @@ globalStyle(`${legacyField} input[aria-invalid="true"]`, {
   borderColor: color.text.error,
 });
 
+globalStyle(`${legacyField} input:not([aria-invalid="true"]):focus-visible`, {
+  outline: `1px solid ${color.border.focus}`,
+});
+
+globalStyle(`${legacyField} input:focus-visible`, {
+  '@media': {
+    '(forced-colors: active)': { outline: '2px solid Highlight' },
+  },
+});
+
 export const legacySingleBox = style({});
 
 globalStyle(`${legacySingleBox} input:not([aria-invalid="true"]):focus`, {
-  borderColor: color.border.focus,
+  borderColor: color.border.primary,
   outline: 'none',
+  '@media': {
+    '(forced-colors: active)': { outline: '2px solid Highlight' },
+  },
+});
+
+export const previousJdInvalidField = style({});
+globalStyle(`${previousJdInvalidField} textarea`, {
+  lineHeight: typography.body.body2.regular.lineHeight,
 });
 
 export const withdrawalField = style({});
@@ -28,18 +46,94 @@ globalStyle(`${withdrawalField} textarea`, {
   lineHeight: typography.body.body2.regular.lineHeight,
 });
 
+export const profileModalNameEditor = style({});
+
+// Figma 14756:382. 최신 PC 모달 예시는 공용 편집기보다 넓은 행과 1px 테두리를 쓴다.
+globalStyle(profileModalNameEditor, {
+  inlineSize: '29.5rem',
+  gap: vars.spacing.lg,
+});
+
+globalStyle(`${profileModalNameEditor} > div`, {
+  paddingInline: `calc(${vars.spacing.sm} + 1px)`,
+});
+
+globalStyle(`${profileModalNameEditor} > [data-editing]`, {
+  paddingBlock: `calc(${vars.spacing.xs} + 1px)`,
+  marginBlock: `calc(-1 * (${vars.spacing.xs} + 1px))`,
+});
+
+globalStyle(`${profileModalNameEditor} input`, {
+  insetInlineStart: `calc(${vars.spacing.sm} + 1px)`,
+  insetBlockStart: `calc(${vars.spacing.xs} + 1px)`,
+  inlineSize: `calc(100% - 2 * (${vars.spacing.sm} + 1px))`,
+});
+
 export const legacyProfile = style({
   // FO-238 토큰 예외. 이전 PC 프로필 표시·편집 예제의 카드 배경 (Figma 14599:1130).
   backgroundColor: '#fdfdfd',
 });
 
-export const mapBlock = style({
-  filter: `drop-shadow(0 2px 3px ${shadowColor.mapblock})`,
+export const activityBlockPadding = style({ padding: vars.spacing.md });
+
+export const activityBlockRow = style({
+  paddingInline: vars.spacing['2xs'],
+  borderRadius: vars.radius.sm,
+  selectors: {
+    '&:focus-within': { backgroundColor: color.bg.secondary },
+  },
+  '@media': {
+    '(hover: hover)': {
+      selectors: {
+        '&:hover': { backgroundColor: color.bg.secondary },
+      },
+    },
+  },
 });
 
-export const mapBlockState = styleVariants({
-  hover: { backgroundColor: color.bg.hover, borderColor: color.bg.hover },
-  edit: { borderColor: color.border.focus },
+globalStyle(`${activityBlockRow} > textarea:focus-visible`, {
+  outline: 'none',
+});
+
+export const activityDropdownContent = style({});
+
+// 이 드롭다운 예제에서는 Accordion이 감싸는 본문 표면도 테두리 없이 표시한다.
+globalStyle(`div:has(> ${activityDropdownContent})`, {
+  padding: vars.spacing.none,
+  boxShadow: 'none',
+  backgroundColor: 'transparent',
+});
+
+const mapHover = {
+  backgroundColor: color.bg.hover,
+  borderColor: color.bg.hover,
+};
+export const mapBlock = style({
+  filter: `drop-shadow(0 2px 3px ${shadowColor.mapblock})`,
+  selectors: {
+    '&[data-preview="hover"]:not(:focus-within)': mapHover,
+    '&:focus-within': { backgroundColor: color.bg.default },
+    '&[data-editing], &[data-preview="edit"]': {
+      backgroundColor: color.bg.default,
+      borderColor: color.border.focus,
+    },
+  },
+  '@media': {
+    '(hover: hover)': {
+      selectors: {
+        '&:hover:not([data-preview], [data-editing], :focus-within)': mapHover,
+      },
+    },
+    '(forced-colors: active)': {
+      selectors: {
+        '&:focus-within': { outline: '2px solid Highlight' },
+      },
+    },
+  },
+});
+
+globalStyle(`${mapBlock} > textarea:focus-visible`, {
+  outline: 'none',
 });
 
 export const pdfPanel = style({

@@ -20,8 +20,8 @@ export const field = style({
       borderRadius: vars.radius.full,
       backgroundColor: vars.color.bg.default,
       selectors: {
-        '&:focus-within': {
-          outline: `0.125rem solid ${vars.color.border.focus}`,
+        '&:has(> input:focus)': {
+          boxShadow: `inset 0 0 0 1px ${vars.color.border.primary}`,
         },
       },
     },
@@ -56,16 +56,13 @@ export const input = style([
   },
 ]);
 
-export const icon = style({
+export const searchButton = style({
   '@layer': {
     [componentLayer]: {
-      display: 'grid',
-      flexShrink: 0,
-      placeItems: 'center',
       inlineSize: vars.spacing.xl,
       blockSize: vars.spacing.xl,
       color: vars.color.icon.strong,
-      pointerEvents: 'none',
+      borderRadius: vars.radius.xs,
     },
   },
 });

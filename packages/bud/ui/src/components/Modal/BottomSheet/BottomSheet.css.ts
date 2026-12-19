@@ -267,6 +267,21 @@ export const chatBody = style([
   },
 ]);
 
+export const messageGroup = style({
+  '@layer': {
+    [componentLayer]: {
+      display: 'flex',
+      flexShrink: 0,
+      flexDirection: 'column',
+      gap: vars.spacing.xs,
+      minInlineSize: 0,
+      selectors: {
+        '&[data-sender="user"]': { alignItems: 'flex-end' },
+      },
+    },
+  },
+});
+
 const chatMessage = style([
   text.body.body2.regular,
   title,

@@ -65,8 +65,18 @@ const editable = style({
           color: vars.color.text.placeholder,
           opacity: 1,
         },
+      },
+    },
+  },
+});
+
+const embeddedFocus = style({
+  '@layer': {
+    [componentLayer]: {
+      selectors: {
         '&:focus-visible': {
-          outline: `0.125rem solid ${vars.color.border.focus}`,
+          outline: `0.125rem solid ${vars.color.border.primary}`,
+          borderRadius: vars.radius.xs,
         },
       },
     },
@@ -106,12 +116,36 @@ const autoResize = style({
   },
 });
 
-export const textarea = style([box, editable, autoResize]);
+export const textarea = style([
+  box,
+  editable,
+  autoResize,
+  {
+    '@layer': {
+      [componentLayer]: {
+        selectors: {
+          '&:focus': {
+            outline: 'none',
+            borderColor: vars.color.border.primary,
+          },
+        },
+        '@media': {
+          '(forced-colors: active)': {
+            selectors: {
+              '&:focus': { outline: '1px solid Highlight', outlineOffset: -1 },
+            },
+          },
+        },
+      },
+    },
+  },
+]);
 
 export const embeddedInput = style([
   control,
   text.caption.caption1.regular,
   editable,
+  embeddedFocus,
   autoResize,
   {
     '@layer': {
@@ -148,6 +182,13 @@ export const line = style([
         borderBlockEnd: border,
         borderRadius: vars.radius.none,
         backgroundColor: 'transparent',
+        selectors: {
+          '&:focus': {
+            outline: 'none',
+            borderBlockEndColor: vars.color.border.primary,
+            boxShadow: `inset 0 -0.5px 0 ${vars.color.border.primary}`,
+          },
+        },
       },
     },
   },

@@ -7,7 +7,7 @@ export const row = style({
   '@layer': {
     [componentLayer]: {
       display: 'inline-flex',
-      alignItems: 'center',
+      alignItems: 'flex-start',
       gap: vars.spacing.sm,
       minInlineSize: 0,
       maxInlineSize: '100%',
@@ -31,12 +31,8 @@ export const layout = styleVariants({
       [componentLayer]: {
         inlineSize: '100%',
         gap: vars.spacing.lg,
-        alignItems: 'start',
         selectors: {
-          '&[data-mode="edit"]': {
-            gap: vars.spacing.md,
-            alignItems: 'center',
-          },
+          '&[data-mode="edit"]': { gap: vars.spacing.md },
         },
       },
     },
@@ -47,18 +43,20 @@ export const layout = styleVariants({
 export const value = style({
   '@layer': {
     [componentLayer]: {
+      display: 'block',
       minInlineSize: 0,
+      whiteSpace: 'pre-wrap',
       overflowWrap: 'anywhere',
     },
   },
 });
 
-export const hugValue = style({
+export const singleLineValue = style({
   '@layer': {
     [componentLayer]: {
       overflow: 'hidden',
       textOverflow: 'ellipsis',
-      whiteSpace: 'nowrap',
+      whiteSpace: 'pre',
     },
   },
 });
@@ -78,14 +76,25 @@ export const field = style({
       boxSizing: 'border-box',
       minInlineSize: 0,
       paddingInline: vars.spacing.sm,
-      paddingBlock: vars.spacing.xs,
-      border: `1px solid ${vars.color.border.placeholder}`,
-      borderRadius: vars.radius.md,
-      backgroundColor: vars.color.bg.default,
       selectors: {
-        '&:focus-within': {
-          outline: `0.125rem solid ${vars.color.border.focus}`,
+        '&[data-editing]': {
+          paddingBlock: vars.spacing.xs,
+          marginBlock: `calc(-1 * ${vars.spacing.xs})`,
+          borderRadius: vars.radius.md,
+          backgroundColor: vars.color.bg.default,
+          boxShadow: `inset 0 0 0 1px ${vars.color.border.placeholder}`,
         },
+      },
+    },
+  },
+});
+
+export const mobileField = style({
+  '@layer': {
+    [componentLayer]: {
+      paddingBlock: vars.spacing.xs,
+      selectors: {
+        '&[data-editing]': { marginBlock: 0 },
       },
     },
   },
@@ -94,9 +103,12 @@ export const field = style({
 export const input = style({
   '@layer': {
     [componentLayer]: {
-      display: 'block',
+      position: 'absolute',
+      insetBlockStart: vars.spacing.xs,
+      insetInlineStart: vars.spacing.sm,
       boxSizing: 'border-box',
-      inlineSize: '100%',
+      inlineSize: `calc(100% - 2 * ${vars.spacing.sm})`,
+      blockSize: '1lh',
       minInlineSize: 0,
       margin: 0,
       padding: vars.spacing.none,
@@ -112,25 +124,7 @@ export const input = style({
 
 export const measure = style({
   '@layer': {
-    [componentLayer]: {
-      display: 'block',
-      minInlineSize: 0,
-      overflow: 'hidden',
-      visibility: 'hidden',
-      whiteSpace: 'pre',
-    },
-  },
-});
-
-export const hugInput = style({
-  '@layer': {
-    [componentLayer]: {
-      position: 'absolute',
-      inset: 0,
-      blockSize: '100%',
-      paddingInline: vars.spacing.sm,
-      paddingBlock: vars.spacing.xs,
-    },
+    [componentLayer]: { visibility: 'hidden', whiteSpace: 'pre', overflow: 'hidden' },
   },
 });
 
@@ -141,6 +135,7 @@ export const button = styleVariants({
         position: 'relative',
         inlineSize: vars.spacing.xl,
         blockSize: vars.spacing.xl,
+        marginBlockStart: `max(0px, calc((1lh - ${vars.spacing.xl}) / 2))`,
         borderRadius: vars.radius.xs,
       },
     },
@@ -151,6 +146,7 @@ export const button = styleVariants({
         position: 'relative',
         inlineSize: vars.spacing.lg,
         blockSize: vars.spacing.lg,
+        marginBlockStart: `calc(${vars.spacing.xs} + (1lh - ${vars.spacing.lg}) / 2)`,
         borderRadius: vars.radius.xs,
       },
     },
@@ -180,8 +176,8 @@ export const doneIcon = style({
   '@layer': {
     [componentLayer]: {
       position: 'absolute',
-      insetBlockStart: '8.333333%',
-      insetInlineStart: '8.333333%',
+      inset: 0,
+      margin: 'auto',
       inlineSize: '83.333333%',
       blockSize: '83.333333%',
     },
@@ -198,8 +194,7 @@ export const pencil = style({
   '@layer': {
     [componentLayer]: {
       position: 'absolute',
-      top: '15.15%',
-      left: '12.8%',
+      inset: '15.15% 15.15% 0.78% 12.8%',
       inlineSize: '72.05%',
       blockSize: '84.07%',
     },
