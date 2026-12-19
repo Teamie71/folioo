@@ -27,7 +27,7 @@ globalStyle(`${legacyField} input:focus-visible`, {
 export const legacySingleBox = style({});
 
 globalStyle(`${legacySingleBox} input:not([aria-invalid="true"]):focus`, {
-  borderColor: color.border.focus,
+  borderColor: color.border.primary,
   outline: 'none',
   '@media': {
     '(forced-colors: active)': { outline: '2px solid Highlight' },

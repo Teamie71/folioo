@@ -102,7 +102,7 @@ export const input = style([
           },
           '&:focus-visible': {
             outline: 'none',
-            boxShadow: `inset 0 0 0 1px ${vars.color.border.focus}`,
+            boxShadow: `inset 0 0 0 1px ${vars.color.border.primary}`,
           },
         },
       },

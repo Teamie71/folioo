@@ -75,7 +75,7 @@ const embeddedFocus = style({
     [componentLayer]: {
       selectors: {
         '&:focus-visible': {
-          outline: `0.125rem solid ${vars.color.border.focus}`,
+          outline: `0.125rem solid ${vars.color.border.primary}`,
           borderRadius: vars.radius.xs,
         },
       },
@@ -126,7 +126,7 @@ export const textarea = style([
         selectors: {
           '&:focus': {
             outline: 'none',
-            borderColor: vars.color.border.focus,
+            borderColor: vars.color.border.primary,
           },
         },
         '@media': {

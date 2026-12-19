@@ -576,23 +576,21 @@ export function TextFieldExamples() {
         {applicationResults.map(
           ({ label, minHeight, labelGap, paragraphLengths }) => (
             <Card key={label} title={label} wide>
-              <div className='overflow-x-auto'>
-                <TextField
-                  label={label}
-                  className={`w-[80rem] ${labelGap}`}
-                  showDescription={false}
-                  required={false}
-                  minHeight={minHeight}
-                  value={paragraphLengths
-                    .map((length) =>
-                      '일이삼사오육칠팔구십'
-                        .repeat(Math.ceil(length / 10))
-                        .slice(0, length),
-                    )
-                    .join('\n')}
-                  showValue
-                />
-              </div>
+              <TextField
+                label={label}
+                className={`w-full max-w-[80rem] ${labelGap}`}
+                showDescription={false}
+                required={false}
+                minHeight={minHeight}
+                value={paragraphLengths
+                  .map((length) =>
+                    '일이삼사오육칠팔구십'
+                      .repeat(Math.ceil(length / 10))
+                      .slice(0, length),
+                  )
+                  .join('\n')}
+                showValue
+              />
             </Card>
           ),
         )}
