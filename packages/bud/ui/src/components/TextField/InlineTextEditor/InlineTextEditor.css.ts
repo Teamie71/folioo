@@ -108,7 +108,6 @@ export const input = style({
       insetInlineStart: vars.spacing.sm,
       boxSizing: 'border-box',
       inlineSize: `calc(100% - 2 * ${vars.spacing.sm})`,
-      blockSize: '1lh',
       minInlineSize: 0,
       margin: 0,
       padding: vars.spacing.none,
