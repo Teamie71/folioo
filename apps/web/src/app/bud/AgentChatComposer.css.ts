@@ -1,5 +1,5 @@
 import { text, vars } from '@bud-design/tokens';
-import { globalStyle, style } from '@vanilla-extract/css';
+import { style } from '@vanilla-extract/css';
 
 import { componentLayer } from '@/styles/layers.css';
 

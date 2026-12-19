@@ -28,16 +28,18 @@ const applicationFields = [
 function InputFieldExampleRow({
   title,
   columns = 'sm:grid-cols-[repeat(2,32.25rem)]',
+  scrollable = true,
   children,
 }: {
   title: string;
   columns?: string;
+  scrollable?: boolean;
   children: ReactNode;
 }) {
   return (
     <section aria-label={title} className='flex min-w-0 flex-col gap-3'>
       <h4 className={text.body.body1.semibold}>{title}</h4>
-      <div className='overflow-x-auto'>
+      <div className={scrollable ? 'overflow-x-auto' : 'min-w-0'}>
         <div className={`grid gap-x-10 gap-y-4 ${columns}`}>{children}</div>
       </div>
     </section>
@@ -90,7 +92,8 @@ export function InputFieldExamples() {
 
       <InputFieldExampleRow
         title='첨삭 결과 · 지원 정보'
-        columns='sm:grid-cols-[repeat(2,39rem)]'
+        columns='sm:grid-cols-[repeat(2,minmax(0,39rem))]'
+        scrollable={false}
       >
         {applicationFields.map(({ label, value }) => (
           <InputField
