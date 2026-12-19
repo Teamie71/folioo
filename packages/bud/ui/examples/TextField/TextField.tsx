@@ -10,6 +10,8 @@
  * - box와 line에서 required는 기본 true다.
  * - TextField.Input은 PDF 불릿처럼 다른 컴포넌트 안에 넣는 여러 줄 입력이다.
  *   자체 라벨과 외곽 박스 없이 입력 내용에 따라 높이가 늘어난다.
+ * - 경험 맵 본문은 TextField.Input을 블록 안에 배치한다. 블록의 :focus-within에
+ *   color.border.focus를 적용하고 이 조합에서 입력의 내부 포커스 링을 제거한다.
  * - 에이전트 화면에서는 TextField.Input, FilePicker, FileItem Row와 버튼을 조합한다.
  *
  * @example 채용공고 입력, 기타 의견, PDF 불릿
