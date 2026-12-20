@@ -11,6 +11,7 @@
 | 2026.12.17 | 최진혁 | 미구현 도구 차단·입력 검증·사용자 원문 근거 검사 [FO-247] |
 | 2026.12.18 | 최진혁 | experience_lookup 검색 입력 필수값 반영 [FO-250] |
 | 2026.12.19 | 최진혁 | 숫자 ID 칸에 이름을 넣었을 때 이름 입력 항목 안내 검증 [FO-250] |
+| 2026.12.19 | 최진혁 | conversation_lookup 입력(search·read) 변경 반영 [FO-251] |
 """
 
 from uuid import uuid4
@@ -86,7 +87,8 @@ async def test_only_enabled_handler_runs_with_server_scope(tool_context):
     "name, arguments",
     [
         ("experience_lookup", {"action": "read_block"}),
-        ("conversation_lookup", {"action": "read_turns"}),
+        ("conversation_lookup", {"action": "read"}),
+        ("conversation_lookup", {"action": "search", "query": "성과", "scope": "activity"}),
         ("conversation_lookup", {"action": "search", "query": " "}),
         ("file_lookup", {"action": "read"}),
         (
