@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.18
-최근 수정일: 2026.12.18
+최근 수정일: 2026.12.19
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.18 | 최진혁 | 실행기 조립·기본 도구(file_lookup) 등록 공통화, Studio가 사용 [FO-248] |
 | 2026.12.18 | 최진혁 | 기본 도구에 experience_lookup 등록 [FO-250] |
+| 2026.12.19 | 최진혁 | 기본 도구에 conversation_lookup 등록 [FO-251] |
 
 ## 역할
 
@@ -28,6 +29,7 @@ from features.experience_agent.integrations.map_reader import ExperienceMapRepos
 from features.experience_agent.runtime import AgentRuntime
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.tools import ToolRegistry
+from features.experience_agent.tools.conversation_lookup import build_conversation_lookup
 from features.experience_agent.tools.experience_lookup import build_experience_lookup
 from features.experience_agent.tools.file_lookup import build_file_lookup
 
@@ -36,6 +38,7 @@ def build_tool_registry(pool: asyncpg.Pool) -> ToolRegistry:
     """실제 핸들러가 구현된 도구만 등록한다. 파일 조회는 메인 서버 resolve와 GCS를 사용한다."""
     return ToolRegistry(
         {
+            "conversation_lookup": build_conversation_lookup(pool),
             "experience_lookup": build_experience_lookup(pool),
             "file_lookup": build_file_lookup(pool),
         }

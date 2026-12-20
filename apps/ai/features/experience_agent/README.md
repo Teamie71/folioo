@@ -15,6 +15,7 @@
 | 2026-12-17 | 최진혁 | 요청 저장·메인 그래프·도구 등록·Studio 연결(개발자 태그·중단 정리·입력 사용자/활동 선택)과 모델 방침 반영·Studio checkpoint 초기화 대상 안내 [FO-247] |
 | 2026-12-18 | 최진혁 | 첨부파일 추출·읽기·검색과 file_lookup 연결, 활동 첨부 목록·Context 예산·검색 조각 안내·PPTX 숨긴 슬라이드·발표자 노트·파일 처리 모듈 integrations/files 정리·실행기 조립 공통화 반영 [FO-248] |
 | 2026-12-18 | 최진혁 | 경험정리 조회(experience_lookup) 기본 도구 연결 반영 [FO-250] |
+| 2026-12-19 | 최진혁 | 대화 조회(conversation_lookup) 기본 도구 연결·대화 조회 저장소 반영 [FO-251] |
 | 2026-12-15 | 최진혁 | 인증·기록 저장소 이관 [FO-246] |
 | 2026-12-15 | 최진혁 | FO-245: 새 폴더 구조와 파일별 역할 준비 |
 
@@ -75,14 +76,14 @@ LLM에 템플릿을 제공해 변경안을 작성하는 기능은 후속 구현�
 | `integrations/files/` | 첨부 resolve·다운로드·활동 첨부 목록·추출 재사용·읽기/검색·조각 요약(FO-248). 형식별 추출은 `files/extraction/` |
 | `channels/kakao/` | 요청·응답 형식·설정·기존 상태 조회·콜백 전송 이관. 신규 실행·실제 채널 연결은 후속 작업 |
 | `tools/` | 아래 여섯 도구의 입력·SDK 설명·핸들러 등록부. `ToolRegistry()` 자체는 비어 있음 |
-| `assembly.py` | 실행기 조립과 기본 도구 등록(`experience_lookup`·`file_lookup`). 현재 Studio가 사용하며, 이후 HTTP 실행 연결도 이 함수를 사용할 예정 |
+| `assembly.py` | 실행기 조립과 기본 도구 등록(`experience_lookup`·`conversation_lookup`·`file_lookup`). 현재 Studio가 사용하며, 이후 HTTP 실행 연결도 이 함수를 사용할 예정 |
 
 ## 여섯 도구
 
 | 파일 | 담당 기능 |
 | --- | --- |
 | `experience_lookup.py` | 경험 검색·활동/블록 읽기 입력 스키마 |
-| `conversation_lookup.py` | 발언 검색·구간/지정 턴 읽기 입력 스키마 |
+| `conversation_lookup.py` | 과거 사용자 발언 검색(현재·지정·전체 활동)·앞뒤 턴 구간 읽기. FO-251에서 실제 핸들러 연결 |
 | `file_lookup.py` | 첨부 찾기·원문 읽기/검색. FO-248에서 실제 핸들러 연결(`assembly.build_tool_registry`) |
 | `experience_organize.py` | 정리 지시·원문 근거 참조 입력 스키마 |
 | `block_edit.py` | 수정·삭제·이동·활동명/카테고리·변경안 보정 입력 스키마 |
@@ -96,6 +97,7 @@ LLM에 템플릿을 제공해 변경안을 작성하는 기능은 후속 구현�
 | `storage/models.py` | 기존 세션·요청·메시지 행 변환. 기존 취소 표시도 조회 |
 | `storage/sessions.py` | 활동별 세션 생성·소유권 조회·보완 질문 저장 |
 | `storage/messages.py` | 대화·직전 1턴 조회와 트랜잭션 내부의 원문 선저장·답변 갱신 |
+| `storage/conversations.py` | conversation_lookup용 읽기 전용 조회. 맵에 남은 본인 활동의 대화방만 검색·앞뒤 턴 읽기 |
 | `storage/requests.py` | 중복 요청 판정·세션 소속·실행권·취소 표시·완료/실패 저장 |
 | `storage/turns.py` | 요청 확보+원문 저장, 요청 종료+답변 갱신을 각각 한 트랜잭션으로 처리 |
 | `storage/kakao.py` | 기존 카카오 턴 조회·기록·전달 상태 기반. 실행 관련 함수는 새 정책 검증 후 연결 |
@@ -251,7 +253,7 @@ Studio도 동일한 `AgentRuntime`을 사용합니다. HTTP·카카오 실행 �
 
 Studio는 서비스와 **같은 `AgentRuntime.run()`**을 실행합니다. 가짜 활동이나 실행권 검사 생략은 없습니다.
 메시지를 넣으면 직전 대화 1턴 조회 → 질문 선저장 → 실제 활동 조회 → 메인 그래프 → 답변 저장까지 실제로 돌아갑니다.
-여섯 도구 중 `experience_lookup`·`file_lookup`만 연결했으며 나머지 도구·맵 저장(commit)은 아직 연결 전입니다. HTTP·카카오 실행 API는 계속 503입니다.
+여섯 도구 중 `experience_lookup`·`conversation_lookup`·`file_lookup`만 연결했으며 나머지 도구·맵 저장(commit)은 아직 연결 전입니다. HTTP·카카오 실행 API는 계속 503입니다.
 파일 조회는 메인 서버 resolve(`MAIN_BACKEND_URL`·`MAIN_BACKEND_API_KEY`)와 GCS 다운로드를 사용하며, 처음 읽는 파일은 추출 비용(VLM)이 발생합니다.
 
 ### 1. `.env` 준비
