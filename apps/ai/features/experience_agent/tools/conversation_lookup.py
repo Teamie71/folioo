@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.19
+최근 수정일: 2026.12.20
 
 ## 수정 이력
 
@@ -11,6 +11,7 @@
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.17 | 최진혁 | 도구 등록용 입력 계약 정의 [FO-247] |
 | 2026.12.19 | 최진혁 | 사용자 원문 검색(현재·지정·전체 활동, 기간, 단어별 일치 수·최신순)과 앞뒤 턴 구간 읽기, 조회 기준점 cursor, 다른 활동 AI 응답 제외, 사용자 발언만 인용·일부 검색어만 맞음 안내, 현재 활동 여부 표시, 긴 원문 나눠 읽기 [FO-251] |
+| 2026.12.20 | 최진혁 | 자모 분리 원문 발췌 위치 맞춤, 부분 일치 안내는 첫 페이지만, 입력 한도로 줄인 결과의 발췌·안내 재계산, 이어 읽기 안내를 cursor 입력 기준으로 수정 [FO-251] |
 
 ## 역할
 
@@ -70,6 +71,14 @@ _TRANSIENT_ERRORS = (
 AI_RESPONSE_NOTICE = (
     "ai_response는 과거 AI 응답입니다. 대화 흐름 이해에만 쓰고 경험 사실의 근거로 쓰지 마세요. "
     "사용자가 무엇을 말했는지 답할 때는 role user의 text만 인용하고, 질문만 했다면 질문했다고 답하세요."
+)
+EXCERPT_NOTICE = (
+    "text_complete가 false인 기록은 일치 위치 주변만 담았습니다. "
+    "전체 원문은 그 message_id를 read로 읽으세요."
+)
+PARTIAL_MATCH_NOTICE = (
+    "모든 검색어가 들어간 발언은 없습니다. matched_terms는 맞은 검색어 수이며, "
+    "일부 단어만 맞은 발언을 요청한 내용으로 단정하지 마세요."
 )
 FAILED_TURN_NOTICE = (
     "turn_status가 failed인 턴의 발언은 맵 저장 성공을 뜻하지 않습니다. "
@@ -148,22 +157,43 @@ def _like_patterns(query: str) -> list[str]:
     return patterns
 
 
-def _excerpt(text: str, query: str) -> str:
-    """처음 일치한 표현 주변 원문만 자른다. 공백 차이를 무시하고 위치를 원문 글자에 맞춘다."""
-    folded: list[str] = []
-    origin: list[int] = []
+def _clusters(text: str) -> list[tuple[int, int, str]]:
+    """결합 문자·한글 중성/종성 자모를 앞 글자에 붙인 (시작, 끝, 글자 묶음) 목록."""
+    clusters: list[tuple[int, int, str]] = []
     for index, char in enumerate(text):
-        for part in _fold(char):
+        joins = (
+            unicodedata.combining(char) > 0
+            or "\u1160" <= char <= "\u11ff"
+            or "\ud7b0" <= char <= "\ud7ff"
+        )
+        if clusters and joins:
+            first, _, value = clusters[-1]
+            clusters[-1] = (first, index + 1, value + char)
+        else:
+            clusters.append((index, index + 1, char))
+    return clusters
+
+
+def _excerpt(text: str, query: str) -> str:
+    """처음 일치한 표현 주변 원문만 자른다. 공백 차이를 무시하고 위치를 원문 글자에 맞춘다.
+
+    한글 자모·결합 문자는 앞 글자와 묶어 정규화해 DB 검색(문자열 전체 NFKC)과 결과를 맞춘다.
+    """
+    clusters = _clusters(text)
+    folded: list[str] = []
+    owner: list[int] = []
+    for number, (_, _, cluster) in enumerate(clusters):
+        for part in _fold(cluster):
             if not part.isspace():
                 folded.append(part)
-                origin.append(index)
+                owner.append(number)
     joined = "".join(folded)
     found = [(joined.find(term), term) for term in _terms(query) if term in joined]
-    start, wanted = min(found) if found else (-1, "")
-    if start < 0:
+    if not found:
         return text[: EXCERPT_CONTEXT_CHARS * 2]
-    left = max(0, origin[start] - EXCERPT_CONTEXT_CHARS)
-    right = min(len(text), origin[start + len(wanted) - 1] + 1 + EXCERPT_CONTEXT_CHARS)
+    start, wanted = min(found)
+    left = max(0, clusters[owner[start]][0] - EXCERPT_CONTEXT_CHARS)
+    right = min(len(text), clusters[owner[start + len(wanted) - 1]][1] + EXCERPT_CONTEXT_CHARS)
     body = text[left:right].strip()
     return ("…" if left > 0 else "") + body + ("…" if right < len(text) else "")
 
@@ -328,16 +358,11 @@ class ConversationLookupTool:
                 '예: "팀 인원" → "팀 명 인원 멤버"'
             )
         terms = _terms(arguments.query or "")
-        if rows and len(terms) > 1 and rows[0][2] < len(terms):
-            notices.append(
-                "모든 검색어가 들어간 발언은 없습니다. matched_terms는 맞은 검색어 수이며, "
-                "일부 단어만 맞은 발언을 요청한 내용으로 단정하지 마세요."
-            )
+        # 맞은 수 순서라 첫 페이지 맨 앞이 일부만 맞으면 전체에도 모두 맞는 발언이 없다.
+        if not position and rows and len(terms) > 1 and rows[0][2] < len(terms):
+            notices.append(PARTIAL_MATCH_NOTICE)
         if excerpted:
-            notices.append(
-                "text_complete가 false인 기록은 일치 위치 주변만 담았습니다. "
-                "전체 원문은 그 message_id를 read로 읽으세요."
-            )
+            notices.append(EXCERPT_NOTICE)
         if any(isinstance(r, dict) and r.get("turn_status") == "failed" for r in records):
             notices.append(FAILED_TURN_NOTICE)
         return {
@@ -510,10 +535,19 @@ class ConversationLookupTool:
                     next_at = str(int(parts["from"]) - 1 + count)  # type: ignore[index]
             elif more:
                 next_at = str(position)
-            notices = list(data["notices"])  # type: ignore[arg-type]
+            # 줄인 기록에 없는 내용의 안내·발췌 표시는 남기지 않는다.
+            dicts = [item for item in kept if isinstance(item, dict)]
+            excerpted = [r["message_id"] for r in dicts if r.get("text_complete") is False]
+            present = {
+                EXCERPT_NOTICE: bool(excerpted),
+                FAILED_TURN_NOTICE: any(r.get("turn_status") == "failed" for r in dicts),
+                AI_RESPONSE_NOTICE: any(r.get("role") == "assistant" for r in dicts),
+            }
+            notices = [n for n in data["notices"] if present.get(n, True)]  # type: ignore[union-attr]
             if count < full:
                 notices.append(
-                    f"입력 한도 때문에 {full}개 중 {count}개만 담았습니다. next_cursor로 이어 읽으세요."
+                    f"입력 한도 때문에 {full}개 중 {count}개만 담았습니다. "
+                    "같은 입력의 cursor에 next_cursor 값을 넣어 이어 읽으세요."
                 )
             status = data["status"]
             coverage = dict(data["coverage"])  # type: ignore[arg-type]
@@ -524,6 +558,8 @@ class ConversationLookupTool:
                 coverage["parts"] = parts
             else:
                 coverage["returned"] = count
+                coverage["excerpted_message_ids"] = excerpted  # type: ignore[assignment]
+                status = "partial" if excerpted else "ok"
             return ToolResult(
                 data={
                     **data,

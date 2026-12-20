@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.19
-최근 수정일: 2026.12.19
+최근 수정일: 2026.12.20
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.19 | 최진혁 | 권한·범위 검색·다른 활동 AI 응답 제외·앞뒤 턴·긴 원문·페이지 누락/중복·빈 결과/오류 구분·단어별 일치 수 정렬·현재 활동 표시 검증 [FO-251] |
+| 2026.12.20 | 최진혁 | 자모 분리 원문 발췌·부분 일치 안내 범위·축소 후 발췌 표시 재계산 검증 [FO-251] |
 """
 
 import json
@@ -31,6 +32,7 @@ from features.experience_agent.tools.conversation_lookup import (
     READ_PART_CHARS,
     ConversationLookupInput,
     ConversationLookupTool,
+    _excerpt,
 )
 
 CURRENT = UUID("00000000-0000-0000-0000-000000000004")
@@ -412,6 +414,42 @@ async def test_long_text_is_excerpted_in_search_and_paged_in_read(chat_pool):
     assert data["status"] == "ok"
     assert "".join(texts) == long_text
     assert all(len(text) <= READ_PART_CHARS for text in texts)
+
+
+def test_excerpt_matches_decomposed_hangul_like_db_search():
+    # macOS 등에서 자모로 나뉘어 저장된 원문도 DB 검색처럼 완성형 검색어와 맞춘다.
+    decomposed = "x" * 401 + "\u1100\u1161\u11a8" + "y" * 5
+    assert _excerpt(decomposed, "각").endswith("x\u1100\u1161\u11a8yyyyy")
+    composed = "x" * 401 + "각" + "y" * 5
+    assert _excerpt(composed, "\u1100\u1161\u11a8").endswith("x각yyyyy")
+    assert _excerpt("x" * 500, "없음") == "x" * 300
+
+
+@pytest.mark.asyncio
+async def test_partial_match_notice_only_when_no_full_match_exists(chat_pool):
+    tool = _tool(chat_pool)
+    await _insert(chat_pool, 10, S_CURRENT, "팀 회고 정리")
+    await _insert(chat_pool, 11, S_CURRENT, "팀 점심")
+    first = await _call(tool, action="search", query="팀 회고", limit=1)
+    assert _ids(first) == [10] and not any("모든 검색어" in n for n in first["notices"])
+    second = await _call(
+        tool, action="search", query="팀 회고", limit=1, cursor=first["next_cursor"]
+    )
+    # 앞 페이지에 모두 맞는 발언이 있었으므로 뒤 페이지에서 "없다"고 안내하지 않는다.
+    assert _ids(second) == [11] and not any("모든 검색어" in n for n in second["notices"])
+
+
+@pytest.mark.asyncio
+async def test_shrunk_search_recomputes_excerpt_status(chat_pool):
+    await _insert(chat_pool, 10, S_CURRENT, "회고 " + "가" * 600)
+    await _insert(chat_pool, 11, S_CURRENT, "회고 짧은 메모")
+    context = _context(fits=lambda result, _ratio: len(result.data["records"]) <= 1)
+    data = await _call(_tool(chat_pool), context, action="search", query="회고")
+    # 최신인 11만 남고, 줄이며 뺀 긴 원문 10의 발췌 표시는 남기지 않는다.
+    assert _ids(data) == [11] and data["status"] == "ok"
+    assert data["coverage"]["excerpted_message_ids"] == []
+    assert not any("text_complete" in n for n in data["notices"])
+    assert any("cursor에 next_cursor 값을 넣어" in n for n in data["notices"])
 
 
 @pytest.mark.asyncio
