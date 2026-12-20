@@ -12,6 +12,7 @@
 | 2026.12.15 | 최진혁 | 요청 저장소 이관·실행권 보호 반영 [FO-246] |
 | 2026.12.16 | 최진혁 | 대화와의 원자적 저장·활동 버전 기록 지원 [FO-247] |
 | 2026.12.17 | 최진혁 | 유효 실행권의 원자적 교체로 중복 복구 차단·동일 소유자 취소 정리와 갱신기 취소 전파 [FO-247] |
+| 2026.12.20 | 최진혁 | 확인된 선택 제출 기록과 실행권 원자적 확보 [FO-252] |
 
 ## 역할
 
@@ -32,6 +33,7 @@ import json
 import logging
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
 from typing import Any
 
@@ -192,6 +194,150 @@ class RequestRepository:
             uuid.UUID(request_id),
             _require_token(owner_token),
             uuid.uuid4(),
+        )
+        return RequestRow.from_record(record) if record else None
+
+    async def record_selection_offer(
+        self,
+        user_id: str,
+        session_id: str,
+        request_id: str,
+        *,
+        request_hash: str,
+        activity_id: str,
+        activity_version: int,
+        selection_id: uuid.UUID,
+        fingerprint: str,
+        expires_at: datetime,
+        expected_active_id: str | None,
+    ) -> bool:
+        """선택 ID의 내용 식별값을 최초 등록하며 다른 내용으로 덮어쓰지 않는다."""
+        if (
+            not isinstance(selection_id, uuid.UUID)
+            or not isinstance(fingerprint, str)
+            or len(fingerprint) != 64
+            or any(char not in "0123456789abcdef" for char in fingerprint)
+            or (expected_active_id is not None and not isinstance(expected_active_id, str))
+            or expires_at.tzinfo is None
+            or expires_at.utcoffset() is None
+        ):
+            raise ValueError("유효한 선택 식별값과 만료 시각이 필요합니다.")
+        result = await self._pool.fetchrow(
+            """
+            UPDATE ai_experience_request r
+               SET input_meta = jsonb_set(jsonb_set(
+                       COALESCE(r.input_meta, '{}'::jsonb), '{selection_offers}',
+                       COALESCE(r.input_meta->'selection_offers', '{}'::jsonb)
+                           || jsonb_build_object($7::text, $8::text), true),
+                       '{active_selection_id}', to_jsonb($7::text), true),
+                   updated_at=now()
+              FROM ai_experience_session s
+             WHERE r.user_id=$1 AND r.session_id=$2 AND r.request_id=$3
+               AND r.request_hash=$4 AND r.base_activity_version=$5
+               AND r.status='running' AND NOT r.cancel_requested
+               AND s.user_id=r.user_id AND s.session_id=r.session_id AND s.block_id=$6
+               AND $9::timestamptz > clock_timestamp()
+               AND jsonb_typeof(COALESCE(r.input_meta, '{}'::jsonb))='object'
+               AND jsonb_typeof(COALESCE(r.input_meta->'selection_offers', '{}'::jsonb))='object'
+               AND NOT COALESCE(r.input_meta, '{}'::jsonb) ? 'selection_submission'
+               AND (r.input_meta->>'active_selection_id' IS NOT DISTINCT FROM $10::text
+                    OR r.input_meta->>'active_selection_id' = $7::text)
+               AND (NOT COALESCE(r.input_meta->'selection_offers', '{}'::jsonb) ? $7::text
+                    OR (r.input_meta->'selection_offers'->>$7::text = $8::text
+                        AND r.input_meta->>'active_selection_id' = $7::text))
+            RETURNING r.request_id
+            """,
+            int(user_id),
+            uuid.UUID(session_id),
+            uuid.UUID(request_id),
+            request_hash,
+            activity_version,
+            int(activity_id),
+            str(selection_id),
+            fingerprint,
+            expires_at,
+            expected_active_id,
+        )
+        return result is not None
+
+    async def claim_selection_submission(
+        self,
+        user_id: str,
+        session_id: str,
+        request_id: str,
+        *,
+        request_hash: str,
+        activity_id: str,
+        activity_version: int,
+        selection_id: uuid.UUID,
+        checkpoint_id: str,
+        selection_fingerprint: str,
+        selection_expires_at: datetime,
+        candidate_ids: tuple[str, ...],
+        expected_owner: str,
+    ) -> RequestRow | None:
+        """호출자가 checkpoint·원문·만료를 검증한 선택을 기록하고 실행권을 확보한다.
+
+        이미 기록된 같은 제출만 기존 실행권이 만료된 뒤 인수할 수 있다.
+        이 함수만으로 checkpoint 확인이나 외부 입력 인증을 대신할 수 없다.
+        """
+        if (
+            not isinstance(selection_id, uuid.UUID)
+            or not isinstance(checkpoint_id, str)
+            or not checkpoint_id.strip()
+            or checkpoint_id != checkpoint_id.strip()
+            or not isinstance(selection_fingerprint, str)
+            or len(selection_fingerprint) != 64
+            or any(char not in "0123456789abcdef" for char in selection_fingerprint)
+            or not candidate_ids
+            or len(set(candidate_ids)) != len(candidate_ids)
+            or any(not item or item != item.strip() for item in candidate_ids)
+            or selection_expires_at.tzinfo is None
+            or selection_expires_at.utcoffset() is None
+        ):
+            raise ValueError("검증된 선택 ID와 후보 목록이 필요합니다.")
+        marker = json.dumps(
+            {
+                "selection_id": str(selection_id),
+                "candidate_ids": sorted(candidate_ids),
+                "checkpoint_id": checkpoint_id,
+                "fingerprint": selection_fingerprint,
+            },
+            ensure_ascii=False,
+        )
+        record = await self._pool.fetchrow(
+            """
+            UPDATE ai_experience_request r
+               SET input_meta=jsonb_set(COALESCE(r.input_meta, '{}'::jsonb),
+                                         '{selection_submission}', $7::jsonb, true),
+                   owner_token=$9, lease_expires_at=clock_timestamp()+make_interval(secs => $10),
+                   updated_at=now()
+              FROM ai_experience_session s
+             WHERE r.user_id=$1 AND r.session_id=$2 AND r.request_id=$3
+               AND r.request_hash=$4 AND r.base_activity_version=$5
+               AND r.status='running' AND NOT r.cancel_requested AND r.owner_token=$6
+               AND s.user_id=r.user_id AND s.session_id=r.session_id AND s.block_id=$8
+               AND r.input_meta->'selection_offers'->>$12::text = $13::text
+               AND r.input_meta->>'active_selection_id' = $12::text
+               AND ((NOT COALESCE(r.input_meta, '{}'::jsonb) ? 'selection_submission'
+                     AND $11::timestamptz > clock_timestamp())
+                    OR (r.input_meta->'selection_submission'=$7::jsonb
+                        AND r.lease_expires_at <= clock_timestamp()))
+            RETURNING r.*
+            """,
+            int(user_id),
+            uuid.UUID(session_id),
+            uuid.UUID(request_id),
+            request_hash,
+            activity_version,
+            _require_token(expected_owner),
+            marker,
+            int(activity_id),
+            uuid.uuid4(),
+            self._lease_seconds,
+            selection_expires_at,
+            str(selection_id),
+            selection_fingerprint,
         )
         return RequestRow.from_record(record) if record else None
 

@@ -575,3 +575,554 @@ async def test_expired_question_with_valid_draft_does_not_resume_wait(open_saver
         await graph.ainvoke(values, checkpoint_config(state.request), durability="sync")
         recovery = await load(graph, repo, started, now=now)
         assert recovery.status == "invalid"
+
+
+@pytest.mark.asyncio
+async def test_read_waiting_selection_after_lease_expiry_and_hide_after_submission(
+    open_saver, started, repo, clean_db, monkeypatch
+):
+    from features.experience_agent.selection_waiting import (
+        claim_waiting_selection,
+        load_waiting_selection,
+    )
+    from features.experience_agent.state import SourceEvidence
+    from features.experience_agent.tools.experience_organize_contracts import (
+        CandidateSourceSpan,
+        ExperienceCandidate,
+        SelectionSubmission,
+    )
+    from features.experience_agent.tools.experience_selection import prepare_selection
+
+    turn, claimed, state = started
+    now = datetime.now(UTC)
+    source = SourceEvidence(
+        source_id="src_1", kind="file", text="처리 시간을 30% 줄였다.", location={"page": 3}
+    )
+    candidate = ExperienceCandidate(
+        candidate_id="one",
+        summary="처리 시간",
+        source_refs=("src_1",),
+        source_spans=(CandidateSourceSpan(source_ref="src_1", start=0, end=5, quote="처리 시간"),),
+    )
+    work = prepare_selection(
+        request=state.request,
+        activity=state.activity,
+        candidates=(candidate,),
+        sources=(source,),
+        now=now,
+        expires_at=now + timedelta(minutes=2),
+    )
+    values = {
+        **state.checkpoint_values(),
+        "phase": "awaiting_input",
+        "active_work": [work.model_dump(mode="json")],
+    }
+
+    async def authorized(sources):
+        return sources == (source,)
+
+    async def forbidden(sources):
+        return False
+
+    async with open_saver() as (_, saver):
+        graph = build_graph(saver)
+        await graph.ainvoke(values, checkpoint_config(state.request), durability="sync")
+    await clean_db.execute(
+        "UPDATE ai_experience_request SET lease_expires_at=now()-interval '1 second' WHERE user_id=$1 AND request_id=$2",
+        int(turn.user_id),
+        turn.request_id,
+    )
+    async with open_saver() as (_, saver):
+        graph = build_graph(saver)
+        params = dict(request=state.request, activity=state.activity, verify_sources=authorized)
+        event = await load_waiting_selection(graph, repo, **params)
+        assert event is not None and event.selection_id == UUID(work.payload["selection_id"])
+        assert (
+            await load_waiting_selection(graph, repo, **{**params, "verify_sources": forbidden})
+            is None
+        )
+        assert (
+            await load_waiting_selection(
+                graph,
+                repo,
+                **{**params, "activity": state.activity.model_copy(update={"activity_version": 8})},
+            )
+            is None
+        )
+        submission = SelectionSubmission(
+            selection_id=event.selection_id,
+            candidate_ids=("one",),
+        )
+        claimed_selection = await claim_waiting_selection(
+            graph, repo, **params, submission=submission
+        )
+        assert claimed_selection is not None
+        assert [item.text for item in claimed_selection.evidence] == ["처리 시간"]
+        assert claimed_selection.evidence[0].location["source_location"] == {"page": 3}
+        assert await load_waiting_selection(graph, repo, **params) is None
+        assert await claim_waiting_selection(graph, repo, **params, submission=submission) is None
+        await clean_db.execute(
+            "UPDATE ai_experience_request SET lease_expires_at=now()-interval '1 second' WHERE user_id=$1 AND request_id=$2",
+            int(turn.user_id),
+            turn.request_id,
+        )
+        import features.experience_agent.selection_waiting as waiting_module
+
+        class Clock:
+            @classmethod
+            def now(cls, tz):
+                return now + timedelta(minutes=3)
+
+        monkeypatch.setattr(waiting_module, "datetime", Clock)
+        recovered = await claim_waiting_selection(graph, repo, **params, submission=submission)
+        assert recovered is not None
+        from features.experience_agent.state import DraftState
+        from features.experience_agent.tools import ToolRegistry
+        from features.experience_agent.tools.contracts import ToolExecutionContext
+        from features.experience_agent.tools.experience_organize_handler import (
+            build_selected_organize_handler,
+        )
+
+        async def planner(value):
+            selected = value.sources[0]
+            return {
+                "status": "planned",
+                "selected_candidate_ids": ["one"],
+                "items": [
+                    {
+                        "change": {
+                            "item_id": "new1",
+                            "action": "update",
+                            "target_id": "300",
+                            "content": selected.text,
+                        },
+                        "candidate_ids": ["one"],
+                        "source_refs": [selected.source_id],
+                    }
+                ],
+                "coverage": [
+                    {
+                        "candidate_id": "one",
+                        "source_ref": selected.source_id,
+                        "location": selected.location,
+                        "status": "confirmed",
+                    }
+                ],
+            }
+
+        async def policy(plan, context):
+            return True
+
+        registry = ToolRegistry(
+            {"experience_organize": build_selected_organize_handler(planner, policy)}
+        )
+        tool_context = ToolExecutionContext(
+            request=state.request,
+            activity=state.activity,
+            tool_call_id="resume",
+            sources=recovered.evidence,
+            draft=DraftState(),
+        )
+        result = await registry.execute(
+            "experience_organize",
+            {"instruction": "정리", "source_refs": [recovered.evidence[0].source_id]},
+            tool_context,
+        )
+        assert result.draft.items[0]["content"] == "처리 시간"
+        # 체크포인트가 이미 진행됐다면 대기 지점을 다시 실행하지 않는다.
+        await graph.aupdate_state(
+            checkpoint_config(state.request), {"phase": "working"}, as_node="plan"
+        )
+        await clean_db.execute(
+            "UPDATE ai_experience_request SET lease_expires_at=now()-interval '1 second' WHERE user_id=$1 AND request_id=$2",
+            int(turn.user_id),
+            turn.request_id,
+        )
+        assert await claim_waiting_selection(graph, repo, **params, submission=submission) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change_call", [2, 3])
+async def test_selection_claim_refuses_changed_checkpoint(open_saver, started, repo, change_call):
+    from features.experience_agent.selection_waiting import (
+        claim_waiting_selection,
+        load_waiting_selection,
+    )
+    from features.experience_agent.state import SourceEvidence
+    from features.experience_agent.tools.experience_organize_contracts import (
+        CandidateSourceSpan,
+        ExperienceCandidate,
+        SelectionSubmission,
+    )
+    from features.experience_agent.tools.experience_selection import prepare_selection
+
+    _, _, state = started
+    now = datetime.now(UTC)
+    source = SourceEvidence(
+        source_id="src_1", kind="file", text="처리 시간을 30% 줄였다.", location={"page": 3}
+    )
+    candidate = ExperienceCandidate(
+        candidate_id="one",
+        summary="처리 시간",
+        source_refs=("src_1",),
+        source_spans=(CandidateSourceSpan(source_ref="src_1", start=0, end=5, quote="처리 시간"),),
+    )
+    work = prepare_selection(
+        request=state.request,
+        activity=state.activity,
+        candidates=(candidate,),
+        sources=(source,),
+        now=now,
+        expires_at=now + timedelta(minutes=2),
+    )
+    values = {
+        **state.checkpoint_values(),
+        "phase": "awaiting_input",
+        "active_work": [work.model_dump(mode="json")],
+    }
+    submission = SelectionSubmission(
+        selection_id=UUID(work.payload["selection_id"]),
+        candidate_ids=("one",),
+    )
+
+    async def allowed(sources):
+        return True
+
+    async with open_saver() as (_, saver):
+        graph = build_graph(saver)
+        await graph.ainvoke(values, checkpoint_config(state.request), durability="sync")
+        assert (
+            await load_waiting_selection(
+                graph, repo, request=state.request, activity=state.activity, verify_sources=allowed
+            )
+            is not None
+        )
+
+        class ChangesAfterClaim:
+            def __init__(self):
+                self.calls = 0
+
+            async def aget_state(self, config):
+                self.calls += 1
+                if self.calls == change_call:
+                    update = (
+                        {
+                            "sources": [
+                                {**source.model_dump(mode="json"), "text": "처리 시간만 검토했다."}
+                            ]
+                        }
+                        if change_call == 2
+                        else {"phase": "working"}
+                    )
+                    await graph.aupdate_state(config, update, as_node="plan")
+                return await graph.aget_state(config)
+
+        assert (
+            await claim_waiting_selection(
+                ChangesAfterClaim(),
+                repo,
+                request=state.request,
+                activity=state.activity,
+                submission=submission,
+                verify_sources=allowed,
+            )
+            is None
+        )
+        row = await repo.requests.get_request(state.request.user_id, str(state.request.request_id))
+        marker = (row.input_meta or {}).get("selection_submission")
+        if change_call == 2:
+            assert marker is None
+        else:
+            assert marker["selection_id"] == str(submission.selection_id)
+
+
+@pytest.mark.asyncio
+async def test_submission_checks_only_selected_sources(open_saver, started, repo):
+    from features.experience_agent.selection_waiting import (
+        claim_waiting_selection,
+        load_waiting_selection,
+    )
+    from features.experience_agent.state import SourceEvidence
+    from features.experience_agent.tools.experience_organize_contracts import (
+        CandidateSourceSpan,
+        ExperienceCandidate,
+        SelectionSubmission,
+    )
+    from features.experience_agent.tools.experience_selection import prepare_selection
+
+    _, _, state = started
+    now = datetime.now(UTC)
+    allowed = SourceEvidence(source_id="s1", kind="file", text="선택 경험", location={"page": 1})
+    removed = SourceEvidence(source_id="s2", kind="file", text="다른 경험", location={"page": 2})
+    candidates = tuple(
+        ExperienceCandidate(
+            candidate_id=cid,
+            summary=src.text,
+            source_refs=(src.source_id,),
+            source_spans=(
+                CandidateSourceSpan(
+                    source_ref=src.source_id, start=0, end=len(src.text), quote=src.text
+                ),
+            ),
+        )
+        for cid, src in (("one", allowed), ("two", removed))
+    )
+    work = prepare_selection(
+        request=state.request,
+        activity=state.activity,
+        candidates=candidates,
+        sources=(allowed, removed),
+        now=now,
+        expires_at=now + timedelta(minutes=2),
+    )
+    values = {
+        **state.checkpoint_values(),
+        "phase": "awaiting_input",
+        "sources": [allowed.model_dump(mode="json"), removed.model_dump(mode="json")],
+        "active_work": [work.model_dump(mode="json")],
+    }
+
+    async def access_check(sources):
+        return all(item.source_id != "s2" for item in sources)
+
+    async def initially_allowed(sources):
+        return True
+
+    async with open_saver() as (_, saver):
+        builder = StateGraph(AgentState)
+        builder.add_node("keep", lambda _: {})
+        builder.add_edge(START, "keep")
+        builder.add_edge("keep", END)
+        graph = builder.compile(checkpointer=saver)
+        await graph.ainvoke(values, checkpoint_config(state.request), durability="sync")
+        assert (
+            await load_waiting_selection(
+                graph,
+                repo,
+                request=state.request,
+                activity=state.activity,
+                verify_sources=initially_allowed,
+            )
+            is not None
+        )
+        params = dict(request=state.request, activity=state.activity, verify_sources=access_check)
+        assert await load_waiting_selection(graph, repo, **params) is None
+        submission = SelectionSubmission(
+            selection_id=UUID(work.payload["selection_id"]),
+            candidate_ids=("one",),
+        )
+        result = await claim_waiting_selection(graph, repo, **params, submission=submission)
+        assert result is not None
+        assert [item.text for item in result.evidence] == ["선택 경험"]
+
+
+@pytest.mark.asyncio
+async def test_retry_rejects_changed_checkpoint_with_same_selection_ids(
+    open_saver, started, repo, clean_db
+):
+    from features.experience_agent.selection_waiting import (
+        claim_waiting_selection,
+        load_waiting_selection,
+    )
+    from features.experience_agent.state import SourceEvidence
+    from features.experience_agent.tools.experience_organize_contracts import (
+        CandidateSourceSpan,
+        ExperienceCandidate,
+        SelectionSubmission,
+    )
+    from features.experience_agent.tools.experience_selection import prepare_selection
+
+    _, _, state = started
+    now = datetime.now(UTC)
+    src = SourceEvidence(
+        source_id="src_1", kind="file", text="처리 시간을 30% 줄였다.", location={"page": 3}
+    )
+    candidate = ExperienceCandidate(
+        candidate_id="one",
+        summary="처리 시간",
+        source_refs=("src_1",),
+        source_spans=(CandidateSourceSpan(source_ref="src_1", start=0, end=5, quote="처리 시간"),),
+    )
+    work = prepare_selection(
+        request=state.request,
+        activity=state.activity,
+        candidates=(candidate,),
+        sources=(src,),
+        now=now,
+        expires_at=now + timedelta(minutes=3),
+    )
+    submission = SelectionSubmission(
+        selection_id=UUID(work.payload["selection_id"]),
+        candidate_ids=("one",),
+    )
+    values = {
+        **state.checkpoint_values(),
+        "phase": "awaiting_input",
+        "active_work": [work.model_dump(mode="json")],
+    }
+
+    async def allowed(sources):
+        return True
+
+    async with open_saver() as (_, saver):
+        graph = build_graph(saver)
+        await graph.ainvoke(values, checkpoint_config(state.request), durability="sync")
+        assert (
+            await load_waiting_selection(
+                graph, repo, request=state.request, activity=state.activity, verify_sources=allowed
+            )
+            is not None
+        )
+
+        class ChangeAfterClaim:
+            calls = 0
+
+            async def aget_state(self, config):
+                self.calls += 1
+                if self.calls == 3:
+                    changed_work = work.model_dump(mode="json")
+                    changed_work["payload"]["candidates"][0]["source_spans"][0].update(
+                        start=6, end=8, quote="분석"
+                    )
+                    changed_source = src.model_dump(mode="json")
+                    changed_source["text"] = "처리 시간 분석을 시작했다."
+                    await graph.aupdate_state(
+                        config,
+                        {"sources": [changed_source], "active_work": [changed_work]},
+                        as_node="plan",
+                    )
+                return await graph.aget_state(config)
+
+        params = dict(
+            request=state.request,
+            activity=state.activity,
+            submission=submission,
+            verify_sources=allowed,
+        )
+        assert await claim_waiting_selection(ChangeAfterClaim(), repo, **params) is None
+        await clean_db.execute(
+            "UPDATE ai_experience_request SET lease_expires_at=now()-interval '1 second' WHERE user_id=$1 AND request_id=$2",
+            int(state.request.user_id),
+            state.request.request_id,
+        )
+        recovered = await claim_waiting_selection(graph, repo, **params)
+        assert recovered is None
+
+
+@pytest.mark.asyncio
+async def test_old_displayed_selection_is_rejected_after_checkpoint_changes(
+    open_saver, started, repo
+):
+    from features.experience_agent.selection_waiting import (
+        claim_waiting_selection,
+        load_waiting_selection,
+    )
+    from features.experience_agent.state import SourceEvidence
+    from features.experience_agent.tools.experience_organize_contracts import (
+        CandidateSourceSpan,
+        ExperienceCandidate,
+        SelectionSubmission,
+    )
+    from features.experience_agent.tools.experience_selection import prepare_selection
+
+    _, _, state = started
+    now = datetime.now(UTC)
+    src = SourceEvidence(
+        source_id="src_1", kind="file", text="처리 시간을 30% 줄였다.", location={"page": 3}
+    )
+    candidate = ExperienceCandidate(
+        candidate_id="one",
+        summary="처리 시간",
+        source_refs=("src_1",),
+        source_spans=(CandidateSourceSpan(source_ref="src_1", start=0, end=5, quote="처리 시간"),),
+    )
+    work = prepare_selection(
+        request=state.request,
+        activity=state.activity,
+        candidates=(candidate,),
+        sources=(src,),
+        now=now,
+        expires_at=now + timedelta(minutes=3),
+    )
+    values = {
+        **state.checkpoint_values(),
+        "phase": "awaiting_input",
+        "active_work": [work.model_dump(mode="json")],
+    }
+
+    async def allowed(sources):
+        return True
+
+    async with open_saver() as (_, saver):
+        graph = build_graph(saver)
+        await graph.ainvoke(values, checkpoint_config(state.request), durability="sync")
+        args = dict(request=state.request, activity=state.activity, verify_sources=allowed)
+        displayed = await load_waiting_selection(graph, repo, **args)
+        assert displayed is not None
+        # 선택 내용과 무관한 체크포인트 변경만으로 새 ID를 요구하지 않는다.
+        await graph.aupdate_state(
+            checkpoint_config(state.request), {"model_calls": state.model_calls + 1}, as_node="plan"
+        )
+        unchanged = await load_waiting_selection(graph, repo, **args)
+        assert unchanged is not None and unchanged.selection_id == displayed.selection_id
+        changed_work = work.model_dump(mode="json")
+        changed_work["payload"]["candidates"][0]["source_spans"][0].update(
+            start=6, end=8, quote="분석"
+        )
+        changed_source = src.model_dump(mode="json")
+        changed_source["text"] = "처리 시간 분석을 시작했다."
+        await graph.aupdate_state(
+            checkpoint_config(state.request),
+            {"sources": [changed_source], "active_work": [changed_work]},
+            as_node="plan",
+        )
+        submitted = SelectionSubmission(
+            selection_id=displayed.selection_id,
+            candidate_ids=("one",),
+        )
+        result = await claim_waiting_selection(graph, repo, **args, submission=submitted)
+        assert result is None
+        row = await repo.requests.get_request(state.request.user_id, str(state.request.request_id))
+        assert "selection_submission" not in (row.input_meta or {})
+        refreshed = await load_waiting_selection(graph, repo, **args)
+        assert refreshed is None
+        new_source = SourceEvidence.model_validate(changed_source)
+        new_candidate = ExperienceCandidate.model_validate(changed_work["payload"]["candidates"][0])
+        new_work = prepare_selection(
+            request=state.request,
+            activity=state.activity,
+            candidates=(new_candidate,),
+            sources=(new_source,),
+            now=datetime.now(UTC),
+            expires_at=now + timedelta(minutes=3),
+        )
+        await graph.aupdate_state(
+            checkpoint_config(state.request),
+            {"active_work": [new_work.model_dump(mode="json")]},
+            as_node="plan",
+        )
+        refreshed = await load_waiting_selection(graph, repo, **args)
+        assert refreshed is not None and refreshed.selection_id != displayed.selection_id
+        assert await claim_waiting_selection(graph, repo, **args, submission=submitted) is None
+        # 뒤늦은 이전 체크포인트가 다시 나타나도 폐기된 ID를 되살리지 않는다.
+        await graph.aupdate_state(
+            checkpoint_config(state.request),
+            {
+                "sources": [src.model_dump(mode="json")],
+                "active_work": [work.model_dump(mode="json")],
+            },
+            as_node="plan",
+        )
+        assert await load_waiting_selection(graph, repo, **args) is None
+        await graph.aupdate_state(
+            checkpoint_config(state.request),
+            {"sources": [changed_source], "active_work": [new_work.model_dump(mode="json")]},
+            as_node="plan",
+        )
+        assert await load_waiting_selection(graph, repo, **args) is not None
+        fresh_submission = SelectionSubmission(
+            selection_id=refreshed.selection_id,
+            candidate_ids=("one",),
+        )
+        accepted = await claim_waiting_selection(graph, repo, **args, submission=fresh_submission)
+        assert accepted is not None and accepted.evidence[0].text == "분석"
