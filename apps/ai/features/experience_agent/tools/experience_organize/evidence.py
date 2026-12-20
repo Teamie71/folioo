@@ -2,19 +2,20 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
-최근 수정일: 2026.12.20
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.20 | 최진혁 | 복수 선택의 원문 구간과 출처 연결 [FO-252] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/selected_evidence.py`에서 `tools/experience_organize/evidence.py`로 이동 [FO-252] |
 
 인증·파일 현재 접근 권한 검사와 실제 에이전트 재개는 호출자가 담당한다.
 """
 
 from features.experience_agent.state import SourceEvidence
-from features.experience_agent.tools.experience_organize_contracts import (
+from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceSelection,
     SelectionSubmission,
 )

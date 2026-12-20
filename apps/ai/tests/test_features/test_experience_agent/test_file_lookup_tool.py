@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.18
-최근 수정일: 2026.12.18
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.18 | 최진혁 | 찾기·읽기·이어 읽기·검색·근거 등록·범위 고정·조회 한도·재시도·실행기 연결, 한 번에 읽기·자동 나눠 읽기 요약·입력 한도 맞춤 읽기·추출 중 대기·활동 첨부 목록 Context 검증, 범위 cursor 끝 위치·추출본 변경·요약 취소·안내 포함 맞춤 읽기·대기 기한 검증, 원문 없는 실패 결과의 실패 위치 목록 축소 검증, 실패 안내문 포함 크기 축소·파일 밖 시작 위치 cursor 미발급 검증 [FO-248] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리에 따른 import 경로 변경 [FO-252] |
 """
 
 import asyncio
@@ -33,7 +34,7 @@ from features.experience_agent.runtime import AgentRuntime
 from features.experience_agent.state import DraftState
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
-from features.experience_agent.tools.file_lookup import (
+from features.experience_agent.tools.file_lookup.tool import (
     MAX_CALLS_PER_REQUEST,
     SEARCH_EXCERPT_NOTICE,
     FileLookupTool,
@@ -928,7 +929,7 @@ async def test_failed_only_result_trims_failed_locations_to_fit(setup, user_id):
 def test_context_full_has_no_cursor_for_start_outside_file():
     """파일 밖 시작 위치로는 이어 읽을 수 없으므로 cursor를 만들지 않는다."""
     from features.experience_agent.integrations.files.reader import FileInfo, Position
-    from features.experience_agent.tools.file_lookup import _context_full
+    from features.experience_agent.tools.file_lookup.tool import _context_full
 
     info = FileInfo(uuid4(), "자료.pdf", 2, None)
     assert _context_full(info, Position(3), 4).data["next_cursor"] is None

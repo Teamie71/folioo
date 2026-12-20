@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
-최근 수정일: 2026.12.20
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.20 | 최진혁 | 선택 대기·제출·범위 검증 [FO-252] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리에 따른 import 경로 변경 [FO-252] |
 """
 
 from datetime import UTC, datetime, timedelta
@@ -18,12 +19,12 @@ import pytest
 
 from features.experience_agent.context import ActiveWork, ContextRequest, CurrentActivity
 from features.experience_agent.state import SourceEvidence
-from features.experience_agent.tools.experience_organize_contracts import (
+from features.experience_agent.tools.experience_organize.contracts import (
     CandidateSourceSpan,
     ExperienceCandidate,
     SelectionSubmission,
 )
-from features.experience_agent.tools.experience_selection import (
+from features.experience_agent.tools.experience_organize.selection import (
     prepare_selection,
     resolve_selection,
     selection_options,

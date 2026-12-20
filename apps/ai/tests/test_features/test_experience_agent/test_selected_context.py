@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.20 | 최진혁 | 선택 경험 주변 구간·후보 경계·이어 읽기 검증 [FO-252] |
 | 2026.12.21 | 최진혁 | 함께 선택한 후보 문장 분리, 예산 밖 인용 경계 검사 검증 [FO-252] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리에 따른 import 경로 변경 [FO-252] |
 """
 
 from uuid import uuid4
@@ -17,16 +18,16 @@ from uuid import uuid4
 import pytest
 
 from features.experience_agent.state import SourceEvidence
-from features.experience_agent.tools.experience_organize_contracts import (
+from features.experience_agent.tools.experience_organize.context import (
+    extend_selected_context,
+    selected_context,
+    selection_boundary_issues,
+)
+from features.experience_agent.tools.experience_organize.contracts import (
     CandidateSourceSpan,
     ExperienceCandidate,
     ExperienceSelection,
     SelectionSubmission,
-)
-from features.experience_agent.tools.selected_context import (
-    extend_selected_context,
-    selected_context,
-    selection_boundary_issues,
 )
 
 

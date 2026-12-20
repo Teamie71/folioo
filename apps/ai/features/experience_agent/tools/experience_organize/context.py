@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.20 | 최진혁 | 선택 경험 주변 원문·다른 후보 경계·미확인 범위 표시 [FO-252] |
 | 2026.12.21 | 최진혁 | 함께 선택한 다른 후보 인용도 주변 구간 경계로 사용, 제출 전 전체 인용 경계 검사 추가 [FO-252] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/selected_context.py`에서 `tools/experience_organize/context.py`로 이동 [FO-252] |
 
 주변 구간은 맥락 확인용이며 선택 경험의 사실이나 문서 전체 확인으로 확정하지 않는다.
 호출자는 인증·소유권·원본 접근 상태를 별도로 검증해야 한다.
@@ -22,7 +23,7 @@ from typing import Literal
 from pydantic import JsonValue
 
 from features.experience_agent.state import SourceEvidence
-from features.experience_agent.tools.experience_organize_contracts import (
+from features.experience_agent.tools.experience_organize.contracts import (
     CandidateSourceSpan,
     ExperienceSelection,
     SelectionSubmission,

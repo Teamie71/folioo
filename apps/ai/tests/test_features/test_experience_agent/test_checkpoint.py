@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 재연결 복구·소유권·취소·버전·중복 저장 방지 검증·변경안만 남은 대기 복구 차단 검증 [FO-247] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리에 따른 import 경로 변경 [FO-252] |
 """
 
 import json
@@ -581,17 +582,17 @@ async def test_expired_question_with_valid_draft_does_not_resume_wait(open_saver
 async def test_read_waiting_selection_after_lease_expiry_and_hide_after_submission(
     open_saver, started, repo, clean_db, monkeypatch
 ):
-    from features.experience_agent.selection_waiting import (
-        claim_waiting_selection,
-        load_waiting_selection,
-    )
     from features.experience_agent.state import SourceEvidence
-    from features.experience_agent.tools.experience_organize_contracts import (
+    from features.experience_agent.tools.experience_organize.contracts import (
         CandidateSourceSpan,
         ExperienceCandidate,
         SelectionSubmission,
     )
-    from features.experience_agent.tools.experience_selection import prepare_selection
+    from features.experience_agent.tools.experience_organize.selection import prepare_selection
+    from features.experience_agent.tools.experience_organize.selection_waiting import (
+        claim_waiting_selection,
+        load_waiting_selection,
+    )
 
     turn, claimed, state = started
     now = datetime.now(UTC)
@@ -668,7 +669,7 @@ async def test_read_waiting_selection_after_lease_expiry_and_hide_after_submissi
             int(turn.user_id),
             turn.request_id,
         )
-        import features.experience_agent.selection_waiting as waiting_module
+        import features.experience_agent.tools.experience_organize.selection_waiting as waiting_module
 
         class Clock:
             @classmethod
@@ -681,7 +682,7 @@ async def test_read_waiting_selection_after_lease_expiry_and_hide_after_submissi
         from features.experience_agent.state import DraftState
         from features.experience_agent.tools import ToolRegistry
         from features.experience_agent.tools.contracts import ToolExecutionContext
-        from features.experience_agent.tools.experience_organize_handler import (
+        from features.experience_agent.tools.experience_organize.planning import (
             build_selected_organize_handler,
         )
 
@@ -746,17 +747,17 @@ async def test_read_waiting_selection_after_lease_expiry_and_hide_after_submissi
 @pytest.mark.asyncio
 @pytest.mark.parametrize("change_call", [2, 3])
 async def test_selection_claim_refuses_changed_checkpoint(open_saver, started, repo, change_call):
-    from features.experience_agent.selection_waiting import (
-        claim_waiting_selection,
-        load_waiting_selection,
-    )
     from features.experience_agent.state import SourceEvidence
-    from features.experience_agent.tools.experience_organize_contracts import (
+    from features.experience_agent.tools.experience_organize.contracts import (
         CandidateSourceSpan,
         ExperienceCandidate,
         SelectionSubmission,
     )
-    from features.experience_agent.tools.experience_selection import prepare_selection
+    from features.experience_agent.tools.experience_organize.selection import prepare_selection
+    from features.experience_agent.tools.experience_organize.selection_waiting import (
+        claim_waiting_selection,
+        load_waiting_selection,
+    )
 
     _, _, state = started
     now = datetime.now(UTC)
@@ -840,17 +841,17 @@ async def test_selection_claim_refuses_changed_checkpoint(open_saver, started, r
 
 @pytest.mark.asyncio
 async def test_submission_checks_only_selected_sources(open_saver, started, repo):
-    from features.experience_agent.selection_waiting import (
-        claim_waiting_selection,
-        load_waiting_selection,
-    )
     from features.experience_agent.state import SourceEvidence
-    from features.experience_agent.tools.experience_organize_contracts import (
+    from features.experience_agent.tools.experience_organize.contracts import (
         CandidateSourceSpan,
         ExperienceCandidate,
         SelectionSubmission,
     )
-    from features.experience_agent.tools.experience_selection import prepare_selection
+    from features.experience_agent.tools.experience_organize.selection import prepare_selection
+    from features.experience_agent.tools.experience_organize.selection_waiting import (
+        claim_waiting_selection,
+        load_waiting_selection,
+    )
 
     _, _, state = started
     now = datetime.now(UTC)
@@ -922,17 +923,17 @@ async def test_submission_checks_only_selected_sources(open_saver, started, repo
 async def test_retry_rejects_changed_checkpoint_with_same_selection_ids(
     open_saver, started, repo, clean_db
 ):
-    from features.experience_agent.selection_waiting import (
-        claim_waiting_selection,
-        load_waiting_selection,
-    )
     from features.experience_agent.state import SourceEvidence
-    from features.experience_agent.tools.experience_organize_contracts import (
+    from features.experience_agent.tools.experience_organize.contracts import (
         CandidateSourceSpan,
         ExperienceCandidate,
         SelectionSubmission,
     )
-    from features.experience_agent.tools.experience_selection import prepare_selection
+    from features.experience_agent.tools.experience_organize.selection import prepare_selection
+    from features.experience_agent.tools.experience_organize.selection_waiting import (
+        claim_waiting_selection,
+        load_waiting_selection,
+    )
 
     _, _, state = started
     now = datetime.now(UTC)
@@ -1015,17 +1016,17 @@ async def test_retry_rejects_changed_checkpoint_with_same_selection_ids(
 async def test_old_displayed_selection_is_rejected_after_checkpoint_changes(
     open_saver, started, repo
 ):
-    from features.experience_agent.selection_waiting import (
-        claim_waiting_selection,
-        load_waiting_selection,
-    )
     from features.experience_agent.state import SourceEvidence
-    from features.experience_agent.tools.experience_organize_contracts import (
+    from features.experience_agent.tools.experience_organize.contracts import (
         CandidateSourceSpan,
         ExperienceCandidate,
         SelectionSubmission,
     )
-    from features.experience_agent.tools.experience_selection import prepare_selection
+    from features.experience_agent.tools.experience_organize.selection import prepare_selection
+    from features.experience_agent.tools.experience_organize.selection_waiting import (
+        claim_waiting_selection,
+        load_waiting_selection,
+    )
 
     _, _, state = started
     now = datetime.now(UTC)
@@ -1132,17 +1133,17 @@ async def test_old_displayed_selection_is_rejected_after_checkpoint_changes(
 
 @pytest.mark.asyncio
 async def test_overlapping_unselected_candidate_does_not_claim_request(open_saver, started, repo):
-    from features.experience_agent.selection_waiting import (
-        claim_waiting_selection,
-        load_waiting_selection,
-    )
     from features.experience_agent.state import SourceEvidence
-    from features.experience_agent.tools.experience_organize_contracts import (
+    from features.experience_agent.tools.experience_organize.contracts import (
         CandidateSourceSpan,
         ExperienceCandidate,
         SelectionSubmission,
     )
-    from features.experience_agent.tools.experience_selection import prepare_selection
+    from features.experience_agent.tools.experience_organize.selection import prepare_selection
+    from features.experience_agent.tools.experience_organize.selection_waiting import (
+        claim_waiting_selection,
+        load_waiting_selection,
+    )
 
     _, _, state = started
     now = datetime.now(UTC)

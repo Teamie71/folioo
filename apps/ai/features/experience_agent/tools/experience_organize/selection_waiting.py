@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.20 | 최진혁 | 실행권 만료와 별개인 선택 대기 읽기 [FO-252] |
 | 2026.12.21 | 최진혁 | 선택 제출 시 주변 원문 준비, 선택한 모든 인용의 후보 경계 검사 [FO-252] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `selection_waiting.py`에서 `tools/experience_organize/selection_waiting.py`로 이동 [FO-252] |
 
 서버가 인증·현재 활동 조회와 원문 접근 검사를 제공해야 하며 실행을 재개하지 않는다.
 """
@@ -27,21 +28,21 @@ from features.experience_agent.context import AttachmentReference, ContextReques
 from features.experience_agent.state import AgentState, SourceEvidence
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.models import RequestRow
-from features.experience_agent.tools.experience_organize_contracts import (
-    ExperienceSelection,
-    SelectionSubmission,
-)
-from features.experience_agent.tools.experience_selection import _selection_from_work
-from features.experience_agent.tools.experience_selection_public import (
-    SelectionRequiredEvent,
-    selection_required_event,
-)
-from features.experience_agent.tools.selected_context import (
+from features.experience_agent.tools.experience_organize.context import (
     SelectedContext,
     selected_context,
     selection_boundary_issues,
 )
-from features.experience_agent.tools.selected_evidence import selected_evidence
+from features.experience_agent.tools.experience_organize.contracts import (
+    ExperienceSelection,
+    SelectionSubmission,
+)
+from features.experience_agent.tools.experience_organize.evidence import selected_evidence
+from features.experience_agent.tools.experience_organize.selection import _selection_from_work
+from features.experience_agent.tools.experience_organize.selection_public import (
+    SelectionRequiredEvent,
+    selection_required_event,
+)
 
 
 @dataclass(frozen=True)

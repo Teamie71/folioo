@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
-최근 수정일: 2026.12.20
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.20 | 최진혁 | 선택 원문 기반 변경안 검증 핸들러 [FO-252] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/experience_organize_handler.py`에서 `tools/experience_organize/planning.py`로 이동 [FO-252] |
 
 계획 모델과 현재 맵·템플릿 정책 검증은 호출자가 주입한다. 실제 맵 저장은 하지 않는다.
 """
@@ -24,12 +25,12 @@ from features.experience_agent.tools.contracts import (
     ToolExecutionContext,
     ToolResult,
 )
-from features.experience_agent.tools.experience_organize import ExperienceOrganizeInput
-from features.experience_agent.tools.experience_organize_contracts import (
+from features.experience_agent.tools.experience_organize.contracts import (
     CandidateSourceSpan,
     ExperienceCandidate,
     ExperiencePlan,
 )
+from features.experience_agent.tools.experience_organize.tool import ExperienceOrganizeInput
 
 
 @dataclass(frozen=True)

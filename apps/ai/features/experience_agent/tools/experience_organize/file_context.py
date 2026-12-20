@@ -9,10 +9,11 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 선택 인용의 앞뒤 쪽 추가 조회·다른 후보 경계·읽지 못한 쪽·접근/추출 변경 확인 [FO-252] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/selected_file_context.py`에서 `tools/experience_organize/file_context.py`로 이동 [FO-252] |
 
 ## 역할
 
-`selected_context`는 이미 확보한 원문 안에서만 앞뒤를 읽는다. 선택한 경험이 쪽 경계를 넘어
+`context`(selected_context)는 이미 확보한 원문 안에서만 앞뒤를 읽는다. 선택한 경험이 쪽 경계를 넘어
 이어질 수 있으면 이 모듈이 같은 파일의 이웃 원문을 한 번에 한 구간씩 더 읽는다.
 
 - 현재 활동의 첨부인지 매번 다시 확인하고, 처음 읽은 추출본과 달라지면 읽지 않는다.
@@ -33,12 +34,12 @@ from features.experience_agent.integrations.files.catalog import (
 )
 from features.experience_agent.integrations.files.reader import FileReader, ReadResult
 from features.experience_agent.state import SourceEvidence
-from features.experience_agent.tools.experience_organize_contracts import (
+from features.experience_agent.tools.experience_organize.context import _bounds, _origin, _prepare
+from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceSelection,
     SelectionSubmission,
 )
-from features.experience_agent.tools.file_lookup import _source
-from features.experience_agent.tools.selected_context import _bounds, _origin, _prepare
+from features.experience_agent.tools.file_lookup.tool import _source
 
 # 한 번에 더 읽을 수 있는 최대 글자 수. 실제 양은 호출자의 입력 예산으로 정한다.
 MAX_FETCH_CHARS = 30_000

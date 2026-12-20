@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
-최근 수정일: 2026.12.20
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.20 | 최진혁 | 경험 복수 선택 대기 정보와 제출 검증 [FO-252] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/experience_selection.py`에서 `tools/experience_organize/selection.py`로 이동 [FO-252] |
 
 상태 저장·원자적 중복 제출 차단·SSE 전송은 호출자가 담당한다.
 """
@@ -18,7 +19,7 @@ from uuid import uuid4
 
 from features.experience_agent.context import ActiveWork, ContextRequest, CurrentActivity
 from features.experience_agent.state import SourceEvidence
-from features.experience_agent.tools.experience_organize_contracts import (
+from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceCandidate,
     ExperienceSelection,
     SelectionSubmission,

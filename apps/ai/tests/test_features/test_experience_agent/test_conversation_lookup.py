@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.19
-최근 수정일: 2026.12.20
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -11,6 +11,7 @@
 | 2026.12.19 | 최진혁 | 권한·범위 검색·다른 활동 AI 응답 제외·앞뒤 턴·긴 원문·페이지 누락/중복·빈 결과/오류 구분·단어별 일치 수 정렬·현재 활동 표시 검증 [FO-251] |
 | 2026.12.20 | 최진혁 | 자모 분리 원문 발췌·부분 일치 안내 범위·축소 후 발췌 표시 재계산 검증 [FO-251] |
 | 2026.12.20 | 최진혁 | 실제 반환한 사용자 발언의 출처와 부분 범위 검증 [FO-252] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리에 따른 import 경로 변경 [FO-252] |
 """
 
 import json
@@ -29,7 +30,7 @@ from features.experience_agent.state import DraftState
 from features.experience_agent.storage.conversations import ConversationRepository
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
-from features.experience_agent.tools.conversation_lookup import (
+from features.experience_agent.tools.conversation_lookup.tool import (
     READ_PART_CHARS,
     ConversationLookupInput,
     ConversationLookupTool,

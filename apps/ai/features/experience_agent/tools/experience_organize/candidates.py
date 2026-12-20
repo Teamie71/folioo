@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
-최근 수정일: 2026.12.20
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.20 | 최진혁 | 원문 예산 분할·후보 추출·구간 검증·후보 병합 [FO-252] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/experience_candidates.py`에서 `tools/experience_organize/candidates.py`로 이동 [FO-252] |
 
 후보 생성만 담당한다. 선택 요청·변경안 생성·맵 저장은 실행하지 않는다.
 """
@@ -27,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from features.experience_agent.context import CurrentActivity
 from features.experience_agent.state import SourceEvidence
-from features.experience_agent.tools.experience_organize_contracts import (
+from features.experience_agent.tools.experience_organize.contracts import (
     CandidateSourceSpan,
     ExperienceCandidate,
 )

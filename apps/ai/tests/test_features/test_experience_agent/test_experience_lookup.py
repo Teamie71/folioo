@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.18
-최근 수정일: 2026.12.19
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.18 | 최진혁 | 검색·범위 제한·트리 순서·활동 버전·소유권·이어 읽기·버전 변경 재조회·입력 한도·일시 장애 재시도 검증, 기본 카테고리 이름 검색·표시와 ID 종류 안내, 경로 이름 길이 제한·남은 결과 수·하위 블록 안내 검증 [FO-250] |
 | 2026.12.19 | 최진혁 | 기능별 기본 개수, 띄어쓰기 무시 검색, 잘못 넣은 ID 안내의 소속 그룹·그룹 안 활동 ID, 그룹·활동 이름 입력의 ID 변환·후보 안내, max_depth로 빠진 내용 안내·최소 카테고리까지 읽기, 내부 kind 코드 비노출, 그룹 안 활동 이름 찾기 검증 [FO-250] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리에 따른 import 경로 변경 [FO-252] |
 """
 
 import json
@@ -32,7 +33,7 @@ from features.experience_agent.integrations.map_lookup import (
 from features.experience_agent.state import DraftState
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
-from features.experience_agent.tools.experience_lookup import (
+from features.experience_agent.tools.experience_lookup.tool import (
     ExperienceLookupInput,
     ExperienceLookupTool,
 )

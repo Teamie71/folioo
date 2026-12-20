@@ -4,7 +4,7 @@
 
 최초 작성일: 2026-12-15
 
-최근 수정일: 2026-12-18
+최근 수정일: 2026-12-21
 
 ## 수정 이력
 
@@ -16,6 +16,7 @@
 | 2026-12-18 | 최진혁 | 첨부파일 추출·읽기·검색과 file_lookup 연결, 활동 첨부 목록·Context 예산·검색 조각 안내·PPTX 숨긴 슬라이드·발표자 노트·파일 처리 모듈 integrations/files 정리·실행기 조립 공통화 반영 [FO-248] |
 | 2026-12-18 | 최진혁 | 경험정리 조회(experience_lookup) 기본 도구 연결 반영 [FO-250] |
 | 2026-12-19 | 최진혁 | 대화 조회(conversation_lookup) 기본 도구 연결·대화 조회 저장소 반영 [FO-251] |
+| 2026-12-21 | 최진혁 | tools를 도구별 폴더로 정리, 경험 정리 내부 단계 파일 구성 반영 [FO-252] |
 | 2026-12-15 | 최진혁 | 인증·기록 저장소 이관 [FO-246] |
 | 2026-12-15 | 최진혁 | FO-245: 새 폴더 구조와 파일별 역할 준비 |
 
@@ -75,19 +76,35 @@ LLM에 템플릿을 제공해 변경안을 작성하는 기능은 후속 구현�
 | `integrations/` | 맵·템플릿 조회와 새 저장 계약 전송·결과 조회·구조화 오류 처리 |
 | `integrations/files/` | 첨부 resolve·다운로드·활동 첨부 목록·추출 재사용·읽기/검색·조각 요약(FO-248). 형식별 추출은 `files/extraction/` |
 | `channels/kakao/` | 요청·응답 형식·설정·기존 상태 조회·콜백 전송 이관. 신규 실행·실제 채널 연결은 후속 작업 |
-| `tools/` | 아래 여섯 도구의 입력·SDK 설명·핸들러 등록부. `ToolRegistry()` 자체는 비어 있음 |
+| `tools/` | 여섯 도구의 등록부(`__init__.py`)·공통 형식(`contracts.py`)과 도구별 폴더. 한 도구만 쓰는 코드는 그 도구 폴더에 둠. `ToolRegistry()` 자체는 비어 있음 |
 | `assembly.py` | 실행기 조립과 기본 도구 등록(`experience_lookup`·`conversation_lookup`·`file_lookup`). 현재 Studio가 사용하며, 이후 HTTP 실행 연결도 이 함수를 사용할 예정 |
 
 ## 여섯 도구
 
-| 파일 | 담당 기능 |
+도구 하나가 `tools/` 아래 폴더 하나입니다. 각 폴더의 `tool.py`가 입력 스키마와 핸들러를 담고,
+그 도구만 쓰는 내부 단계도 같은 폴더에 둡니다. 여러 곳이 함께 쓰는 DB 저장소·외부 연동은
+`storage/`·`integrations/`에 둡니다.
+
+| 폴더 | 담당 기능 |
 | --- | --- |
-| `experience_lookup.py` | 경험 검색·활동/블록 읽기 입력 스키마 |
-| `conversation_lookup.py` | 과거 사용자 발언 검색(현재·지정·전체 활동)·앞뒤 턴 구간 읽기. FO-251에서 실제 핸들러 연결 |
-| `file_lookup.py` | 첨부 찾기·원문 읽기/검색. FO-248에서 실제 핸들러 연결(`assembly.build_tool_registry`) |
-| `experience_organize.py` | 정리 지시·원문 근거 참조 입력 스키마 |
-| `block_edit.py` | 수정·삭제·이동·활동명/카테고리·변경안 보정 입력 스키마 |
-| `map_change_lookup.py` | 반영 이력·지정 요청 저장 결과 입력 스키마 |
+| `experience_lookup/` | 경험 검색·활동/블록 읽기. FO-250에서 실제 핸들러 연결 |
+| `conversation_lookup/` | 과거 사용자 발언 검색(현재·지정·전체 활동)·앞뒤 턴 구간 읽기. FO-251에서 실제 핸들러 연결 |
+| `file_lookup/` | 첨부 찾기·원문 읽기/검색. FO-248에서 실제 핸들러 연결(`assembly.build_tool_registry`) |
+| `experience_organize/` | 정리 지시·원문 근거 참조 입력 스키마와 내부 단계(아래 표). 아직 등록하지 않음 |
+| `block_edit/` | 수정·삭제·이동·활동명/카테고리·변경안 보정 입력 스키마 |
+| `map_change_lookup/` | 반영 이력·지정 요청 저장 결과 입력 스키마 |
+
+`experience_organize/` 내부 구성 — FO-244 주요 함수 기준
+
+| 파일 | 역할 |
+| --- | --- |
+| `tool.py` | 도구 입력 스키마 |
+| `contracts.py` | 후보·선택·변경안 내부 계약 |
+| `candidates.py` | 원문 기반 경험 후보 추출·인용 위치 검증 (`extract_experience_candidates`) |
+| `selection.py`·`selection_public.py` | 복수 선택 대기 준비·프론트 공개 이벤트 형식 (`request_experience_selection`) |
+| `selection_waiting.py` | 선택 대기 조회·제출 검증·실행권 확보 (`resume_experience_selection`) |
+| `evidence.py`·`context.py`·`file_context.py` | 선택 인용 원문·주변 원문·이웃 쪽 추가 조회 (`resume_experience_selection`) |
+| `planning.py` | 선택 원문 기반 변경안 검증 핸들러 (`plan_experience_changes`, 계획 모델은 후속) |
 
 ## 기록 저장소
 

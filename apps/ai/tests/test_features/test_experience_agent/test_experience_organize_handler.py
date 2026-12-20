@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
-최근 수정일: 2026.12.20
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.20 | 최진혁 | 선택 원문·정책·변경안 검증 [FO-252] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리에 따른 import 경로 변경 [FO-252] |
 """
 
 from uuid import uuid4
@@ -19,7 +20,7 @@ from features.experience_agent.context import ContextRequest, CurrentActivity
 from features.experience_agent.state import DraftState, SourceEvidence
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
-from features.experience_agent.tools.experience_organize_handler import (
+from features.experience_agent.tools.experience_organize.planning import (
     build_selected_organize_handler,
 )
 

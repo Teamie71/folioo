@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
-최근 수정일: 2026.12.20
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.20 | 최진혁 | 선택한 원문 구간·출처 검증 [FO-252] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리에 따른 import 경로 변경 [FO-252] |
 """
 
 from uuid import uuid4
@@ -16,13 +17,13 @@ from uuid import uuid4
 import pytest
 
 from features.experience_agent.state import SourceEvidence
-from features.experience_agent.tools.experience_organize_contracts import (
+from features.experience_agent.tools.experience_organize.contracts import (
     CandidateSourceSpan,
     ExperienceCandidate,
     ExperienceSelection,
     SelectionSubmission,
 )
-from features.experience_agent.tools.selected_evidence import selected_evidence
+from features.experience_agent.tools.experience_organize.evidence import selected_evidence
 
 
 def test_only_selected_candidate_spans_are_returned_with_original_location():

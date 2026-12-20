@@ -9,6 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 앞뒤 쪽 추가 조회·다른 후보 경계·읽지 못한 쪽·접근/추출 변경·이어 읽기 연속성 검증 [FO-252] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리에 따른 import 경로 변경 [FO-252] |
 """
 
 from uuid import UUID, uuid4
@@ -26,17 +27,17 @@ from features.experience_agent.integrations.files.reader import (
 )
 from features.experience_agent.state import SourceEvidence
 from features.experience_agent.storage.file_extraction import FailedUnit
-from features.experience_agent.tools.experience_organize_contracts import (
+from features.experience_agent.tools.experience_organize.contracts import (
     CandidateSourceSpan,
     ExperienceCandidate,
     ExperienceSelection,
     SelectionSubmission,
 )
-from features.experience_agent.tools.file_lookup import _source
-from features.experience_agent.tools.selected_file_context import (
+from features.experience_agent.tools.experience_organize.file_context import (
     SelectedFileContextFetcher,
     UnreadUnit,
 )
+from features.experience_agent.tools.file_lookup.tool import _source
 
 FILE_ID = UUID("11111111-1111-1111-1111-111111111111")
 EXTRACTION = UUID("22222222-2222-2222-2222-222222222222")

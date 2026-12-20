@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.20
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -16,10 +16,12 @@
 | 2026.12.19 | 최진혁 | conversation_lookup 설명에 과거 발언 대상·단어별 검색·범위·구간 읽기 예시 추가, experience_lookup과 역할 구분 [FO-251] |
 | 2026.12.20 | 최진혁 | 경험 정리에 사용할 사용자 발언·파일 출처 참조 안내 [FO-252] |
 | 2026.12.20 | 최진혁 | conversation_lookup 이어 읽기 안내를 cursor 입력 기준으로 수정 [FO-251] |
+| 2026.12.21 | 최진혁 | 도구별 폴더(`<도구>/tool.py`) 경로로 입력 스키마 import 변경 [FO-252] |
 
 ## 역할
 
 여섯 도구의 설명·입력 규칙을 정의하고 준비된 핸들러만 모델에 노출한다.
+도구마다 하위 폴더 하나를 두고, 입력 스키마·핸들러는 `<도구>/tool.py`에 둔다.
 
 ## 구현 상태
 
@@ -33,18 +35,18 @@ from langchain_core.utils.function_calling import convert_to_openai_tool
 from pydantic import ValidationError
 
 from features.experience_agent.integrations.contracts import BIGINT_ID_PATTERN
-from features.experience_agent.tools.block_edit import BlockEditInput
+from features.experience_agent.tools.block_edit.tool import BlockEditInput
 from features.experience_agent.tools.contracts import (
     ToolDispatchError,
     ToolExecutionContext,
     ToolInput,
     ToolResult,
 )
-from features.experience_agent.tools.conversation_lookup import ConversationLookupInput
-from features.experience_agent.tools.experience_lookup import ExperienceLookupInput
-from features.experience_agent.tools.experience_organize import ExperienceOrganizeInput
-from features.experience_agent.tools.file_lookup import FileLookupInput
-from features.experience_agent.tools.map_change_lookup import MapChangeLookupInput
+from features.experience_agent.tools.conversation_lookup.tool import ConversationLookupInput
+from features.experience_agent.tools.experience_lookup.tool import ExperienceLookupInput
+from features.experience_agent.tools.experience_organize.tool import ExperienceOrganizeInput
+from features.experience_agent.tools.file_lookup.tool import FileLookupInput
+from features.experience_agent.tools.map_change_lookup.tool import MapChangeLookupInput
 
 ToolHandler = Callable[[ToolInput, ToolExecutionContext], Awaitable[ToolResult]]
 

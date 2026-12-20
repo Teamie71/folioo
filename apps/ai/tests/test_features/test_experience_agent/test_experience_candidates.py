@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
-최근 수정일: 2026.12.20
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.20 | 최진혁 | 후보와 원문 검증·조각 병합·오류 검증 [FO-252] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리에 따른 import 경로 변경 [FO-252] |
 """
 
 import asyncio
@@ -19,7 +20,7 @@ from langchain_core.messages import AIMessage
 
 from features.experience_agent.context import ContextRequest, CurrentActivity
 from features.experience_agent.state import SourceEvidence
-from features.experience_agent.tools.experience_candidates import (
+from features.experience_agent.tools.experience_organize.candidates import (
     EXTRACT_PROMPT,
     CandidateBatch,
     CandidateExtractionError,
@@ -28,7 +29,7 @@ from features.experience_agent.tools.experience_candidates import (
     _fits,
     extract_experience_candidates,
 )
-from features.experience_agent.tools.experience_organize_contracts import (
+from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceSelection,
     SelectionSubmission,
 )
