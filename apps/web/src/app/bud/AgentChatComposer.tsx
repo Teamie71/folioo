@@ -216,7 +216,6 @@ export function AgentChatComposer({
         <div className={agentStyles.actions}>
           <FilePicker
             appearance='Icon'
-            className={agentStyles.attach}
             policy={agentFilePolicy}
             disabled={disabled || busy}
             onFilesSelect={([file]) => {

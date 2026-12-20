@@ -76,24 +76,6 @@ export const actions = style({
   },
 });
 
-export const attach = style({
-  '@layer': {
-    [componentLayer]: {
-      borderRadius: vars.radius.full,
-      selectors: {
-        '&:enabled': { color: vars.color.icon.default },
-      },
-      '@media': {
-        '(hover: hover)': {
-          selectors: {
-            '&:enabled:hover': { color: vars.color.icon.defaultHover },
-          },
-        },
-      },
-    },
-  },
-});
-
 export const stop = style({
   '@layer': {
     [componentLayer]: {
