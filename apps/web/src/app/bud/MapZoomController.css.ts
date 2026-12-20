@@ -1,5 +1,5 @@
-import { text, vars } from '@bud-design/tokens';
-import { style } from '@vanilla-extract/css';
+import { vars } from '@bud-design/tokens';
+import { globalStyle, style } from '@vanilla-extract/css';
 
 import { componentLayer } from '@/styles/layers.css';
 
@@ -26,29 +26,46 @@ export const editor = style({
   },
 });
 
-export const percentInput = style([
-  text.caption.caption1.regular,
-  {
-    '@layer': {
-      [componentLayer]: {
-        boxSizing: 'border-box',
-        inlineSize: '3.3125rem',
-        minInlineSize: 0,
-        paddingBlock: vars.spacing['3xs'],
-        paddingInline: vars.spacing.xs,
-        border: `1px solid ${vars.color.border.button}`,
-        borderRadius: vars.radius.xs,
-        backgroundColor: vars.color.bg.default,
-        color: vars.color.text.default,
-        textAlign: 'center',
-        outline: 'none',
-        selectors: {
-          '&:disabled': { color: vars.color.text.unactive },
-        },
-      },
+export const percentField = style({
+  '@layer': {
+    [componentLayer]: {
+      inlineSize: '3.3125rem',
     },
   },
-]);
+});
+
+const percentTypography = vars.typography.caption.caption1.regular;
+
+globalStyle(`${percentField} > input`, {
+  '@layer': {
+    [componentLayer]: {
+      fontSize: percentTypography.size,
+      fontWeight: percentTypography.weight,
+      lineHeight: percentTypography.lineHeight,
+      letterSpacing: percentTypography.letterSpacing,
+      minBlockSize: 0,
+      paddingBlock: vars.spacing['3xs'],
+      paddingInline: vars.spacing.xs,
+      border: `1px solid ${vars.color.border.button}`,
+      borderRadius: vars.radius.xs,
+      boxShadow: 'none',
+      textAlign: 'center',
+      outline: 'none',
+    },
+  },
+});
+
+globalStyle(`${percentField} > input:focus-visible`, {
+  '@layer': {
+    [componentLayer]: { boxShadow: 'none' },
+  },
+});
+
+globalStyle(`${percentField} > input:disabled`, {
+  '@layer': {
+    [componentLayer]: { color: vars.color.text.unactive },
+  },
+});
 
 export const applyButton = style({
   '@layer': {

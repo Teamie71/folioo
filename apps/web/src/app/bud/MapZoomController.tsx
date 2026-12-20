@@ -2,11 +2,11 @@
 
 import { MapZoomInIcon, MapZoomOutIcon } from '@bud-design/icons';
 import { ActionButton, IconButton } from '@bud-design/ui';
+import { InputField } from '@/components/bud/TextField/InputField';
 import {
   type ComponentProps,
   type KeyboardEvent,
   type PointerEvent,
-  useId,
   useRef,
   useState,
 } from 'react';
@@ -77,7 +77,6 @@ export function MapZoomController({
   onValueChange,
   disabled = false,
 }: MapZoomControllerProps) {
-  const generatedId = useId();
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue);
   const sliderRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<string | null>(null);
@@ -168,11 +167,12 @@ export function MapZoomController({
           setDraft(null);
         }}
       >
-        <input
-          id={id ?? generatedId}
+        <InputField
+          id={id}
           ref={ref}
-          className={styles.percentInput}
-          aria-label={label}
+          className={`${styles.percentField} [&_label]:sr-only [&>div]:contents`}
+          label={label}
+          required={false}
           aria-describedby={describedBy}
           disabled={disabled}
           inputMode='numeric'

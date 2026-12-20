@@ -14,8 +14,9 @@
  * ```
  *
  * @example 경험 맵 확대율
- * 경험 맵 화면의 MapZoomController에서 % 입력, 적용 ActionButton, 확대·축소
- * IconButton과 세로 슬라이더를 조합한다. value와 onValueChange를 화면의 배율에 연결한다.
+ * MapZoomController에서 InputField로 %를 입력하고, 적용 ActionButton, 확대·축소
+ * IconButton과 세로 슬라이더를 조합한다. 입력 외형은 화면에서 Compact 규격에 맞춘다.
+ * 컨트롤러의 value와 onValueChange를 화면의 배율에 연결한다.
  * 25~200% 범위와 25·50·100·200% 단계를 사용한다. Enter나 적용 버튼으로 확정하고
  * Escape나 입력 영역을 벗어날 때 마지막으로 적용한 값으로 돌아간다.
  * 확대율 입력과 슬라이더는 Tab으로 접근할 수 있고 포커스 테두리는 확대·축소 버튼에 표시한다.
