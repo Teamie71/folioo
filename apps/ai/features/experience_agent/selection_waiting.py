@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
-최근 수정일: 2026.12.20
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.20 | 최진혁 | 실행권 만료와 별개인 선택 대기 읽기 [FO-252] |
+| 2026.12.21 | 최진혁 | 선택 제출 시 주변 원문 준비, 선택한 모든 인용의 후보 경계 검사 [FO-252] |
 
 서버가 인증·현재 활동 조회와 원문 접근 검사를 제공해야 하며 실행을 재개하지 않는다.
 """
@@ -35,6 +36,11 @@ from features.experience_agent.tools.experience_selection_public import (
     SelectionRequiredEvent,
     selection_required_event,
 )
+from features.experience_agent.tools.selected_context import (
+    SelectedContext,
+    selected_context,
+    selection_boundary_issues,
+)
 from features.experience_agent.tools.selected_evidence import selected_evidence
 
 
@@ -44,6 +50,7 @@ class ClaimedSelection:
 
     request: RequestRow
     evidence: tuple[SourceEvidence, ...]
+    context: SelectedContext
 
 
 def _selection_fingerprint(
@@ -324,6 +331,14 @@ async def claim_waiting_selection(
         evidence = selected_evidence(
             selection=selection, submission=submission, sources=state.sources
         )
+        # 첫 주변 구간 페이지만이 아니라 선택한 모든 인용의 후보 경계를 확인한다.
+        if selection_boundary_issues(
+            selection=selection, submission=submission, sources=state.sources
+        ):
+            return None
+        context = selected_context(
+            selection=selection, submission=submission, sources=state.sources
+        )
         ids = {item.location["source_ref"] for item in evidence}
         originals = tuple(source for source in state.sources if source.source_id in ids)
         if not await verify_sources(originals):
@@ -363,4 +378,4 @@ async def claim_waiting_selection(
         or latest.lease_expires_at <= datetime.now(UTC)
     ):
         return None
-    return ClaimedSelection(request=claimed, evidence=evidence)
+    return ClaimedSelection(request=claimed, evidence=evidence, context=context)

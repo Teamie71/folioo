@@ -659,6 +659,8 @@ async def test_read_waiting_selection_after_lease_expiry_and_hide_after_submissi
         assert claimed_selection is not None
         assert [item.text for item in claimed_selection.evidence] == ["처리 시간"]
         assert claimed_selection.evidence[0].location["source_location"] == {"page": 3}
+        assert claimed_selection.context.windows[0].text == "처리 시간을 30% 줄였다."
+        assert claimed_selection.context.windows[0].source_may_be_partial
         assert await load_waiting_selection(graph, repo, **params) is None
         assert await claim_waiting_selection(graph, repo, **params, submission=submission) is None
         await clean_db.execute(
@@ -1126,3 +1128,67 @@ async def test_old_displayed_selection_is_rejected_after_checkpoint_changes(
         )
         accepted = await claim_waiting_selection(graph, repo, **args, submission=fresh_submission)
         assert accepted is not None and accepted.evidence[0].text == "분석"
+
+
+@pytest.mark.asyncio
+async def test_overlapping_unselected_candidate_does_not_claim_request(open_saver, started, repo):
+    from features.experience_agent.selection_waiting import (
+        claim_waiting_selection,
+        load_waiting_selection,
+    )
+    from features.experience_agent.state import SourceEvidence
+    from features.experience_agent.tools.experience_organize_contracts import (
+        CandidateSourceSpan,
+        ExperienceCandidate,
+        SelectionSubmission,
+    )
+    from features.experience_agent.tools.experience_selection import prepare_selection
+
+    _, _, state = started
+    now = datetime.now(UTC)
+    source = SourceEvidence(
+        source_id="src_1", kind="file", text="처리 시간을 30% 줄였다.", location={"page": 3}
+    )
+    first = ExperienceCandidate(
+        candidate_id="one",
+        summary="처리 시간",
+        source_refs=(source.source_id,),
+        source_spans=(
+            CandidateSourceSpan(source_ref=source.source_id, start=0, end=5, quote="처리 시간"),
+        ),
+    )
+    second = ExperienceCandidate(
+        candidate_id="two",
+        summary="시간",
+        source_refs=(source.source_id,),
+        source_spans=(
+            CandidateSourceSpan(source_ref=source.source_id, start=3, end=5, quote="시간"),
+        ),
+    )
+    work = prepare_selection(
+        request=state.request,
+        activity=state.activity,
+        candidates=(first, second),
+        sources=(source,),
+        now=now,
+        expires_at=now + timedelta(minutes=2),
+    )
+    values = {
+        **state.checkpoint_values(),
+        "phase": "awaiting_input",
+        "active_work": [work.model_dump(mode="json")],
+    }
+
+    async def allowed(sources):
+        return True
+
+    async with open_saver() as (_, saver):
+        graph = build_graph(saver)
+        await graph.ainvoke(values, checkpoint_config(state.request), durability="sync")
+        params = dict(request=state.request, activity=state.activity, verify_sources=allowed)
+        event = await load_waiting_selection(graph, repo, **params)
+        assert event is not None
+        submission = SelectionSubmission(selection_id=event.selection_id, candidate_ids=("one",))
+        assert await claim_waiting_selection(graph, repo, **params, submission=submission) is None
+        row = await repo.requests.get_request(state.request.user_id, str(state.request.request_id))
+        assert "selection_submission" not in (row.input_meta or {})
