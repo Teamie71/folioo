@@ -1,13 +1,12 @@
 'use client';
 
 import { useState } from 'react';
+import { color, text, vars } from '@bud-design/tokens';
+import { SearchField } from '@bud-design/ui';
+import { EmptyState } from '@/components/bud/Alert/EmptyState';
 import { ActionButton } from '@/components/bud/Button/ActionButton';
-import {
-  CorrectionPortfolioIcon,
-  PlusIcon,
-  SearchIcon,
-} from '@/components/bud/Icons';
-import { color, radius, text, vars } from '@bud-design/tokens';
+import { TextButton } from '@/components/bud/Button/TextButton';
+import { CorrectionPortfolioIcon, PlusIcon } from '@/components/bud/Icons';
 import { LinkCard } from '@/components/bud/Card/LinkCard';
 
 const portfolioItems = [
@@ -151,29 +150,24 @@ function CorrectionList() {
         </ActionButton>
       </div>
       <h5 className={text.header.h5}>나의 첨삭</h5>
-      <label
-        className={`flex h-12 min-w-0 items-center gap-3 border px-5 focus-within:outline-2 ${radius.full} ${color.border.placeholder}`}
-      >
-        <input
-          type='search'
-          aria-label='첨삭 제목 또는 직무 검색'
-          className={`min-w-0 flex-1 outline-none ${text.body.body2.regular}`}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder='검색어를 입력하세요.'
-        />
-        <SearchIcon aria-hidden color='default' />
-      </label>
+      <SearchField
+        aria-label='첨삭 제목 또는 직무 검색'
+        value={query}
+        onChange={(event) => setQuery(event.currentTarget.value)}
+      />
       <div className={grid} style={{ gap: spacing.xl }}>
         {matches.map((item) => (
           <ExampleLink key={item.id} item={item} />
         ))}
       </div>
-      {!matches.length && (
-        <p role='status' className={color.text.secondary}>
-          검색 결과가 없습니다.
-        </p>
-      )}
+      <div
+        aria-live='polite'
+        className={matches.length ? 'sr-only' : undefined}
+      >
+        {!matches.length && (
+          <EmptyState type='section' message='검색 결과가 없습니다.' />
+        )}
+      </div>
       <Details items={created} />
     </section>
   );
@@ -258,9 +252,9 @@ function Details({ items }: { items: Example[] }) {
         >
           <h4 className={text.header.h5}>{title}</h4>
           <p className={text.body.body2.regular}>{description}</p>
-          <a href='#link-card' className='underline'>
+          <TextButton href='#link-card' underline className='self-start'>
             LinkCard 목록으로 돌아가기
-          </a>
+          </TextButton>
         </section>
       ))}
     </>

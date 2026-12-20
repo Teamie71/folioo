@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { text, vars } from '@bud-design/tokens';
+import { TextButton } from '@/components/bud/Button/TextButton';
 import { Card, CardContent } from '@/components/bud/Card/Card';
 import { RichText } from '@/components/bud/Content/RichText';
 import { Tabs } from '@/components/bud/Select/Tabs';
@@ -196,17 +197,28 @@ export function CardExamples() {
   const [multiple, setMultiple] = useState(true);
   return (
     <div className='flex min-w-0 flex-col gap-8'>
-      <nav
-        aria-label='Card 사례 바로가기'
-        className={`flex flex-wrap gap-4 underline ${text.body.body2.regular}`}
-      >
-        <a href='#card-panels'>정보 패널</a>
-        <a href='#card-review'>첨삭 결과</a>
-        <a href='#card-activities'>원문과 의견</a>
-        <a href='#card-results'>추천 결과</a>
-        <a href='#card-landing'>랜딩</a>
-        <a href='#card-prompts'>프롬프트</a>
-        <a href='#card-experience'>경험 정리</a>
+      <nav aria-label='Card 사례 바로가기' className='flex flex-wrap gap-4'>
+        <TextButton href='#card-panels' color='secondary' underline>
+          정보 패널
+        </TextButton>
+        <TextButton href='#card-review' color='secondary' underline>
+          첨삭 결과
+        </TextButton>
+        <TextButton href='#card-activities' color='secondary' underline>
+          원문과 의견
+        </TextButton>
+        <TextButton href='#card-results' color='secondary' underline>
+          추천 결과
+        </TextButton>
+        <TextButton href='#card-landing' color='secondary' underline>
+          랜딩
+        </TextButton>
+        <TextButton href='#card-prompts' color='secondary' underline>
+          프롬프트
+        </TextButton>
+        <TextButton href='#card-experience' color='secondary' underline>
+          경험 정리
+        </TextButton>
       </nav>
       <h4 id='card-panels' className={text.header.h5}>
         정보 패널 · 기본형과 Compact

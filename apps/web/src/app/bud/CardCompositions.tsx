@@ -1,6 +1,10 @@
 import { useId, useState } from 'react';
-import { color, radius, text, vars } from '@bud-design/tokens';
+import { color, radius, text } from '@bud-design/tokens';
+import { TextField } from '@bud-design/ui';
+import { ActionButton } from '@/components/bud/Button/ActionButton';
+import { Card } from '@/components/bud/Card/Card';
 import {
+  ChevronRightIcon,
   CorrectionPortfolioIcon,
   ExperienceIcon,
   JobSearchIcon,
@@ -149,7 +153,7 @@ export function CardCompositions() {
         랜딩 · 서비스 소개
       </h4>
       {/* 공통 단색 아이콘의 도형을 유지하고 서비스 소개에서만 그라데이션을 입힌다. */}
-      <div className={`relative grid gap-6 lg:grid-cols-3 ${styles.services}`}>
+      <div className='relative grid gap-6 lg:grid-cols-3'>
         <svg
           aria-hidden='true'
           focusable='false'
@@ -165,43 +169,37 @@ export function CardCompositions() {
           </defs>
         </svg>
         {services.map((service) => (
-          <section
+          <Card
             key={service.title}
-            className='flex min-h-[25.125rem] flex-col items-center justify-evenly gap-3 p-4 text-center'
-            style={{
-              backgroundColor: vars.color.bg.default,
-              borderRadius: vars.radius['2xl'],
-              boxShadow: vars.shadow.chatCard,
-            }}
+            surface='elevated'
+            className={styles.serviceCard}
           >
-            <h5 className={text.header.h3}>{service.title}</h5>
-            <div className='grid size-[7.5rem] place-items-center'>
-              <service.Icon
-                aria-hidden
-                focusable={false}
-                width={service.width}
-                height={service.height}
-                preserveAspectRatio='none'
-                className={
-                  service.Icon === JobSearchIcon ? undefined : 'opacity-75'
-                }
-                style={{ fill: `url(#${gradientId}) currentColor` }}
-              />
+            <div className='flex min-h-[25.125rem] grow flex-col items-center justify-evenly gap-3 p-4 text-center'>
+              <h5 className={text.header.h3}>{service.title}</h5>
+              <div className='grid size-[7.5rem] place-items-center'>
+                <service.Icon
+                  aria-hidden
+                  focusable={false}
+                  width={service.width}
+                  height={service.height}
+                  preserveAspectRatio='none'
+                  className={`${styles.serviceIllustration} ${service.Icon === JobSearchIcon ? '' : 'opacity-75'}`}
+                  style={{ fill: `url(#${gradientId}) currentColor` }}
+                />
+              </div>
+              <p className={`whitespace-pre-line ${text.body.body2.regular}`}>
+                {service.body}
+              </p>
+              <ActionButton
+                variant='brandOutline'
+                href={service.href}
+                icon={<ChevronRightIcon />}
+                iconPosition='trailing'
+              >
+                {service.action}
+              </ActionButton>
             </div>
-            <p className={`whitespace-pre-line ${text.body.body2.regular}`}>
-              {service.body}
-            </p>
-            <a
-              href={service.href}
-              className={`rounded-full border px-6 py-3 ${text.body.body2.semibold}`}
-              style={{
-                color: vars.color.text.primary,
-                borderColor: vars.color.border.primary,
-              }}
-            >
-              {service.action} →
-            </a>
-          </section>
+          </Card>
         ))}
       </div>
       <h4 className={text.header.h5}>랜딩 · How It Works</h4>
@@ -224,24 +222,30 @@ export function CardCompositions() {
           <div key={label} className='flex flex-col gap-3'>
             <h5 className={text.body.body2.semibold}>{label}</h5>
             {examples.map((example) => (
-              <button
+              <ActionButton
                 key={example}
-                type='button'
-                className={`cursor-pointer text-left ${text.caption.caption1.regular} ${styles.prompt}`}
+                size='s'
+                variant='neutralOutline'
+                width='fill'
+                className={styles.prompt}
                 onClick={() => setDraft(example)}
               >
                 {example}
-              </button>
+              </ActionButton>
             ))}
           </div>
         ))}
-        <textarea
-          aria-label='경험 입력'
-          className={`${radius.lg} ${color.bg.default} p-4 md:col-span-2 ${text.textfield}`}
-          placeholder='예시를 선택하거나 직접 입력해 보세요.'
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-        />
+        <div
+          className={`min-w-0 ${radius.lg} ${color.bg.default} ${text.textfield} md:col-span-2`}
+        >
+          <TextField.Input
+            aria-label='경험 입력'
+            className='rounded-[inherit] p-4 [font:inherit]'
+            placeholder='예시를 선택하거나 직접 입력해 보세요.'
+            value={draft}
+            onChange={(event) => setDraft(event.currentTarget.value)}
+          />
+        </div>
       </div>
       <h4 id='card-experience' className={text.header.h5}>
         경험 정리 · 모바일 활동 상세

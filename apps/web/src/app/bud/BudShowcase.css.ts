@@ -1,5 +1,5 @@
 import { text, vars } from '@bud-design/tokens';
-import { style } from '@vanilla-extract/css';
+import { globalStyle, style } from '@vanilla-extract/css';
 
 const { color, radius, spacing } = vars;
 
@@ -165,4 +165,8 @@ export const main = style({
       paddingInlineEnd: spacing.xs,
     },
   },
+});
+
+globalStyle(':is(#card, #link-card, #tag) *', {
+  outlineOffset: 0,
 });

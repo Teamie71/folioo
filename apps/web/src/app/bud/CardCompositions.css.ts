@@ -4,14 +4,16 @@ import { globalStyle, style } from '@vanilla-extract/css';
 export const prompt = style({
   padding: vars.spacing.sm,
   borderRadius: vars.radius.lg,
-  border: `1px solid ${vars.color.border.divider}`,
+  justifyContent: 'flex-start',
+  whiteSpace: 'normal',
+  textAlign: 'start',
+  borderColor: vars.color.border.divider,
   backgroundColor: vars.color.bg.default,
   color: vars.color.text.secondary,
   ':hover': {
     color: vars.color.text.default,
     borderColor: vars.color.border.placeholder,
   },
-  ':focus-visible': { outline: `2px solid ${vars.color.border.focus}` },
 });
 
 export const podium = style({
@@ -19,8 +21,18 @@ export const podium = style({
   borderRadius: `${vars.radius.full} ${vars.radius.full} ${vars.radius.lg} ${vars.radius.lg}`,
 });
 
-export const services = style({});
-globalStyle(`${services} svg > path`, { fill: 'inherit' });
+export const serviceCard = style({});
+
+globalStyle(`${serviceCard} > div`, {
+  display: 'flex',
+  flexDirection: 'column',
+  flex: 1,
+  borderRadius: vars.radius['2xl'],
+  boxShadow: vars.shadow.chatCard,
+});
+
+export const serviceIllustration = style({});
+globalStyle(`${serviceIllustration} > path`, { fill: 'inherit' });
 
 export const preview = style({
   position: 'relative',
