@@ -17,6 +17,7 @@
 | 2026-12-18 | 최진혁 | 경험정리 조회(experience_lookup) 기본 도구 연결 반영 [FO-250] |
 | 2026-12-19 | 최진혁 | 대화 조회(conversation_lookup) 기본 도구 연결·대화 조회 저장소 반영 [FO-251] |
 | 2026-12-21 | 최진혁 | tools를 도구별 폴더로 정리, 경험 정리 내부 단계 파일 구성 반영 [FO-252] |
+| 2026-12-21 | 최진혁 | 선택 경험별 원문 묶음·원문 부족 시 추가 조회 후 재계획 반영 [FO-252] |
 | 2026-12-15 | 최진혁 | 인증·기록 저장소 이관 [FO-246] |
 | 2026-12-15 | 최진혁 | FO-245: 새 폴더 구조와 파일별 역할 준비 |
 
@@ -104,7 +105,8 @@ LLM에 템플릿을 제공해 변경안을 작성하는 기능은 후속 구현�
 | `selection.py`·`selection_public.py` | 복수 선택 대기 준비·프론트 공개 이벤트 형식 (`request_experience_selection`) |
 | `selection_waiting.py` | 선택 대기 조회·제출 검증·실행권 확보 (`resume_experience_selection`) |
 | `evidence.py`·`context.py`·`file_context.py` | 선택 인용 원문·주변 원문·이웃 쪽 추가 조회 (`resume_experience_selection`) |
-| `planning.py` | 선택 원문 기반 변경안 검증 핸들러 (`plan_experience_changes`, 계획 모델은 후속) |
+| `bundle.py` | 선택 경험별 인용(확인된 근거)·주변 원문(소속 미확인)·이어 읽을 위치 묶음 (`resume_experience_selection`) |
+| `planning.py` | 경험별 원문을 계획 모델에 전달·원문 부족 시 이웃 쪽 추가 조회 후 재계획·변경안 검증 (`plan_experience_changes`, 계획 모델은 후속) |
 
 ## 기록 저장소
 

@@ -10,13 +10,21 @@
 | --- | --- | --- |
 | 2026.12.20 | 최진혁 | 선택 원문 기반 변경안 검증 핸들러 [FO-252] |
 | 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/experience_organize_handler.py`에서 `tools/experience_organize/planning.py`로 이동 [FO-252] |
+| 2026.12.21 | 최진혁 | 경험별 인용·주변 원문 묶음 전달, 원문 부족 시 이웃 쪽 추가 조회 후 재계획(더 읽을 수 없는 위치는 다시 읽지 않음), 상태별 안내 [FO-252] |
 
 계획 모델과 현재 맵·템플릿 정책 검증은 호출자가 주입한다. 실제 맵 저장은 하지 않는다.
+
+- 선택 출처(selection_id·candidate_id가 있는 원문)만 받으며, 참조한 경험의 원문 전체를 경험별로 묶어 전달한다.
+- 주변 원문(role context)은 계획이 확인(coverage confirmed)해야 변경안 근거로 쓸 수 있다.
+- 계획이 needs_source이고 이어 읽을 위치가 남아 있으면 이웃 쪽을 더 읽고 다시 계획한다(최대 2회).
+- 원문이 부족하거나 확인 질문이 필요하면 변경안을 만들지 않고 이유·질문을 돌려준다.
 """
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol
+
+from pydantic import JsonValue, ValidationError
 
 from features.experience_agent.context import CurrentActivity
 from features.experience_agent.state import DraftState, SourceEvidence
@@ -25,12 +33,37 @@ from features.experience_agent.tools.contracts import (
     ToolExecutionContext,
     ToolResult,
 )
+from features.experience_agent.tools.experience_organize.bundle import (
+    CONTEXT_ROLE,
+    QUOTE_ROLE,
+    context_source,
+    extend_record,
+)
 from features.experience_agent.tools.experience_organize.contracts import (
     CandidateSourceSpan,
     ExperienceCandidate,
     ExperiencePlan,
 )
+from features.experience_agent.tools.experience_organize.file_context import (
+    SelectedFileContextFetcher,
+)
 from features.experience_agent.tools.experience_organize.tool import ExperienceOrganizeInput
+
+# 원문이 부족하다는 계획에 이웃 쪽을 더 읽고 다시 계획하는 최대 횟수와 한 번에 읽는 글자 수.
+MAX_EXTEND_ROUNDS = 2
+EXTEND_CHARS = 3_000
+
+Direction = Literal["before", "after"]
+
+
+@dataclass(frozen=True)
+class CandidateBundle:
+    """한 경험의 인용(확인된 근거)과 주변 원문(소속 미확인), 더 읽을 수 있는 방향."""
+
+    candidate_id: str
+    quotes: tuple[SourceEvidence, ...]
+    context: tuple[SourceEvidence, ...]
+    extendable: tuple[Direction, ...]
 
 
 @dataclass(frozen=True)
@@ -41,6 +74,8 @@ class SelectedPlanInput:
     activity: CurrentActivity
     candidates: tuple[ExperienceCandidate, ...]
     sources: tuple[SourceEvidence, ...]
+    bundles: tuple[CandidateBundle, ...] = ()
+    notes: tuple[dict[str, JsonValue], ...] = ()
 
 
 class SelectedPlanner(Protocol):
@@ -50,72 +85,264 @@ class SelectedPlanner(Protocol):
 PlanPolicy = Callable[[ExperiencePlan, ToolExecutionContext], Awaitable[bool]]
 
 
-def _selected_candidates(sources: tuple[SourceEvidence, ...]) -> tuple[ExperienceCandidate, ...]:
-    """선택 구간의 서버 출처 정보로 후보를 재구성한다."""
+def _selection_source(source: SourceEvidence) -> bool:
+    location = source.location
+    candidate_id = location.get("candidate_id")
+    return (
+        isinstance(candidate_id, str)
+        and bool(candidate_id.strip())
+        and isinstance(location.get("selection_id"), str)
+        and location.get("role", QUOTE_ROLE) in (QUOTE_ROLE, CONTEXT_ROLE)
+        and bool(source.text.strip())
+    )
+
+
+def _selection_scope(
+    sources: tuple[SourceEvidence, ...], refs: tuple[str, ...]
+) -> list[SourceEvidence]:
+    """참조한 경험들의 선택 원문 전체. 선택 밖 원문이나 다른 선택이 섞이면 거절한다."""
+    by_id = {source.source_id: source for source in sources}
+    if len(by_id) != len(sources):
+        raise ToolDispatchError("selection_scope_mismatch", "같은 원문 참조가 중복됐습니다.")
+    if any(ref not in by_id or not _selection_source(by_id[ref]) for ref in refs):
+        raise ToolDispatchError("unselected_source", "선택한 경험의 원문만 정리할 수 있습니다.")
+    selections = {by_id[ref].location["selection_id"] for ref in refs}
+    if len(selections) != 1:
+        raise ToolDispatchError("unselected_source", "같은 선택의 원문만 함께 정리할 수 있습니다.")
+    chosen = {by_id[ref].location["candidate_id"] for ref in refs}
+    return [
+        source
+        for source in sources
+        if _selection_source(source)
+        and source.location["selection_id"] in selections
+        and source.location["candidate_id"] in chosen
+    ]
+
+
+def _frontier(
+    context: tuple[SourceEvidence, ...],
+    direction: Direction,
+    exhausted: frozenset = frozenset(),
+    source_ref: str | None = None,
+) -> tuple[SourceEvidence, dict] | None:
+    """아직 이어 읽지 않은 가장 바깥 위치. 이미 읽었거나 더 읽을 수 없던 위치는 제외한다.
+
+    source_ref를 주면 그 주변 원문의 위치만 고른다.
+    """
+    used = {
+        (item.location["extended_from"][0], tuple(item.location["extended_from"][1]))
+        for item in context
+        if isinstance(item.location.get("extended_from"), list)
+    }
+    found = [
+        (source, record)
+        for source in context
+        for record in source.location.get("extend", ()) or ()
+        if isinstance(record, dict)
+        and record.get("direction") == direction
+        and (direction, tuple(record["position"])) not in used
+        and (direction, tuple(record["position"])) not in exhausted
+        and (source_ref is None or source.source_id == source_ref)
+    ]
+    if not found:
+        return None
+    pick = max if direction == "after" else min
+    return pick(found, key=lambda item: tuple(item[1]["position"]))
+
+
+def _bundles(
+    scope: list[SourceEvidence], exhausted: frozenset = frozenset()
+) -> tuple[CandidateBundle, ...]:
+    order: list[str] = []
     groups: dict[str, list[SourceEvidence]] = {}
-    selection_id: str | None = None
-    for source in sources:
-        candidate_id = source.location.get("candidate_id")
-        source_selection_id = source.location.get("selection_id")
-        if (
-            not isinstance(candidate_id, str)
-            or not candidate_id.strip()
-            or not isinstance(source_selection_id, str)
-        ):
-            raise ToolDispatchError("unselected_source", "선택한 경험의 원문만 정리할 수 있습니다.")
-        if selection_id is None:
-            selection_id = source_selection_id
-        if source_selection_id != selection_id or not source.text.strip():
-            raise ToolDispatchError("unselected_source", "같은 선택의 유효한 원문이 필요합니다.")
-        groups.setdefault(candidate_id, []).append(source)
-    if not groups:
-        raise ToolDispatchError("missing_source", "정리할 경험 원문이 필요합니다.")
+    for source in scope:
+        candidate_id = source.location["candidate_id"]
+        if candidate_id not in groups:
+            order.append(candidate_id)
+            groups[candidate_id] = []
+        groups[candidate_id].append(source)
+    bundles = []
+    for candidate_id in order:
+        items = groups[candidate_id]
+        quotes = tuple(s for s in items if s.location.get("role", QUOTE_ROLE) == QUOTE_ROLE)
+        context = tuple(s for s in items if s.location.get("role") == CONTEXT_ROLE)
+        if not quotes:
+            raise ToolDispatchError("missing_source", "선택한 경험의 인용 원문이 필요합니다.")
+        extendable = tuple(
+            direction
+            for direction in ("before", "after")
+            if _frontier(context, direction, exhausted)
+        )
+        bundles.append(CandidateBundle(candidate_id, quotes, context, extendable))
+    return tuple(bundles)
+
+
+def _candidates(bundles: tuple[CandidateBundle, ...]) -> tuple[ExperienceCandidate, ...]:
+    """경험별 원문 전체로 후보를 재구성한다.
+
+    주변 원문도 구간으로 넣지만 근거로 쓰려면 계획의 확인(coverage confirmed)이 필요하다.
+    """
     return tuple(
         ExperienceCandidate(
-            candidate_id=candidate_id,
-            summary=items[0].text,
-            source_refs=tuple(item.source_id for item in items),
+            candidate_id=bundle.candidate_id,
+            summary=bundle.quotes[0].text,
+            source_refs=tuple(s.source_id for s in (*bundle.quotes, *bundle.context)),
             source_spans=tuple(
                 CandidateSourceSpan(
                     source_ref=item.source_id, start=0, end=len(item.text), quote=item.text
                 )
-                for item in items
+                for item in (*bundle.quotes, *bundle.context)
             ),
         )
-        for candidate_id, items in groups.items()
+        for bundle in bundles
     )
 
 
-def build_selected_organize_handler(planner: SelectedPlanner, validate_policy: PlanPolicy):
-    """계획 모델과 맵 정책을 모두 주입받은 경우에만 핸들러를 만든다."""
+def _targets(plan: ExperiencePlan, bundles: tuple[CandidateBundle, ...]):
+    """계획이 요청한 추가 조회 중 이어 읽을 위치가 남은 (경험, 방향, 주변 원문)만 고른다."""
+    known = {bundle.candidate_id: bundle for bundle in bundles}
+    targets: list[tuple[str, Direction, str | None]] = []
+    for item in plan.followup.ranges if plan.followup else ():
+        candidate_id, direction = item.get("candidate_id"), item.get("direction")
+        source_ref = item.get("source_ref")
+        target = (candidate_id, direction, source_ref if isinstance(source_ref, str) else None)
+        if (
+            candidate_id in known
+            and direction in known[candidate_id].extendable
+            and target not in targets
+        ):
+            targets.append(target)  # type: ignore[arg-type]
+    return targets
+
+
+_NOTICES = {
+    "needs_source": (
+        "선택한 경험을 정리하기에 원문이 부족하고 더 읽을 수 있는 범위가 없거나 추가 조회 한도에 "
+        "도달했습니다. 확인한 내용과 확인하지 못한 범위를 구분해 알리고 추측해서 정리하지 마세요."
+    ),
+    "needs_clarification": "변경안을 만들지 않았습니다. followup.question을 사용자에게 물어보세요.",
+    "failed": "정리하지 못했습니다. followup.reason을 사용자에게 설명하세요.",
+    "no_change": "선택한 경험에서 현재 활동에 새로 반영할 내용이 없습니다.",
+    "planned": "저장 전 변경안입니다. 맵에 반영된 것은 아닙니다.",
+}
+
+
+def build_selected_organize_handler(
+    planner: SelectedPlanner,
+    validate_policy: PlanPolicy,
+    expander: SelectedFileContextFetcher | None = None,
+):
+    """계획 모델과 맵 정책을 모두 주입받은 경우에만 핸들러를 만든다.
+
+    expander가 있으면 원문이 부족하다는 계획에 같은 파일의 이웃 쪽을 더 읽는다.
+    """
 
     async def handle(args: ExperienceOrganizeInput, context: ToolExecutionContext) -> ToolResult:
-        available = {source.source_id: source for source in context.sources}
-        if len(available) != len(context.sources) or set(args.source_refs) != set(available):
-            raise ToolDispatchError(
-                "selection_scope_mismatch", "선택한 원문 전체만 전달해야 합니다."
+        scope = _selection_scope(context.sources, args.source_refs)
+        added: list[SourceEvidence] = []
+        notes: list[dict[str, JsonValue]] = []
+        # 이번 호출에서 읽었지만 더 읽을 내용이 없던 위치. 같은 위치를 다시 읽지 않는다.
+        exhausted: set[tuple[str, tuple[int, int]]] = set()
+        for round_no in range(MAX_EXTEND_ROUNDS + 1):
+            bundles = _bundles(scope, frozenset(exhausted))
+            candidates = _candidates(bundles)
+            plan_input = SelectedPlanInput(
+                args.instruction,
+                context.activity,
+                candidates,
+                tuple(scope),
+                bundles,
+                tuple(notes),
             )
-        candidates = _selected_candidates(context.sources)
-        plan_input = SelectedPlanInput(
-            args.instruction, context.activity, candidates, context.sources
-        )
-        plan = ExperiencePlan.model_validate(await planner(plan_input))
-        plan.validate_evidence(candidates, context.sources)
-        by_id = {source.source_id: source for source in context.sources}
-        for item in plan.items:
-            content = item.change.content
-            if content is not None and not any(
-                content == by_id[ref].text for ref in item.source_refs
-            ):
+            try:
+                plan = ExperiencePlan.model_validate(await planner(plan_input))
+                plan.validate_evidence(candidates, tuple(scope))
+            except (ValidationError, ValueError):
                 raise ToolDispatchError(
-                    "unsupported_text", "원문과 일치하지 않는 변경안은 사용할 수 없습니다."
+                    "invalid_plan", "선택한 경험의 원문과 맞지 않는 정리 결과입니다."
+                ) from None
+            if plan.status != "needs_source" or expander is None or round_no == MAX_EXTEND_ROUNDS:
+                break
+            targets = _targets(plan, bundles)
+            progressed = False
+            for candidate_id, direction, wanted in targets:
+                bundle = next(b for b in bundles if b.candidate_id == candidate_id)
+                picked = _frontier(
+                    bundle.context, direction, frozenset(exhausted), wanted
+                ) or _frontier(bundle.context, direction, frozenset(exhausted))
+                if picked is None:
+                    continue
+                origin, record = picked
+                position = (record["position"][0], record["position"][1])
+                result = await expander.read_from(
+                    request=context.request,
+                    candidate_id=candidate_id,
+                    source_ref=origin.source_id,
+                    file_id=record["file_id"],
+                    extraction_id=record["extraction_id"],
+                    direction=direction,
+                    position=position,
+                    stops=tuple(tuple(stop) for stop in record["stops"]),
+                    max_chars=EXTEND_CHARS,
                 )
-        if not await validate_policy(plan, context):
-            raise ToolDispatchError(
-                "invalid_map_policy", "현재 활동과 템플릿에 맞지 않는 변경안입니다."
-            )
+                for unread in result.unread_units:
+                    notes.append(
+                        {
+                            "candidate_id": candidate_id,
+                            "reason": "unit_unreadable",
+                            "unit_no": unread.unit_no,
+                            "error_code": unread.error_code,
+                        }
+                    )
+                if result.status != "read" or result.source is None:
+                    exhausted.add((direction, position))
+                    notes.append(
+                        {
+                            "candidate_id": candidate_id,
+                            "direction": direction,
+                            "reason": result.status,
+                            "error_code": result.error_code,
+                        }
+                    )
+                    continue
+                source = context_source(
+                    selection_id=origin.location["selection_id"],
+                    candidate_id=candidate_id,
+                    index=f"{direction}-{position[0]}-{position[1]}",
+                    kind=result.source.kind,
+                    text=result.source.text,
+                    location={
+                        **result.source.location,
+                        "file_source_id": result.source.source_id,
+                        "direction": direction,
+                        "extended_from": [direction, [position[0], position[1]]],
+                        "extend": (
+                            [extend_record(record, direction, result.next_position)]
+                            if result.next_position is not None
+                            else []
+                        ),
+                    },
+                )
+                scope.append(source)
+                added.append(source)
+                progressed = True
+            if not progressed:
+                break
+        by_id = {source.source_id: source for source in scope}
         draft = None
         if plan.status == "planned":
+            for item in plan.items:
+                content = item.change.content
+                if content is not None and not any(
+                    content == by_id[ref].text for ref in item.source_refs
+                ):
+                    raise ToolDispatchError(
+                        "unsupported_text", "원문과 일치하지 않는 변경안은 사용할 수 없습니다."
+                    )
+            if not await validate_policy(plan, context):
+                raise ToolDispatchError(
+                    "invalid_map_policy", "현재 활동과 템플릿에 맞지 않는 변경안입니다."
+                )
             additions = tuple(
                 {
                     **item.change.model_dump(mode="json"),
@@ -127,6 +354,14 @@ def build_selected_organize_handler(planner: SelectedPlanner, validate_policy: P
             draft = DraftState(
                 version=context.draft.version + 1, items=(*context.draft.items, *additions)
             )
-        return ToolResult(data={"plan": plan.model_dump(mode="json")}, draft=draft)
+        return ToolResult(
+            data={
+                "plan": plan.model_dump(mode="json"),
+                "notes": notes,
+                "notices": [_NOTICES[plan.status]],
+            },
+            sources=tuple(added),
+            draft=draft,
+        )
 
     return handle

@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 선택 인용의 앞뒤 쪽 추가 조회·다른 후보 경계·읽지 못한 쪽·접근/추출 변경 확인 [FO-252] |
 | 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/selected_file_context.py`에서 `tools/experience_organize/file_context.py`로 이동 [FO-252] |
+| 2026.12.21 | 최진혁 | 선택 정보 없이 저장한 위치·경계로 이어 읽는 read_from 분리 [FO-252] |
 
 ## 역할
 
@@ -106,6 +107,60 @@ class _StopReadError(Exception):
         self.values = values
 
 
+@dataclass(frozen=True)
+class FileReadingPlan:
+    """선택 인용이 있는 파일 원문의 위치와 넘지 않을 다른 후보 인용 범위."""
+
+    file_id: str
+    extraction_id: str
+    unit_no: int
+    start_offset: int
+    length: int
+    blocked_before: bool
+    blocked_after: bool
+    stops: tuple[tuple[int, int, int], ...]
+
+
+def file_reading_plan(*, sources, others, candidate_id: str, span) -> "FileReadingPlan | str":
+    """이웃 원문을 읽을 위치·경계를 계산한다. 읽을 수 없으면 FetchStatus 값을 돌려준다."""
+    source = sources[span.source_ref]
+    root, unit, base = _origin(source)
+    matched = _FILE_SOURCE_ID.fullmatch(source.source_id)
+    if source.kind != "file" or root[0] != "file":
+        return "not_file_source"
+    if unit is None or base is None or matched is None or matched["file"] != root[1]:
+        return "position_unknown"
+    bounds, problem = _bounds(source, candidate_id, span, others)
+    if problem:
+        return problem
+    left, right = bounds  # type: ignore[misc]
+    quote = (unit, base + span.start, base + span.end)
+    stops: list[tuple[int, int, int]] = []
+    for other_id, _, other_span, other_source in others:
+        if other_id == candidate_id:
+            continue
+        other_root, other_unit, other_base = _origin(other_source)
+        if other_root != root:
+            continue
+        if other_unit is None or other_base is None:
+            return "position_unknown"
+        stop = (other_unit, other_base + other_span.start, other_base + other_span.end)
+        # 함께 선택해 인용이 겹치는 후보는 _bounds와 같이 경계로 쓰지 않는다.
+        if stop[0] == quote[0] and stop[1] < quote[2] and stop[2] > quote[1]:
+            continue
+        stops.append(stop)
+    return FileReadingPlan(
+        file_id=root[1],
+        extraction_id=matched["extraction"],
+        unit_no=unit,
+        start_offset=base,
+        length=len(source.text),
+        blocked_before=left > 0,
+        blocked_after=right < len(source.text),
+        stops=tuple(sorted(set(stops))),
+    )
+
+
 class SelectedFileContextFetcher:
     """선택 인용이 확보 원문 끝에 닿았을 때 같은 파일의 이웃 원문을 더 읽는다."""
 
@@ -153,40 +208,19 @@ class SelectedFileContextFetcher:
         def result(status: FetchStatus, **values) -> FetchedFileContext:
             return FetchedFileContext(candidate_id, source_ref, direction, status, **values)
 
-        source = by_id[source_ref]
-        root, unit, base = _origin(source)
-        matched = _FILE_SOURCE_ID.fullmatch(source.source_id)
-        if source.kind != "file" or root[0] != "file":
-            return result("not_file_source")
-        if unit is None or base is None or matched is None or matched["file"] != root[1]:
-            return result("position_unknown")
-        bounds, problem = _bounds(source, candidate_id, span, others)
-        if problem:
-            return result(problem)  # type: ignore[arg-type]
-        left, right = bounds  # type: ignore[misc]
-        if (direction == "before" and left > 0) or (
-            direction == "after" and right < len(source.text)
+        plan = file_reading_plan(sources=by_id, others=others, candidate_id=candidate_id, span=span)
+        if isinstance(plan, str):
+            return result(plan)  # type: ignore[arg-type]
+        if (direction == "before" and plan.blocked_before) or (
+            direction == "after" and plan.blocked_after
         ):
             # 확보한 원문 안에서 이미 다른 후보 인용에 막혔다.
             return result("blocked", blocked_by_other=True)
-
-        quote = (unit, base + span.start, base + span.end)
-        stops: list[tuple[int, int, int]] = []
-        for other_id, _, other_span, other_source in others:
-            if other_id == candidate_id:
-                continue
-            other_root, other_unit, other_base = _origin(other_source)
-            if other_root != root:
-                continue
-            if other_unit is None or other_base is None:
-                return result("position_unknown")
-            stop = (other_unit, other_base + other_span.start, other_base + other_span.end)
-            # 함께 선택해 인용이 겹치는 후보는 _bounds와 같이 경계로 쓰지 않는다.
-            if stop[0] == quote[0] and stop[1] < quote[2] and stop[2] > quote[1]:
-                continue
-            stops.append(stop)
-
-        edge = (unit, base) if direction == "before" else (unit, base + len(source.text))
+        edge = (
+            (plan.unit_no, plan.start_offset)
+            if direction == "before"
+            else (plan.unit_no, plan.start_offset + plan.length)
+        )
         position = edge if from_position is None else from_position
         if (
             not isinstance(position, tuple)
@@ -199,21 +233,72 @@ class SelectedFileContextFetcher:
         ):
             raise ValueError("이어 읽을 위치가 선택 인용 바깥 방향이 아닙니다.")
 
+        return await self.read_from(
+            request=request,
+            candidate_id=candidate_id,
+            source_ref=source_ref,
+            file_id=plan.file_id,
+            extraction_id=plan.extraction_id,
+            direction=direction,
+            position=position,
+            stops=plan.stops,
+            max_chars=max_chars,
+        )
+
+    async def read_from(
+        self,
+        *,
+        request: ContextRequest,
+        candidate_id: str,
+        source_ref: str,
+        file_id: str,
+        extraction_id: str,
+        direction: Literal["before", "after"],
+        position: tuple[int, int],
+        stops: tuple[tuple[int, int, int], ...],
+        max_chars: int = 3000,
+    ) -> FetchedFileContext:
+        """정해진 위치에서 한 방향으로 읽는다. stops는 넘지 않을 (쪽, 시작, 끝) 범위다.
+
+        선택 이후처럼 선택 정보가 없을 때는 미리 계산해 둔 위치·경계로 이어 읽는다.
+        """
+        if direction not in ("before", "after"):
+            raise ValueError("읽기 방향이 올바르지 않습니다.")
+        if type(max_chars) is not int or not 0 < max_chars <= MAX_FETCH_CHARS:
+            raise ValueError(f"읽을 길이는 1부터 {MAX_FETCH_CHARS}자까지 허용합니다.")
+        if (
+            not isinstance(position, tuple)
+            or len(position) != 2
+            or any(type(value) is not int for value in position)
+            or position[0] < 1
+            or position[1] < 0
+        ):
+            raise ValueError("읽을 위치가 올바르지 않습니다.")
+        if any(
+            len(stop) != 3 or any(type(value) is not int for value in stop) or stop[1] > stop[2]
+            for stop in stops
+        ):
+            raise ValueError("읽기 경계 형식이 올바르지 않습니다.")
+
+        def result(status: FetchStatus, **values) -> FetchedFileContext:
+            return FetchedFileContext(candidate_id, source_ref, direction, status, **values)
+
+        attachment = UUID(file_id)
+        extraction = UUID(extraction_id)
         try:
             request_id = await self._catalog.latest_request_id(
                 user_id=int(request.user_id),
                 activity_id=int(request.activity_id),
-                attachment_id=UUID(root[1]),
+                attachment_id=attachment,
             )
         except FileAccessError as error:
             return result("access_denied", error_code=error.code)
         scope = {
             "user_id": int(request.user_id),
             "activity_id": int(request.activity_id),
-            "attachment_id": UUID(root[1]),
+            "attachment_id": attachment,
             "request_id": request_id,
         }
-        extraction = UUID(matched["extraction"])
         unread: list[UnreadUnit] = []
         try:
             if direction == "after":

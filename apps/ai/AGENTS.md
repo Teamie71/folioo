@@ -2,12 +2,13 @@
 
 수정자: 최진혁
 
-최근 수정일: 2026-12-19
+최근 수정일: 2026-12-21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 |---|---|---|
+| 2026-12-21 | 최진혁 | 도구별 폴더(`tools/<도구>/`) 구조 반영 [FO-252] |
 | 2026-12-19 | 최진혁 | 기본 도구에 conversation_lookup 연결 반영 [FO-251] |
 | 2026-12-18 | 최진혁 | 기본 도구에 experience_lookup 연결 반영 [FO-250] |
 | 2026-12-18 | 최진혁 | 첨부파일 조회(file_lookup)·형식별 추출 연결 현황·파일 처리 모듈 위치·실행기 조립 위치 반영 [FO-248] |
@@ -18,7 +19,7 @@
 | 2026-12-15 | 최진혁 | FO-245: 옛 코드 정리·신규 에이전트 구조 준비, 이관·이력 규칙 명시 |
 | 2026-10-30 | 최진혁 | AI 이관 후 문서 정리·현행 안내 반영 |
 
-> 기준일: 2026-12-19
+> 기준일: 2026-12-21
 
 이 문서는 `apps/ai`에 적용합니다. 설치·환경변수·명령의 상세 설명은 [README](README.md)를 참고하세요.
 
@@ -30,6 +31,7 @@
 | `app/schemas/` | API 요청·응답 스키마 |
 | `common/` | LLM·HTTP 클라이언트, DB 연결, checkpointer |
 | `features/experience_agent/` | 인증·기록·맵/템플릿·백엔드 계약·내부 메인 그래프·여섯 도구 입력/등록·첨부파일 추출/조회(`file_lookup`)·경험 조회(`experience_lookup`)·대화 조회(`conversation_lookup`). 나머지 핸들러·commit·HTTP 실행 연결은 후속 |
+| `features/experience_agent/tools/` | 도구 하나에 폴더 하나(`<도구>/tool.py`). 한 도구만 쓰는 내부 단계는 그 폴더에, 여러 곳이 쓰는 DB·외부 연동은 `storage/`·`integrations/`에 둠 |
 | `features/correction/` | 기업 분석(RAG)·첨삭 생성 |
 | `features/portfolio/pdf_extraction/` | 첨삭용 PDF 추출·구조화 |
 | `scripts/experience_map/` | 로컬 DB·티켓 도구 |
