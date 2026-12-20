@@ -1,0 +1,73 @@
+"""프로그램 설명: 경험 복수 선택의 프론트 공개 데이터 계약
+
+작성자: 최진혁
+최초 작성일: 2026.12.20
+최근 수정일: 2026.12.20
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.20 | 최진혁 | 선택 요청 이벤트와 제출 데이터 계약 [FO-252] |
+
+SSE 전송과 HTTP 엔드포인트를 활성화하지 않는다.
+"""
+
+from datetime import datetime
+from typing import Annotated, Literal, Self
+from uuid import UUID
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+from features.experience_agent.context import ActiveWork, ContextRequest, CurrentActivity, DecimalId
+from features.experience_agent.tools.experience_organize_contracts import SelectionSubmission
+from features.experience_agent.tools.experience_selection import selection_options
+
+NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+class SelectionOption(BaseModel):
+    """사용자 화면에 표시할 후보 ID와 한 줄 요약."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    candidate_id: NonBlank
+    summary: NonBlank
+
+
+class SelectionRequiredEvent(BaseModel):
+    """SSE와 재조회가 공유할 선택 요청 공개 형식."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    type: Literal["experience_selection_required"] = "experience_selection_required"
+    request_id: UUID
+    activity_id: DecimalId
+    activity_name: NonBlank
+    selection_id: UUID
+    expires_at: AwareDatetime
+    candidates: tuple[SelectionOption, ...] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def unique_candidates(self) -> Self:
+        ids = [option.candidate_id for option in self.candidates]
+        if len(ids) != len(set(ids)):
+            raise ValueError("선택 후보 ID는 유일해야 합니다.")
+        return self
+
+
+def selection_required_event(
+    work: ActiveWork, *, request: ContextRequest, activity: CurrentActivity, now: datetime
+) -> SelectionRequiredEvent:
+    """인가된 대기 상태에서 원문과 내부 정보를 제외한 공개 이벤트를 만든다."""
+    options = selection_options(work, request=request, activity=activity, now=now)
+    return SelectionRequiredEvent(
+        request_id=work.request_id,
+        activity_id=work.activity_id,
+        activity_name=activity.name,
+        expires_at=work.expires_at,
+        **options,
+    )
+
+
+def parse_selection_submission(payload: object) -> SelectionSubmission:
+    """클라이언트 선택 입력을 내부의 엄격한 제출 계약으로 검증한다."""
+    return SelectionSubmission.model_validate(payload)
