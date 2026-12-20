@@ -9,6 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.20 | 최진혁 | 경험 후보·복수 선택·출처·변경 계획 계약 추가 [FO-252] |
+| 2026.12.20 | 최진혁 | 경험 후보의 원문 구간·정확한 인용 연결 [FO-252] |
 
 선택 제출·재개 API와 맵 저장을 실행하지 않는다. 호출자는 인증된 요청과 현재 활동을 전달한다.
 """
@@ -106,16 +107,39 @@ class _Contract(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class CandidateSourceSpan(_Contract):
+    """하나의 경험을 뒷받침하는 원문 출처의 반열린 글자 범위."""
+
+    source_ref: NonBlank
+    start: int = Field(ge=0, strict=True)
+    end: int = Field(gt=0, strict=True)
+    quote: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def valid_span(self) -> Self:
+        if self.end <= self.start or not self.quote.strip():
+            raise ValueError("원문 범위와 인용이 올바르지 않습니다.")
+        return self
+
+
 class ExperienceCandidate(_Contract):
     """경험 후보의 표시 요약과 실제 원문 참조."""
 
     candidate_id: NonBlank
     summary: NonBlank
     source_refs: tuple[NonBlank, ...] = Field(min_length=1)
+    source_spans: tuple[CandidateSourceSpan, ...] = ()
 
     @model_validator(mode="after")
     def unique_sources(self) -> Self:
         _unique(self.source_refs, "후보 출처")
+        if self.source_spans and set(self.source_refs) != {
+            span.source_ref for span in self.source_spans
+        }:
+            raise ValueError("후보의 출처와 원문 구간이 일치하지 않습니다.")
+        spans = [(span.source_ref, span.start, span.end) for span in self.source_spans]
+        if len(spans) != len(set(spans)):
+            raise ValueError("후보의 원문 구간이 중복됩니다.")
         return self
 
 
@@ -155,6 +179,12 @@ class ExperienceSelection(_Contract):
         known = set(ids)
         if any(set(candidate.source_refs) - known for candidate in self.candidates):
             raise ValueError("확보하지 않은 원문은 후보 출처로 사용할 수 없습니다.")
+        sources_by_id = {source.source_id: source for source in sources}
+        for candidate in self.candidates:
+            for span in candidate.source_spans:
+                source = sources_by_id[span.source_ref]
+                if span.end > len(source.text) or source.text[span.start : span.end] != span.quote:
+                    raise ValueError("후보의 인용이 원문 구간과 일치하지 않습니다.")
 
     def resolve(
         self,
@@ -332,6 +362,11 @@ class ExperiencePlan(_Contract):
         sources_by_id = {source.source_id: source for source in sources}
         if any(set(known_candidates[cid].source_refs) - known_sources for cid in selected):
             raise ValueError("선택한 후보에 확보하지 않은 출처가 있습니다.")
+        for cid in selected:
+            for span in known_candidates[cid].source_spans:
+                text = sources_by_id[span.source_ref].text
+                if span.end > len(text) or text[span.start : span.end] != span.quote:
+                    raise ValueError("후보의 인용이 원문 구간과 일치하지 않습니다.")
         confirmed = {
             (entry.candidate_id, entry.source_ref)
             for entry in self.coverage
