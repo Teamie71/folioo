@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.18
 
 ## 수정 이력
 
@@ -11,6 +11,7 @@
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.16 | 최진혁 | 직전 1턴·현재 요청·유효한 작업·도구 결과 Context 구성 [FO-247] |
 | 2026.12.17 | 최진혁 | checkpoint의 도구 교환 복원과 보수적 입력량 계산 [FO-247] |
+| 2026.12.18 | 최진혁 | 서버가 확인한 활동 첨부 목록을 실행 정보에 포함 [FO-248] |
 """
 
 import json
@@ -208,6 +209,7 @@ def build_agent_context(
     count_tokens: TokenCounter,
     now: datetime | None = None,
     available_tools: Sequence[str] | None = None,
+    activity_files: dict[str, JsonValue] | None = None,
 ) -> AgentContext:
     """고정 지침·실행 정보·직전 1턴·현재 원문을 역할별 메시지로 구성한다."""
     _validate_activity(request, activity)
@@ -229,6 +231,9 @@ def build_agent_context(
     }
     if available_tools is not None:
         runtime["available_tools"] = list(available_tools)
+    if activity_files is not None:
+        # 파일 유무는 모델 판단·직전 답이 아니라 서버가 조회한 목록으로 알린다. 원문은 넣지 않는다.
+        runtime["activity_files"] = activity_files
     messages: list[BaseMessage] = [
         SystemMessage(content=MAIN_AGENT_SYSTEM_PROMPT),
         HumanMessage(

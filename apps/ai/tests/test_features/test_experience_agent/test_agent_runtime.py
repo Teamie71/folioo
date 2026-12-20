@@ -2,13 +2,15 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.18
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 외부 호출 없는 모델·도구 대역과 실제 DB로 실행 흐름 검증·취소 경계·대기 만료·실패 코드 검증 [FO-247] |
+| 2026.12.18 | 최진혁 | 상향한 기본 입력 한도에 맞춰 한도 초과 검증 값 조정 [FO-248] |
+| 2026.12.18 | 최진혁 | experience_lookup 활동 읽기 입력 필수값 반영 [FO-250] |
 """
 
 import asyncio
@@ -151,7 +153,7 @@ async def test_tools_return_sources_and_agent_answers_with_previous_turn(open_sa
                     {
                         "id": "call_1",
                         "name": "experience_lookup",
-                        "args": {"action": "read_activity"},
+                        "args": {"action": "read_activity", "activity_id": "200"},
                     }
                 ],
             ),
@@ -317,7 +319,8 @@ async def test_late_or_invalid_model_result_is_not_saved_as_success(
 @pytest.mark.asyncio
 async def test_context_budget_still_stops_oversized_model_input(open_saver, repo, user_id):
     async def handler(args, context):
-        return ToolResult(data={"text": "가" * 20000})
+        # 기본 입력 한도(128,000)보다 큰 결과. 도구가 한도를 확인하지 않아도 실행 계층이 막는다.
+        return ToolResult(data={"text": "가" * 60000})
 
     model = ScriptedModel(
         [

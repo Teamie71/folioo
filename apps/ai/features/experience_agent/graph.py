@@ -2,16 +2,18 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.18
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 모델/도구 실행·checkpoint 연결 [FO-247] |
+| 2026.12.18 | 최진혁 | 도구 실행 문맥에 이번 요청의 도구별 실행 횟수·입력 한도 확인 함수 전달, 도구 결과 checkpoint 저장 전 입력 한도 검사 [FO-248] |
 """
 
 import json
+from collections import Counter
 from datetime import UTC, datetime
 
 from langchain_core.messages import AIMessage, ToolMessage, messages_from_dict, messages_to_dict
@@ -24,9 +26,16 @@ from features.experience_agent.agent import (
     ExecutionStoppedError,
     invoke_agent,
 )
-from features.experience_agent.context import load_active_work
+from features.experience_agent.context import ContextBudgetExceededError, load_active_work
 from features.experience_agent.state import AgentState
-from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
+from features.experience_agent.tools.contracts import (
+    ToolDispatchError,
+    ToolExecutionContext,
+    ToolResult,
+)
+
+# 도구 결과 뒤에 이어질 다음 도구 호출·짧은 오류 결과를 위한 여유분.
+TOOL_RESULT_MARGIN_TOKENS = 2_000
 
 
 def pending_tool_calls(state: AgentState) -> list[dict]:
@@ -57,17 +66,68 @@ async def reserve_tool(state: AgentState, runtime: Runtime[AgentExecutionContext
     return {"tool_calls": state.tool_calls + 1}
 
 
+def _result_payload(result: ToolResult) -> dict:
+    return {
+        "status": "awaiting_input" if result.requires_input else "ok",
+        "data": result.data,
+        "sources": [source.model_dump(mode="json") for source in result.sources],
+        "draft": result.draft.model_dump(mode="json") if result.draft is not None else None,
+    }
+
+
+def _result_message(call: dict, result: ToolResult) -> ToolMessage:
+    return ToolMessage(
+        content=json.dumps(_result_payload(result), ensure_ascii=False),
+        name=call["name"],
+        tool_call_id=call["id"],
+    )
+
+
+def _check_tool_message_budget(
+    message: ToolMessage,
+    *,
+    previous: list,
+    skipped: list[ToolMessage],
+    execution: AgentExecutionContext,
+) -> None:
+    """체크포인트 저장 전 실제 입력 한도를 검사해 복원 불가능한 도구 결과를 차단한다."""
+    limit = execution.budget.input_limit
+    used = execution.count_tokens([*previous, message, *skipped])
+    if used > limit:
+        raise ContextBudgetExceededError(used, limit)
+
+
 async def tool_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) -> dict:
     """한 번에 도구 하나만 실행해 이미 완료한 호출 결과를 checkpoint에 남긴다."""
     execution = runtime.context
     await execution.guard()
     call = pending_tool_calls(state)[0]
+    previous = [
+        *execution.base_context.messages,
+        *messages_from_dict(list(state.tool_messages)),
+    ]
+
+    def fits(result: ToolResult, keep_ratio: float = 0.0) -> bool:
+        """다음 모델 호출에서 이 결과까지 입력 한도 안에 들어가는지 같은 계산기로 확인한다.
+
+        keep_ratio만큼은 이후 도구 호출·답변을 위해 비워 둔다.
+        """
+        limit = execution.budget.input_limit
+        used = execution.count_tokens([*previous, _result_message(call, result)])
+        return used + TOOL_RESULT_MARGIN_TOKENS + int(limit * keep_ratio) <= limit
+
     context = ToolExecutionContext(
         request=state.request.model_copy(deep=True),
         activity=state.activity.model_copy(deep=True),
         tool_call_id=call["id"],
         sources=tuple(item.model_copy(deep=True) for item in state.sources),
         draft=state.draft.model_copy(deep=True),
+        call_counts=Counter(
+            message["data"].get("name")
+            for message in state.tool_messages
+            if message.get("type") == "tool"
+        ),
+        fits=fits,
     )
     try:
         result = await execution.tools.execute(call["name"], call["args"], context)
@@ -82,6 +142,7 @@ async def tool_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) 
             tool_call_id=call["id"],
             status="error",
         )
+        _check_tool_message_budget(message, previous=previous, skipped=[], execution=execution)
         return {"tool_messages": [*state.tool_messages, *messages_to_dict([message])]}
     except TimeoutError:
         raise
@@ -108,39 +169,26 @@ async def tool_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) 
         raise ExecutionStoppedError(
             "invalid_wait_state", "사용자에게 확인할 질문·선택 정보를 확인하지 못했습니다."
         )
-    payload = {
-        "status": "awaiting_input" if result.requires_input else "ok",
-        "data": result.data,
-        "sources": [source.model_dump(mode="json") for source in result.sources],
-        "draft": draft.model_dump(mode="json") if result.draft is not None else None,
-    }
-    messages = [
-        *state.tool_messages,
-        *messages_to_dict(
-            [
-                ToolMessage(
-                    content=json.dumps(payload, ensure_ascii=False),
-                    name=call["name"],
-                    tool_call_id=call["id"],
-                )
-            ]
-        ),
-    ]
+    skipped_messages: list[ToolMessage] = []
     if result.requires_input:
         # 같은 묶음의 나머지는 실행하지 않고 대기 사유를 연결해 미완료 호출을 남기지 않는다.
         for skipped in pending_tool_calls(state)[1:]:
-            messages.extend(
-                messages_to_dict(
-                    [
-                        ToolMessage(
-                            content=json.dumps({"status": "skipped", "code": "awaiting_input"}),
-                            name=skipped["name"],
-                            tool_call_id=skipped["id"],
-                            status="error",
-                        )
-                    ]
+            skipped_messages.append(
+                ToolMessage(
+                    content=json.dumps({"status": "skipped", "code": "awaiting_input"}),
+                    name=skipped["name"],
+                    tool_call_id=skipped["id"],
+                    status="error",
                 )
             )
+    result_message = _result_message(call, result)
+    _check_tool_message_budget(
+        result_message,
+        previous=previous,
+        skipped=skipped_messages,
+        execution=execution,
+    )
+    messages = [*state.tool_messages, *messages_to_dict([result_message, *skipped_messages])]
     candidate = AgentState.model_validate(
         {
             **state.checkpoint_values(),

@@ -234,6 +234,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: mise exec -- pnpm run ai:format:check
 
+      - name: Install PDF tools for AI tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
+
       - name: AI tests with PostgreSQL
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: mise exec -- pnpm run ai:test

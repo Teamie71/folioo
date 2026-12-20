@@ -2,13 +2,15 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.19
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 미구현 도구 차단·입력 검증·사용자 원문 근거 검사 [FO-247] |
+| 2026.12.18 | 최진혁 | experience_lookup 검색 입력 필수값 반영 [FO-250] |
+| 2026.12.19 | 최진혁 | 숫자 ID 칸에 이름을 넣었을 때 이름 입력 항목 안내 검증 [FO-250] |
 """
 
 from uuid import uuid4
@@ -152,7 +154,9 @@ async def test_unknown_sources_and_lookup_draft_changes_are_rejected(tool_contex
             "experience_organize", {"instruction": "정리", "source_refs": ["unknown"]}, tool_context
         )
     with pytest.raises(ValueError, match="조회 도구"):
-        await registry.execute("experience_lookup", {"action": "search"}, tool_context)
+        await registry.execute(
+            "experience_lookup", {"action": "search", "query": "성과"}, tool_context
+        )
 
 
 @pytest.mark.asyncio
@@ -172,3 +176,16 @@ async def test_organize_can_use_confirmed_source(tool_context):
         "experience_organize", {"instruction": "정리", "source_refs": ["src_1"]}, context
     )
     assert result.data == {"status": "planned"}
+
+
+@pytest.mark.asyncio
+async def test_name_in_id_field_tells_how_to_get_the_id():
+    """그룹·활동 이름을 ID 칸에 넣으면 검색으로 ID를 얻으라고 안내하고 입력값은 되돌려 보내지 않는다."""
+    registry = ToolRegistry({"experience_lookup": lambda arguments, ctx: None})
+    with pytest.raises(ToolDispatchError) as error:
+        await registry.execute(
+            "experience_lookup", {"action": "search", "query": "보험", "group_id": "삼성화재"}, None
+        )
+    message = error.value.message
+    assert "group_id: 숫자 ID여야 합니다" in message and "group_name" in message
+    assert "삼성화재" not in message
