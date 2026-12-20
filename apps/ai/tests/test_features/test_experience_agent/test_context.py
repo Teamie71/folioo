@@ -9,6 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.16 | 최진혁 | Context 구성·유효 상태·도구 결과 연결 검증 [FO-247] |
+| 2026.12.20 | 최진혁 | 현재 사용자 발언 출처 표시 검증 [FO-252] |
 """
 
 import json
@@ -489,3 +490,14 @@ def test_other_activity_map_change_keeps_current_activity_work() -> None:
     runtime = data_of(context.messages[1])
     assert runtime["activity"]["activity_version"] == 7
     assert runtime["active_work"][0]["kind"] == "draft"
+
+
+def test_current_message_source_id_is_available_only_when_text_exists():
+    context = build_context(available_tools=["experience_organize"])
+    assert data_of(context.messages[1])["current_message_source_id"] == "message:20"
+    request = make_request(user_message=None, attachments=[{"filename": "자료.pdf"}])
+    context = build_context(request=request, available_tools=["experience_organize"])
+    assert "current_message_source_id" not in data_of(context.messages[1])
+    assert "current_message_source_id" not in data_of(
+        build_context(available_tools=["file_lookup"]).messages[1]
+    )

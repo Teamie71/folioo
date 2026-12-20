@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.19 | 최진혁 | 권한·범위 검색·다른 활동 AI 응답 제외·앞뒤 턴·긴 원문·페이지 누락/중복·빈 결과/오류 구분·단어별 일치 수 정렬·현재 활동 표시 검증 [FO-251] |
 | 2026.12.20 | 최진혁 | 자모 분리 원문 발췌·부분 일치 안내 범위·축소 후 발췌 표시 재계산 검증 [FO-251] |
+| 2026.12.20 | 최진혁 | 실제 반환한 사용자 발언의 출처와 부분 범위 검증 [FO-252] |
 """
 
 import json
@@ -546,3 +547,115 @@ async def test_registry_runs_tool_with_validated_input(chat_pool):
         "conversation_lookup", {"action": "search", "query": "주문 처리 시간"}, _context()
     )
     assert _ids(result.data) == [2, 1]
+
+
+@pytest.mark.asyncio
+async def test_complete_user_message_has_same_source_in_search_and_read(chat_pool):
+    tool = _tool(chat_pool)
+    search = await tool(
+        ConversationLookupInput(action="search", query="주문 처리 시간"), _context()
+    )
+    found = next(x for x in search.data["records"] if x["message_id"] == 2)
+    read = await tool(
+        ConversationLookupInput(action="read", message_id=2, before_turns=0, after_turns=0),
+        _context(),
+    )
+    user = next(x for x in read.data["records"] if x["role"] == "user")
+    assert found["source_id"] == user["source_id"] == "message:2"
+    assert search.sources[0] == read.sources[0]
+    assert search.sources[0].text == found["text"]
+    assert all(x["role"] == "user" or "source_id" not in x for x in read.data["records"])
+    assert len(read.sources) == 1  # AI 응답은 경험 사실의 근거가 아니다.
+
+
+@pytest.mark.asyncio
+async def test_search_excerpt_is_not_misrepresented_as_complete_source(chat_pool):
+    text = "앞" * 500 + "핵심성과" + "뒤" * 500
+    await _insert(chat_pool, 50, S_OTHER, text)
+    result = await _tool(chat_pool)(
+        ConversationLookupInput(action="search", scope="all", query="핵심성과"), _context()
+    )
+    assert result.data["records"][0]["text_complete"] is False
+    assert "source_id" not in result.data["records"][0]
+    assert not result.sources
+
+
+@pytest.mark.asyncio
+async def test_read_chunks_have_exact_nonoverlapping_offsets_and_survive_pagination(chat_pool):
+    text = "가" * 9000 + " 핵심 성과 키워드 " + "나" * 12000
+    await _insert(chat_pool, 50, S_OTHER, text)
+    tool = _tool(chat_pool)
+    args = {"action": "read", "message_id": 50, "before_turns": 0, "after_turns": 0}
+    sources = []
+    while True:
+        result = await tool(ConversationLookupInput(**args), _context())
+        sources.extend(result.sources)
+        for record, source in zip(result.data["records"], result.sources, strict=True):
+            assert record["source_id"] == source.source_id
+            start, end = source.location["start_offset"], source.location["end_offset"]
+            assert source.text == text[start:end]
+            assert source.location["text_length"] == len(text)
+        if not result.data["has_more"]:
+            break
+        args["cursor"] = result.data["next_cursor"]
+    assert "".join(x.text for x in sources) == text
+    assert len({x.source_id for x in sources}) == len(sources)
+    assert [x.location["start_offset"] for x in sources] == list(
+        range(0, len(text), READ_PART_CHARS)
+    )
+
+
+@pytest.mark.asyncio
+async def test_budget_reduction_registers_only_returned_user_sources(chat_pool):
+    for number in range(8):
+        await _insert(chat_pool, 10 + number, S_CURRENT, f"회고 {number}")
+    context = _context(fits=lambda result, _ratio: len(result.data["records"]) <= 2)
+    result = await _tool(chat_pool)(ConversationLookupInput(action="search", query="회고"), context)
+    assert len(result.data["records"]) == 2
+    assert {x.source_id for x in result.sources} == {r["source_id"] for r in result.data["records"]}
+    assert len(result.sources) == 2
+
+
+@pytest.mark.asyncio
+async def test_unfinished_or_attachment_only_turn_does_not_become_evidence(chat_pool):
+    await _insert(chat_pool, 40, S_CURRENT, "진행 중인 발언", status="running")
+    result = await _tool(chat_pool)(
+        ConversationLookupInput(action="read", message_id=40, before_turns=0, after_turns=0),
+        _context(),
+    )
+    assert not result.sources and "source_id" not in result.data["records"][0]
+    await _insert(chat_pool, 41, S_CURRENT, None, attachments=[{"filename": "파일.pdf"}])
+    attached = await _tool(chat_pool)(
+        ConversationLookupInput(action="read", message_id=41, before_turns=0, after_turns=0),
+        _context(),
+    )
+    assert not attached.sources and "source_id" not in attached.data["records"][0]
+
+
+@pytest.mark.asyncio
+async def test_read_source_can_be_used_by_experience_organize_registry(chat_pool):
+    from dataclasses import replace
+
+    from features.experience_agent.tools.contracts import ToolResult
+
+    result = await _tool(chat_pool)(
+        ConversationLookupInput(action="read", message_id=2, before_turns=0, after_turns=0),
+        _context(),
+    )
+
+    async def organizer(arguments, context):
+        return ToolResult(data={"accepted": list(arguments.source_refs)})
+
+    registry = ToolRegistry({"experience_organize": organizer})
+    accepted = await registry.execute(
+        "experience_organize",
+        {"instruction": "정리", "source_refs": [result.sources[0].source_id]},
+        replace(_context(), sources=result.sources),
+    )
+    assert accepted.data["accepted"] == ["message:2"]
+    with pytest.raises(ToolDispatchError, match="원문"):
+        await registry.execute(
+            "experience_organize",
+            {"instruction": "정리", "source_refs": ["message:999"]},
+            replace(_context(), sources=result.sources),
+        )

@@ -14,6 +14,7 @@
 | 2026.12.18 | 최진혁 | experience_lookup 설명에 기능별 호출 예시·활동 범위 검색·이어 읽기 안내 추가 [FO-250] |
 | 2026.12.19 | 최진혁 | 숫자 ID 칸에 이름을 넣은 오류에 이름 입력 항목 안내, experience_lookup 설명에 그룹·활동 이름 입력 추가 [FO-250] |
 | 2026.12.19 | 최진혁 | conversation_lookup 설명에 과거 발언 대상·단어별 검색·범위·구간 읽기 예시 추가, experience_lookup과 역할 구분 [FO-251] |
+| 2026.12.20 | 최진혁 | 경험 정리에 사용할 사용자 발언·파일 출처 참조 안내 [FO-252] |
 | 2026.12.20 | 최진혁 | conversation_lookup 이어 읽기 안내를 cursor 입력 기준으로 수정 [FO-251] |
 
 ## 역할
@@ -93,7 +94,10 @@ TOOL_DEFINITIONS = (
     ),
     ToolDefinition(
         "experience_organize",
-        "확보한 원문 참조와 현재 활동·템플릿으로 저장 전 변경안 작성. 실제 맵 저장은 하지 않습니다.",
+        "확보한 원문 참조와 현재 활동·템플릿으로 저장 전 변경안 작성. 실제 맵 저장은 하지 않습니다. "
+        "이번 사용자 발언은 서버 실행 정보의 current_message_source_id, "
+        "이전 사용자 발언·파일은 조회 결과의 source_id를 source_refs에 사용합니다. "
+        "검색 발췌에 source_id가 없으면 먼저 해당 대화를 read로 읽습니다.",
         ExperienceOrganizeInput,
         True,
     ),
