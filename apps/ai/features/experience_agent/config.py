@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.18
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | 기존 설정 이관 [FO-246] |
 | 2026.12.17 | 최진혁 | 메인 기본 모델 GPT-4.1 mini·Context 설정과 임의 호출/시간 제한 제거 [FO-247] |
+| 2026.12.18 | 최진혁 | 기본 Context 예산 128,000으로 상향(첨부 원문 읽기) [FO-248] |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 데모·엔진·업로드 및 요청 기록의 30일 삭제 설정 제거 |
 
@@ -169,12 +170,17 @@ def reset_settings() -> None:
     get_settings.cache_clear()
 
 
+DEFAULT_CONTEXT_TOKENS = 128_000
+
+
 class AgentExecutionSettings(BaseModel):
     """모델·Context 설정. 요청의 호출 횟수와 전체 실행 시간은 제한하지 않는다."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
     model: str = Field(default="openai/gpt-4.1-mini", min_length=1)
-    context_tokens: int = Field(default=32768, ge=1, strict=True)
+    # 기본 계산기는 UTF-8 바이트로 보수적으로 세므로 한국어 원문 약 4만 자 분량이다.
+    # GPT-4.1 mini의 실제 Context보다 충분히 작게 두어 비용을 제한한다.
+    context_tokens: int = Field(default=DEFAULT_CONTEXT_TOKENS, ge=1, strict=True)
     output_tokens: int = Field(default=4096, ge=1, strict=True)
 
     @model_validator(mode="after")
@@ -194,7 +200,7 @@ def load_execution_settings() -> AgentExecutionSettings:
         **{
             name: _env_positive_int(env, default)
             for name, env, default in (
-                ("context_tokens", "EXPMAP_AGENT_CONTEXT_TOKENS", 32768),
+                ("context_tokens", "EXPMAP_AGENT_CONTEXT_TOKENS", DEFAULT_CONTEXT_TOKENS),
                 ("output_tokens", "EXPMAP_AGENT_OUTPUT_TOKENS", 4096),
             )
         },

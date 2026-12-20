@@ -1,12 +1,14 @@
 # 프로그램 설명: 첨삭·신규 경험정리 에이전트 AI 서버 배포 이미지
 # 작성자: 미확인
 # 최초 작성일: 미확인
-# 최근 수정일: 2026.12.16
+# 최근 수정일: 2026.12.18
 #
 # 수정 이력
 # | 날짜 | 수정자 | 수정 내용 |
 # | --- | --- | --- |
 # | 2026.12.16 | 최진혁 | 신규 에이전트 복사 경로 반영 [FO-246] |
+# | 2026.12.17 | 최진혁 | py-zerox PDF 변환에 poppler 설치 [FO-248] |
+# | 2026.12.18 | 최진혁 | DOCX·PPTX PDF 변환에 LibreOffice Writer·Impress·한글 글꼴 설치 [FO-248] |
 
 FROM python:3.12-slim
 
@@ -26,7 +28,12 @@ COPY --from=ghcr.io/astral-sh/uv:0.11.7 /uv /uvx /usr/local/bin/
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     curl \
+    poppler-utils \
+    libreoffice-writer-nogui \
+    libreoffice-impress-nogui \
+    fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
+RUN soffice --headless --version
 
 COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --frozen --no-dev

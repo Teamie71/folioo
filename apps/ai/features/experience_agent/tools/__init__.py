@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.19
 
 ## 수정 이력
 
@@ -10,6 +10,9 @@
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.17 | 최진혁 | 여섯 도구의 SDK 스키마·실행 핸들러 등록과 입력 검증 [FO-247] |
+| 2026.12.18 | 최진혁 | 입력 오류에 잘못된 항목·사유 안내(입력값 제외), file_lookup 호출 예시, 기본 등록 위치(assembly) 안내 [FO-248] |
+| 2026.12.18 | 최진혁 | experience_lookup 설명에 기능별 호출 예시·활동 범위 검색·이어 읽기 안내 추가 [FO-250] |
+| 2026.12.19 | 최진혁 | 숫자 ID 칸에 이름을 넣은 오류에 이름 입력 항목 안내, experience_lookup 설명에 그룹·활동 이름 입력 추가 [FO-250] |
 
 ## 역할
 
@@ -17,7 +20,7 @@
 
 ## 구현 상태
 
-기본 등록부는 비어 있다. 각 도구의 실제 기능은 별도 구현 후 등록한다.
+ToolRegistry()는 비어 있다. 실제 기능이 구현된 도구는 assembly.build_tool_registry에서 등록한다.
 """
 
 from collections.abc import Awaitable, Callable, Mapping
@@ -26,6 +29,7 @@ from dataclasses import dataclass
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from pydantic import ValidationError
 
+from features.experience_agent.integrations.contracts import BIGINT_ID_PATTERN
 from features.experience_agent.tools.block_edit import BlockEditInput
 from features.experience_agent.tools.contracts import (
     ToolDispatchError,
@@ -60,7 +64,12 @@ class ToolDefinition:
 TOOL_DEFINITIONS = (
     ToolDefinition(
         "experience_lookup",
-        "현재 저장된 경험 검색·활동 읽기·블록 읽기. 저장 전 변경안은 읽지 않습니다.",
+        "현재 저장된 경험 검색·활동 읽기·블록 읽기. 저장 전 변경안은 읽지 않습니다. "
+        "단어 찾기는 search(활동 안이면 activity_id, 이름으로 말한 그룹·활동은 group_name·activity_name), "
+        "has_more가 true면 next_cursor로 이어 읽기. "
+        '예: {"action": "search", "query": "결제 오류"} '
+        '→ {"action": "read_block", "block_id": "<검색 결과 block_id>", "include_children": true} '
+        '또는 {"action": "read_activity", "activity_id": "<활동 ID>"}',
         ExperienceLookupInput,
     ),
     ToolDefinition(
@@ -70,7 +79,9 @@ TOOL_DEFINITIONS = (
     ),
     ToolDefinition(
         "file_lookup",
-        "첨부파일 찾기·원문 검색·읽기. 읽은 범위·남은 범위와 출처를 확인합니다.",
+        "첨부파일 찾기·원문 검색·읽기. 읽은 범위·남은 범위와 출처를 확인합니다. "
+        '예: {"action": "search"} → {"action": "read", "file_id": "<search 결과 file_id>"} '
+        '→ {"action": "search_content", "file_id": "<file_id>", "query": "검색어1, 검색어2"}',
         FileLookupInput,
     ),
     ToolDefinition(
@@ -91,6 +102,31 @@ TOOL_DEFINITIONS = (
         MapChangeLookupInput,
     ),
 )
+
+
+def _input_problems(error: ValidationError) -> str:
+    """모델이 고칠 수 있도록 잘못된 항목과 사유만 알리고 입력값은 되돌려 보내지 않는다."""
+    problems = []
+    for item in error.errors(include_input=False, include_url=False)[:3]:
+        field = ".".join(str(part) for part in item["loc"]) or "입력 전체"
+        if item["type"] == "extra_forbidden":
+            reason = "허용되지 않는 항목입니다"
+        elif item["type"].startswith("uuid"):
+            # 오류 문구에 입력 글자가 섞이지 않게 형식만 알린다.
+            reason = "UUID 형식이어야 합니다. 이름이 아니라 조회 결과의 ID를 넣으세요"
+        elif (
+            item["type"] == "string_pattern_mismatch"
+            and item.get("ctx", {}).get("pattern") == BIGINT_ID_PATTERN
+        ):
+            # 이름을 ID 칸에 넣는 실수가 잦아, ID를 얻는 방법까지 알린다.
+            reason = (
+                "숫자 ID여야 합니다. 이름은 넣을 수 없습니다. 그룹·활동 이름은 experience_lookup의 "
+                "group_name·activity_name에, 그 밖의 이름은 search의 query에 넣어 ID를 얻으세요"
+            )
+        else:
+            reason = str(item["msg"]).removeprefix("Value error, ")
+        problems.append(f"{field}: {reason}")
+    return "확인할 항목 — " + "; ".join(problems)
 
 
 class ToolRegistry:
@@ -120,9 +156,11 @@ class ToolRegistry:
         definition = self._definitions[name]
         try:
             arguments = definition.input_model.model_validate(arguments)
-        except ValidationError:
+        except ValidationError as error:
             raise ToolDispatchError(
-                "invalid_tool_input", "도구 입력을 이름·입력 스키마에 맞게 수정해주세요."
+                "invalid_tool_input",
+                "도구 입력을 이름·입력 스키마에 맞게 수정해 다시 호출해주세요. "
+                + _input_problems(error),
             ) from None
         if isinstance(arguments, ExperienceOrganizeInput):
             known = {source.source_id for source in context.sources}
