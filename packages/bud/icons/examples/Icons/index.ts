@@ -31,6 +31,8 @@ export { ExperienceIcon } from '@bud-design/icons';
 export { ExperienceListIcon } from '@bud-design/icons';
 /** 피드백 메뉴 아이콘 */
 export { FeedbackIcon } from '@bud-design/icons';
+/** 파일 업로드 아이콘 */
+export { FileUploadIcon } from '@bud-design/icons';
 /** 푸터 SNS 링크용 인스타그램 아이콘 */
 export { InstagramIcon } from '@bud-design/icons';
 /** 직무 찾기 메뉴 아이콘 */
@@ -49,6 +51,10 @@ export { LogoutIcon } from '@bud-design/icons';
 export { MainLogoIcon } from '@bud-design/icons';
 /** Folioo 심볼 로고 아이콘 */
 export { MainLogoSymbolIcon } from '@bud-design/icons';
+/** MapZoomInIcon 아이콘 */
+export { MapZoomInIcon } from '@bud-design/icons';
+/** MapZoomOutIcon 아이콘 */
+export { MapZoomOutIcon } from '@bud-design/icons';
 /** 모바일 상단바 메뉴 열기(햄버거) 아이콘 */
 export { MenuIcon } from '@bud-design/icons';
 /** 네이버 소셜 로그인 아이콘 */
@@ -87,5 +93,7 @@ export { ShareIcon } from '@bud-design/icons';
 export { SidebarPanelIcon } from '@bud-design/icons';
 /** 근무조건 순위의 1위를 강조하는 별 아이콘 */
 export { StarIcon } from '@bud-design/icons';
+/** 항목 삭제 아이콘 */
+export { TrashIcon } from '@bud-design/icons';
 /** 실행 취소 아이콘 */
 export { UndoIcon } from '@bud-design/icons';

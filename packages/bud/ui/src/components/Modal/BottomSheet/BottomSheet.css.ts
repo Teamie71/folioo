@@ -13,7 +13,6 @@ const focus = {
   outlineOffset: vars.spacing['3xs'],
 };
 const insetFocus = { ...focus, outlineOffset: `calc(-1 * ${vars.spacing['3xs']})` };
-const attachSize = `calc(${vars.spacing.xl} + ${vars.spacing['2xs']})`;
 
 export const overlay = style({
   '@layer': {
@@ -285,75 +284,6 @@ export const userMessage = style([
         borderRadius: vars.radius.md,
         borderEndEndRadius: vars.radius.xs,
         backgroundColor: vars.color.bg.default,
-      },
-    },
-  },
-]);
-
-export const composer = style({
-  '@layer': {
-    [componentLayer]: {
-      display: 'flex',
-      alignItems: 'center',
-      gap: vars.spacing['2xs'],
-      boxSizing: 'border-box',
-      minHeight: `calc(2 * ${vars.spacing.xl})`,
-      padding: `${vars.spacing.xs} ${vars.spacing.xs} ${vars.spacing.xs} ${vars.spacing.xl}`,
-      borderRadius: vars.radius['2xl'],
-      backgroundColor: vars.color.bg.default,
-      boxShadow: `0 1px 4px ${vars.shadowColor.chatOut}, inset 0 2px 4px ${vars.shadowColor.chatInner}`,
-    },
-  },
-});
-
-export const input = style([
-  text.body.body2.regular,
-  {
-    '@layer': {
-      [componentLayer]: {
-        flex: '1 1 auto',
-        minWidth: 0,
-        padding: vars.spacing.none,
-        border: 0,
-        borderRadius: vars.radius.xs,
-        background: 'transparent',
-        color: vars.color.text.default,
-        selectors: {
-          '&::placeholder': { color: vars.color.text.placeholder },
-          '&:focus-visible': focus,
-        },
-      },
-    },
-  },
-]);
-
-const chatButton = style({
-  '@layer': {
-    [componentLayer]: {
-      display: 'grid',
-      placeItems: 'center',
-      flexShrink: 0,
-      padding: vars.spacing.none,
-      border: 0,
-      borderRadius: vars.radius.full,
-      background: 'transparent',
-      cursor: 'pointer',
-      selectors: {
-        '&:disabled': { cursor: 'default' },
-        '&:focus-visible': focus,
-      },
-    },
-  },
-});
-
-export const attach = style([
-  chatButton,
-  {
-    '@layer': {
-      [componentLayer]: {
-        width: attachSize,
-        height: attachSize,
-        color: vars.color.icon.default,
       },
     },
   },
