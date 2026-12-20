@@ -17,11 +17,19 @@ export const root = style({
       color: color.text.default,
       backgroundColor: color.bg.default,
       textDecoration: 'none',
+      position: 'relative',
       ':focus-visible': {
-        outline: `2px solid ${color.border.focus}`,
+        outline: 'none',
       },
-      '@media': {
-        '(forced-colors: active)': { border: '1px solid LinkText' },
+      selectors: {
+        '&:focus-visible::after': {
+          content: '""',
+          position: 'absolute',
+          inset: 0,
+          border: `2px solid ${color.border.primary}`,
+          borderRadius: 'inherit',
+          pointerEvents: 'none',
+        },
       },
     },
   },

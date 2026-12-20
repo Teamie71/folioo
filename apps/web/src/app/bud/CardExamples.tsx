@@ -44,10 +44,12 @@ function ActivityCard({
   focus,
   suggestion,
 }: (typeof activities)[number]) {
-  const [mode, setMode] = useState<'reduce' | 'emphasize'>('reduce');
+  const [mode, setMode] = useState<'reduce' | 'emphasize'>(
+    original ? 'reduce' : 'emphasize',
+  );
   const reduce = mode === 'reduce';
   const target = reduce ? original : suggestion && focus;
-  const empty = `flex flex-1 items-center justify-center text-center ${text.textfield}`;
+  const empty = `flex flex-1 items-center justify-center text-center ${text.body.body2.regular}`;
   return (
     <Card title={title}>
       <div

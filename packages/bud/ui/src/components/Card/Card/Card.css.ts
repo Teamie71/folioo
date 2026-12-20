@@ -33,7 +33,9 @@ const outline = style([
   panel,
   {
     '@layer': {
-      [componentLayer]: { border: `1px solid ${color.border.placeholder}` },
+      [componentLayer]: {
+        boxShadow: `inset 0 0 0 1px ${color.border.placeholder}`,
+      },
     },
   },
 ]);

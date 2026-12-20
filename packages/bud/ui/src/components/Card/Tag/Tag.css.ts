@@ -21,9 +21,6 @@ export const root = style([
         overflow: 'hidden',
         textOverflow: 'ellipsis',
         verticalAlign: 'middle',
-        '@media': {
-          '(forced-colors: active)': { border: '1px solid CanvasText' },
-        },
       },
     },
   },
