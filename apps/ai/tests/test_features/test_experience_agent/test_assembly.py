@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.18
-최근 수정일: 2026.12.18
+최근 수정일: 2026.12.19
 
 ## 수정 이력
 
@@ -10,12 +10,14 @@
 | --- | --- | --- |
 | 2026.12.18 | 최진혁 | 기본 도구(file_lookup) 등록·같은 DB 연결 사용·도구 주입 검증 [FO-248] |
 | 2026.12.18 | 최진혁 | 기본 도구 experience_lookup 등록·같은 DB 연결 검증 [FO-250] |
+| 2026.12.19 | 최진혁 | 기본 도구 conversation_lookup 등록·같은 DB 연결 검증 [FO-251] |
 """
 
 from langgraph.checkpoint.memory import InMemorySaver
 
 from features.experience_agent.assembly import build_agent_runtime, build_tool_registry
 from features.experience_agent.tools import ToolRegistry
+from features.experience_agent.tools.conversation_lookup import ConversationLookupTool
 from features.experience_agent.tools.experience_lookup import ExperienceLookupTool
 from features.experience_agent.tools.file_lookup import FileLookupTool
 
@@ -27,9 +29,10 @@ class _Pool:
 def test_default_tools_register_only_implemented_tools():
     registry = build_tool_registry(_Pool())
 
-    assert registry.enabled_names == ("experience_lookup", "file_lookup")
+    assert registry.enabled_names == ("experience_lookup", "conversation_lookup", "file_lookup")
     assert [s["function"]["name"] for s in registry.sdk_schemas()] == [
         "experience_lookup",
+        "conversation_lookup",
         "file_lookup",
     ]
 
@@ -38,10 +41,16 @@ def test_runtime_uses_one_pool_and_default_tools():
     pool = _Pool()
     runtime = build_agent_runtime(pool, InMemorySaver())
 
-    assert runtime.tools.enabled_names == ("experience_lookup", "file_lookup")
+    assert runtime.tools.enabled_names == (
+        "experience_lookup",
+        "conversation_lookup",
+        "file_lookup",
+    )
     assert isinstance(runtime.tools._handlers["file_lookup"], FileLookupTool)
     assert isinstance(runtime.tools._handlers["experience_lookup"], ExperienceLookupTool)
     assert runtime.tools._handlers["experience_lookup"]._repository._pool is pool
+    assert isinstance(runtime.tools._handlers["conversation_lookup"], ConversationLookupTool)
+    assert runtime.tools._handlers["conversation_lookup"]._repository._pool is pool
     # 활동 첨부 목록과 맵 조회가 같은 DB 연결을 쓴다.
     assert runtime._file_catalog._pool is pool
     assert runtime.map_reader._pool is pool

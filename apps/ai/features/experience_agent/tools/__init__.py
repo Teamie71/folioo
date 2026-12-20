@@ -13,6 +13,7 @@
 | 2026.12.18 | 최진혁 | 입력 오류에 잘못된 항목·사유 안내(입력값 제외), file_lookup 호출 예시, 기본 등록 위치(assembly) 안내 [FO-248] |
 | 2026.12.18 | 최진혁 | experience_lookup 설명에 기능별 호출 예시·활동 범위 검색·이어 읽기 안내 추가 [FO-250] |
 | 2026.12.19 | 최진혁 | 숫자 ID 칸에 이름을 넣은 오류에 이름 입력 항목 안내, experience_lookup 설명에 그룹·활동 이름 입력 추가 [FO-250] |
+| 2026.12.19 | 최진혁 | conversation_lookup 설명에 과거 발언 대상·단어별 검색·범위·구간 읽기 예시 추가, experience_lookup과 역할 구분 [FO-251] |
 
 ## 역할
 
@@ -64,7 +65,7 @@ class ToolDefinition:
 TOOL_DEFINITIONS = (
     ToolDefinition(
         "experience_lookup",
-        "현재 저장된 경험 검색·활동 읽기·블록 읽기. 저장 전 변경안은 읽지 않습니다. "
+        "경험 맵에 저장된 내용 검색·활동 읽기·블록 읽기. 사용자의 과거 발언은 conversation_lookup. "
         "단어 찾기는 search(활동 안이면 activity_id, 이름으로 말한 그룹·활동은 group_name·activity_name), "
         "has_more가 true면 next_cursor로 이어 읽기. "
         '예: {"action": "search", "query": "결제 오류"} '
@@ -74,7 +75,12 @@ TOOL_DEFINITIONS = (
     ),
     ToolDefinition(
         "conversation_lookup",
-        "과거 사용자 발언 검색·구간 읽기. AI 응답은 사실 근거로 쓰지 않습니다.",
+        "사용자가 전에 채팅에서 말한 내용 검색·앞뒤 대화 읽기(맵 저장 내용은 experience_lookup). "
+        "query는 원문에 있을 짧은 단어 몇 개(단어별로 찾고 많이 맞는 발언부터). 과거 AI 응답은 사실 근거가 아닙니다. "
+        "범위는 scope current(현재 활동, 기본)·activity(activity_id 필요)·all(본인 전체 활동), "
+        "has_more가 true면 같은 입력에 next_cursor를 넣어 이어 읽기. "
+        '예: {"action": "search", "query": "주문 처리 시간"} '
+        '→ {"action": "read", "message_id": <검색 결과 message_id>, "before_turns": 1, "after_turns": 1}',
         ConversationLookupInput,
     ),
     ToolDefinition(

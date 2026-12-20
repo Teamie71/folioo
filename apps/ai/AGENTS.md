@@ -2,12 +2,13 @@
 
 수정자: 최진혁
 
-최근 수정일: 2026-12-18
+최근 수정일: 2026-12-19
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 |---|---|---|
+| 2026-12-19 | 최진혁 | 기본 도구에 conversation_lookup 연결 반영 [FO-251] |
 | 2026-12-18 | 최진혁 | 기본 도구에 experience_lookup 연결 반영 [FO-250] |
 | 2026-12-18 | 최진혁 | 첨부파일 조회(file_lookup)·형식별 추출 연결 현황·파일 처리 모듈 위치·실행기 조립 위치 반영 [FO-248] |
 | 2026-12-16 | 최진혁 | 신규 에이전트 이관·저장 계약 반영 [FO-246] |
@@ -17,7 +18,7 @@
 | 2026-12-15 | 최진혁 | FO-245: 옛 코드 정리·신규 에이전트 구조 준비, 이관·이력 규칙 명시 |
 | 2026-10-30 | 최진혁 | AI 이관 후 문서 정리·현행 안내 반영 |
 
-> 기준일: 2026-12-18
+> 기준일: 2026-12-19
 
 이 문서는 `apps/ai`에 적용합니다. 설치·환경변수·명령의 상세 설명은 [README](README.md)를 참고하세요.
 
@@ -28,7 +29,7 @@
 | `app/api/v1/` | FastAPI 라우터 |
 | `app/schemas/` | API 요청·응답 스키마 |
 | `common/` | LLM·HTTP 클라이언트, DB 연결, checkpointer |
-| `features/experience_agent/` | 인증·기록·맵/템플릿·백엔드 계약·내부 메인 그래프·여섯 도구 입력/등록·첨부파일 추출/조회(`file_lookup`). 나머지 핸들러·commit·HTTP 실행 연결은 후속 |
+| `features/experience_agent/` | 인증·기록·맵/템플릿·백엔드 계약·내부 메인 그래프·여섯 도구 입력/등록·첨부파일 추출/조회(`file_lookup`)·경험 조회(`experience_lookup`)·대화 조회(`conversation_lookup`). 나머지 핸들러·commit·HTTP 실행 연결은 후속 |
 | `features/correction/` | 기업 분석(RAG)·첨삭 생성 |
 | `features/portfolio/pdf_extraction/` | 첨삭용 PDF 추출·구조화 |
 | `scripts/experience_map/` | 로컬 DB·티켓 도구 |
@@ -47,7 +48,7 @@ PPTX 생성 워커와 구형 인터뷰·포트폴리오 생성 API는 제거했�
 세션·기록 조회와 기존 취소 플래그는 `experience_agent/storage`를 사용합니다.
 기존 경험정리 API는 새 `experience_agent/service.py`의 조회·취소 표시·실행 차단을 사용합니다.
 새 에이전트의 HTTP 실행 접수는 아직 활성화하지 않았습니다.
-`AgentRuntime` 내부 실행은 구현했으며 모델·도구·DB를 주입해 검증합니다. 실행기와 기본 도구(`experience_lookup`·`file_lookup`)는 `experience_agent/assembly.py`에서 조립하며 Studio가 사용합니다. HTTP/카카오 실행은 아직 이 조립을 쓰지 않고 503을 유지합니다.
+`AgentRuntime` 내부 실행은 구현했으며 모델·도구·DB를 주입해 검증합니다. 실행기와 기본 도구(`experience_lookup`·`conversation_lookup`·`file_lookup`)는 `experience_agent/assembly.py`에서 조립하며 Studio가 사용합니다. HTTP/카카오 실행은 아직 이 조립을 쓰지 않고 503을 유지합니다.
 Studio는 `langgraph.json`·`studio.py`에서 동일한 `AgentRuntime`으로 실제 활동 조회·최근 대화 1턴·대화 저장을 실행합니다.
 Studio 전용 DB 주소와 실행자(`STUDIO_DEVELOPER`)를 명시하고, 테스트 사용자·활동은 화면 입력 또는 `.env` 기본값으로 정하며 서비스 전역 연결을 바꾸거나 실행권 검사를 생략하지 않습니다.
 입력한 활동이 그 사용자 것인지 DB를 쓰기 전에 확인합니다. Studio 실행이 취소되면 그 실행이 확보한 요청만 실패로 정리합니다. 만료 요청 자동 정리·실행 인수는 하지 않습니다.
