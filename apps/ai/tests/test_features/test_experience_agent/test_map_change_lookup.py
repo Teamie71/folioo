@@ -9,8 +9,10 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 실제 원장 형식·소유권·활동 범위·페이지·입력 한도 검증 [FO-254] |
+| 2026.12.22 | 최진혁 | id 타입이 틀린 이력 cursor 안전 처리 검증 [FO-254] |
 """
 
+import base64
 import json
 from dataclasses import replace
 from uuid import uuid4
@@ -184,6 +186,25 @@ async def test_invalid_cursor_and_malformed_result_fail_safely(ledger):
     with pytest.raises(ToolDispatchError) as error:
         await registry.execute(
             "map_change_lookup", {"action": "history", "cursor": "not-base64"}, context
+        )
+    assert error.value.code == "invalid_cursor"
+    # 범위는 맞지만 id가 문자열이 아닌 cursor도 실행 중단이 아니라 invalid_cursor다.
+    forged = base64.b64encode(
+        json.dumps(
+            {
+                "action": "history",
+                "user": context.request.user_id,
+                "activity": context.request.activity_id,
+                "request": None,
+                "at": "2026-12-22T00:00:00+00:00",
+                "id": 1,
+            }
+        ).encode(),
+        altchars=b"-_",
+    ).decode()
+    with pytest.raises(ToolDispatchError) as error:
+        await registry.execute(
+            "map_change_lookup", {"action": "history", "cursor": forged}, context
         )
     assert error.value.code == "invalid_cursor"
     request_id = uuid4()

@@ -9,6 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 소유자 범위의 저장 이력·요청별 결과와 페이지 조회 [FO-254] |
+| 2026.12.22 | 최진혁 | 이력 cursor의 id가 문자열이 아니면 invalid_cursor로 안내 [FO-254] |
 """
 
 import base64
@@ -90,6 +91,8 @@ class MapChangeLookup:
         if args.action == "history":
             try:
                 when = datetime.fromisoformat(cursor["at"]) if cursor else None
+                if cursor and not isinstance(cursor["id"], str):
+                    raise ValueError
                 before = UUID(cursor["id"]) if cursor else None
                 if when is not None and when.utcoffset() is None:
                     raise ValueError

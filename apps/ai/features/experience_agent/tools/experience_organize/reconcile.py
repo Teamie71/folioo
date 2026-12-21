@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.21
-최근 수정일: 2026.12.21
+최근 수정일: 2026.12.22
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 같은 블록 수정은 최신 작업으로 교체, 같은 추가는 근거만 합침 [FO-252] |
 | 2026.12.21 | 최진혁 | 같은 추가 합치기는 앞선 변경안과만, 내용 없는 템플릿 칸은 제외 [FO-252] |
+| 2026.12.22 | 최진혁 | 기존 문장 보존 검사의 숫자 경계를 정규화 전 원문으로 판정 [FO-254] |
 
 ## 역할
 
@@ -74,24 +75,32 @@ def preserves_content(before: str, after: str) -> bool:
     start = 0
     while (start := result.find(original, start)) >= 0:
         end = start + len(original)
+        raw_start, raw_end = positions[start], positions[end - 1] + 1
+        # 숫자 경계는 정규화 전 원문으로 본다. "5 / 2026"의 5는 그대로 남은 것이고,
+        # "15"·"5.5"·"-5"의 일부인 5는 남은 것이 아니다.
         left_ok = not (
             original[0].isdigit()
-            and start > 0
+            and raw_start > 0
             and (
-                result[start - 1].isdigit()
-                or result[start - 1] in "+-"
-                or (result[start - 1] == "." and start > 1 and result[start - 2].isdigit())
+                after[raw_start - 1].isdigit()
+                or after[raw_start - 1] in "+-"
+                or (
+                    after[raw_start - 1] == "." and raw_start > 1 and after[raw_start - 2].isdigit()
+                )
             )
         )
         right_ok = not (
             original[-1].isdigit()
-            and end < len(result)
+            and raw_end < len(after)
             and (
-                result[end].isdigit()
-                or (result[end] == "." and end + 1 < len(result) and result[end + 1].isdigit())
+                after[raw_end].isdigit()
+                or (
+                    after[raw_end] == "."
+                    and raw_end + 1 < len(after)
+                    and after[raw_end + 1].isdigit()
+                )
             )
         )
-        raw_start, raw_end = positions[start], positions[end - 1] + 1
         matched_numbers = [
             number
             for number, number_start, number_end in result_numbers

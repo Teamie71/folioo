@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.21
-최근 수정일: 2026.12.21
+최근 수정일: 2026.12.22
 """
 
 import pytest
@@ -66,6 +66,9 @@ def test_optional_plus_sign_does_not_change_positive_value(source, result):
 
 def test_preserving_a_number_does_not_accept_it_as_part_of_a_different_number():
     assert preserves_content("8% 개선", "8% 개선 / 검수 자동화")
+    # 구분자로 떨어진 다음 숫자는 정규화 뒤 붙어 보여도 다른 숫자의 일부가 아니다.
+    assert preserves_content("처리 건수 5", "처리 건수 5 / 2026년 기준")
+    assert not preserves_content("처리 건수 5", "처리 건수 52026년 기준")
     assert not preserves_content("8% 개선", "18% 개선 / 검수 자동화")
     assert not preserves_content("8", "80")
     assert not preserves_content("8", "18")
