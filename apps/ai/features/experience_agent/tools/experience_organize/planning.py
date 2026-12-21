@@ -55,7 +55,9 @@ from features.experience_agent.tools.experience_organize.file_context import (
 from features.experience_agent.tools.experience_organize.map_policy import PolicyIssue
 from features.experience_agent.tools.experience_organize.reconcile import (
     ReconcileError,
+    latest_update,
     plan_additions,
+    preserves_content,
     staged_items,
 )
 from features.experience_agent.tools.experience_organize.tool import ExperienceOrganizeInput
@@ -379,15 +381,17 @@ def build_selected_organize_handler(
                     continue
                 allowed = [by_id[ref].text for ref in item.source_refs]
                 if isinstance(item.change, CommitUpdateItem):
-                    allowed.append(existing.get(str(item.change.target_id), ""))
-                    for previous in reversed(context.draft.items):
-                        if (
-                            previous.get("action") == "update"
-                            and previous.get("target_id") == item.change.target_id
-                        ):
-                            if isinstance(previous.get("content"), str):
-                                allowed.append(previous["content"])
-                            break
+                    previous = latest_update(context.draft.items, item.change.target_id)
+                    if previous is not None:
+                        before = previous.get("content")
+                        if isinstance(before, str):
+                            if not preserves_content(before, content):
+                                raise ToolDispatchError(
+                                    "draft_content_removed", "기존 변경안의 내용을 보존해 주세요."
+                                )
+                            allowed.append(before)
+                    else:
+                        allowed.append(existing.get(str(item.change.target_id), ""))
                 if unsupported_tokens(content, allowed):
                     raise ToolDispatchError(
                         "unsupported_text",

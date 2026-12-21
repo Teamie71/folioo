@@ -58,6 +58,9 @@ from features.experience_agent.tools.experience_organize.planning import (
 )
 from features.experience_agent.tools.experience_organize.reconcile import (
     ReconcileError,
+    _norm,
+    latest_update,
+    preserves_content,
     staged_items,
 )
 
@@ -375,23 +378,6 @@ class _Tree:
         if alias not in self.alias_to_id:
             raise _invalid(f"활동 트리에 없는 별칭입니다: {alias}")
         return self.alias_to_id[alias]
-
-
-def _norm(text: str) -> str:
-    """같은 문장 비교용: 공백·문장부호·끝맺음 차이를 무시한다."""
-    return "".join(
-        char
-        for index, char in enumerate(text)
-        if not (char.isspace() or char in ".,·/()[]-→~")
-        or (
-            char == "."
-            and index > 0
-            and index + 1 < len(text)
-            and text[index - 1].isdigit()
-            and text[index + 1].isdigit()
-        )
-        or (char == "-" and index + 1 < len(text) and text[index + 1].isdigit())
-    )
 
 
 def _alias(value: str) -> str:
@@ -773,9 +759,16 @@ class TwoStepPlanner:
             content = change.get("content")
             allowed = [sources[ref].text for ref in item["source_refs"]]
             if change["action"] == "update":
-                before = tree.contents.get(str(change["target_id"]), "")
+                target_id = str(change["target_id"])
+                previous = latest_update(value.draft.items, target_id)
+                before = (
+                    previous.get("content")
+                    if previous is not None
+                    else tree.contents.get(target_id, "")
+                )
+                before = before if isinstance(before, str) else ""
                 allowed.append(before)
-                if before and _norm(before) not in _norm(content or ""):
+                if before and not preserves_content(before, content or ""):
                     # 사용자가 쓴 기존 내용을 지우거나 바꾸지 않는다. 보완은 덧붙이기만 한다.
                     problems.append(
                         f"'{before}' 블록 수정에서 기존 내용이 사라졌습니다. 기존 문장을 그대로 두고 "
@@ -816,7 +809,7 @@ class TwoStepPlanner:
         except ReconcileError as error:
             return items, [*problems, str(error)]
         by_id = {str(item.get("item_id")): item for item in staged}
-        for issue in check_changes(staged, view.blocks, view.catalog):
+        for issue in check_changes(staged, view.blocks, view.catalog, existing_draft=value.draft):
             item = by_id.get(issue.item_id, {})
             hint = _HINTS.get(issue.code, "")
             problems.append(
@@ -948,7 +941,9 @@ class TwoStepPlanner:
             return slot
 
         def same_text(left: str | None, right: str | None) -> bool:
-            return bool(left and right) and _norm(left) == _norm(right)
+            return bool(
+                left and right and _norm(left) == _norm(right) and preserves_content(left, right)
+            )
 
         def existing_copy(content: str | None) -> str | None:
             """맵에 이미 있는 블록과 같은 문장이면 그 블록 ID."""

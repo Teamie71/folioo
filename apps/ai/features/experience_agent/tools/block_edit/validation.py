@@ -79,6 +79,23 @@ def _fingerprint(value: object) -> str:
     ).hexdigest()
 
 
+def is_recorded_edit(draft: DraftState, item: dict) -> bool:
+    """변경안 항목이 블록 편집에서 기록한 원래 항목과 같은지 확인한다."""
+    item_id = item.get("item_id")
+    if not isinstance(item_id, str):
+        return False
+    original = next(
+        (candidate for candidate in draft.items if candidate.get("item_id") == item_id), None
+    )
+    receipt = next((entry for entry in draft.edit_call_receipts if entry.item_id == item_id), None)
+    return (
+        original == item
+        and receipt is not None
+        and receipt.item_fingerprint is not None
+        and receipt.item_fingerprint == _fingerprint(item)
+    )
+
+
 def record_edit_call(draft: DraftState, edit: ValidatedEdit) -> DraftState:
     """항목과 별도로 호출 완료 기록을 변경안에 보관한다."""
     if edit.replayed or any(

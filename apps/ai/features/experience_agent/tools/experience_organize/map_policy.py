@@ -9,6 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 기존 블록 칸을 작성 가이드 문구로 판별, 카테고리·앵커·하위 템플릿 구조 검사, 버전 확인 [FO-252] |
+| 2026.12.22 | 최진혁 | 기존 블록 편집의 활동명·사용자 카테고리 변경을 호출 기록과 대조해 보존 [FO-254] |
 
 ## 역할
 
@@ -21,7 +22,7 @@
   만들거나 이름을 바꾸지 않는다.
 - 칸(slot)은 카탈로그에 있는 것만, 그 칸의 카테고리·단계와 맞는 자리에만 둔다.
 - 하위 템플릿 칸(level 5)은 같은 카테고리의 앵커(level 4) 아래에만, 앵커 하나에는 템플릿 하나만 둔다.
-- 활동명·카테고리 이름은 수정하지 않고 내용 블록만 수정한다.
+- 경험 정리는 활동명·카테고리 이름을 수정하지 않는다. 앞서 검증된 블록 편집은 보존한다.
 """
 
 from collections.abc import Sequence
@@ -37,6 +38,8 @@ from features.experience_agent.integrations.map_context import (
     MapBlockRow,
 )
 from features.experience_agent.integrations.templates import TemplateCatalog
+from features.experience_agent.state import DraftState
+from features.experience_agent.tools.block_edit.validation import is_recorded_edit
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
 from features.experience_agent.tools.experience_organize.contracts import ExperiencePlan
 from features.experience_agent.tools.experience_organize.reconcile import (
@@ -153,8 +156,10 @@ def check_changes(
     items: Sequence[dict[str, JsonValue]],
     blocks: Sequence[MapBlockRow],
     catalog: TemplateCatalog,
+    *,
+    existing_draft: DraftState | None = None,
 ) -> tuple[PolicyIssue, ...]:
-    """최종 저장 전 변경안 전체를 현재 활동 블록·카탈로그와 대조한다."""
+    """기존 블록 편집은 기록과 대조하고 새 경험 정리는 맵·카탈로그 규칙을 지킨다."""
     slots = catalog_slots(catalog)
     nodes, activity = _nodes(blocks, catalog)
     issues: list[PolicyIssue] = []
@@ -176,12 +181,28 @@ def check_changes(
         if action == "update":
             target = str(item.get("target_id"))
             node = nodes.get(target)
+            recorded = existing_draft is not None and is_recorded_edit(existing_draft, item)
             if node is None:
                 fail("unknown_target")
             elif node.level == ACTIVITY_LEVEL:
-                fail("activity_rename_not_allowed")
+                if not recorded or node.kind != "EXPERIENCE" or target != activity:
+                    fail("activity_rename_not_allowed")
+                elif (
+                    not isinstance(content, str)
+                    or not content.strip()
+                    or len(content.encode("utf-16-le")) // 2 > 20
+                    or not isinstance(item.get("explicit_request"), dict)
+                ):
+                    fail("invalid_activity_rename")
             elif node.level == CATEGORY_LEVEL:
-                fail("category_rename_not_allowed")
+                if not recorded or node.kind != "CONTENT":
+                    fail("category_rename_not_allowed")
+                elif not node.editable:
+                    fail("not_editable")
+                elif not isinstance(content, str) or not content.strip():
+                    fail("content_required")
+                elif len(content.encode("utf-16-le")) // 2 > MAX_CONTENT_LENGTH:
+                    fail("content_too_long")
             elif not node.editable:
                 fail("not_editable")
             elif not (isinstance(content, str) and content.strip()):
@@ -320,4 +341,4 @@ class MapPolicy:
             items = staged_items(context.draft.items, plan_additions(plan))
         except ReconcileError:
             return (PolicyIssue("", "duplicate_target"),)
-        return check_changes(items, view.blocks, view.catalog)
+        return check_changes(items, view.blocks, view.catalog, existing_draft=context.draft)

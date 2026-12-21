@@ -12,16 +12,31 @@
 | 2026.12.21 | 최진혁 | 다시 써도 일부 사실만 빠지면 쓴 작업 유지, anchor_alias에 쓴 새 에피소드 이름 처리, 빈 템플릿 묶음·빈 칸 채우기, 같은 칸 문장 합치기, 지어낸 사실만 제외, 같은 업무라고 한 경험만 기존 앵커에 붙이기, 고친 작업만 다시 쓴 답 바꿔 끼우기 검증 [FO-252] |
 """
 
+from dataclasses import replace
+
 import pytest
 
+from features.experience_agent.commit import build_commit_request
 from features.experience_agent.context import CurrentActivity
 from features.experience_agent.integrations.map_context import (
     CurrentActivitySnapshot,
     MapBlockRow,
 )
 from features.experience_agent.integrations.templates import TemplateCatalog
-from features.experience_agent.state import DraftState, EditCallReceipt, SourceEvidence
+from features.experience_agent.state import (
+    DraftState,
+    EditCallReceipt,
+    SourceEvidence,
+    create_initial_state,
+)
+from features.experience_agent.storage.turns import TurnInput
 from features.experience_agent.tools import ToolRegistry
+from features.experience_agent.tools.block_edit.stage_update import (
+    stage_activity_rename,
+    stage_block_update,
+)
+from features.experience_agent.tools.block_edit.tool import BlockEditInput
+from features.experience_agent.tools.block_edit.validation import record_edit_call, validate_edit
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
 from features.experience_agent.tools.experience_organize.bundle import build_selected_sources
 from features.experience_agent.tools.experience_organize.fact_guard import unsupported_tokens
@@ -304,13 +319,13 @@ def quote_of(payload, candidate_id):
     return experience["quotes"][0]["source_ref"]
 
 
-async def run(model, sources, reader=None, draft=None):
+async def run(model, sources, reader=None, draft=None, request=REQUEST):
     policy = MapPolicy(reader or FakeReader(), FakeCatalog())
     handler = build_selected_organize_handler(
         TwoStepPlanner(model, policy), policy, existing_contents=policy.existing_contents
     )
     context = ToolExecutionContext(
-        request=REQUEST,
+        request=request,
         activity=ACTIVITY,
         tool_call_id="call",
         sources=sources,
@@ -337,6 +352,107 @@ def auto_facts(payload, statement="검수 업무 자동화로 하루 2시간 절
         ],
         # 검수 자동화는 기존 결제 API 업무(b_2)를 이어 쓰는 경험이라고 판단한 경우
         "same_episodes": [{"candidate_id": "auto", "anchor_alias": "b_2"}],
+    }
+
+
+@pytest.mark.parametrize("edit_kind", ["activity", "user_category"])
+@pytest.mark.asyncio
+async def test_organize_preserves_previously_staged_block_rename(edit_kind):
+    sources = await prepared("auto")
+    blocks = (*BLOCKS, row("34", "20", 3, content="협업 경험"))
+    edit_message = (
+        "활동 이름을 결제 개선으로 바꿔줘"
+        if edit_kind == "activity"
+        else "협업 경험 카테고리 이름을 팀 협업으로 바꿔줘"
+    )
+    message = edit_message + ". " + MESSAGE.text
+    request = REQUEST.model_copy(update={"user_message": message})
+    context = ToolExecutionContext(request, ACTIVITY, "edit", (), DraftState())
+    snapshot = CurrentActivitySnapshot(ACTIVITY, blocks)
+    if edit_kind == "activity":
+        args = BlockEditInput(
+            action="rename_activity",
+            target_id="20",
+            content="결제 개선",
+            explicit_request={"message_id": "1", "quote": "활동 이름을 결제 개선으로 바꿔줘"},
+        )
+        staged = stage_activity_rename(args, context, snapshot)
+    else:
+        args = BlockEditInput(action="update", target_id="34", content="팀 협업")
+        staged = stage_block_update(args, context, snapshot)
+
+    class Reader(FakeReader):
+        async def get_activity_snapshot(self, user_id, activity_id):
+            return snapshot
+
+    def write(payload):
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "slot_id": "TASK.BASIC.RESULT",
+                    "anchor_alias": "b_2",
+                    "content": "검수 자동화로 일 2시간 절감",
+                    "fact_ids": ["f1"],
+                }
+            ]
+        }
+
+    result = await run(
+        FakeModel(auto_facts, write), sources, reader=Reader(), draft=staged.draft, request=request
+    )
+    assert result.data["plan"]["status"] == "planned"
+    assert result.draft.items[0] == staged.draft.items[0]
+    assert result.draft.edit_call_receipts == staged.draft.edit_call_receipts
+    assert any(item.get("slot_id") == "TASK.BASIC.RESULT" for item in result.draft.items)
+    turn = TurnInput(
+        user_id=request.user_id,
+        session_id=request.session_id,
+        activity_id=request.activity_id,
+        request_id=request.request_id,
+        user_message=request.user_message,
+    )
+    state = create_initial_state(turn, message_id=request.message_id, activity=ACTIVITY)
+    commit = build_commit_request(state.model_copy(update={"draft": result.draft}))
+    assert len(commit.items) == len(result.draft.items)
+    assert commit.items[0].item_id == staged.draft.items[0]["item_id"]
+
+
+def test_only_unchanged_recorded_block_edit_can_bypass_organize_rename_rule():
+    snapshot = CurrentActivitySnapshot(ACTIVITY, (*BLOCKS, row("34", "20", 3, content="협업")))
+    message = "활동 이름을 결제 개선으로 바꿔줘"
+    request = REQUEST.model_copy(update={"user_message": message})
+    context = ToolExecutionContext(request, ACTIVITY, "edit", (), DraftState())
+    args = BlockEditInput(
+        action="rename_activity",
+        target_id="20",
+        content="결제 개선",
+        explicit_request={"message_id": "1", "quote": message},
+    )
+    draft = stage_activity_rename(args, context, snapshot).draft
+    (item,) = draft.items
+    assert not check_changes(draft.items, snapshot.blocks, CATALOG, existing_draft=draft)
+    tampered = {**item, "content": "허가되지 않은 이름"}
+    assert "activity_rename_not_allowed" in {
+        issue.code
+        for issue in check_changes([tampered], snapshot.blocks, CATALOG, existing_draft=draft)
+    }
+    assert "activity_rename_not_allowed" in {
+        issue.code for issue in check_changes([item], snapshot.blocks, CATALOG)
+    }
+    basic = {**item, "target_id": "31"}
+    forged = replace(context, draft=draft)
+    assert "category_rename_not_allowed" in {
+        issue.code
+        for issue in check_changes([basic], snapshot.blocks, CATALOG, existing_draft=forged.draft)
+    }
+    # 기본 카테고리는 호출 기록이 있어도 편집할 수 없다.
+    unsafe = record_edit_call(
+        DraftState(version=1, items=(basic,)), validate_edit(args, context, snapshot)
+    )
+    assert "category_rename_not_allowed" in {
+        issue.code
+        for issue in check_changes(unsafe.items, snapshot.blocks, CATALOG, existing_draft=unsafe)
     }
 
 
@@ -904,6 +1020,72 @@ async def test_update_that_erases_existing_text_is_sent_back():
     result = await run(FakeModel(auto_facts, write), sources)
     assert "기존 내용이 사라졌습니다" in seen[1]["problems"][0]
     assert result.draft.items[0]["content"].startswith("결제 API 설계 담당 (2023)")
+
+
+@pytest.mark.asyncio
+async def test_organize_preserves_latest_user_edit_and_allows_its_number():
+    sources = await prepared("auto")
+    message = "결제 실패 감소를 결제 실패 8% 감소로 바꿔줘. " + MESSAGE.text
+    request = REQUEST.model_copy(update={"user_message": message})
+    edit_context = ToolExecutionContext(request, ACTIVITY, "edit", (), DraftState())
+    staged = stage_block_update(
+        BlockEditInput(action="update", target_id="33", content="결제 실패 8% 감소"),
+        edit_context,
+        CurrentActivitySnapshot(ACTIVITY, BLOCKS),
+    )
+    seen = []
+
+    def write(payload):
+        seen.append(payload)
+        content = (
+            "결제 실패 감소 / 검수 업무 자동화"
+            if "problems" not in payload
+            else "결제 실패 8% 감소 / 검수 업무 자동화"
+        )
+        return {
+            "items": [
+                {
+                    "action": "update",
+                    "target_alias": "b_3",
+                    "content": content,
+                    "fact_ids": ["f1"],
+                }
+            ]
+        }
+
+    result = await run(FakeModel(auto_facts, write), sources, draft=staged.draft, request=request)
+    assert "결제 실패 8% 감소" in seen[1]["problems"][0]
+    assert result.draft.items[0]["content"] == "결제 실패 8% 감소 / 검수 업무 자동화"
+    assert result.draft.edit_call_receipts == staged.draft.edit_call_receipts
+
+
+@pytest.mark.asyncio
+async def test_organize_never_replaces_user_edit_when_model_repeats_older_content():
+    sources = await prepared("auto")
+    message = "결제 실패 감소를 결제 실패 8% 감소로 바꿔줘. " + MESSAGE.text
+    request = REQUEST.model_copy(update={"user_message": message})
+    context = ToolExecutionContext(request, ACTIVITY, "edit", (), DraftState())
+    staged = stage_block_update(
+        BlockEditInput(action="update", target_id="33", content="결제 실패 8% 감소"),
+        context,
+        CurrentActivitySnapshot(ACTIVITY, BLOCKS),
+    )
+
+    def wrong(payload):
+        return {
+            "items": [
+                {
+                    "action": "update",
+                    "target_alias": "b_3",
+                    "content": "결제 실패 감소 / 검수 업무 자동화",
+                    "fact_ids": ["f1"],
+                }
+            ]
+        }
+
+    with pytest.raises(ToolDispatchError, match="기존 내용이 사라졌습니다"):
+        await run(FakeModel(auto_facts, wrong), sources, draft=staged.draft, request=request)
+    assert staged.draft.items[0]["content"] == "결제 실패 8% 감소"
 
 
 @pytest.mark.asyncio

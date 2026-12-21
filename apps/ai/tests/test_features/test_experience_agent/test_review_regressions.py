@@ -9,6 +9,7 @@ import pytest
 
 from features.experience_agent.tools.experience_organize.fact_guard import unsupported_tokens
 from features.experience_agent.tools.experience_organize.planner import _norm
+from features.experience_agent.tools.experience_organize.reconcile import preserves_content
 
 
 def test_signed_values_and_decimals_remain_distinct():
@@ -61,3 +62,82 @@ def test_number_and_unit_do_not_cross_a_line_break():
 def test_optional_plus_sign_does_not_change_positive_value(source, result):
     assert unsupported_tokens(result, [source]) == ()
     assert unsupported_tokens("-3%", [source]) == ("-3",)
+
+
+def test_preserving_a_number_does_not_accept_it_as_part_of_a_different_number():
+    assert preserves_content("8% 개선", "8% 개선 / 검수 자동화")
+    assert not preserves_content("8% 개선", "18% 개선 / 검수 자동화")
+    assert not preserves_content("8", "80")
+    assert not preserves_content("8", "18")
+    assert not preserves_content("8", "8.5")
+    assert not preserves_content("8", "3.8")
+    assert not preserves_content("8", "-8")
+
+
+@pytest.mark.parametrize("value", ["1-8%", "1 -8%", "1- 8%", "1 - 8%"])
+def test_negative_number_is_not_a_positive_range_endpoint(value):
+    assert not preserves_content("-8%", value)
+
+
+@pytest.mark.parametrize("value", ["3--8%", "3 - -8%", "3~-8%"])
+def test_negative_number_in_a_range_is_still_preserved(value):
+    assert preserves_content("-8%", value)
+
+
+def test_range_comparisons_keep_the_sign_of_each_endpoint():
+    assert not preserves_content("3-8%", "3--8%")
+    assert not preserves_content("3--8%", "3-8%")
+    assert preserves_content("3--8%", "3 - -8%")
+    assert preserves_content("-8%", "1-8%와 별도로 -8% 감소")
+
+
+@pytest.mark.parametrize("unit", ["%", "명", "개월"])
+@pytest.mark.parametrize("separator", ["-", " -", "- ", " - "])
+def test_range_with_units_on_both_sides_is_not_a_negative_number(unit, separator):
+    value = f"1{unit}{separator}8{unit}"
+    assert unsupported_tokens(f"8{unit}", [value]) == ()
+    assert unsupported_tokens(f"-8{unit}", [value]) == ("-8",)
+    assert not preserves_content(f"-8{unit}", value)
+
+
+@pytest.mark.parametrize("unit", ["%", "명", "개월"])
+@pytest.mark.parametrize("separator", ["--", " - -", "~-"])
+def test_range_with_units_can_really_contain_a_negative_number(unit, separator):
+    value = f"1{unit}{separator}8{unit}"
+    assert unsupported_tokens(f"-8{unit}", [value]) == ()
+    assert preserves_content(f"-8{unit}", value)
+
+
+@pytest.mark.parametrize(
+    "before,after",
+    [
+        ("1-8%", "1 - 8%"),
+        ("1%-8%", "1% - 8%"),
+        ("1명-8명", "1명 - 8명"),
+        ("3--8%", "3 - -8%"),
+    ],
+)
+def test_range_spacing_does_not_change_the_numbers(before, after):
+    assert preserves_content(before, after)
+    assert preserves_content(after, before)
+
+
+def test_separate_lines_do_not_turn_a_negative_into_a_range():
+    assert unsupported_tokens("-8%", ["1%\n-8%"]) == ()
+    assert preserves_content("-8%", "1%\n-8%")
+    assert not preserves_content("-8%", "1%-8%")
+
+
+def test_normalizing_range_separators_does_not_merge_or_flip_numbers():
+    assert not preserves_content("1-8%", "18%")
+    assert not preserves_content("18%", "1 - 8%")
+    assert not preserves_content("1%-8%", "1% - -8%")
+    assert not preserves_content("1% - -8%", "1%-8%")
+
+
+def test_range_from_negative_to_positive_keeps_both_signs():
+    source = "-8%-1%"
+    assert unsupported_tokens("-8%", [source]) == ()
+    assert unsupported_tokens("1%", [source]) == ()
+    assert unsupported_tokens("-1%", [source]) == ("-1",)
+    assert preserves_content(source, "-8% - 1%")

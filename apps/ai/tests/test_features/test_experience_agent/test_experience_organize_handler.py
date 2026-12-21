@@ -12,6 +12,7 @@
 | 2026.12.21 | 최진혁 | 도구별 폴더 정리에 따른 import 경로 변경 [FO-252] |
 """
 
+from dataclasses import replace
 from uuid import uuid4
 
 import pytest
@@ -142,6 +143,86 @@ async def test_handler_rejects_invented_content_and_map_policy(context):
             {"instruction": "정리", "source_refs": ["selection:s:1"]},
             context,
         )
+
+
+@pytest.mark.asyncio
+async def test_handler_defends_staged_text_even_with_an_untrusted_planner(context):
+    draft = DraftState(
+        version=1,
+        items=(
+            {
+                "item_id": "old",
+                "action": "update",
+                "target_id": "30",
+                "content": "8% 개선",
+            },
+        ),
+    )
+    context = replace(context, draft=draft)
+
+    async def policy(plan, ctx):
+        return True
+
+    async def wrong(value):
+        return plan_for(value, content="검수 자동화")
+
+    handler = build_selected_organize_handler(wrong, policy)
+    registry = ToolRegistry({"experience_organize": handler})
+    with pytest.raises(ToolDispatchError) as error:
+        await registry.execute(
+            "experience_organize",
+            {"instruction": "정리", "source_refs": ["selection:s:1"]},
+            context,
+        )
+    assert error.value.code == "draft_content_removed"
+    assert context.draft == draft
+
+    async def correct(value):
+        return plan_for(value, content="8% 개선 / 검수 자동화")
+
+    registry = ToolRegistry(
+        {"experience_organize": build_selected_organize_handler(correct, policy)}
+    )
+    result = await registry.execute(
+        "experience_organize", {"instruction": "정리", "source_refs": ["selection:s:1"]}, context
+    )
+    assert result.draft.items[0]["content"] == "8% 개선 / 검수 자동화"
+
+
+@pytest.mark.parametrize("amount", ["1-8%", "1%-8%", "1% - 8%"])
+@pytest.mark.asyncio
+async def test_handler_does_not_replace_negative_number_with_positive_range(context, amount):
+    source = context.sources[0].model_copy(update={"text": f"검수 자동화로 {amount} 개선"})
+    draft = DraftState(
+        version=1,
+        items=(
+            {
+                "item_id": "old",
+                "action": "update",
+                "target_id": "30",
+                "content": "-8%",
+            },
+        ),
+    )
+    context = replace(context, sources=(source,), draft=draft)
+
+    async def planner(value):
+        return plan_for(value, content=f"검수 자동화로 {amount} 개선")
+
+    async def policy(plan, ctx):
+        return True
+
+    registry = ToolRegistry(
+        {"experience_organize": build_selected_organize_handler(planner, policy)}
+    )
+    with pytest.raises(ToolDispatchError) as error:
+        await registry.execute(
+            "experience_organize",
+            {"instruction": "정리", "source_refs": [source.source_id]},
+            context,
+        )
+    assert error.value.code == "draft_content_removed"
+    assert context.draft.items[0]["content"] == "-8%"
 
 
 @pytest.mark.asyncio
