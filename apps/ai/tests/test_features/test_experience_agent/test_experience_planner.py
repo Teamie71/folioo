@@ -32,6 +32,7 @@ from features.experience_agent.state import (
 from features.experience_agent.storage.turns import TurnInput
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.block_edit.stage_delete import stage_block_delete
+from features.experience_agent.tools.block_edit.stage_move import stage_block_move
 from features.experience_agent.tools.block_edit.stage_update import (
     stage_activity_rename,
     stage_block_update,
@@ -430,6 +431,61 @@ async def test_organize_preserves_previously_staged_delete():
         action="delete", target_id="34", explicit_request={"message_id": "1", "quote": quote}
     )
     staged = stage_block_delete(args, context, snapshot)
+
+    class Reader(FakeReader):
+        async def get_activity_snapshot(self, user_id, activity_id):
+            return snapshot
+
+    def write(payload):
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "slot_id": "TASK.BASIC.RESULT",
+                    "anchor_alias": "b_2",
+                    "content": "검수 자동화로 일 2시간 절감",
+                    "fact_ids": ["f1"],
+                }
+            ]
+        }
+
+    result = await run(
+        FakeModel(auto_facts, write), sources, reader=Reader(), draft=staged.draft, request=request
+    )
+    assert result.data["plan"]["status"] == "planned"
+    assert result.draft.items[0] == staged.draft.items[0]
+    assert result.draft.edit_call_receipts == staged.draft.edit_call_receipts
+    assert any(item.get("slot_id") == "TASK.BASIC.RESULT" for item in result.draft.items)
+    assert not check_changes(
+        result.draft.items, snapshot.blocks, CATALOG, existing_draft=staged.draft
+    )
+    assert "unsupported_action" in {
+        issue.code for issue in check_changes(staged.draft.items, snapshot.blocks, CATALOG)
+    }
+    tampered = {**staged.draft.items[0], "target_id": "31"}
+    assert "unsupported_action" in {
+        issue.code
+        for issue in check_changes(
+            [tampered], snapshot.blocks, CATALOG, existing_draft=staged.draft
+        )
+    }
+
+
+@pytest.mark.asyncio
+async def test_organize_preserves_previously_staged_move():
+    sources = await prepared("auto")
+    snapshot = CurrentActivitySnapshot(ACTIVITY, (*BLOCKS, row("34", "20", 3, content="협업 경험")))
+    quote = "협업 경험 카테고리를 맨 앞으로 옮겨줘"
+    request = REQUEST.model_copy(update={"user_message": quote + ". " + MESSAGE.text})
+    context = ToolExecutionContext(request, ACTIVITY, "edit", (), DraftState())
+    args = BlockEditInput(
+        action="move",
+        target_id="34",
+        parent_id="20",
+        placement="first",
+        explicit_request={"message_id": "1", "quote": quote},
+    )
+    staged = stage_block_move(args, context, snapshot)
 
     class Reader(FakeReader):
         async def get_activity_snapshot(self, user_id, activity_id):

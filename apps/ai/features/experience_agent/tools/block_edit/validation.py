@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.22 | 최진혁 | 현재 활동 스냅샷·요청 근거·변경안 버전과 재전송 식별 기반 [FO-254] |
+| 2026.12.22 | 최진혁 | 현재 활동·요청 근거·버전·재전송과 모호한 이동 요청 검사 [FO-254] |
 
 사용자 요청의 실제 의도와 모호성은 메인 에이전트가 확인한다. 여기서는 별도 LLM 호출 없이
 명확하지 않은 표현을 보수적으로 차단한다. 표현 규칙만으로 모든 의도를 증명하지는 못한다.
@@ -40,6 +40,9 @@ _AMBIGUOUS = re.compile(
 )
 _QUOTED = re.compile(r'"[^"\r\n]*"|\'[^\'\r\n]*\'|“[^”\r\n]*”|‘[^’\r\n]*’')
 _REPORTED_SPEECH = re.compile(r"(?:줘|주세요|달라)?(?:라고|라는|라며)")
+_AMBIGUOUS_MOVE = re.compile(
+    r"(?:첫|두|세|네|다섯|여섯|일곱|여덟|아홉|열|\d+)\s*번째\s*블록(?:으로|로)\s*(?:옮|이동)"
+)
 
 
 def _explicit_verb(verb: re.Pattern, message: str, quote: str) -> bool:
@@ -151,6 +154,10 @@ def validate_edit(
     ):
         raise ToolDispatchError(
             "request_intent_unclear", "요청한 편집이 명확하지 않습니다. 사용자에게 확인해 주세요."
+        )
+    if arguments.action == "move" and _AMBIGUOUS_MOVE.search(request.user_message or ""):
+        raise ToolDispatchError(
+            "request_intent_unclear", "이동할 순서인지 하위 위치인지 사용자에게 확인해 주세요."
         )
 
     blocks = {block.block_id: block for block in snapshot.blocks}

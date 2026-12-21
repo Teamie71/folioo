@@ -9,7 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 기존 블록 칸을 작성 가이드 문구로 판별, 카테고리·앵커·하위 템플릿 구조 검사, 버전 확인 [FO-252] |
-| 2026.12.22 | 최진혁 | 기존 블록 편집의 활동명·사용자 카테고리 변경을 호출 기록과 대조해 보존 [FO-254] |
+| 2026.12.22 | 최진혁 | 기록된 활동명·카테고리 변경과 블록 이동을 반영해 경험 정리 변경안 검사 [FO-254] |
 
 ## 역할
 
@@ -166,6 +166,7 @@ def check_changes(
     nodes, activity = _nodes(blocks, catalog)
     issues: list[PolicyIssue] = []
     updated: set[str] = set()
+    moved: set[str] = set()
 
     def children(parent: str) -> list[_Node]:
         return [node for node in nodes.values() if node.parent == parent]
@@ -212,6 +213,62 @@ def check_changes(
             if target in updated:
                 fail("duplicate_target")
             updated.add(target)
+            continue
+        if action == "move":
+            target = str(item.get("target_id"))
+            parent_key = item.get("parent_id") or item.get("parent_item_id")
+            parent_key = str(parent_key) if parent_key is not None else ""
+            node, parent = nodes.get(target), nodes.get(parent_key)
+            if existing_draft is None or not is_recorded_edit(existing_draft, item):
+                fail("unsupported_action")
+                continue
+            if node is None or parent is None:
+                fail("unknown_target")
+                continue
+            subtree = {target}
+            while True:
+                descendants = {key for key, child in nodes.items() if child.parent in subtree}
+                if descendants <= subtree:
+                    break
+                subtree.update(descendants)
+            after = item.get("after_id")
+            placement = item.get("placement")
+            if (
+                node.kind != "CONTENT"
+                or node.level <= ACTIVITY_LEVEL
+                or target in moved
+                or parent_key in subtree
+                or not isinstance(item.get("explicit_request"), dict)
+                or any(nodes[key].kind.startswith(SECTION_PREFIX) for key in subtree)
+                or not (
+                    (parent.kind == "EXPERIENCE" and parent.level == ACTIVITY_LEVEL)
+                    or (parent.kind == "CONTENT" or parent.kind.startswith(SECTION_PREFIX))
+                    and parent.level < MAX_BLOCK_LEVEL
+                )
+            ):
+                fail("move_not_allowed")
+                continue
+            if (placement == "after" or (placement is None and after is not None)) and (
+                not isinstance(after, str)
+                or after == target
+                or after not in nodes
+                or nodes[after].parent != parent_key
+            ):
+                fail("invalid_placement")
+                continue
+            if placement not in (None, "first", "last", "after") or (
+                placement in ("first", "last") and after is not None
+            ):
+                fail("invalid_placement")
+                continue
+            delta = parent.level + 1 - node.level
+            if max(nodes[key].level for key in subtree) + delta > MAX_BLOCK_LEVEL:
+                fail("too_deep")
+                continue
+            node.parent = parent_key
+            for key in subtree:
+                nodes[key].level += delta
+            moved.add(target)
             continue
         if action == "delete":
             target = str(item.get("target_id"))
