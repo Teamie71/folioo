@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 |---|---|---|
+| 2026-12-21 | 최진혁 | 재시도 스트림 연결 현황 반영 [FO-252] |
 | 2026-12-21 | 최진혁 | 웹 채팅·경험 선택 제출 HTTP 스트림 연결 현황 반영 [FO-252] |
 | 2026-12-21 | 최진혁 | 도구별 폴더(`tools/<도구>/`) 구조 반영 [FO-252] |
 | 2026-12-19 | 최진혁 | 기본 도구에 conversation_lookup 연결 반영 [FO-251] |
@@ -31,7 +32,7 @@
 | `app/api/v1/` | FastAPI 라우터 |
 | `app/schemas/` | API 요청·응답 스키마 |
 | `common/` | LLM·HTTP 클라이언트, DB 연결, checkpointer |
-| `features/experience_agent/` | 인증·기록·맵/템플릿·백엔드 계약·내부 메인 그래프·여섯 도구 입력/등록·첨부파일 추출/조회(`file_lookup`)·경험 조회(`experience_lookup`)·대화 조회(`conversation_lookup`). 경험 정리(`experience_organize`)·맵 저장·웹 채팅 HTTP 연결. 나머지 도구·재시도·카카오 실행은 후속 |
+| `features/experience_agent/` | 인증·기록·맵/템플릿·백엔드 계약·내부 메인 그래프·여섯 도구 입력/등록·첨부파일 추출/조회(`file_lookup`)·경험 조회(`experience_lookup`)·대화 조회(`conversation_lookup`). 경험 정리(`experience_organize`)·맵 저장·웹 채팅·재시도 HTTP 연결. 나머지 도구·카카오 실행은 후속 |
 | `features/experience_agent/tools/` | 도구 하나에 폴더 하나(`<도구>/tool.py`). 한 도구만 쓰는 내부 단계는 그 폴더에, 여러 곳이 쓰는 DB·외부 연동은 `storage/`·`integrations/`에 둠 |
 | `features/correction/` | 기업 분석(RAG)·첨삭 생성 |
 | `features/portfolio/pdf_extraction/` | 첨삭용 PDF 추출·구조화 |
@@ -42,7 +43,7 @@
 | `deploy/main-server/` | AI 서버 배포 안내 |
 
 PPTX 생성 워커와 구형 인터뷰·포트폴리오 생성 API는 제거했습니다.
-기존 경험정리 엔진과 파일 추출 경로는 제거했습니다. 웹 채팅·경험 선택 제출은 새 실행기로 연결했고(SSE), 재시도·카카오 접수는 아직 `503`으로 거절합니다.
+기존 경험정리 엔진과 파일 추출 경로는 제거했습니다. 웹 채팅·경험 선택 제출·재시도는 새 실행기로 연결했고(SSE), 카카오 접수는 아직 `503`으로 거절합니다.
 기존 기록 조회·취소 플래그, 첨삭용 PDF 처리·공통 코드는 유지합니다. DB 테이블·GCS 원본은 삭제하지 않습니다.
 옛 AI 직접 업로드·추출 후 원본 삭제·TTL 정리 경로도 제거했습니다.
 신규 파일 조회는 `file_lookup`과 `experience_agent/integrations/files/`로 구현했습니다. 메인 서버 resolve로 받은 원본을 형식별로 추출(TXT·MD 파서, PDF·이미지 시각 추출, DOCX 파서·변환 후 시각 추출, PPTX 변환 후 시각 추출)해 저장하고 재사용합니다.
