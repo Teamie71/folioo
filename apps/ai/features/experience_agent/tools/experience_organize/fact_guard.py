@@ -24,9 +24,9 @@
 import re
 from collections.abc import Iterable
 
-_NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+_NUMBER = re.compile(r"[+-]?\d+(?:[.,]\d+)*")
 _UNITS = "개월|년|주|일|시간|분|초|명|건|개|회|배|원|위|등|차|%|ms|MB|GB|만|천|억"
-_WITH_UNIT = re.compile(rf"(\d+(?:[.,]\d+)*)\s*({_UNITS})")
+_UNIT_AFTER = re.compile(rf"\s*({_UNITS})")
 _LATIN = re.compile(r"[A-Za-z][A-Za-z0-9+#]*(?:[.\-][A-Za-z0-9+#]+)*")
 
 
@@ -35,7 +35,12 @@ def _numbers(text: str) -> set[str]:
 
 
 def _with_units(text: str) -> set[str]:
-    return {number.replace(",", "") + unit.lower() for number, unit in _WITH_UNIT.findall(text)}
+    result = set()
+    for number in _NUMBER.finditer(text):
+        unit = _UNIT_AFTER.match(text, number.end())
+        if unit:
+            result.add(number.group().replace(",", "") + unit.group(1).lower())
+    return result
 
 
 def _latin(text: str) -> set[str]:

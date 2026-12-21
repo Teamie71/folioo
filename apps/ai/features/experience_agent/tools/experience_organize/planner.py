@@ -379,7 +379,19 @@ class _Tree:
 
 def _norm(text: str) -> str:
     """같은 문장 비교용: 공백·문장부호·끝맺음 차이를 무시한다."""
-    return re.sub(r"[\s.,·/()\[\]\-→~]+", "", text)
+    return "".join(
+        char
+        for index, char in enumerate(text)
+        if not (char.isspace() or char in ".,·/()[]-→~")
+        or (
+            char == "."
+            and index > 0
+            and index + 1 < len(text)
+            and text[index - 1].isdigit()
+            and text[index + 1].isdigit()
+        )
+        or (char == "-" and index + 1 < len(text) and text[index + 1].isdigit())
+    )
 
 
 def _alias(value: str) -> str:
@@ -400,7 +412,11 @@ def _fill_empty_templates(out: list[dict | None], tree: "_Tree", slots, draft_it
     사용자가 일부라도 쓴 묶음, 이번 요청의 변경안이 이미 쓰는 묶음은 건드리지 않는다.
     새 앵커에 내용이 없으면 그 추가 작업은 None으로 지우고 아래 칸만 빈 묶음으로 옮긴다.
     """
-    touched = {str(item.get(key)) for item in draft_items for key in ("target_id", "parent_id")}
+    touched = {
+        str(item.get(key))
+        for item in (*draft_items, *(change for change in out if change is not None))
+        for key in ("target_id", "parent_id")
+    }
     free: dict[str, list[str]] = {}
     for section_id in tree.sections.values():
         for child in tree.children.get(section_id, []):
