@@ -11,6 +11,7 @@
 | 2026.12.16 | 최진혁 | 결과 형식 이관·활동 버전 응답 반영 [FO-246] |
 | 2026.12.16 | 최진혁 | 원문 선저장 상태·채팅 길이 무제한 정책 반영 [FO-247] |
 | 2026.12.21 | 최진혁 | 진행 단계 새 이름, 경험 선택 이벤트, 상태 조회의 대기 중 선택, 오류 추가 정보, 요청 상태·대화 기록의 선택 결과 [FO-252] |
+| 2026.12.21 | 최진혁 | 읽지 못한 첨부 표시(대화 기록 첨부의 failed, 종료 이벤트의 failed_attachment_ids) [FO-252] |
 
 경로와 payload는 API 명세 5절(AI 서버 API)과 6절(SSE 이벤트)을 따른다.
 """
@@ -193,8 +194,12 @@ class MessageAttachment(BaseModel):
     원본 보관과 별개로 화면에는 파일명·형식을 전달한다.
     """
 
+    attachment_id: str | None = Field(
+        None, description="첨부 ID. 처리 실패 파일을 다시 첨부할 때 사용"
+    )
     filename: str
     content_type: str
+    failed: bool = Field(False, description="이 요청에서 파일을 읽지 못했으면 true")
 
 
 class MessageItem(BaseModel):
@@ -292,6 +297,11 @@ class ProcessingCompleteEvent(BaseModel):
     type: Literal["processing_complete"] = "processing_complete"
     request_id: str
     status: RequestStatus
+    failed_attachment_ids: list[str] = Field(
+        default_factory=list,
+        exclude_if=lambda v: not v,
+        description="이 요청에서 읽지 못한 첨부 ID(첨부 순서). 없으면 필드가 빠진다",
+    )
 
 
 class ErrorEventPayload(BaseModel):

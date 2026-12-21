@@ -12,6 +12,7 @@
 | 2026.12.15 | 최진혁 | 세션·대화·요청 자료형 이관 [FO-246] |
 | 2026.12.16 | 최진혁 | 활동 버전과 선저장 메시지 상태 반영 [FO-247] |
 | 2026.12.21 | 최진혁 | 대화 기록에 요청의 선택 결과 포함 [FO-252] |
+| 2026.12.21 | 최진혁 | 대화 기록에 읽지 못한 첨부 ID 포함 [FO-252] |
 
 ## 역할
 
@@ -26,7 +27,7 @@
 """
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
@@ -159,6 +160,9 @@ class MessageRow:
     selection_result: dict[str, Any] | None = None
     """경험 선택이 끝난 요청의 화면용 선택 결과. 대화 기록 조회에서만 채운다."""
 
+    failed_attachment_ids: list[str] = field(default_factory=list)
+    """이 요청에서 읽지 못한 첨부 ID. 대화 기록 조회에서만 채운다."""
+
     @classmethod
     def from_record(cls, record: asyncpg.Record) -> "MessageRow":
         return cls(
@@ -174,4 +178,7 @@ class MessageRow:
             selection_result=_as_dict(record["selection_result"])
             if "selection_result" in record.keys()
             else None,
+            failed_attachment_ids=[str(item) for item in _as_list(record["failed_attachment_ids"])]
+            if "failed_attachment_ids" in record.keys()
+            else [],
         )

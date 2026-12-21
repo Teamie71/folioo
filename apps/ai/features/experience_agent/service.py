@@ -11,6 +11,8 @@
 | 2026.12.21 | 최진혁 | 채팅·선택 제출 실행과 이벤트 전달, 상태 조회 전 실행권 만료 요청 정리·대기 중 선택 포함, 메인 서버 저장 연결 [FO-252] |
 | 2026.12.21 | 최진혁 | 만료 정리를 짧게 기다린 뒤 백그라운드로 계속, 새 채팅은 선택 대기를 먼저 닫음, 상태·대화 기록에 선택 결과 포함 [FO-252] |
 | 2026.12.21 | 최진혁 | 티켓 첨부 조회로 채팅 입력 구성, 같은 요청 ID의 다른 입력 사전 거절, 선택 제출 전 요청 확인 [FO-252] |
+| 2026.12.21 | 최진혁 | 100MB 넘는 첨부 접수 거절, 선택 대기 중 중지 시 요청 바로 종료 [FO-252] |
+| 2026.12.21 | 최진혁 | 실행 중 읽지 못한 첨부 기록·종료 이벤트와 대화 기록에 표시 [FO-252] |
 | 2026.12.16 | 최진혁 | 기록 조회·취소 표시·실행 차단 이관 [FO-246] |
 | 2026.12.15 | 최진혁 | 인증·역할별 저장소 연결 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
@@ -29,6 +31,8 @@
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from typing import Any
+from uuid import UUID
 
 import httpx
 from pydantic import BaseModel, ValidationError
@@ -36,6 +40,7 @@ from pydantic import BaseModel, ValidationError
 from app.schemas.experience_map import (
     MessageItem,
     MessagesResponse,
+    ProcessingCompleteEvent,
     RequestErrorInfo,
     RequestStateResponse,
     SessionStateResponse,
@@ -45,6 +50,7 @@ from common.http_client import MainServerError
 from features.experience_agent.errors import (
     AgentUnavailableError,
     AttachmentResolveFailedError,
+    AttachmentTooLargeError,
     AttachmentUnavailableError,
     IdempotencyKeyReusedError,
     InvalidRequestError,
@@ -53,9 +59,11 @@ from features.experience_agent.errors import (
 )
 from features.experience_agent.events import finished_events, started_event, step_event
 from features.experience_agent.integrations.files.attachments import (
+    ATTACHMENT_MAX_BYTES,
     AttachmentResolveClient,
     ResolvedAttachment,
 )
+from features.experience_agent.integrations.files.failures import collect_file_failures
 from features.experience_agent.runtime import AgentRunResult, AgentRuntime
 from features.experience_agent.state import SourceEvidence
 from features.experience_agent.storage import ExperienceRepository, get_repository
@@ -202,6 +210,8 @@ class ExperienceMapService:
                 if item.recovery == "retry":
                     raise AttachmentResolveFailedError()
                 raise AttachmentUnavailableError()
+            if item.size_bytes > ATTACHMENT_MAX_BYTES:
+                raise AttachmentTooLargeError()
             try:
                 attachments.append(
                     TurnAttachment(
@@ -272,10 +282,25 @@ class ExperienceMapService:
 
         조회 요청이 끊겨도 정리는 멈추지 않는다. 실패는 로그로만 남긴다.
         """
-        task = asyncio.create_task(self.runtime.settle_expired(user_id, request_id))
+        task = asyncio.create_task(self._settle_tracked(user_id, request_id))
         self._background.add(task)
         task.add_done_callback(self._settle_done)
         await asyncio.wait({task}, timeout=self._settle_wait)
+
+    async def _settle_tracked(self, user_id: str, request_id: str) -> AgentRunResult | None:
+        """만료 정리(자동 선택 후 정리 포함)에서 읽지 못한 첨부도 기록한다."""
+        with collect_file_failures() as failed:
+            result = await self.runtime.settle_expired(user_id, request_id)
+        if failed:
+            row = await self.repository.requests.get_request(user_id, request_id)
+            message = (
+                await self.repository.messages.get_message(user_id, row.session_id, request_id)
+                if row is not None
+                else None
+            )
+            if message is not None:
+                await self._record_failed_files(user_id, request_id, failed, message.attachments)
+        return result
 
     def _settle_done(self, task: asyncio.Task) -> None:
         self._background.discard(task)
@@ -306,9 +331,35 @@ class ExperienceMapService:
         request_id = str(turn.request_id)
         await self._close_previous(turn.user_id, str(turn.session_id), request_id)
         await emit(started_event(request_id))
-        result = await self.runtime.run(turn, progress=self._progress(emit))
+        with collect_file_failures() as failed:
+            result = await self.runtime.run(turn, progress=self._progress(emit))
+        await self._record_failed_files(turn.user_id, request_id, failed, turn.attachments)
         await self._emit_finished(turn.user_id, request_id, str(turn.session_id), result, emit)
         return result
+
+    async def _record_failed_files(
+        self,
+        user_id: str,
+        request_id: str,
+        failed: set[UUID],
+        attachments: tuple[TurnAttachment, ...] | list[dict[str, Any]],
+    ) -> None:
+        """이 요청에 첨부된 파일 중 읽지 못한 것만 남긴다(이전 요청 파일 실패는 제외)."""
+        ids = []
+        for item in attachments:
+            raw = (
+                item.attachment_id
+                if isinstance(item, TurnAttachment)
+                else item.get("attachment_id")
+            )
+            if raw is not None and UUID(str(raw)) in failed:
+                ids.append(str(raw))
+        if not ids:
+            return
+        try:
+            await self.repository.requests.record_failed_attachments(user_id, request_id, ids)
+        except Exception:
+            logger.exception("읽지 못한 첨부를 기록하지 못했습니다.")
 
     async def _close_previous(self, user_id: str, session_id: str, request_id: str) -> None:
         """세션에는 진행 중 요청이 하나뿐이라, 새 채팅 전에 멈춘 요청과 선택 대기를 닫는다.
@@ -342,12 +393,14 @@ class ExperienceMapService:
         if turn is None:
             result = AgentRunResult("blocked", row, message, code="request_scope_mismatch")
         else:
-            result = await self.runtime.submit_selection(
-                turn,
-                submission,
-                verify_sources=_checkpoint_sources_available,
-                progress=self._progress(emit),
-            )
+            with collect_file_failures() as failed:
+                result = await self.runtime.submit_selection(
+                    turn,
+                    submission,
+                    verify_sources=_checkpoint_sources_available,
+                    progress=self._progress(emit),
+                )
+            await self._record_failed_files(user_id, request_id, failed, turn.attachments)
         await self._emit_finished(user_id, request_id, session_id, result, emit)
         return result
 
@@ -370,16 +423,41 @@ class ExperienceMapService:
             )
             if selection is not None:
                 result = AgentRunResult("awaiting_input", result.request, result.message)
+        failed_files = await self._failed_files(user_id, request_id)
         for event in finished_events(
             result, request_id=request_id, session_id=session_id, selection=selection
         ):
+            if failed_files and isinstance(event, ProcessingCompleteEvent):
+                event = event.model_copy(update={"failed_attachment_ids": failed_files})
             await emit(event)
 
+    async def _failed_files(self, user_id: str, request_id: str) -> list[str]:
+        """요청에 기록된 읽지 못한 첨부 ID(첨부 순서)."""
+        row = await self.repository.requests.get_request(user_id, request_id)
+        if row is None:
+            return []
+        failed = set((row.input_meta or {}).get("failed_attachment_ids") or [])
+        if not failed:
+            return []
+        message = await self.repository.messages.get_message(user_id, row.session_id, request_id)
+        order = [str(a.get("attachment_id")) for a in (message.attachments if message else [])]
+        return [item for item in order if item in failed]
+
     async def cancel_request(self, user_id: str, session_id: str, request_id: str) -> None:
-        """기존 취소 플래그만 기록한다. 실행 종료를 보장하는 API가 아니다."""
-        await self._request_in_session(user_id, session_id, request_id)
+        """취소 표시를 남긴다. 실행 중이면 실행기가 표시를 보고 멈춘다.
+
+        선택을 기다리는 요청은 실행 중인 작업이 없으므로 여기서 바로 닫는다(편집 제한 해제).
+        닫지 못해도(이미 제출·만료 정리 중) 취소 표시로 저장 전에 멈춘다.
+        """
+        row = await self._request_in_session(user_id, session_id, request_id)
         if not await self.repository.requests.request_cancellation(user_id, request_id):
             raise RequestNotFoundError()
+        if row.status != "running":
+            return
+        try:
+            await self.runtime.cancel_waiting(user_id, request_id)
+        except Exception:
+            logger.exception("선택 대기 요청을 중지하지 못했습니다.")
 
     async def get_messages(
         self,
@@ -407,7 +485,13 @@ class ExperienceMapService:
                     request_id=row.request_id,
                     user_message=row.user_message,
                     ai_responses=row.ai_responses,
-                    attachments=row.attachments,
+                    attachments=[
+                        {
+                            **item,
+                            "failed": str(item.get("attachment_id")) in row.failed_attachment_ids,
+                        }
+                        for item in row.attachments
+                    ],
                     status=row.status,
                     can_revert=row.can_revert,
                     channel=row.channel,

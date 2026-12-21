@@ -13,6 +13,7 @@
 | 2026.12.16 | 최진혁 | 직전 1턴 조회·원문 선저장·답변 갱신 추가 [FO-247] |
 | 2026.12.17 | 최진혁 | 요청별 단일 메시지 조회·저장으로 단순화 [FO-247] |
 | 2026.12.21 | 최진혁 | 대화 기록 조회에 요청의 선택 결과 포함 [FO-252] |
+| 2026.12.21 | 최진혁 | 대화 기록 조회에 읽지 못한 첨부 ID 포함 [FO-252] |
 
 ## 역할
 
@@ -178,7 +179,8 @@ class MessageRepository:
             """
             SELECT m.id, m.request_id, m.user_message, m.ai_responses,
                    m.attachments, m.status, m.can_revert, m.channel, m.created_at,
-                   r.input_meta->'selection_result' AS selection_result
+                   r.input_meta->'selection_result' AS selection_result,
+                   r.input_meta->'failed_attachment_ids' AS failed_attachment_ids
               FROM ai_experience_message m
               LEFT JOIN ai_experience_request r
                 ON r.user_id = m.user_id AND r.request_id = m.request_id

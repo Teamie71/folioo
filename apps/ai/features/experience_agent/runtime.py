@@ -14,6 +14,7 @@
 | 2026.12.21 | 최진혁 | 경험 선택 제출: 선택 확보 → 경험별 원문 묶음 → 선택 원문 정리로 실행 이어가기, 겹침 거절 사유 [FO-252] |
 | 2026.12.21 | 최진혁 | 단계 진행 알림 전달, 실행권 만료 요청 정리(저장 여부 확인·중단 실패 처리) [FO-252] |
 | 2026.12.21 | 최진혁 | 선택 시간 만료 시 모든 경험을 골라 정리 이어가기, 선택 결과 기록, 실행권 만료 뒤 새 채팅의 선택 닫기 [FO-252] |
+| 2026.12.21 | 최진혁 | 선택 대기 중 중지하면 그 자리에서 요청 종료 [FO-252] |
 """
 
 import asyncio
@@ -382,7 +383,23 @@ class AgentRuntime:
         return await self._fail(turn, owner, error)
 
     async def abandon_waiting(self, user_id: str, request_id: str) -> bool:
-        """선택·질문을 기다리던 요청을 새 채팅이 왔을 때 닫는다. 닫았으면 True.
+        """선택·질문을 기다리던 요청을 새 채팅이 왔을 때 닫는다. 닫았으면 True."""
+        text = "새 요청을 보내 이전 경험 선택을 닫았어요."
+        return await self._close_waiting(user_id, request_id, code="selection_abandoned", text=text)
+
+    async def cancel_waiting(self, user_id: str, request_id: str) -> bool:
+        """선택·질문을 기다리던 요청을 사용자가 중지하면 바로 닫는다. 닫았으면 True.
+
+        대기 중에는 실행 중인 작업이 없어 취소 표시를 확인할 주체가 없다. 그대로 두면
+        대기 시간이 끝날 때까지 요청이 진행 중으로 남아 활동 편집 제한이 풀리지 않는다.
+        저장은 취소 표시가 있으면 `cancelled`로 기록된다.
+        """
+        return await self._close_waiting(
+            user_id, request_id, code="cancelled", text="요청이 중단되었습니다."
+        )
+
+    async def _close_waiting(self, user_id: str, request_id: str, *, code: str, text: str) -> bool:
+        """대기 중인 요청을 실패로 닫는다.
 
         대기 중에는 실행 중인 작업이 없으므로 행에 기록된 실행권으로 닫는다. 대기가 길어
         실행권이 만료됐으면 먼저 확보한다. 그사이 선택이 제출되거나 시간 만료로 정리가
@@ -420,14 +437,13 @@ class AgentRuntime:
         ):
             # 실행권이 살아 있는데 대기 기한이 지났으면 시간 만료 정리가 실행 중이다.
             return False
-        text = "새 요청을 보내 이전 경험 선택을 닫았어요."
         finished = await self.repository.turns.fail_turn(
             user_id,
             row.session_id,
             request_id,
             owner_token=owner,
             ai_responses=[text],
-            error={"code": "selection_abandoned", "message": text},
+            error={"code": code, "message": text},
         )
         return finished is not None
 

@@ -9,6 +9,8 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 채팅 스트림 실행·티켓 첨부·스트림 전 JSON 오류·같은 요청 ID 거절, 선택 제출 스트림, 연결 끊김·ping·실행 오류 [FO-252] |
+| 2026.12.21 | 최진혁 | 100MB 초과 첨부 접수 거절 [FO-252] |
+| 2026.12.21 | 최진혁 | 읽지 못한 첨부를 종료 이벤트·대화 기록에 표시 [FO-252] |
 """
 
 import asyncio
@@ -188,6 +190,48 @@ async def test_ticket_attachments_are_resolved_in_ticket_order(
 
 
 @pytest.mark.asyncio
+async def test_unreadable_attachment_is_reported_at_end_and_in_history(
+    open_saver, repo, user_id, make_client
+):
+    from features.experience_agent.integrations.files.failures import record_file_result
+
+    sid = (await repo.sessions.get_or_create_session(user_id, "200")).session_id
+    rid = str(uuid.uuid4())
+    resolver = Resolver([ok(A1, "첫째.txt"), ok(A2, "둘째.txt")])
+    other = uuid.uuid4()  # 이전 요청의 파일 실패는 이 메시지에 표시하지 않는다.
+    async with open_saver() as (_, saver):
+        service = service_with(
+            repo, user_id, saver, [AIMessage(content="일부만 읽었어요.")], resolver=resolver
+        )
+        original = service.runtime.run
+
+        async def run(turn, **kwargs):
+            # 실행 중 파일 준비 결과: A2는 끝내 실패, A1은 한 번 실패 후 다시 읽기 성공.
+            record_file_result(uuid.UUID(A1), failed=True)
+            record_file_result(uuid.UUID(A2), failed=True)
+            record_file_result(other, failed=True)
+            record_file_result(uuid.UUID(A1), failed=False)
+            return await original(turn, **kwargs)
+
+        service.runtime.run = run
+        client = make_client(service)
+        response = await chat(client, sid, ticket(user_id, sid, rid=rid, aids=[A1, A2]), "")
+        history = await client.get(
+            f"/api/v1/experience-map/sessions/{sid}/messages",
+            headers=ticket(user_id, sid, scope="read"),
+        )
+    events = parse(response.text)
+    assert events[-1] == {
+        "type": "processing_complete",
+        "request_id": rid,
+        "status": "completed",
+        "failed_attachment_ids": [A2],
+    }
+    attachments = history.json()["messages"][-1]["attachments"]
+    assert [(a["attachment_id"], a["failed"]) for a in attachments] == [(A1, False), (A2, True)]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
     "case,status,code",
     [
@@ -196,6 +240,7 @@ async def test_ticket_attachments_are_resolved_in_ticket_order(
         ("empty", 422, "invalid_request"),
         ("failed_file", 422, "attachment_unavailable"),
         ("storage_hiccup", 503, "attachment_resolve_failed"),
+        ("too_large", 422, "attachment_too_large"),
         ("missing_file", 422, "attachment_unavailable"),
         ("main_server_down", 503, "attachment_resolve_failed"),
         ("not_linked", 422, "attachment_unavailable"),
@@ -227,6 +272,9 @@ async def test_chat_errors_before_stream_are_json_and_claim_nothing(
                 }
             ]
         )
+    elif case == "too_large":
+        aids = [A1]
+        resolver = Resolver([{**ok(A1, "큰 파일.pdf"), "size_bytes": 100 * 1024 * 1024 + 1}])
     elif case == "storage_hiccup":
         aids = [A1]
         resolver = Resolver(

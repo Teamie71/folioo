@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.18
-최근 수정일: 2026.12.18
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.18 | 최진혁 | 나눠 읽기·이어 읽기·범위 읽기·검색어 검색과 출처·읽은 범위 반환, 근거용 추출 ID·원문 문맥, 기본 3,000자·호출별 읽기 양 지정·integrations/files 패키지로 이동, 검색 발췌 최대 길이, 상태·원문 한 시점 읽기, 이어 읽기 위치 뒤 공백 처리, 발췌에 일치 전체가 들어간 검색어만 표시·잘린 일치 표시, 실패 위치 안내 문구 공통 접두어 [FO-248] |
+| 2026.12.21 | 최진혁 | 파일 준비 실패·성공을 실행별 실패 목록에 기록 [FO-252] |
 """
 
 import re
@@ -17,6 +18,7 @@ from dataclasses import dataclass, replace
 from uuid import UUID
 
 from features.experience_agent.integrations.files.catalog import FileAccessError
+from features.experience_agent.integrations.files.failures import record_file_result
 from features.experience_agent.integrations.files.flow import (
     FileExtractionFlow,
     FileSourceError,
@@ -519,6 +521,8 @@ class FileReader:
             next_position = Position(read_end + 1)
         notices: list[str] = []
         if not passages and not snapshot.has_text:
+            # 추출은 끝났지만 읽을 글자가 없다. 화면에는 처리 실패 파일로 보여야 한다.
+            record_file_result(info.attachment_id, failed=True)
             return ReadResult(
                 "failed",
                 info,
@@ -562,6 +566,18 @@ class FileReader:
         )
 
     async def _prepare(
+        self, user_id: int, activity_id: int, attachment_id: UUID, request_id: UUID
+    ) -> PreparedFile | _Unavailable:
+        """추출을 준비하고 결과를 실행별 실패 목록에 남긴다(진행 중은 남기지 않음)."""
+        prepared = await self._prepare_once(user_id, activity_id, attachment_id, request_id)
+        if isinstance(prepared, _Unavailable):
+            if prepared.status == "failed":
+                record_file_result(attachment_id, failed=True)
+        else:
+            record_file_result(attachment_id, failed=False)
+        return prepared
+
+    async def _prepare_once(
         self, user_id: int, activity_id: int, attachment_id: UUID, request_id: UUID
     ) -> PreparedFile | _Unavailable:
         """추출 준비를 하고, 읽을 수 없으면 에이전트가 판단할 사유를 만든다."""

@@ -14,6 +14,7 @@
 | 2026.12.17 | 최진혁 | 유효 실행권의 원자적 교체로 중복 복구 차단·동일 소유자 취소 정리와 갱신기 취소 전파 [FO-247] |
 | 2026.12.20 | 최진혁 | 확인된 선택 제출 기록과 실행권 원자적 확보 [FO-252] |
 | 2026.12.21 | 최진혁 | 실행권 만료 요청 정리용 확보(claim_expired), 선택 결과 기록 [FO-252] |
+| 2026.12.21 | 최진혁 | 실행 중 읽지 못한 첨부 ID 기록 [FO-252] |
 
 ## 역할
 
@@ -239,6 +240,35 @@ class RequestRepository:
             _require_token(owner_token),
         )
         return recorded is not None
+
+    async def record_failed_attachments(
+        self, user_id: str, request_id: str, attachment_ids: list[str]
+    ) -> None:
+        """실행에서 읽지 못한 첨부 ID를 요청 행에 합쳐 남긴다(화면의 파일 처리 실패 카드용).
+
+        실행이 끝난 뒤 호출하므로 상태·실행권을 보지 않는다. 같은 요청의 선택 제출처럼
+        이어진 실행의 실패도 합친다.
+        """
+        if not attachment_ids:
+            return
+        await self._pool.execute(
+            """
+            UPDATE ai_experience_request
+               SET input_meta=jsonb_set(
+                       COALESCE(input_meta, '{}'::jsonb), '{failed_attachment_ids}',
+                       (SELECT COALESCE(jsonb_agg(DISTINCT v ORDER BY v), '[]'::jsonb)
+                          FROM (SELECT jsonb_array_elements_text(
+                                       COALESCE(input_meta->'failed_attachment_ids', '[]'::jsonb)
+                                   ) AS v
+                                UNION SELECT unnest($3::text[])) AS ids),
+                       true),
+                   updated_at=now()
+             WHERE user_id=$1 AND request_id=$2
+            """,
+            int(user_id),
+            uuid.UUID(request_id),
+            [str(uuid.UUID(item)) for item in attachment_ids],
+        )
 
     async def record_selection_offer(
         self,
