@@ -1,0 +1,698 @@
+/*
+ * 프로그램 설명: 경험정리 에이전트 로컬 Dev 데모 화면 동작(활동 트리·변경안 Diff·채팅·선택)
+ *
+ * 작성자: 최진혁
+ * 최초 작성일: 2026.12.22
+ * 최근 수정일: 2026.12.22
+ *
+ * ## 수정 이력
+ *
+ * | 날짜 | 수정자 | 수정 내용 |
+ * | --- | --- | --- |
+ * | 2026.12.22 | 최진혁 | 2단 데모 화면·SSE 채팅·경험 선택·변경안 Diff 구현 [FO-253] |
+ * | 2026.12.22 | 최진혁 | 기본 카테고리는 빈 칸 안내 대신 분류 이름으로 표시 [FO-253] |
+ */
+
+const SECTION_LABELS = {
+  DETAIL: "상세정보",
+  ACHIEVEMENT: "주요성과",
+  TASK: "담당업무",
+  PROBLEM_SOLVING: "문제해결",
+  LEARNING: "배운 점",
+};
+
+const state = {
+  userId: "",
+  activityId: "",
+  bundle: null,
+  latestDraft: null,
+  showDiff: true,
+  running: false,
+  activeRequestId: null,
+  pendingSelection: null,
+  abortController: null,
+};
+
+const el = {
+  devBadge: document.getElementById("dev-badge"),
+  userId: document.getElementById("user-id"),
+  activitySelect: document.getElementById("activity-select"),
+  activityId: document.getElementById("activity-id"),
+  allowCommit: document.getElementById("allow-commit"),
+  commitLabel: document.getElementById("commit-label"),
+  btnLoadActivities: document.getElementById("btn-load-activities"),
+  btnLoad: document.getElementById("btn-load"),
+  btnRefresh: document.getElementById("btn-refresh"),
+  btnToggleDiff: document.getElementById("btn-toggle-diff"),
+  activityTitle: document.getElementById("activity-title"),
+  activityMeta: document.getElementById("activity-meta"),
+  draftBanner: document.getElementById("draft-banner"),
+  mapTree: document.getElementById("map-tree"),
+  attachmentCount: document.getElementById("attachment-count"),
+  attachmentList: document.getElementById("attachment-list"),
+  sessionMeta: document.getElementById("session-meta"),
+  runStatus: document.getElementById("run-status"),
+  chatLog: document.getElementById("chat-log"),
+  progressBar: document.getElementById("progress-bar"),
+  selectionBox: document.getElementById("selection-box"),
+  chatForm: document.getElementById("chat-form"),
+  chatInput: document.getElementById("chat-input"),
+  btnSend: document.getElementById("btn-send"),
+  btnCancel: document.getElementById("btn-cancel"),
+};
+
+function esc(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function setStatus(text, tone = "muted") {
+  el.runStatus.textContent = text;
+  el.runStatus.className = `chip chip-${tone}`;
+}
+
+function setRunning(running) {
+  state.running = running;
+  el.chatInput.disabled = running || !state.bundle;
+  el.btnSend.disabled = running || !state.bundle;
+  el.btnCancel.classList.toggle("hidden", !running && !state.pendingSelection);
+}
+
+async function init() {
+  try {
+    const res = await fetch("/api/config");
+    const cfg = await res.json();
+    if (cfg.developer) {
+      el.devBadge.textContent = `dev:${cfg.developer}`;
+      el.devBadge.classList.remove("hidden");
+    }
+    if (!cfg.commit_available) {
+      el.allowCommit.disabled = true;
+      el.commitLabel.textContent = "드라이런 (메인서버 미설정)";
+    }
+    if (cfg.default_user_id) {
+      el.userId.value = cfg.default_user_id;
+      await loadActivityList();
+    }
+    if (cfg.default_activity_id) {
+      el.activityId.value = cfg.default_activity_id;
+      el.activitySelect.value = cfg.default_activity_id;
+    }
+    if (cfg.default_user_id && cfg.default_activity_id) {
+      await loadActivity();
+    }
+  } catch (err) {
+    appendSystemMessage(`초기 설정 조회 실패: ${err.message}`);
+  }
+}
+
+async function loadActivityList() {
+  const uid = el.userId.value.trim();
+  if (!uid) return;
+  const res = await fetch(`/api/activities?user_id=${encodeURIComponent(uid)}`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    appendSystemMessage(`활동 목록 조회 실패: ${err.detail}`);
+    return;
+  }
+  const { activities } = await res.json();
+  el.activitySelect.innerHTML = '<option value="">활동 선택</option>';
+  for (const act of activities) {
+    const opt = document.createElement("option");
+    opt.value = act.activity_id;
+    opt.textContent = `[${act.activity_id}] ${act.name} (v${act.activity_version})`;
+    el.activitySelect.appendChild(opt);
+  }
+  if (el.activityId.value.trim()) {
+    el.activitySelect.value = el.activityId.value.trim();
+  }
+}
+
+async function loadActivity() {
+  const uid = el.userId.value.trim();
+  const aid = el.activityId.value.trim() || el.activitySelect.value.trim();
+  if (!uid || !aid) {
+    appendSystemMessage("User ID와 Activity ID를 모두 입력해주세요.");
+    return;
+  }
+  el.activityId.value = aid;
+  setStatus("불러오는 중...", "warn");
+  const res = await fetch(
+    `/api/activity?user_id=${encodeURIComponent(uid)}&activity_id=${encodeURIComponent(aid)}`
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: res.statusText }));
+    setStatus("오류", "err");
+    appendSystemMessage(`활동 조회 실패: ${err.detail}`);
+    return;
+  }
+  const bundle = await res.json();
+  state.userId = uid;
+  state.activityId = aid;
+  state.bundle = bundle;
+  state.latestDraft = null;
+  state.pendingSelection = bundle.pending_selection || null;
+
+  renderBundle();
+  renderChatHistory(bundle.messages || []);
+  renderSelectionBox();
+  setRunning(false);
+  setStatus(state.pendingSelection ? "선택 대기" : "준비됨", state.pendingSelection ? "warn" : "ok");
+}
+
+function indexDraft(draft) {
+  const items = draft?.items || [];
+  const byTarget = new Map();
+  const addsByParent = new Map();
+  const addsByParentItem = new Map();
+  for (const item of items) {
+    if (item.target_id) {
+      const list = byTarget.get(item.target_id) || [];
+      list.push(item);
+      byTarget.set(item.target_id, list);
+    }
+    if (item.action === "add") {
+      if (item.parent_id) {
+        const list = addsByParent.get(item.parent_id) || [];
+        list.push(item);
+        addsByParent.set(item.parent_id, list);
+      } else if (item.parent_item_id) {
+        const list = addsByParentItem.get(item.parent_item_id) || [];
+        list.push(item);
+        addsByParentItem.set(item.parent_item_id, list);
+      }
+    }
+  }
+  return { items, byTarget, addsByParent, addsByParentItem };
+}
+
+function renderBundle() {
+  const b = state.bundle;
+  if (!b) return;
+  const act = b.activity;
+  const draftInfo = state.showDiff && state.latestDraft ? indexDraft(state.latestDraft) : null;
+
+  // 활동명 수정 Diff 확인
+  const actEdits = draftInfo ? draftInfo.byTarget.get(act.activity_id) || [] : [];
+  const renameEdit = actEdits.find((i) => i.action === "update" && i.content);
+  if (renameEdit) {
+    el.activityTitle.innerHTML = `<span class="diff-old">${esc(act.name)}</span><span class="diff-new">→ ${esc(renameEdit.content)}</span>`;
+  } else {
+    el.activityTitle.textContent = act.name || "(이름 없음)";
+  }
+
+  el.activityMeta.innerHTML = `
+    <span class="chip chip-muted">activity_id: ${esc(act.activity_id)}</span>
+    <span class="chip chip-muted">activity_v${esc(act.activity_version)}</span>
+    <span class="chip chip-muted">map_v${esc(act.map_version)}</span>
+  `;
+  el.sessionMeta.innerHTML = b.session_id
+    ? `<span class="chip chip-muted">session: ${esc(b.session_id.slice(0, 8))}…</span>`
+    : `<span class="chip chip-muted">새 세션</span>`;
+
+  // Draft 배너
+  if (state.latestDraft && state.latestDraft.items?.length) {
+    const errs = state.latestDraft.validation_errors?.length || 0;
+    el.draftBanner.innerHTML = `
+      <span><strong>변경안(Draft v${esc(state.latestDraft.version)})</strong>: ${state.latestDraft.items.length}건${errs ? ` · 검증 오류 ${errs}건` : ""}</span>
+      <span>+ 추가(초록) · ~ 수정(노랑) · - 삭제(빨강) · ⇄ 이동(파랑)</span>
+    `;
+    el.draftBanner.classList.remove("hidden");
+    el.btnToggleDiff.classList.remove("hidden");
+    el.btnToggleDiff.textContent = state.showDiff ? "Diff 숨기기" : "Diff 보기";
+  } else {
+    el.draftBanner.classList.add("hidden");
+    el.btnToggleDiff.classList.add("hidden");
+  }
+
+  // 트리 빌드
+  const childrenByParent = new Map();
+  for (const block of b.blocks || []) {
+    const pid = block.parent_id || "__root__";
+    const list = childrenByParent.get(pid) || [];
+    list.push(block);
+    childrenByParent.set(pid, list);
+  }
+
+  const categories = childrenByParent.get(act.activity_id) || [];
+  const addedCategories = draftInfo ? draftInfo.addsByParent.get(act.activity_id) || [] : [];
+
+  if (!categories.length && !addedCategories.length) {
+    el.mapTree.innerHTML = '<div class="empty-state">등록된 카테고리가 없습니다.</div>';
+  } else {
+    let html = "";
+    for (const cat of categories) {
+      html += renderCategory(cat, childrenByParent, draftInfo);
+    }
+    for (const addCat of addedCategories) {
+      html += renderAddedCategory(addCat, draftInfo);
+    }
+    el.mapTree.innerHTML = html;
+  }
+
+  // 첨부파일 목록
+  const files = b.attachments || [];
+  el.attachmentCount.textContent = String(files.length);
+  el.attachmentList.innerHTML = files.length
+    ? files
+        .map(
+          (f) => `
+        <li>
+          <span>${esc(f.filename)} <small style="color:var(--muted)">(${esc(f.content_type)})</small></span>
+          <span class="chip ${f.readable ? "chip-ok" : "chip-err"}">${f.readable ? "읽기 가능" : esc(f.status)}</span>
+        </li>`
+        )
+        .join("")
+    : '<li style="color:var(--muted)">첨부된 파일이 없습니다.</li>';
+}
+
+// 기본 카테고리는 내용이 비어 있어 placeholder가 빈 칸 안내 문구이므로 분류 이름을 쓴다.
+function categoryName(cat) {
+  const section = cat.kind.startsWith("SECTION_") ? SECTION_LABELS[cat.kind.slice(8)] : null;
+  return section || cat.content || cat.placeholder || cat.kind;
+}
+
+function renderCategory(cat, childrenByParent, draftInfo) {
+  const edits = draftInfo ? draftInfo.byTarget.get(cat.block_id) || [] : [];
+  const isDeleted = edits.some((i) => i.action === "delete");
+  const updateItem = edits.find((i) => i.action === "update");
+  const cls = isDeleted ? "diff-delete" : updateItem ? "diff-update" : "";
+  const titleHtml = updateItem
+    ? `<span class="diff-old">${esc(cat.content)}</span> <span class="diff-new">${esc(updateItem.content)}</span>`
+    : esc(categoryName(cat));
+  const tag = isDeleted
+    ? '<span class="diff-tag diff-tag-delete">- 삭제</span>'
+    : updateItem
+      ? '<span class="diff-tag diff-tag-update">~ 수정</span>'
+      : "";
+
+  const kids = childrenByParent.get(cat.block_id) || [];
+  const addedKids = draftInfo ? draftInfo.addsByParent.get(cat.block_id) || [] : [];
+  const bodyHtml =
+    kids.map((child) => renderBlock(child, childrenByParent, draftInfo)).join("") +
+    addedKids.map((item) => renderAddedBlock(item, draftInfo)).join("");
+
+  return `
+    <div class="category-card ${cls}">
+      <div class="category-head">
+        <span>${titleHtml} ${tag}</span>
+        <span class="block-id">#${esc(cat.block_id)} · ${esc(cat.kind)}</span>
+      </div>
+      <div class="category-body">
+        ${bodyHtml || '<div class="block-placeholder">내용 없음</div>'}
+      </div>
+    </div>
+  `;
+}
+
+function renderAddedCategory(item, draftInfo) {
+  const label = item.content || SECTION_LABELS[item.section_kind] || item.section_kind || "새 카테고리";
+  const childAdds = draftInfo ? draftInfo.addsByParentItem.get(item.item_id) || [] : [];
+  return `
+    <div class="category-card diff-add">
+      <div class="category-head">
+        <span>${esc(label)} <span class="diff-tag diff-tag-add">+ 새 카테고리</span></span>
+        <span class="block-id">${esc(item.item_id)}</span>
+      </div>
+      <div class="category-body">
+        ${childAdds.map((child) => renderAddedBlock(child, draftInfo)).join("") || '<div class="block-placeholder">빈 카테고리</div>'}
+      </div>
+    </div>
+  `;
+}
+
+function renderBlock(block, childrenByParent, draftInfo) {
+  const edits = draftInfo ? draftInfo.byTarget.get(block.block_id) || [] : [];
+  const delItem = edits.find((i) => i.action === "delete");
+  const updItem = edits.find((i) => i.action === "update");
+  const movItem = edits.find((i) => i.action === "move");
+
+  let diffClass = "";
+  let tags = "";
+  if (delItem) {
+    diffClass = "diff-delete";
+    tags += '<span class="diff-tag diff-tag-delete">- 삭제</span>';
+  }
+  if (updItem) {
+    diffClass = diffClass || "diff-update";
+    tags += '<span class="diff-tag diff-tag-update">~ 수정</span>';
+  }
+  if (movItem) {
+    diffClass = diffClass || "diff-move";
+    const dest = movItem.parent_id ? `#${movItem.parent_id}` : movItem.parent_item_id;
+    tags += `<span class="diff-tag diff-tag-move">⇄ 이동 → ${esc(dest)}</span>`;
+  }
+
+  let contentHtml = "";
+  if (updItem) {
+    contentHtml = `
+      <span class="diff-old">${esc(block.content || "(비어 있음)")}</span>
+      <span class="diff-new">${esc(updItem.content || "(비어 있음)")}</span>
+    `;
+  } else if (block.content) {
+    contentHtml = `<div class="block-text">${esc(block.content)}</div>`;
+  } else {
+    contentHtml = `<div class="block-placeholder">${esc(block.placeholder || "(비어 있음)")}</div>`;
+  }
+
+  const kids = childrenByParent.get(block.block_id) || [];
+  const addedKids = draftInfo ? draftInfo.addsByParent.get(block.block_id) || [] : [];
+  const childrenHtml =
+    kids.length || addedKids.length
+      ? `<div class="block-children">
+          ${kids.map((c) => renderBlock(c, childrenByParent, draftInfo)).join("")}
+          ${addedKids.map((item) => renderAddedBlock(item, draftInfo)).join("")}
+        </div>`
+      : "";
+
+  return `
+    <div class="block-node ${diffClass}">
+      <div class="block-head">
+        <span class="block-id">#${esc(block.block_id)}</span>
+        <span>L${esc(block.level)} · ${esc(block.kind)}</span>
+        ${tags}
+      </div>
+      ${contentHtml}
+      ${childrenHtml}
+    </div>
+  `;
+}
+
+function renderAddedBlock(item, draftInfo) {
+  const childAdds = draftInfo ? draftInfo.addsByParentItem.get(item.item_id) || [] : [];
+  const childrenHtml = childAdds.length
+    ? `<div class="block-children">${childAdds.map((c) => renderAddedBlock(c, draftInfo)).join("")}</div>`
+    : "";
+  return `
+    <div class="block-node diff-add">
+      <div class="block-head">
+        <span class="block-id">${esc(item.item_id)}</span>
+        <span class="diff-tag diff-tag-add">+ 추가</span>
+        ${item.slot_id ? `<span>slot: ${esc(item.slot_id)}</span>` : ""}
+      </div>
+      <div>${esc(item.content || "(빈 슬롯)")}</div>
+      ${childrenHtml}
+    </div>
+  `;
+}
+
+function renderChatHistory(messages) {
+  el.chatLog.innerHTML = "";
+  if (!messages.length) {
+    el.chatLog.innerHTML = '<div class="empty-state">아직 대화 기록이 없습니다. 아래에서 메시지를 보내보세요.</div>';
+    return;
+  }
+  for (const m of messages) {
+    if (m.user_message) {
+      appendMessage("user", m.user_message);
+    }
+    const aiText = (m.ai_responses || []).join("\n\n");
+    if (aiText) {
+      const meta = m.selection_result
+        ? { selection_result: m.selection_result, status: m.status }
+        : null;
+      appendMessage("ai", aiText, meta);
+    } else if (m.status === "failed") {
+      appendSystemMessage(`이전 요청 실패 (request: ${m.request_id})`);
+    }
+  }
+  el.chatLog.scrollTop = el.chatLog.scrollHeight;
+}
+
+function appendMessage(role, text, debugObj = null) {
+  const empty = el.chatLog.querySelector(".empty-state");
+  if (empty) empty.remove();
+
+  const div = document.createElement("div");
+  div.className = `msg msg-${role}`;
+  const content = document.createElement("div");
+  content.textContent = text;
+  div.appendChild(content);
+
+  if (debugObj) {
+    const details = document.createElement("details");
+    details.className = "debug-panel";
+    const summary = document.createElement("summary");
+    const toolCount = debugObj.tool_calls ?? debugObj.tool_messages?.length ?? 0;
+    const draftCount = debugObj.draft?.items?.length ?? 0;
+    const statusLabel = debugObj.status ? `status=${debugObj.status}` : "상세";
+    const codeLabel = debugObj.code ? ` · code=${debugObj.code}` : "";
+    summary.textContent = `디버그 (${statusLabel}${codeLabel} · 도구 ${toolCount}회 · 변경안 ${draftCount}건)`;
+    details.appendChild(summary);
+
+    const pre = document.createElement("pre");
+    pre.className = "debug-pre";
+    pre.textContent = JSON.stringify(debugObj, null, 2);
+    details.appendChild(pre);
+    div.appendChild(details);
+  }
+
+  el.chatLog.appendChild(div);
+  el.chatLog.scrollTop = el.chatLog.scrollHeight;
+}
+
+function appendSystemMessage(text) {
+  const div = document.createElement("div");
+  div.className = "msg msg-system";
+  div.textContent = text;
+  el.chatLog.appendChild(div);
+  el.chatLog.scrollTop = el.chatLog.scrollHeight;
+}
+
+function renderSelectionBox() {
+  const ev = state.pendingSelection;
+  if (!ev) {
+    el.selectionBox.classList.add("hidden");
+    el.selectionBox.innerHTML = "";
+    return;
+  }
+  const noticesHtml = (ev.notices || [])
+    .map((n) => `<div style="font-size:12px;color:var(--upd-text);margin-bottom:6px">${esc(n)}</div>`)
+    .join("");
+  const optionsHtml = (ev.candidates || [])
+    .map(
+      (c) => `
+      <label class="selection-item">
+        <input type="checkbox" name="sel-candidate" value="${esc(c.candidate_id)}" checked />
+        <div>
+          <strong>${esc(c.candidate_id)}</strong>
+          <div>${esc(c.summary)}</div>
+        </div>
+      </label>`
+    )
+    .join("");
+  el.selectionBox.innerHTML = `
+    <h3>정리할 경험을 선택해 주세요 (${esc(ev.activity_name)})</h3>
+    ${noticesHtml}
+    ${optionsHtml}
+    <div class="selection-actions">
+      <button id="btn-submit-selection" type="button" class="btn btn-primary">선택 제출</button>
+      <button id="btn-cancel-selection" type="button" class="btn btn-secondary">선택 취소</button>
+    </div>
+  `;
+  el.selectionBox.classList.remove("hidden");
+  document.getElementById("btn-submit-selection").onclick = submitSelection;
+  document.getElementById("btn-cancel-selection").onclick = () => cancelActive(ev.request_id);
+}
+
+async function consumeSSE(url, body) {
+  state.abortController = new AbortController();
+  const steps = new Map();
+  el.progressBar.innerHTML = "";
+  el.progressBar.classList.remove("hidden");
+
+  const renderProgress = () => {
+    el.progressBar.innerHTML = Array.from(steps.entries())
+      .map(([name, info]) => {
+        const icon = info.status === "completed" ? "✓" : info.status === "failed" ? "✕" : "…";
+        return `<span class="chip chip-muted">${icon} ${esc(info.phrase)}</span>`;
+      })
+      .join("");
+  };
+
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: state.abortController.signal,
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: res.statusText }));
+      appendSystemMessage(`요청 실패: ${err.detail}`);
+      return;
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const parts = buffer.split("\n\n");
+      buffer = parts.pop() || "";
+      for (const part of parts) {
+        const line = part.trim();
+        if (!line.startsWith("data:")) continue;
+        const payload = JSON.parse(line.slice(5).trim());
+        if (payload.event === "started") {
+          state.activeRequestId = payload.request_id;
+        } else if (payload.event === "progress") {
+          steps.set(payload.step, { status: payload.status, phrase: payload.phrase });
+          renderProgress();
+        } else if (payload.event === "error") {
+          appendSystemMessage(payload.message || "오류가 발생했습니다.");
+        } else if (payload.event === "result") {
+          handleTurnResult(payload);
+        }
+      }
+    }
+  } catch (err) {
+    if (err.name !== "AbortError") {
+      appendSystemMessage(`통신 오류: ${err.message}`);
+    }
+  } finally {
+    state.abortController = null;
+    state.activeRequestId = null;
+    el.progressBar.classList.add("hidden");
+  }
+}
+
+function handleTurnResult(payload) {
+  if (payload.bundle) {
+    state.bundle = payload.bundle;
+  }
+  state.latestDraft = payload.draft || null;
+  state.pendingSelection = payload.selection_event || null;
+
+  const responses = payload.final_responses || [];
+  let text = responses.join("\n\n");
+  if (!text) {
+    if (payload.code === "commit_not_connected" && payload.draft?.items?.length) {
+      text = `[드라이런] 변경안 ${payload.draft.items.length}건을 생성했습니다. 왼쪽 경험맵 트리에서 Diff를 확인하세요.`;
+    } else if (payload.status === "awaiting_input") {
+      text = "정리할 경험을 아래 카드에서 선택해 주세요.";
+    } else {
+      text = `상태: ${payload.status}${payload.code ? ` (${payload.code})` : ""}`;
+    }
+  }
+
+  const debugInfo = {
+    status: payload.status,
+    phase: payload.phase,
+    code: payload.code,
+    detail: payload.detail,
+    model_calls: payload.model_calls,
+    tool_calls: payload.tool_calls,
+    draft: payload.draft,
+    commit_result: payload.commit_result,
+    sources: payload.sources,
+    tool_messages: payload.tool_messages,
+  };
+  appendMessage("ai", text, debugInfo);
+  renderBundle();
+  renderSelectionBox();
+
+  if (payload.status === "completed") {
+    setStatus("완료", "ok");
+  } else if (payload.status === "awaiting_input") {
+    setStatus("선택 대기", "warn");
+  } else if (payload.code === "commit_not_connected") {
+    setStatus("드라이런 완료", "warn");
+  } else {
+    setStatus(payload.code || payload.status, "err");
+  }
+}
+
+async function sendChat(evt) {
+  evt.preventDefault();
+  if (state.running || !state.bundle) return;
+  const text = el.chatInput.value.trim();
+  if (!text) return;
+
+  el.chatInput.value = "";
+  appendMessage("user", text);
+  setRunning(true);
+  setStatus("실행 중...", "warn");
+
+  await consumeSSE("/api/chat", {
+    user_id: state.userId,
+    activity_id: state.activityId,
+    user_message: text,
+    allow_commit: el.allowCommit.checked,
+  });
+  setRunning(false);
+}
+
+async function submitSelection() {
+  const ev = state.pendingSelection;
+  if (!ev || state.running) return;
+  const checked = Array.from(
+    el.selectionBox.querySelectorAll('input[name="sel-candidate"]:checked')
+  ).map((input) => input.value);
+  if (!checked.length) {
+    appendSystemMessage("최소 1개 이상의 경험을 선택해 주세요.");
+    return;
+  }
+  setRunning(true);
+  setStatus("선택 반영 중...", "warn");
+  await consumeSSE("/api/selection", {
+    user_id: state.userId,
+    activity_id: state.activityId,
+    request_id: ev.request_id,
+    selection_id: ev.selection_id,
+    candidate_ids: checked,
+    allow_commit: el.allowCommit.checked,
+  });
+  setRunning(false);
+}
+
+async function cancelActive(explicitRequestId = null) {
+  const reqId = explicitRequestId || state.activeRequestId || state.pendingSelection?.request_id;
+  if (!reqId || !state.userId) return;
+  if (state.abortController) {
+    state.abortController.abort();
+  }
+  await fetch("/api/cancel", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ user_id: state.userId, request_id: reqId }),
+  });
+  state.pendingSelection = null;
+  renderSelectionBox();
+  setRunning(false);
+  setStatus("중단됨", "muted");
+  appendSystemMessage("요청을 중단했습니다.");
+}
+
+el.btnLoadActivities.addEventListener("click", loadActivityList);
+el.btnLoad.addEventListener("click", loadActivity);
+el.btnRefresh.addEventListener("click", loadActivity);
+el.activitySelect.addEventListener("change", () => {
+  if (el.activitySelect.value) {
+    el.activityId.value = el.activitySelect.value;
+    loadActivity();
+  }
+});
+el.btnToggleDiff.addEventListener("click", () => {
+  state.showDiff = !state.showDiff;
+  renderBundle();
+});
+el.allowCommit.addEventListener("change", () => {
+  const on = el.allowCommit.checked;
+  el.commitLabel.textContent = on ? "실제 저장 (commit ON)" : "드라이런 (미저장)";
+  el.allowCommit.parentElement.classList.toggle("commit-on", on);
+});
+el.chatForm.addEventListener("submit", sendChat);
+el.btnCancel.addEventListener("click", () => cancelActive());
+el.chatInput.addEventListener("keydown", (evt) => {
+  if (evt.key === "Enter" && !evt.shiftKey && !evt.isComposing) {
+    evt.preventDefault();
+    el.chatForm.requestSubmit();
+  }
+});
+
+init();

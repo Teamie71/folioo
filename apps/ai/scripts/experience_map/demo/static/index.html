@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<!--
+  프로그램 설명: 경험정리 에이전트 로컬 Dev 데모 화면 구조
+
+  작성자: 최진혁
+  최초 작성일: 2026.12.22
+  최근 수정일: 2026.12.22
+
+  ## 수정 이력
+
+  | 날짜 | 수정자 | 수정 내용 |
+  | --- | --- | --- |
+  | 2026.12.22 | 최진혁 | 상단 선택 바·경험맵 패널·채팅 패널 2단 구조 [FO-253] |
+-->
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Folioo 경험정리 에이전트 Dev Demo</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">DEV DEMO</span>
+      <h1>Folioo 경험정리 에이전트</h1>
+      <span id="dev-badge" class="chip chip-muted hidden"></span>
+    </div>
+    <div class="controls">
+      <label class="field">
+        <span>User ID</span>
+        <input id="user-id" type="text" inputmode="numeric" placeholder="예: 123" />
+      </label>
+      <button id="btn-load-activities" type="button" class="btn btn-secondary">활동 목록</button>
+      <label class="field">
+        <span>Activity</span>
+        <select id="activity-select" class="select-input">
+          <option value="">활동 선택</option>
+        </select>
+      </label>
+      <label class="field">
+        <span>Activity ID</span>
+        <input id="activity-id" type="text" inputmode="numeric" placeholder="직접 입력" />
+      </label>
+      <button id="btn-load" type="button" class="btn btn-primary">불러오기</button>
+      <label class="toggle" title="끄면 변경안(Draft)만 미리보고 DB에 저장하지 않습니다.">
+        <input id="allow-commit" type="checkbox" />
+        <span id="commit-label">드라이런 (미저장)</span>
+      </label>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- 왼쪽: 경험맵 / 활동 트리 -->
+    <section class="panel panel-map">
+      <div class="panel-header">
+        <div>
+          <h2 id="activity-title">활동을 불러오세요</h2>
+          <div id="activity-meta" class="meta-row"></div>
+        </div>
+        <div class="header-actions">
+          <button id="btn-toggle-diff" type="button" class="btn btn-ghost hidden">Diff 숨기기</button>
+          <button id="btn-refresh" type="button" class="btn btn-secondary">새로고침</button>
+        </div>
+      </div>
+
+      <div id="draft-banner" class="draft-banner hidden"></div>
+
+      <div id="map-tree" class="map-tree">
+        <div class="empty-state">상단에서 User ID와 Activity ID를 입력하고 <strong>불러오기</strong>를 눌러주세요.</div>
+      </div>
+
+      <details class="attachments-box">
+        <summary>활동 첨부파일 <span id="attachment-count" class="chip chip-muted">0</span></summary>
+        <ul id="attachment-list" class="attachment-list"></ul>
+      </details>
+    </section>
+
+    <!-- 오른쪽: 경험정리 채팅 / 선택 / 디버그 -->
+    <section class="panel panel-chat">
+      <div class="panel-header">
+        <div>
+          <h2>경험정리 채팅</h2>
+          <div id="session-meta" class="meta-row"></div>
+        </div>
+        <span id="run-status" class="chip chip-muted">대기</span>
+      </div>
+
+      <div id="chat-log" class="chat-log">
+        <div class="empty-state">활동을 불러온 뒤 메시지를 입력하면 실제 AgentRuntime이 실행됩니다.</div>
+      </div>
+
+      <div id="progress-bar" class="progress-bar hidden"></div>
+      <div id="selection-box" class="selection-box hidden"></div>
+
+      <form id="chat-form" class="composer">
+        <textarea
+          id="chat-input"
+          rows="2"
+          placeholder="메시지를 입력하세요... (Enter 전송, Shift+Enter 줄바꿈)"
+          disabled
+        ></textarea>
+        <div class="composer-actions">
+          <button id="btn-cancel" type="button" class="btn btn-danger hidden">중단</button>
+          <button id="btn-send" type="submit" class="btn btn-primary" disabled>전송</button>
+        </div>
+      </form>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
