@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 채팅·선택 제출 실행과 이벤트 전달, 상태 조회 전 실행권 만료 요청 정리·대기 중 선택 포함, 메인 서버 저장 연결 [FO-252] |
 | 2026.12.21 | 최진혁 | 만료 정리를 짧게 기다린 뒤 백그라운드로 계속, 새 채팅은 선택 대기를 먼저 닫음, 상태·대화 기록에 선택 결과 포함 [FO-252] |
+| 2026.12.21 | 최진혁 | 티켓 첨부 조회로 채팅 입력 구성, 같은 요청 ID의 다른 입력 사전 거절, 선택 제출 전 요청 확인 [FO-252] |
 | 2026.12.16 | 최진혁 | 기록 조회·취소 표시·실행 차단 이관 [FO-246] |
 | 2026.12.15 | 최진혁 | 인증·역할별 저장소 연결 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
@@ -22,13 +23,15 @@
 모든 경험으로 정리 이어가기, 또는 중단 실패). 정리가 길면 응답은 running으로 돌려주고
 정리는 백그라운드에서 계속한다. 새 채팅은 이전 선택 대기를 먼저 닫고 남은 요청을 정리한다.
 선택을 기다리는 요청은 정리하지 않고 화면에 다시 보여줄 선택을 함께 돌려준다. 재시도 실행은 아직 막혀 있다.
+채팅 첨부는 요청 본문이 아니라 티켓의 첨부 ID만 인정하고, 메인 서버 조회로 파일명·형식을 확인한다.
 """
 
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 
-from pydantic import BaseModel
+import httpx
+from pydantic import BaseModel, ValidationError
 
 from app.schemas.experience_map import (
     MessageItem,
@@ -38,18 +41,26 @@ from app.schemas.experience_map import (
     SessionStateResponse,
     SuggestionInfo,
 )
+from common.http_client import MainServerError
 from features.experience_agent.errors import (
     AgentUnavailableError,
+    AttachmentResolveFailedError,
+    AttachmentUnavailableError,
+    IdempotencyKeyReusedError,
     InvalidRequestError,
     RequestNotFoundError,
     SessionNotFoundError,
 )
 from features.experience_agent.events import finished_events, started_event, step_event
+from features.experience_agent.integrations.files.attachments import (
+    AttachmentResolveClient,
+    ResolvedAttachment,
+)
 from features.experience_agent.runtime import AgentRunResult, AgentRuntime
 from features.experience_agent.state import SourceEvidence
 from features.experience_agent.storage import ExperienceRepository, get_repository
 from features.experience_agent.storage.models import RequestRow
-from features.experience_agent.storage.turns import TurnInput, stored_turn
+from features.experience_agent.storage.turns import TurnAttachment, TurnInput, stored_turn
 from features.experience_agent.tools.experience_organize.contracts import SelectionSubmission
 from features.experience_agent.tools.experience_organize.selection_public import (
     SelectionRequiredEvent,
@@ -102,9 +113,11 @@ class ExperienceMapService:
         repository: ExperienceRepository | None = None,
         runtime: AgentRuntime | None = None,
         settle_wait_seconds: float = SETTLE_WAIT_SECONDS,
+        attachment_resolver: AttachmentResolveClient | None = None,
     ) -> None:
         self._repository = repository
         self._runtime = runtime
+        self._resolver = attachment_resolver
         self._settle_wait = settle_wait_seconds
         self._background: set[asyncio.Task] = set()
 
@@ -123,6 +136,87 @@ class ExperienceMapService:
         """현재 사용자의 세션인지 확인한다."""
         if await self.repository.sessions.get_session(user_id, session_id) is None:
             raise SessionNotFoundError()
+
+    async def prepare_chat(
+        self,
+        user_id: str,
+        session_id: str,
+        request_id: str,
+        *,
+        user_message: str | None,
+        view: str | None,
+        attachment_ids: tuple[str, ...],
+    ) -> TurnInput:
+        """스트림을 열기 전에 채팅 입력을 확정한다. 여기서 나는 오류는 JSON으로 답한다.
+
+        활동은 세션에 묶인 값을 쓰고, 첨부는 티켓의 ID 순서대로 메인 서버에서 확인한다.
+        같은 요청 ID로 다른 입력을 보내면 실행 전에 거절한다.
+        """
+        session = await self.repository.sessions.get_session(user_id, session_id)
+        if session is None:
+            raise SessionNotFoundError()
+        attachments = await self._resolve_attachments(user_id, request_id, attachment_ids)
+        try:
+            turn = TurnInput(
+                user_id=user_id,
+                session_id=session_id,
+                activity_id=session.block_id,
+                request_id=request_id,
+                user_message=user_message,
+                attachments=attachments,
+                view=view,
+            )
+        except ValidationError as exc:
+            raise InvalidRequestError("메시지와 파일 중 하나 이상이 필요합니다.") from exc
+        existing = await self.repository.requests.get_request(user_id, request_id)
+        if existing is not None and (
+            existing.session_id != session_id or existing.request_hash != turn.request_hash()
+        ):
+            raise IdempotencyKeyReusedError()
+        return turn
+
+    async def _resolve_attachments(
+        self, user_id: str, request_id: str, attachment_ids: tuple[str, ...]
+    ) -> tuple[TurnAttachment, ...]:
+        if not attachment_ids:
+            return ()
+        resolver = self._resolver or AttachmentResolveClient()
+        try:
+            result = await resolver.resolve(user_id=user_id, request_id=request_id)
+        except MainServerError as exc:
+            # 메인 서버가 복구 지침을 주면 따른다(retry: 잠시 뒤 재시도, stop: 다시 첨부).
+            recovery = getattr(exc, "recovery", None)
+            if recovery == "stop" or (recovery is None and 400 <= exc.status_code < 500):
+                raise AttachmentUnavailableError() from exc
+            raise AttachmentResolveFailedError() from exc
+        except httpx.HTTPError as exc:
+            raise AttachmentResolveFailedError() from exc
+        files = {str(item.attachment_id): item for item in result.files}
+        if set(files) != set(attachment_ids):
+            raise AttachmentUnavailableError()
+        attachments = []
+        for attachment_id in attachment_ids:
+            item = files[attachment_id]
+            if not isinstance(item, ResolvedAttachment):
+                # 파일별 실패. 저장소 일시 오류(retry)는 재시도, 삭제·만료(stop)는 다시 첨부.
+                if item.recovery == "retry":
+                    raise AttachmentResolveFailedError()
+                raise AttachmentUnavailableError()
+            try:
+                attachments.append(
+                    TurnAttachment(
+                        attachment_id=item.attachment_id,
+                        filename=item.filename,
+                        content_type=item.content_type,
+                    )
+                )
+            except ValidationError as exc:
+                raise AttachmentUnavailableError() from exc
+        return tuple(attachments)
+
+    async def require_request(self, user_id: str, session_id: str, request_id: str) -> None:
+        """이 세션의 요청인지 스트림을 열기 전에 확인한다."""
+        await self._request_in_session(user_id, session_id, request_id)
 
     async def require_execution_available(self, user_id: str, session_id: str) -> None:
         """요청·파일을 저장하기 전에 재개발 중임을 알린다."""

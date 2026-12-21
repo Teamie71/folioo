@@ -1,13 +1,14 @@
-"""프로그램 설명: 경험정리 조회 API와 재개발 중 실행 차단
+"""프로그램 설명: 경험정리 조회·채팅·경험 선택 제출 API
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.16
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.21 | 최진혁 | 채팅 스트림 실행 연결(티켓 첨부), 경험 선택 제출 스트림 추가, 재시도는 계속 차단 [FO-252] |
 | 2026.12.16 | 최진혁 | 조회 서비스 연결 이관 [FO-246] |
 | 2026.12.15 | 최진혁 | 인증·설정 참조 전환 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
@@ -24,14 +25,20 @@
 티켓 검증은 미들웨어가 **요청 body 를 읽기 전에** 끝냅니다. 여기서는 검증된
 `user_id` 를 scope 에서 꺼내 쓰기만 합니다.
 
+스트림을 열기 전 오류(인증·세션·입력·첨부·같은 요청 ID의 다른 입력)는 JSON으로,
+연 뒤의 오류는 `error` 이벤트로 답합니다. 실행은 화면 연결이 끊겨도 끝까지 진행합니다.
+
 """
 
 import logging
 
-from fastapi import APIRouter, File, Form, Query, Request, UploadFile, status
+from fastapi import APIRouter, Body, File, Form, Query, Request, UploadFile, status
 from fastapi.responses import JSONResponse, Response
+from pydantic import ValidationError
 
+from app.api.v1.experience_map_stream import stream_run
 from app.schemas.experience_map import (
+    ChatStreamRequest,
     CreateSessionRequest,
     CreateSessionResponse,
     ExperienceMapStreamEvent,
@@ -41,10 +48,14 @@ from app.schemas.experience_map import (
 )
 from features.experience_agent.errors import (
     ExperienceMapError,
+    InvalidRequestError,
     SessionForbiddenError,
     TicketInvalidError,
 )
 from features.experience_agent.service import get_service
+from features.experience_agent.tools.experience_organize.selection_public import (
+    parse_selection_submission,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -55,8 +66,7 @@ compatibility_router = APIRouter(tags=["experience-map"])
 class _EventStreamDocResponse(JSONResponse):
     """OpenAPI에 스트림 응답의 media type을 `text/event-stream`으로 적기 위한 표시용 클래스.
 
-    과거 성공 응답 계약을 문서에 남긴다. 재개발 중 핸들러는 오류 `JSONResponse`를 반환하며
-    이 클래스로 실제 응답을 만들지 않는다.
+    실제 성공 응답은 `StreamingResponse`, 스트림 전 오류는 `JSONResponse`다.
     """
 
     media_type = "text/event-stream"
@@ -67,12 +77,15 @@ _STREAM_RESPONSES = {
         "model": ExperienceMapStreamEvent,
         "description": (
             "`text/event-stream`. 각 이벤트의 `event:` 줄은 `type`과 같고, `data:` 줄은 "
-            "`ExperienceMapStreamEvent` 중 하나의 JSON입니다. `node_status`는 노드 시작"
-            "(`running`, 처음 실행될 때만 `phrase` 포함)·완료(`completed`)·실패(`failed`)마다 "
-            "옵니다."
+            "`ExperienceMapStreamEvent` 중 하나의 JSON입니다. `node_status`는 단계 시작"
+            "(`running`, `phrase` 포함)·완료(`completed`)·실패(`failed`)마다 옵니다. "
+            "항상 `processing_complete`로 끝나며, 이벤트가 없으면 15초마다 `ping`이 옵니다."
         ),
     },
-    503: {"description": "경험정리 엔진 재개발 중. 요청 접수·파일 저장 없이 JSON 오류 반환"},
+}
+
+_RETRY_RESPONSES = {
+    503: {"description": "재시도 실행은 아직 연결하지 않았습니다. 요청 접수 없이 JSON 오류 반환"},
 }
 
 
@@ -106,6 +119,11 @@ def _ticket_request_id(request: Request) -> str:
         logger.error("scope=turn 티켓 없이 턴 실행 엔드포인트에 도달했습니다: %s", request.url.path)
         raise TicketInvalidError()
     return request_id
+
+
+def _ticket_attachment_ids(request: Request) -> tuple[str, ...]:
+    """턴 티켓의 `aids`. 첨부는 요청 본문이 아니라 이 값만 인정한다."""
+    return tuple(request.scope.get("state", {}).get("experience_map_attachment_ids", ()))
 
 
 def _require_session_owner(request: Request, session_id: str) -> None:
@@ -223,7 +241,11 @@ async def get_messages(
 @router.post(
     "/sessions/{session_id}/chat/stream",
     summary="채팅 스트림",
-    description="기존 multipart 계약을 유지합니다. 엔진 재개발 중에는 실행하지 않고 503 JSON을 반환합니다.",
+    description=(
+        "multipart의 `request` part(JSON)로 메시지를 받습니다. 첨부는 메인 서버에 올린 뒤 "
+        "턴 티켓의 `aids`로 전달하며, `files` part는 받지 않습니다(422). "
+        "같은 request_id로 다시 보내면 완료된 결과를 재전송하거나 대기 중 선택을 다시 보여줍니다."
+    ),
     responses=_STREAM_RESPONSES,
     response_class=_EventStreamDocResponse,
 )
@@ -236,21 +258,69 @@ async def chat_stream(
     try:
         user_id = _ticket_user_id(request)
         _require_session_owner(request, session_id)
-        _ticket_request_id(request)
-        await get_service().require_execution_available(user_id, session_id)
+        request_id = _ticket_request_id(request)
+        if files:
+            raise InvalidRequestError("파일은 메인 서버에 먼저 올리고 티켓으로 전달해 주세요.")
+        try:
+            body = ChatStreamRequest.model_validate_json(request_body)
+        except ValidationError as exc:
+            raise InvalidRequestError("요청 형식이 올바르지 않습니다.") from exc
+        service = get_service()
+        turn = await service.prepare_chat(
+            user_id,
+            session_id,
+            request_id,
+            user_message=body.user_message,
+            view=body.view,
+            attachment_ids=_ticket_attachment_ids(request),
+        )
     except ExperienceMapError as exc:
         return _error_response(exc)
     finally:
         for file in files:
             await file.close()
+    return stream_run(lambda emit: service.run_chat(turn, emit), request_id=request_id)
+
+
+@router.post(
+    "/sessions/{session_id}/requests/{request_id}/selection/stream",
+    summary="경험 선택 제출 스트림",
+    description=(
+        "선택을 기다리는 요청에 고른 경험을 넘겨 정리·저장까지 이어 실행합니다. "
+        "본문은 `{selection_id, candidate_ids}`입니다. 턴·조회 티켓 모두 사용할 수 있습니다. "
+        "겹침·만료·이미 처리된 선택은 `error` 이벤트로 알립니다."
+    ),
+    responses=_STREAM_RESPONSES,
+    response_class=_EventStreamDocResponse,
+)
+async def selection_stream(
+    request: Request,
+    session_id: str,
+    request_id: str,
+    payload: dict = Body(...),
+):
+    try:
+        user_id = _ticket_user_id(request)
+        _require_session_owner(request, session_id)
+        try:
+            submission = parse_selection_submission(payload)
+        except ValidationError as exc:
+            raise InvalidRequestError("선택 형식이 올바르지 않습니다.") from exc
+        service = get_service()
+        await service.require_request(user_id, session_id, request_id)
+    except ExperienceMapError as exc:
+        return _error_response(exc)
+    return stream_run(
+        lambda emit: service.submit_selection(user_id, session_id, request_id, submission, emit),
+        request_id=request_id,
+    )
 
 
 @router.post(
     "/sessions/{session_id}/retry/stream",
     summary="재시도 스트림",
-    description="엔진 재개발 중에는 재실행하지 않고 503 JSON을 반환합니다.",
-    responses=_STREAM_RESPONSES,
-    response_class=_EventStreamDocResponse,
+    description="재시도 실행은 아직 연결하지 않아 503 JSON을 반환합니다. 새 채팅으로 다시 요청해 주세요.",
+    responses=_RETRY_RESPONSES,
 )
 async def retry_stream(request: Request, session_id: str):
     try:

@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 |---|---|---|
+| 2026-12-21 | 최진혁 | 웹 채팅·경험 선택 제출 HTTP 스트림 연결 현황 반영 [FO-252] |
 | 2026-12-21 | 최진혁 | 도구별 폴더(`tools/<도구>/`) 구조 반영 [FO-252] |
 | 2026-12-19 | 최진혁 | 기본 도구에 conversation_lookup 연결 반영 [FO-251] |
 | 2026-12-18 | 최진혁 | 기본 도구에 experience_lookup 연결 반영 [FO-250] |
@@ -30,7 +31,7 @@
 | `app/api/v1/` | FastAPI 라우터 |
 | `app/schemas/` | API 요청·응답 스키마 |
 | `common/` | LLM·HTTP 클라이언트, DB 연결, checkpointer |
-| `features/experience_agent/` | 인증·기록·맵/템플릿·백엔드 계약·내부 메인 그래프·여섯 도구 입력/등록·첨부파일 추출/조회(`file_lookup`)·경험 조회(`experience_lookup`)·대화 조회(`conversation_lookup`). 나머지 핸들러·commit·HTTP 실행 연결은 후속 |
+| `features/experience_agent/` | 인증·기록·맵/템플릿·백엔드 계약·내부 메인 그래프·여섯 도구 입력/등록·첨부파일 추출/조회(`file_lookup`)·경험 조회(`experience_lookup`)·대화 조회(`conversation_lookup`). 경험 정리(`experience_organize`)·맵 저장·웹 채팅 HTTP 연결. 나머지 도구·재시도·카카오 실행은 후속 |
 | `features/experience_agent/tools/` | 도구 하나에 폴더 하나(`<도구>/tool.py`). 한 도구만 쓰는 내부 단계는 그 폴더에, 여러 곳이 쓰는 DB·외부 연동은 `storage/`·`integrations/`에 둠 |
 | `features/correction/` | 기업 분석(RAG)·첨삭 생성 |
 | `features/portfolio/pdf_extraction/` | 첨삭용 PDF 추출·구조화 |
@@ -41,7 +42,7 @@
 | `deploy/main-server/` | AI 서버 배포 안내 |
 
 PPTX 생성 워커와 구형 인터뷰·포트폴리오 생성 API는 제거했습니다.
-기존 경험정리 엔진과 파일 추출 경로는 제거했습니다. 신규 실행 API는 새 엔진 연결 전까지 `503`으로 거절합니다.
+기존 경험정리 엔진과 파일 추출 경로는 제거했습니다. 웹 채팅·경험 선택 제출은 새 실행기로 연결했고(SSE), 재시도·카카오 접수는 아직 `503`으로 거절합니다.
 기존 기록 조회·취소 플래그, 첨삭용 PDF 처리·공통 코드는 유지합니다. DB 테이블·GCS 원본은 삭제하지 않습니다.
 옛 AI 직접 업로드·추출 후 원본 삭제·TTL 정리 경로도 제거했습니다.
 신규 파일 조회는 `file_lookup`과 `experience_agent/integrations/files/`로 구현했습니다. 메인 서버 resolve로 받은 원본을 형식별로 추출(TXT·MD 파서, PDF·이미지 시각 추출, DOCX 파서·변환 후 시각 추출, PPTX 변환 후 시각 추출)해 저장하고 재사용합니다.
@@ -49,8 +50,8 @@ PPTX 생성 워커와 구형 인터뷰·포트폴리오 생성 API는 제거했�
 일일 횟수 차감·실패 사용량 복구는 사용하지 않습니다. gap 질문·답변 연결과 요청 실행권처럼 신규 명세에 필요한 기반은 유지합니다.
 세션·기록 조회와 기존 취소 플래그는 `experience_agent/storage`를 사용합니다.
 기존 경험정리 API는 새 `experience_agent/service.py`의 조회·취소 표시·실행 차단을 사용합니다.
-새 에이전트의 HTTP 실행 접수는 아직 활성화하지 않았습니다.
-`AgentRuntime` 내부 실행은 구현했으며 모델·도구·DB를 주입해 검증합니다. 실행기와 기본 도구(`experience_lookup`·`conversation_lookup`·`file_lookup`)는 `experience_agent/assembly.py`에서 조립하며 Studio가 사용합니다. HTTP/카카오 실행은 아직 이 조립을 쓰지 않고 503을 유지합니다.
+웹 채팅 첨부는 요청 본문이 아니라 턴 티켓의 `aids`만 인정하고 메인 서버 resolve로 확인합니다.
+`AgentRuntime` 내부 실행은 구현했으며 모델·도구·DB를 주입해 검증합니다. 실행기와 기본 도구(`experience_lookup`·`conversation_lookup`·`file_lookup`)는 `experience_agent/assembly.py`에서 조립하며 Studio와 웹 채팅 HTTP가 사용합니다. 카카오 실행은 아직 503을 유지합니다.
 Studio는 `langgraph.json`·`studio.py`에서 동일한 `AgentRuntime`으로 실제 활동 조회·최근 대화 1턴·대화 저장을 실행합니다.
 Studio 전용 DB 주소와 실행자(`STUDIO_DEVELOPER`)를 명시하고, 테스트 사용자·활동은 화면 입력 또는 `.env` 기본값으로 정하며 서비스 전역 연결을 바꾸거나 실행권 검사를 생략하지 않습니다.
 입력한 활동이 그 사용자 것인지 DB를 쓰기 전에 확인합니다. Studio 실행이 취소되면 그 실행이 확보한 요청만 실패로 정리합니다. 만료 요청 자동 정리·실행 인수는 하지 않습니다.
@@ -65,7 +66,7 @@ Studio 전용 DB 주소와 실행자(`STUDIO_DEVELOPER`)를 명시하고, 테스
 기존 commit·결과 조회와 호환 자료형은 `integrations/backend.py`·`contracts.py`를 사용합니다.
 활동 버전·이동·배치·명시적 요청 근거의 전송과 구조화 오류 해석을 반영했습니다.
 기존 API 결과에 선택적 활동 버전·move 결과를 추가하며 과거 결과의 누락값은 생성하지 않습니다.
-현재 요청의 원문 인용 대조와 DB 기준 활동 버전 기록은 연결했습니다. 맵 정책 검증·실제 commit·HTTP 실행 연결은 후속 구현입니다.
+현재 요청의 원문 인용 대조와 DB 기준 활동 버전 기록은 연결했습니다. 맵 구조·숫자 검사와 메인 서버 저장(commit)·웹 채팅 HTTP 실행을 연결했습니다.
 옛 완료 후 대화 저장·자동 재시도·일괄 만료 실패 처리는 가져오지 않습니다.
 원문 선저장·동일 행 답변 갱신·요청 활동 버전 기록은 `storage/turns.py`로 구현했습니다.
 현재 활동 내용·두 버전의 일관된 조회와 내부 그래프 실행은 구현했습니다. HTTP 연결·독립 중단·commit·결과 확인 후 복구는 후속입니다.

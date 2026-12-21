@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 바로 정리·선택 대기·선택 제출 이벤트 순서, 상태 조회의 선택, 만료 요청 정리, 오류 이벤트, 재전송·도구 실패·알림 실패·동시 정리·새 채팅의 이전 요청 정리 [FO-252] |
 | 2026.12.21 | 최진혁 | 선택 시간 만료 시 모든 경험 자동 선택·백그라운드 정리, 선택 결과 기록, 실행권 만료 뒤 새 채팅의 선택 닫기 [FO-252] |
+| 2026.12.21 | 최진혁 | 다른 요청 실행 중 접수 안 됨(session_busy) [FO-252] |
 """
 
 import asyncio
@@ -304,6 +305,9 @@ async def test_expired_choice_selects_every_experience_and_finishes_in_backgroun
 
     from features.experience_agent import context as context_module
     from features.experience_agent import runtime as runtime_module
+    from features.experience_agent.tools.experience_organize import (
+        selection_waiting as waiting_module,
+    )
 
     turn = await new_turn(repo, user_id, TWO)
     committer = FakeCommitter()
@@ -330,8 +334,9 @@ async def test_expired_choice_selects_every_experience_and_finishes_in_backgroun
             def now(cls, tz=None):
                 return datetime.now(tz) + timedelta(hours=1)
 
-        monkeypatch.setattr(context_module, "datetime", Later)
-        monkeypatch.setattr(runtime_module, "datetime", Later)
+        # 선택 시간을 읽는 모든 모듈에 같은 시각을 적용한다(일부만 바꾸면 결과가 타이밍에 좌우됨).
+        for module in (context_module, runtime_module, waiting_module):
+            monkeypatch.setattr(module, "datetime", Later)
         # 정리를 기다리지 않는 조회: 진행 중으로 답하고 정리는 백그라운드에서 계속한다.
         state = await service.get_session_state(user_id, str(turn.session_id))
         assert state.status == "running" and state.selection is None
@@ -366,9 +371,12 @@ def test_failed_and_refused_results_become_error_then_end_events():
     )
     assert [e.type for e in failed] == ["error", "processing_complete"]
     assert failed[0].error.message == "다시 요청해주세요." and failed[1].status == "failed"
+    # 다른 요청이 실행 중이라 이 요청은 접수되지 않음: 다시 보낼 수 있게 failed로 끝낸다.
     busy = finished_events(AgentRunResult("running"), request_id="r", session_id="s")
-    assert busy[0].error.code == "request_in_progress" and busy[1].status == "running"
+    assert busy[0].error.code == "session_busy" and busy[1].status == "failed"
     assert "details" not in busy[0].model_dump()
+    same = finished_events(AgentRunResult("running", row), request_id="r", session_id="s")
+    assert same[0].error.code == "request_in_progress"
 
 
 @pytest.mark.asyncio

@@ -9,6 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 단계 진행·저장 결과·답변·선택 요청·오류·종료 이벤트 변환 [FO-252] |
+| 2026.12.21 | 최진혁 | 같은 세션의 다른 요청이 실행 중이면 접수 안 됨(session_busy)으로 종료 [FO-252] |
 
 이벤트 순서(정상 저장): processing_started → node_status* → commit_result
 → message_complete(result) → processing_complete. 선택 대기는 experience_selection_required 뒤
@@ -43,6 +44,7 @@ BLOCKED_MESSAGES = {
     "selection_unavailable": "선택 기한이 지났거나 이미 처리된 선택이에요. 화면을 새로고침해 주세요.",
     "commit_check_required": "저장 결과를 확인하고 있어요. 잠시 뒤 다시 확인해 주세요.",
     "request_in_progress": "이미 처리 중인 요청이 있어요. 잠시 뒤 다시 확인해 주세요.",
+    "session_busy": "다른 요청을 처리하고 있어요. 끝난 뒤 다시 보내 주세요.",
     "retry_required": "이전 요청이 처리되지 않았어요. 새로 요청해 주세요.",
     "activity_deleted": "활동이 삭제되었거나 바뀌어 처리하지 못했어요.",
     "request_scope_mismatch": "요청 정보를 확인하지 못했어요. 새로 요청해 주세요.",
@@ -107,6 +109,12 @@ def finished_events(
                 result.code or error.get("code") or "agent_execution_failed",
                 error.get("message") or DEFAULT_ERROR,
             ),
+            ProcessingCompleteEvent(request_id=request_id, status="failed"),
+        ]
+    if result.status == "running" and row is None:
+        # 같은 세션의 다른 요청이 실행 중이라 이 요청은 접수되지 않았다. 다시 보낼 수 있다.
+        return [
+            _error("session_busy", BLOCKED_MESSAGES["session_busy"]),
             ProcessingCompleteEvent(request_id=request_id, status="failed"),
         ]
     code = {"running": "request_in_progress", "retry_required": "retry_required"}.get(

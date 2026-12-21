@@ -2,13 +2,14 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | 티켓 인증 참조 전환 [FO-246] |
+| 2026.12.21 | 최진혁 | 턴 티켓의 첨부 ID 목록 전달 [FO-252] |
 
 프론트 → AI 직결 경로를 보호한다. `POST /sessions`(메인 서버 호출)는 대상이 아니며
 `X-API-Key`를 그대로 쓴다.
@@ -161,6 +162,7 @@ class ExperienceMapTicketMiddleware:
         scope["state"]["experience_map_block_id"] = payload.bid
         scope["state"]["experience_map_ticket_scope"] = payload.scope
         scope["state"]["experience_map_request_id"] = payload.rid
+        scope["state"]["experience_map_attachment_ids"] = tuple(str(a) for a in payload.aids or ())
 
         await self.app(scope, receive, send)
 
