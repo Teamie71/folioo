@@ -11,6 +11,7 @@
 | 2026.12.16 | 최진혁 | 원문 선저장·중복 방지·요청과 대화의 종료 연결 [FO-247] |
 | 2026.12.17 | 최진혁 | 같은 소유자의 만료된 취소 요청 원자적 정리 [FO-247] |
 | 2026.12.21 | 최진혁 | 저장된 요청·원문으로 접수 입력 복원(stored_turn) [FO-252] |
+| 2026.12.21 | 최진혁 | 실패 원인별 재시도 허용 기록, 실패 요청 재시도 확보(reopen_turn) [FO-252] |
 """
 
 import hashlib
@@ -24,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from features.experience_agent.errors import IdempotencyKeyReusedError, SessionNotFoundError
 from features.experience_agent.integrations.contracts import CommitResult
+from features.experience_agent.retry_policy import is_retryable
 from features.experience_agent.storage.messages import MessageRepository
 from features.experience_agent.storage.models import MessageRow, RequestRow
 from features.experience_agent.storage.requests import (
@@ -161,6 +163,22 @@ class TurnRepository:
             )
             return TurnStartResult(claim.outcome, claim.request, message)
 
+    async def reopen_turn(
+        self, user_id: str, session_id: str, request_id: str
+    ) -> TurnStartResult | None:
+        """재시도할 수 있는 실패 요청과 그 대화 행을 함께 실행 중으로 되돌린다. 못 하면 None."""
+        async with self._pool.acquire() as conn, conn.transaction():
+            if await self._lock_session(conn, user_id, session_id) is None:
+                raise SessionNotFoundError()
+            requests = RequestRepository(conn, lease_seconds=self._lease_seconds)
+            request = await requests.reopen_for_retry(user_id, session_id, request_id)
+            if request is None:
+                return None
+            message = await MessageRepository(conn)._reopen(user_id, session_id, request_id)
+            if message is None:
+                raise ValueError("재시도할 대화 행이 없습니다. 재시도를 취소합니다.")
+            return TurnStartResult(ClaimOutcome.CLAIMED, request, message)
+
     async def complete_turn(
         self,
         user_id: str,
@@ -290,6 +308,7 @@ class TurnRepository:
                     owner_token=owner_token,
                     error=error or {},
                     failed_node=failed_node,
+                    retryable=is_retryable((error or {}).get("code")),
                     allow_expired_lease=allow_expired_lease,
                 )
             if finished is None:

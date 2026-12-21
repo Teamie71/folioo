@@ -10,13 +10,14 @@
 |---|---|---|
 | 2026-12-21 | 최진혁 | 웹 채팅 스트림 실행·경험 선택 제출 스트림 반영, 프론트 변경 요청 문서 연결 [FO-252] |
 | 2026-12-21 | 최진혁 | 처리 실패 첨부 표시 [FO-252] |
+| 2026-12-21 | 최진혁 | 재시도 스트림 실행 연결(24시간·마지막 요청) [FO-252] |
 | 2026-12-16 | 최진혁 | 테스트 대역 이관 경로 반영 [FO-246] |
 | 2026-12-15 | 최진혁 | FO-245: 옛 데모·엔진·업로드·사용량 복구 제거 및 유지 계약 정리 |
 | 2026-10-30 | 최진혁 | 최초 작성 |
 
 > 기준일: 2026-12-21 · 현재 브랜치의 라우터·미들웨어·클라이언트 구현 기준입니다. 실제 배포 환경의 등록 여부는 설정에 따라 다릅니다.
 
-**새 에이전트 연결 중:** 웹 경험맵 채팅·경험 선택 제출은 새 에이전트로 실행합니다(SSE). 재시도·카카오 턴 접수는 인증 후 `503 experience_agent_unavailable`로 거절합니다.
+**새 에이전트 연결 중:** 웹 경험맵 채팅·경험 선택 제출·재시도는 새 에이전트로 실행합니다(SSE). 카카오 턴 접수는 인증 후 `503 experience_agent_unavailable`로 거절합니다.
 기존 기록은 조회할 수 있으며, 과거 실행을 자동 복구하거나 새 요청·파일을 저장하지 않습니다. 첨삭은 기존대로 제공합니다.
 
 ## 범위와 인증
@@ -58,7 +59,7 @@ PDF의 활동 설명·담당 업무·문제 해결·배운 점 정리와, 기업
 | POST | `/sessions` | 사용자·블록에 대응하는 경험맵 세션 생성 | AI 서비스 API 키 |
 | POST | `/sessions/{session_id}/chat/stream` | 채팅 실행 SSE. multipart `request` part JSON, 첨부는 티켓 `aids`(`files` part는 422) | 경험맵 turn 티켓 |
 | POST | `/sessions/{session_id}/requests/{request_id}/selection/stream` | 선택을 기다리는 요청에 고른 경험을 넘겨 정리·저장까지 이어 실행하는 SSE. JSON `{selection_id, candidate_ids}` | 경험맵 티켓(turn·read) |
-| POST | `/sessions/{session_id}/retry/stream` | 재시도 연결 전까지 503 JSON 반환. 재실행 없음 | 해당 요청의 경험맵 turn 티켓 |
+| POST | `/sessions/{session_id}/retry/stream` | 티켓 `rid`의 실패 요청을 다시 실행하는 SSE(마지막 요청·재시도 가능 실패·24시간 안). 저장 기록이 있으면 재실행 없이 완료. 거절은 409 `retry_not_allowed`·410 `retry_expired` JSON | 해당 요청의 경험맵 turn 티켓 |
 | GET | `/sessions/{session_id}/messages` | 저장된 대화 내역 조회, cursor·limit 지원 | 경험맵 티켓 |
 | GET | `/sessions/{session_id}/state` | 재접속 시 세션 상태 조회 | 경험맵 티켓 |
 | GET | `/sessions/{session_id}/requests/{request_id}` | 요청 상태·결과·대기 중 선택·선택 결과 조회. 실행권이 만료된 요청은 먼저 정리 | 경험맵 티켓 |
@@ -67,7 +68,7 @@ PDF의 활동 설명·담당 업무·문제 해결·배운 점 정리와, 기업
 `POST /sessions`는 정식 `POST /api/v1/experience-map/sessions`와 같은 핸들러를 사용하는
 메인 백엔드 호환 별칭입니다. 기능이 추가된 것이 아니며 Swagger에서는 숨깁니다.
 
-과거 실패 기록은 읽을 수 있으나 재시도 연결 전에는 응답의 `retryable`을 `false`로 제공합니다. 기존 DB 값은 변경하지 않습니다.
+`retryable`은 재시도 가능한 실패이고 기간(실패 후 24시간)이 남았을 때만 `true`입니다.
 읽지 못한 첨부는 `processing_complete.failed_attachment_ids`와 대화 기록 첨부의 `failed`로 알립니다.
 기존 경험맵 파일 추출 엔진은 제거했습니다. 첨삭용 PDF 추출 기능은 별도로 유지합니다.
 AI 직접 업로드·추출 후 원본 삭제·임시 파일 만료 정리도 제거했습니다. 채팅 첨부는 메인 서버에 올린 뒤 턴 티켓 `aids`로 받고 메인 서버 resolve로 확인합니다.

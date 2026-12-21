@@ -15,6 +15,7 @@
 | 2026.12.21 | 최진혁 | 단계 진행 알림 전달, 실행권 만료 요청 정리(저장 여부 확인·중단 실패 처리) [FO-252] |
 | 2026.12.21 | 최진혁 | 선택 시간 만료 시 모든 경험을 골라 정리 이어가기, 선택 결과 기록, 실행권 만료 뒤 새 채팅의 선택 닫기 [FO-252] |
 | 2026.12.21 | 최진혁 | 선택 대기 중 중지하면 그 자리에서 요청 종료 [FO-252] |
+| 2026.12.21 | 최진혁 | 실패 요청 재시도: 저장 기록 확인 후 이미 반영이면 완료, 아니면 처음부터 다시 실행 [FO-252] |
 """
 
 import asyncio
@@ -56,7 +57,7 @@ from features.experience_agent.state import AgentState, SourceEvidence, create_i
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.models import MessageRow, RequestRow
 from features.experience_agent.storage.requests import ClaimOutcome, LeaseRenewer
-from features.experience_agent.storage.turns import TurnInput, stored_turn
+from features.experience_agent.storage.turns import TurnInput, TurnStartResult, stored_turn
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.experience_organize.bundle import build_selected_sources
 from features.experience_agent.tools.experience_organize.contracts import SelectionSubmission
@@ -81,6 +82,7 @@ logger = logging.getLogger(__name__)
 
 # Context에 미리 넣는 활동 첨부 수. 더 있으면 search로 찾도록 안내한다.
 ACTIVITY_FILE_LIMIT = 20
+ALREADY_APPLIED = "이미 맵에 반영된 요청이에요. 다시 실행하지 않았어요."
 
 
 class ActivityFileCatalog(Protocol):
@@ -163,6 +165,64 @@ class AgentRuntime:
                 ClaimOutcome.SESSION_BUSY: "running",
             }[started.outcome]
             return AgentRunResult(status, started.request, started.message)
+        return await self._start(
+            turn, started, progress=progress, on_cancel_claimed=on_cancel_claimed
+        )
+
+    async def retry(self, turn: TurnInput, *, progress: Progress | None = None) -> AgentRunResult:
+        """재시도할 수 있는 실패 요청을 다시 실행한다(화면설계서 10-3 다시 시도하기).
+
+        먼저 메인 서버 저장 기록을 확인해 이미 반영됐으면 다시 실행하지 않고 완료한다.
+        아니면 이전 실행의 checkpoint를 지우고 저장된 원문·첨부로 처음부터 실행한다.
+        """
+        started = await self.repository.turns.reopen_turn(
+            turn.user_id, str(turn.session_id), str(turn.request_id)
+        )
+        if started is None:
+            return AgentRunResult("blocked", code="retry_not_allowed")
+        owner = UUID(started.request.owner_token)
+        try:
+            if self._committer is not None and started.request.base_activity_version is not None:
+                try:
+                    found = await self._committer.get_commit(str(turn.request_id))
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    raise ExecutionStoppedError(
+                        "commit_check_failed",
+                        "저장 기록을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
+                    ) from None
+                if found.committed and found.result is not None:
+                    finished = await self.repository.turns.complete_turn(
+                        turn.user_id,
+                        str(turn.session_id),
+                        str(turn.request_id),
+                        owner_token=str(owner),
+                        ai_responses=[ALREADY_APPLIED],
+                        commit_result=found.result,
+                    )
+                    if finished is None:
+                        return AgentRunResult("blocked", code="finalization_rejected")
+                    return AgentRunResult("completed", finished.request, finished.message)
+            # thread_id는 사용자·활동·세션·요청으로 정해져 TurnInput으로도 만들 수 있다.
+            await self.graph.checkpointer.adelete_thread(
+                checkpoint_config(turn)["configurable"]["thread_id"]
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            return await self._fail(turn, owner, error)
+        return await self._start(turn, started, progress=progress)
+
+    async def _start(
+        self,
+        turn: TurnInput,
+        started: TurnStartResult,
+        *,
+        progress: Progress | None = None,
+        on_cancel_claimed: Callable[[TurnInput, UUID], Awaitable[None]] | None = None,
+    ) -> AgentRunResult:
+        """확보한 요청을 저장된 원문으로 처음부터 실행한다."""
         owner = UUID(started.request.owner_token)
         try:
             snapshot = await self.map_reader.get_activity_snapshot(turn.user_id, turn.activity_id)

@@ -13,6 +13,7 @@
 | 2026.12.21 | 최진혁 | 티켓 첨부 조회로 채팅 입력 구성, 같은 요청 ID의 다른 입력 사전 거절, 선택 제출 전 요청 확인 [FO-252] |
 | 2026.12.21 | 최진혁 | 100MB 넘는 첨부 접수 거절, 선택 대기 중 중지 시 요청 바로 종료 [FO-252] |
 | 2026.12.21 | 최진혁 | 실행 중 읽지 못한 첨부 기록·종료 이벤트와 대화 기록에 표시 [FO-252] |
+| 2026.12.21 | 최진혁 | 실패 요청 재시도 실행(24시간·마지막 요청만), 상태 조회의 재시도 가능 여부 [FO-252] |
 | 2026.12.16 | 최진혁 | 기록 조회·취소 표시·실행 차단 이관 [FO-246] |
 | 2026.12.15 | 최진혁 | 인증·역할별 저장소 연결 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
@@ -24,13 +25,15 @@
 상태 조회는 실행권이 만료된 진행 중 요청을 먼저 정리한다(저장 여부 확인, 선택 시간 만료 시
 모든 경험으로 정리 이어가기, 또는 중단 실패). 정리가 길면 응답은 running으로 돌려주고
 정리는 백그라운드에서 계속한다. 새 채팅은 이전 선택 대기를 먼저 닫고 남은 요청을 정리한다.
-선택을 기다리는 요청은 정리하지 않고 화면에 다시 보여줄 선택을 함께 돌려준다. 재시도 실행은 아직 막혀 있다.
+선택을 기다리는 요청은 정리하지 않고 화면에 다시 보여줄 선택을 함께 돌려준다.
+재시도는 실패 후 24시간 안, 세션의 마지막 요청에만 허용한다.
 채팅 첨부는 요청 본문이 아니라 티켓의 첨부 ID만 인정하고, 메인 서버 조회로 파일명·형식을 확인한다.
 """
 
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -48,13 +51,14 @@ from app.schemas.experience_map import (
 )
 from common.http_client import MainServerError
 from features.experience_agent.errors import (
-    AgentUnavailableError,
     AttachmentResolveFailedError,
     AttachmentTooLargeError,
     AttachmentUnavailableError,
     IdempotencyKeyReusedError,
     InvalidRequestError,
     RequestNotFoundError,
+    RetryExpiredError,
+    RetryNotAllowedError,
     SessionNotFoundError,
 )
 from features.experience_agent.events import finished_events, started_event, step_event
@@ -228,10 +232,39 @@ class ExperienceMapService:
         """이 세션의 요청인지 스트림을 열기 전에 확인한다."""
         await self._request_in_session(user_id, session_id, request_id)
 
-    async def require_execution_available(self, user_id: str, session_id: str) -> None:
-        """요청·파일을 저장하기 전에 재개발 중임을 알린다."""
-        await self.require_session(user_id, session_id)
-        raise AgentUnavailableError()
+    async def require_retry(self, user_id: str, session_id: str, request_id: str) -> None:
+        """스트림을 열기 전에 재시도할 수 있는 요청인지 확인한다.
+
+        Raises:
+            RequestNotFoundError: 이 세션의 요청이 아님
+            RetryNotAllowedError: 마지막 요청이 아니거나, 실패가 아니거나, 재시도할 수 없는 실패
+            RetryExpiredError: 재시도 기간(24시간)이 지남
+        """
+        row = await self._request_in_session(user_id, session_id, request_id)
+        latest = await self.repository.requests.get_latest_request(user_id, session_id)
+        if latest is None or latest.request_id != row.request_id:
+            raise RetryNotAllowedError()
+        if row.status != "failed" or not row.retryable:
+            raise RetryNotAllowedError()
+        if not _can_retry(row):
+            raise RetryExpiredError()
+
+    async def run_retry(
+        self, user_id: str, session_id: str, request_id: str, emit: Emit
+    ) -> AgentRunResult:
+        """실패한 요청을 다시 실행하며 채팅과 같은 이벤트를 보낸다."""
+        row = await self._request_in_session(user_id, session_id, request_id)
+        message = await self.repository.messages.get_message(user_id, session_id, request_id)
+        turn = stored_turn(row, message) if message is not None else None
+        await emit(started_event(request_id))
+        if turn is None:
+            result = AgentRunResult("blocked", row, message, code="request_scope_mismatch")
+        else:
+            with collect_file_failures() as failed:
+                result = await self.runtime.retry(turn, progress=self._progress(emit))
+            await self._record_failed_files(user_id, request_id, failed, turn.attachments)
+        await self._emit_finished(user_id, request_id, session_id, result, emit)
+        return result
 
     async def create_session(self, user_id: str, block_id: str) -> tuple[str, str]:
         session = await self.repository.sessions.get_or_create_session(user_id, block_id)
@@ -250,7 +283,7 @@ class ExperienceMapService:
             session_id=session_id,
             status=latest.status if latest.status != "completed" else "ready",
             active_request_id=latest.request_id,
-            retryable=False,
+            retryable=_can_retry(latest),
             failed_node=latest.failed_node,
             selection=selection,
         )
@@ -504,6 +537,16 @@ class ExperienceMapService:
         )
 
 
+def _can_retry(row: RequestRow) -> bool:
+    """재시도할 수 있는 실패이고 재시도 기간이 남았는지."""
+    return (
+        row.status == "failed"
+        and row.retryable
+        and row.retry_expires_at is not None
+        and row.retry_expires_at > datetime.now(UTC)
+    )
+
+
 def _to_request_state(row: RequestRow) -> RequestStateResponse:
     suggestion = None
     if row.suggestion:
@@ -516,7 +559,7 @@ def _to_request_state(row: RequestRow) -> RequestStateResponse:
         error = RequestErrorInfo(
             code=row.error.get("code", "internal_error"),
             failed_node=row.error.get("failed_node") or row.failed_node,
-            retryable=False,
+            retryable=_can_retry(row),
             message=row.error.get("message", ""),
         )
 

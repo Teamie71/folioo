@@ -2,12 +2,13 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.16
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.21 | 최진혁 | 실행 차단 검증을 재시도 거절 검증으로 바꿈 [FO-252] |
 | 2026.12.16 | 최진혁 | 기록 조회·실행 차단 테스트 이관 [FO-246] |
 | 2026.12.15 | 최진혁 | 역할별 저장소 검증 참조 전환 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
@@ -18,9 +19,9 @@ import uuid
 import pytest
 
 from features.experience_agent.errors import (
-    AgentUnavailableError,
     InvalidRequestError,
     RequestNotFoundError,
+    RetryNotAllowedError,
     SessionNotFoundError,
 )
 from features.experience_agent.service import ExperienceMapService
@@ -42,11 +43,15 @@ async def test_sessions_are_activity_scoped(service, user_id):
     assert (await service.get_session_state(user_id, a)).active_request_id is None
 
 
-async def test_execution_rejection_does_not_claim_request(service, user_id):
+async def test_retry_rejection_does_not_claim_request(service, user_id):
     sid, _ = await service.create_session(user_id, "200")
-    with pytest.raises(AgentUnavailableError):
-        await service.require_execution_available(user_id, sid)
+    with pytest.raises(RequestNotFoundError):
+        await service.require_retry(user_id, sid, str(uuid.uuid4()))
     assert await service.repository.requests.get_latest_request(user_id, sid) is None
+    rid = str(uuid.uuid4())
+    await service.repository.requests.claim_request(user_id, sid, rid, "running")
+    with pytest.raises(RetryNotAllowedError):
+        await service.require_retry(user_id, sid, rid)
 
 
 async def test_reads_do_not_recover_stale_request(service, clean_db, user_id):
@@ -63,7 +68,7 @@ async def test_reads_do_not_recover_stale_request(service, clean_db, user_id):
     assert await service.repository.requests.get_request(user_id, rid) == before
 
 
-async def test_failed_request_is_readable_but_retry_disabled(service, user_id):
+async def test_failed_request_is_readable_and_shows_retry(service, user_id):
     sid, _ = await service.create_session(user_id, "200")
     rid = str(uuid.uuid4())
     claimed = await service.repository.requests.claim_request(user_id, sid, rid, "failed")
@@ -77,8 +82,8 @@ async def test_failed_request_is_readable_but_retry_disabled(service, user_id):
     )
     state = await service.get_session_state(user_id, sid)
     result = await service.get_request_state(user_id, sid, rid)
-    assert state.status == "failed" and not state.retryable
-    assert result.error.message == "기존 실행 실패" and not result.error.retryable
+    assert state.status == "failed" and state.retryable
+    assert result.error.message == "기존 실행 실패" and result.error.retryable
     assert (await service.repository.requests.get_request(user_id, rid)).retryable is True
 
 

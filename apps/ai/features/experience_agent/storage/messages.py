@@ -14,6 +14,7 @@
 | 2026.12.17 | 최진혁 | 요청별 단일 메시지 조회·저장으로 단순화 [FO-247] |
 | 2026.12.21 | 최진혁 | 대화 기록 조회에 요청의 선택 결과 포함 [FO-252] |
 | 2026.12.21 | 최진혁 | 대화 기록 조회에 읽지 못한 첨부 ID 포함 [FO-252] |
+| 2026.12.21 | 최진혁 | 재시도 시 같은 행을 답변 전 상태로 되돌림 [FO-252] |
 
 ## 역할
 
@@ -111,6 +112,21 @@ class MessageRepository:
             json.dumps(ai_responses, ensure_ascii=False),
             status,
             can_revert,
+        )
+        return MessageRow.from_record(record) if record else None
+
+    async def _reopen(self, user_id: str, session_id: str, request_id: str) -> MessageRow | None:
+        """재시도 확보 트랜잭션에서 실패한 행을 답변 전(running)으로 되돌린다. 원문·첨부는 유지."""
+        record = await self._pool.fetchrow(
+            f"""
+            UPDATE ai_experience_message
+               SET ai_responses='[]'::jsonb, status='running', can_revert=NULL
+             WHERE user_id=$1 AND session_id=$2 AND request_id=$3 AND status='failed'
+            RETURNING {MESSAGE_COLUMNS}
+            """,
+            int(user_id),
+            uuid.UUID(session_id),
+            uuid.UUID(request_id),
         )
         return MessageRow.from_record(record) if record else None
 

@@ -9,6 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 채팅 실행 연결에 따라 차단 검증을 재시도로 한정 [FO-252] |
+| 2026.12.21 | 최진혁 | 재시도 실행 연결: 없는 요청 재시도는 접수 없이 JSON 거절 [FO-252] |
 | 2026.12.16 | 최진혁 | 조회 API 이관·활동 버전 응답 호환 검증 [FO-246] |
 | 2026.12.15 | 최진혁 | 역할별 기록 저장소 연결 검증 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진·업로드 참조 제거, 조회·실행 차단 검증 |
@@ -87,7 +88,9 @@ async def client(service, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_disabled_retry_does_not_claim_or_save_message(client, service, user_id, monkeypatch):
+async def test_retry_of_unknown_request_does_not_claim_or_save_message(
+    client, service, user_id, monkeypatch
+):
     sid, _ = await service.create_session(user_id, "200")
     rid = str(uuid.uuid4())
     claim = AsyncMock(side_effect=AssertionError("요청을 접수하면 안 됨"))
@@ -96,9 +99,9 @@ async def test_disabled_retry_does_not_claim_or_save_message(client, service, us
         f"/api/v1/experience-map/sessions/{sid}/retry/stream",
         headers=turn_headers(user_id, sid, rid),
     )
-    assert response.status_code == 503
+    assert response.status_code == 404
     assert response.headers["content-type"].startswith("application/json")
-    assert response.json()["code"] == "experience_agent_unavailable"
+    assert response.json()["code"] == "request_not_found"
     assert await service.repository.requests.get_request(user_id, rid) is None
     claim.assert_not_awaited()
     assert (await service.get_messages(user_id, sid, cursor=None, limit=50)).messages == []

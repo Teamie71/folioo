@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 단계 진행·저장 결과·답변·선택 요청·오류·종료 이벤트 변환 [FO-252] |
 | 2026.12.21 | 최진혁 | 같은 세션의 다른 요청이 실행 중이면 접수 안 됨(session_busy)으로 종료 [FO-252] |
+| 2026.12.21 | 최진혁 | 재시도 동시 요청 거절 안내 [FO-252] |
 
 이벤트 순서(정상 저장): processing_started → node_status* → commit_result
 → message_complete(result) → processing_complete. 선택 대기는 experience_selection_required 뒤
@@ -48,6 +49,7 @@ BLOCKED_MESSAGES = {
     "retry_required": "이전 요청이 처리되지 않았어요. 새로 요청해 주세요.",
     "activity_deleted": "활동이 삭제되었거나 바뀌어 처리하지 못했어요.",
     "request_scope_mismatch": "요청 정보를 확인하지 못했어요. 새로 요청해 주세요.",
+    "retry_not_allowed": "이미 다시 시도 중이거나 다시 시도할 수 없는 요청이에요.",
 }
 
 

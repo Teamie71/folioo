@@ -11,6 +11,7 @@
 | 2026.12.21 | 최진혁 | 채팅 스트림 실행·티켓 첨부·스트림 전 JSON 오류·같은 요청 ID 거절, 선택 제출 스트림, 연결 끊김·ping·실행 오류 [FO-252] |
 | 2026.12.21 | 최진혁 | 100MB 초과 첨부 접수 거절 [FO-252] |
 | 2026.12.21 | 최진혁 | 읽지 못한 첨부를 종료 이벤트·대화 기록에 표시 [FO-252] |
+| 2026.12.21 | 최진혁 | 재시도 스트림(성공·이미 반영·저장 기록 확인 실패·거절) [FO-252] |
 """
 
 import asyncio
@@ -462,3 +463,135 @@ async def test_ping_while_waiting_and_errors_become_error_then_failed():
     text = "".join([chunk async for chunk in response.body_iterator])
     assert "secret detail" not in text
     assert parse(text)[0]["error"]["code"] == "internal_error"
+
+
+# ===== 재시도 스트림 =====
+
+
+def retry_path(sid):
+    return f"/api/v1/experience-map/sessions/{sid}/retry/stream"
+
+
+async def failed_chat(repo, user_id, saver, make_client, *, committer=None, after=()):
+    """모델 오류로 실패한 요청을 하나 만든다. after는 재시도 때 쓸 모델 응답."""
+    sid = (await repo.sessions.get_or_create_session(user_id, "200")).session_id
+    rid = str(uuid.uuid4())
+    service = service_with(
+        repo, user_id, saver, [RuntimeError("모델 오류"), *after], committer=committer
+    )
+    client = make_client(service)
+    response = await chat(client, sid, ticket(user_id, sid, rid=rid), "정산 경험 정리해줘")
+    assert parse(response.text)[-1]["status"] == "failed"
+    return sid, rid, client, service
+
+
+@pytest.mark.asyncio
+async def test_retry_runs_failed_request_again(open_saver, repo, user_id, make_client):
+    async with open_saver() as (_, saver):
+        sid, rid, client, service = await failed_chat(
+            repo, user_id, saver, make_client, after=[AIMessage(content="다시 해봤어요.")]
+        )
+        failed = await repo.requests.get_request(user_id, rid)
+        assert failed.retryable and failed.retry_expires_at is not None
+        state = await client.get(
+            f"/api/v1/experience-map/sessions/{sid}/state",
+            headers=ticket(user_id, sid, scope="read"),
+        )
+        assert state.json()["retryable"] is True
+
+        response = await client.post(retry_path(sid), headers=ticket(user_id, sid, rid=rid))
+    events = parse(response.text)
+    assert events[0]["type"] == "processing_started"
+    assert events[-2]["message"]["ai_response"] == "다시 해봤어요."
+    assert events[-1] == {"type": "processing_complete", "request_id": rid, "status": "completed"}
+    row = await repo.requests.get_request(user_id, rid)
+    assert row.status == "completed" and row.error is None and not row.retryable
+    assert row.input_meta["retry_count"] == 1
+    # 같은 대화 행을 다시 쓴다. 실패 답변은 남지 않는다.
+    messages = (await service.get_messages(user_id, sid, cursor=None, limit=50)).messages
+    assert len(messages) == 1
+    assert messages[0].status == "completed" and messages[0].ai_responses == ["다시 해봤어요."]
+    assert messages[0].user_message == "정산 경험 정리해줘"
+
+
+@pytest.mark.asyncio
+async def test_retry_finishes_without_running_when_already_saved(
+    open_saver, repo, user_id, make_client
+):
+    committer = FakeCommitter(found=True)
+    async with open_saver() as (_, saver):
+        sid, rid, client, service = await failed_chat(
+            repo, user_id, saver, make_client, committer=committer
+        )
+        response = await client.post(retry_path(sid), headers=ticket(user_id, sid, rid=rid))
+    events = parse(response.text)
+    assert [e["type"] for e in events] == [
+        "processing_started",
+        "commit_result",
+        "message_complete",
+        "processing_complete",
+    ]
+    assert events[-1]["status"] == "completed"
+    assert committer.checked == [rid] and committer.sent == []
+    assert service.runtime._model.responses == []  # 모델을 다시 부르지 않았다.
+    row = await repo.requests.get_request(user_id, rid)
+    assert row.status == "completed" and row.committed_activity_version is not None
+
+
+@pytest.mark.asyncio
+async def test_retry_fails_again_when_save_history_cannot_be_checked(
+    open_saver, repo, user_id, make_client
+):
+    committer = FakeCommitter(found=RuntimeError("메인 서버 오류"))
+    async with open_saver() as (_, saver):
+        sid, rid, client, _ = await failed_chat(
+            repo, user_id, saver, make_client, committer=committer
+        )
+        response = await client.post(retry_path(sid), headers=ticket(user_id, sid, rid=rid))
+    events = parse(response.text)
+    assert events[-2]["error"]["code"] == "commit_check_failed"
+    assert events[-1]["status"] == "failed"
+    row = await repo.requests.get_request(user_id, rid)
+    # 다시 눌러 볼 수 있다.
+    assert row.status == "failed" and row.retryable
+
+
+@pytest.mark.asyncio
+async def test_retry_is_refused_before_stream(open_saver, repo, user_id, clean_db, make_client):
+    async with open_saver() as (_, saver):
+        sid, rid, client, _ = await failed_chat(
+            repo, user_id, saver, make_client, after=[AIMessage(content="새 질문 답")]
+        )
+        # 기간이 지남
+        await clean_db.execute(
+            "UPDATE ai_experience_request SET retry_expires_at=now()-interval '1 second' "
+            "WHERE request_id=$1",
+            uuid.UUID(rid),
+        )
+        expired = await client.post(retry_path(sid), headers=ticket(user_id, sid, rid=rid))
+        assert (expired.status_code, expired.json()["code"]) == (410, "retry_expired")
+
+        # 재시도할 수 없는 실패(중지 등)
+        await clean_db.execute(
+            "UPDATE ai_experience_request SET retryable=false WHERE request_id=$1",
+            uuid.UUID(rid),
+        )
+        blocked = await client.post(retry_path(sid), headers=ticket(user_id, sid, rid=rid))
+        assert (blocked.status_code, blocked.json()["code"]) == (409, "retry_not_allowed")
+
+        # 뒤에 새 요청이 있으면 마지막 요청이 아니다.
+        await clean_db.execute(
+            "UPDATE ai_experience_request SET retryable=true, "
+            "retry_expires_at=now()+interval '1 hour' WHERE request_id=$1",
+            uuid.UUID(rid),
+        )
+        await chat(client, sid, ticket(user_id, sid, rid=str(uuid.uuid4())), "다른 질문")
+        old = await client.post(retry_path(sid), headers=ticket(user_id, sid, rid=rid))
+        assert (old.status_code, old.json()["code"]) == (409, "retry_not_allowed")
+
+        missing = await client.post(
+            retry_path(sid), headers=ticket(user_id, sid, rid=str(uuid.uuid4()))
+        )
+        assert missing.status_code == 404
+    row = await repo.requests.get_request(user_id, rid)
+    assert row.status == "failed"

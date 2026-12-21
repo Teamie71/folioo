@@ -9,6 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 채팅 스트림 실행 연결(티켓 첨부), 경험 선택 제출 스트림 추가, 재시도는 계속 차단 [FO-252] |
+| 2026.12.21 | 최진혁 | 재시도 스트림 실행 연결(티켓 rid의 실패 요청을 다시 실행) [FO-252] |
 | 2026.12.16 | 최진혁 | 조회 서비스 연결 이관 [FO-246] |
 | 2026.12.15 | 최진혁 | 인증·설정 참조 전환 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
@@ -85,7 +86,9 @@ _STREAM_RESPONSES = {
 }
 
 _RETRY_RESPONSES = {
-    503: {"description": "재시도 실행은 아직 연결하지 않았습니다. 요청 접수 없이 JSON 오류 반환"},
+    **_STREAM_RESPONSES,
+    409: {"description": "마지막 요청이 아니거나 재시도할 수 없는 실패(`retry_not_allowed`), JSON"},
+    410: {"description": "재시도 기간(실패 후 24시간)이 지남(`retry_expired`), JSON"},
 }
 
 
@@ -319,17 +322,28 @@ async def selection_stream(
 @router.post(
     "/sessions/{session_id}/retry/stream",
     summary="재시도 스트림",
-    description="재시도 실행은 아직 연결하지 않아 503 JSON을 반환합니다. 새 채팅으로 다시 요청해 주세요.",
+    description=(
+        "실패한 요청을 다시 실행합니다(화면 '다시 시도하기'). 턴 티켓의 `rid`가 다시 실행할 요청입니다. "
+        "세션의 마지막 요청이고, 재시도할 수 있는 실패이며, 실패 후 24시간 안이어야 합니다. "
+        "본문은 없고 저장된 원문·첨부를 그대로 씁니다. 먼저 저장 기록을 확인해 이미 반영됐으면 "
+        "다시 실행하지 않고 완료합니다. 이벤트는 채팅 스트림과 같습니다."
+    ),
     responses=_RETRY_RESPONSES,
+    response_class=_EventStreamDocResponse,
 )
 async def retry_stream(request: Request, session_id: str):
     try:
         user_id = _ticket_user_id(request)
         _require_session_owner(request, session_id)
-        _ticket_request_id(request)
-        await get_service().require_execution_available(user_id, session_id)
+        request_id = _ticket_request_id(request)
+        service = get_service()
+        await service.require_retry(user_id, session_id, request_id)
     except ExperienceMapError as exc:
         return _error_response(exc)
+    return stream_run(
+        lambda emit: service.run_retry(user_id, session_id, request_id, emit),
+        request_id=request_id,
+    )
 
 
 __all__ = ["router"]

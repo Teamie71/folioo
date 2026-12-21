@@ -2,7 +2,7 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | 요청·실행권 보호 테스트 분리 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 옛 화면 설정의 DB 조회 회귀 검증 및 30일 삭제 전용 테스트 정리 |
+| 2026.12.21 | 최진혁 | 재시도 가능 실패의 24시간 재시도 기한, 재시도 확보는 한 번만·선택 기록 초기화 검증 [FO-252] |
 """
 
 import asyncio
@@ -491,9 +492,37 @@ async def test_new_request_does_not_rewrite_previous_failure(repo, user_id):
     await repo.requests.claim_request(user_id, session.session_id, previous, HASH_A)
     await fail(repo, user_id, previous, retryable=True)
     before = await repo.requests.get_request(user_id, previous)
-    assert before.retryable and before.retry_expires_at is None
+    # 재시도 가능한 실패에는 24시간 재시도 기한이 붙는다.
+    window = before.retry_expires_at - datetime.now(UTC)
+    assert before.retryable and timedelta(hours=23) < window <= timedelta(hours=24, minutes=1)
     await repo.requests.claim_request(user_id, session.session_id, new_request_id(), HASH_B)
     assert await repo.requests.get_request(user_id, previous) == before
+
+
+@pytest.mark.asyncio
+async def test_retry_reopens_failed_request_only_once(repo, clean_db, user_id):
+    session = await repo.sessions.get_or_create_session(user_id, "200")
+    rid = new_request_id()
+    await repo.requests.claim_request(user_id, session.session_id, rid, HASH_A)
+    await fail(repo, user_id, rid, retryable=True)
+    await clean_db.execute(
+        "UPDATE ai_experience_request SET input_meta=input_meta || "
+        """'{"selection_submission": {}, "selection_offers": {}, "failed_attachment_ids": ["x"]}'"""
+        "::jsonb WHERE request_id=$1",
+        uuid.UUID(rid),
+    )
+    first, second = await asyncio.gather(
+        repo.requests.reopen_for_retry(user_id, session.session_id, rid),
+        repo.requests.reopen_for_retry(user_id, session.session_id, rid),
+    )
+    reopened = [row for row in (first, second) if row is not None]
+    assert len(reopened) == 1
+    row = reopened[0]
+    assert row.status == "running" and row.owner_token and row.error is None
+    assert not {"selection_submission", "selection_offers", "failed_attachment_ids"} & set(
+        row.input_meta
+    )
+    assert row.input_meta["retry_count"] == 1
 
 
 @pytest.mark.asyncio

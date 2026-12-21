@@ -15,6 +15,7 @@
 | 2026.12.20 | 최진혁 | 확인된 선택 제출 기록과 실행권 원자적 확보 [FO-252] |
 | 2026.12.21 | 최진혁 | 실행권 만료 요청 정리용 확보(claim_expired), 선택 결과 기록 [FO-252] |
 | 2026.12.21 | 최진혁 | 실행 중 읽지 못한 첨부 ID 기록 [FO-252] |
+| 2026.12.21 | 최진혁 | 재시도 가능 실패의 재시도 기한 기록, 실패 요청 재시도 확보 [FO-252] |
 
 ## 역할
 
@@ -43,6 +44,7 @@ import asyncpg
 
 from features.experience_agent.config import LEASE_RENEW_INTERVAL_SECONDS, get_settings
 from features.experience_agent.errors import SessionNotFoundError
+from features.experience_agent.retry_policy import RETRY_WINDOW
 from features.experience_agent.storage.models import RequestRow
 
 logger = logging.getLogger(__name__)
@@ -578,8 +580,8 @@ class RequestRepository:
     ) -> RequestRow | None:
         """요청을 실패로 저장한다.
 
-        재시도 허용 여부는 호출자가 정한다. 기본은 허용하지 않으며,
-        옛 30분 TTL은 자동 부여하지 않는다. 새 재시도 정책은 실행 계층에서 연결한다.
+        재시도 허용 여부는 호출자가 정한다(`retry_policy`). 허용하면 재시도 기한
+        (`RETRY_WINDOW`, 24시간)을 함께 남긴다.
 
         완료 처리와 같은 소유권 규칙을 따른다. `owner_token` 이 맞지 않으면
         `None` 을 돌려주고 아무것도 바꾸지 않는다.
@@ -594,7 +596,8 @@ class RequestRepository:
                    error = $3::jsonb,
                    failed_node = $4,
                    retryable = $5,
-                   retry_expires_at = NULL,
+                   retry_expires_at = CASE WHEN $5
+                       THEN clock_timestamp() + make_interval(secs => $8) END,
                    lease_expires_at = NULL,
                    owner_token = NULL,
                    updated_at = now()
@@ -611,11 +614,58 @@ class RequestRepository:
             retryable,
             _require_token(owner_token),
             allow_expired_lease,
+            RETRY_WINDOW.total_seconds(),
         )
         if record is None:
             logger.warning("실패 처리를 건너뜁니다 — 실행권이 없습니다 (request_id=%s)", request_id)
             return None
         return RequestRow.from_record(record)
+
+    async def reopen_for_retry(
+        self, user_id: str, session_id: str, request_id: str
+    ) -> RequestRow | None:
+        """재시도할 수 있는 실패 요청을 다시 실행 중으로 확보한다. 못 하면 None.
+
+        조건: 재시도 가능 실패, 기한 안, 세션의 마지막 요청, 세션에 실행 중 요청 없음.
+        기준 버전은 남겨 저장 결과 확인에 쓰고, 이전 실행의 오류·결과·파일 실패·선택 기록은 지운다.
+        """
+        record = await self._pool.fetchrow(
+            f"""
+            UPDATE ai_experience_request r
+               SET status = 'running',
+                   error = NULL,
+                   failed_node = NULL,
+                   result = NULL,
+                   retryable = false,
+                   retry_expires_at = NULL,
+                   cancel_requested = false,
+                   lease_expires_at = clock_timestamp() + make_interval(secs => $4),
+                   owner_token = $5,
+                   input_meta = (COALESCE(input_meta, '{{}}'::jsonb)
+                                 - 'failed_attachment_ids' - 'selection_result'
+                                 - 'selection_offers' - 'selection_submission'
+                                 - 'active_selection_id')
+                                || jsonb_build_object(
+                                    'retry_count',
+                                    COALESCE((input_meta->>'retry_count')::int, 0) + 1),
+                   updated_at = now()
+             WHERE r.user_id = $1 AND r.session_id = $2 AND r.request_id = $3
+               AND r.status = 'failed' AND r.retryable
+               AND r.retry_expires_at > clock_timestamp()
+               AND NOT EXISTS (
+                   SELECT 1 FROM ai_experience_request o
+                    WHERE o.user_id = r.user_id AND o.session_id = r.session_id
+                      AND o.request_id <> r.request_id
+                      AND (o.created_at > r.created_at OR o.status = 'running'))
+         RETURNING {REQUEST_COLUMNS}
+            """,
+            int(user_id),
+            uuid.UUID(session_id),
+            uuid.UUID(request_id),
+            self._lease_seconds,
+            uuid.uuid4(),
+        )
+        return RequestRow.from_record(record) if record else None
 
 
 class LeaseRenewer:
