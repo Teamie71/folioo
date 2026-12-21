@@ -251,6 +251,55 @@ export const activitySectionHeading = style({
   },
 });
 
+export const mobileActivitySectionList = style({ gap: vars.spacing.xs });
+globalStyle(
+  `${mobileActivitySectionList} > ${activityBlockItem}[data-drop-position=before]::before`,
+  { insetBlockStart: `calc(-1 * ${vars.spacing.xs} / 2 - 1px)` },
+);
+globalStyle(
+  `${mobileActivitySectionList} > ${activityBlockItem}[data-drop-position=after]::after`,
+  { insetBlockEnd: `calc(-1 * ${vars.spacing.xs} / 2 - 1px)` },
+);
+globalStyle(`${activityBlockItem}[data-mobile-section-dragging]`, {
+  opacity: 0.4,
+});
+
+export const mobileActivitySectionHeading = style({
+  alignItems: 'center',
+  gap: vars.spacing['2xs'],
+  marginInline: 0,
+  paddingBlock: vars.spacing.xs,
+  paddingInline: `calc(${vars.spacing.xs} + ${vars.spacing['3xs']})`,
+  borderRadius: vars.radius.md,
+  backgroundColor: color.bg.hover,
+  selectors: {
+    '&[data-section-collapsed]': { marginBlockEnd: 0 },
+  },
+});
+
+export const mobileActivitySectionToggle = style({
+  display: 'grid',
+  placeItems: 'center',
+  flex: 'none',
+  inlineSize: vars.spacing.md,
+  blockSize: vars.spacing.md,
+  color: color.icon.default,
+  cursor: 'pointer',
+  selectors: {
+    '&[aria-expanded=false]': { transform: 'rotate(-90deg)' },
+  },
+});
+
+globalStyle(`${mobileActivitySectionHeading} > h6`, { flex: '1 1 auto' });
+globalStyle(`${mobileActivitySectionHeading} > span[data-empty]`, {
+  color: color.text.default,
+});
+globalStyle(
+  `${mobileActivitySectionHeading}[data-section-collapsed] > :is(h6, span)`,
+  {
+    fontWeight: typography.body.body2.regular.weight,
+  },
+);
 export const activityEmptyMenu = style({ inlineSize: '100%' });
 
 export const activityEmptySections = style({
@@ -303,6 +352,11 @@ export const activityBlockMenu = style({
     [`${activitySectionHeading} > &`]: {
       insetInlineStart: `calc(-1 * ${vars.spacing.lg})`,
     },
+    [`${mobileActivitySectionHeading} > &`]: {
+      position: 'relative',
+      inset: 'auto',
+      order: 1,
+    },
   },
 });
 
@@ -330,6 +384,10 @@ export const activityBlockDragHandle = style({
     '(hover: hover)': {
       selectors: {
         [`${activityBlockRow}:not([data-dragging]):hover > ${activityBlockMenu} > &`]:
+          {
+            opacity: 1,
+          },
+        [`${activityBlockItem}[data-activity-section]:hover > ${activitySectionHeading}:not([data-dragging]) > ${activityBlockMenu} > &`]:
           {
             opacity: 1,
           },

@@ -5,6 +5,7 @@ const SCROLL_CANCEL_PX = 28;
 
 type Handlers = {
   onStart: (sectionId: number) => void;
+  onTap?: (sectionId: number) => void;
   onMove: (x: number, y: number) => void;
   onDrop: (x: number, y: number) => void;
   onCancel: () => void;
@@ -12,6 +13,7 @@ type Handlers = {
 
 type Press = {
   id: number;
+  sectionId: number;
   x: number;
   y: number;
   timer: number;
@@ -21,7 +23,7 @@ type Press = {
 
 export function useActivitySectionTouchDrag(
   editor: React.RefObject<HTMLDivElement | null>,
-  { onStart, onMove, onDrop, onCancel }: Handlers,
+  { onStart, onTap, onMove, onDrop, onCancel }: Handlers,
 ) {
   const press = useRef<Press | null>(null);
 
@@ -53,7 +55,9 @@ export function useActivitySectionTouchDrag(
       !event.isPrimary ||
       press.current ||
       !(event.target instanceof Element) ||
-      event.target.closest('button, a, input, textarea, [role=menuitem]')
+      event.target.closest(
+        'button, a, input, textarea, [role=menuitem], [data-no-section-drag]',
+      )
     )
       return;
     const heading = event.target.closest<HTMLElement>('[data-section-heading]');
@@ -61,15 +65,24 @@ export function useActivitySectionTouchDrag(
     if (!heading || !section || !event.currentTarget.contains(section)) return;
 
     const id = event.pointerId;
+    const sectionId = Number(section.dataset.activityBlock);
     const x = event.clientX;
     const y = event.clientY;
     const timer = window.setTimeout(() => {
       if (press.current?.id !== id) return;
       press.current.dragging = true;
-      onStart(Number(section.dataset.activityBlock));
+      onStart(sectionId);
       onMove(x, y);
     }, LONG_PRESS_MS);
-    press.current = { id, x, y, timer, element: heading, dragging: false };
+    press.current = {
+      id,
+      sectionId,
+      x,
+      y,
+      timer,
+      element: heading,
+      dragging: false,
+    };
     heading.setPointerCapture(id);
   }
 
@@ -95,7 +108,7 @@ export function useActivitySectionTouchDrag(
       event.preventDefault();
       event.stopPropagation();
       onDrop(event.clientX, event.clientY);
-    }
+    } else onTap?.(current.sectionId);
   }
 
   function onPointerCancel(event: PointerEvent<HTMLDivElement>) {

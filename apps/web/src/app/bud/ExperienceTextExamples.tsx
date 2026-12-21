@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type Dispatch,
   type DragEvent,
   type SetStateAction,
@@ -25,6 +26,7 @@ import {
 } from './TextFieldExampleGrid';
 import {
   activitySections,
+  freeActivityBlock,
   getBodyAdditions,
   getSectionAdditions,
   type ActivitySectionKind,
@@ -33,6 +35,7 @@ import {
 import {
   blockHeight,
   getActivityDropInsertion,
+  getActivityDropTarget,
   isInBlock,
   resolveActivityDropHint,
   resolveSectionTouchDropHint,
@@ -200,11 +203,24 @@ function createListBlocks(
 type BlockLocation = { parentId: number | null; index: number };
 type DropTarget = BlockLocation & { depth: number };
 type BlockSource = BlockLocation & { block: ListBlock };
-type EditorFocus = { id: number; caret: number; value?: string };
+type EditorFocus = {
+  id: number;
+  caret: number;
+  selectAll?: boolean;
+  value?: string;
+  past?: string[];
+  future?: string[];
+};
+
+type BlockHistory = {
+  blocks: ListBlock[];
+  past: ListBlock[][];
+  future: ListBlock[][];
+};
 type MoveActivityBlock = (
   source: BlockSource,
   target: DropTarget,
-  edit?: { value: string; caret: number },
+  edit?: { value: string; caret: number; outdent?: boolean },
 ) => void;
 type BlockDrag = BlockSource & { hint: ActivityDropHint | null };
 
@@ -252,6 +268,7 @@ function ActivityBlockMenu({
   label,
   items,
   dragging,
+  mobileSection,
   instructionsId,
   onDragStart,
   onDragEnd,
@@ -260,6 +277,7 @@ function ActivityBlockMenu({
   label: string;
   items: ActionMenuItem[];
   dragging: boolean;
+  mobileSection: boolean;
   instructionsId?: string;
   onDragStart: (event: DragEvent<HTMLButtonElement>) => void;
   onDragEnd: () => void;
@@ -273,15 +291,15 @@ function ActivityBlockMenu({
       className={styles.activityBlockMenu}
       items={items}
       density='compact'
-      side='left'
-      align='start'
+      side={mobileSection ? 'bottom' : 'left'}
+      align={mobileSection ? 'end' : 'center'}
       open={open}
       onOpenChange={setOpen}
       trigger={({ ref, onClick, onKeyDown, ...menuProps }) => (
         <Tooltip
           label='드래그해서 옮기기'
           interactive={false}
-          disabled={open || dragging}
+          disabled={open || dragging || mobileSection}
           aria-describedby={instructionsId}
           trigger={({ ref: tooltipRef, ...tooltipProps }) => (
             <button
@@ -292,7 +310,7 @@ function ActivityBlockMenu({
                 tooltipRef(element);
               }}
               type='button'
-              draggable
+              draggable={!mobileSection}
               className={styles.activityBlockDragHandle}
               aria-label={label}
               onPointerDown={() => {
@@ -334,6 +352,18 @@ function ActivityBlockMenu({
   );
 }
 
+const touchLayoutQuery = '(hover: none) and (pointer: coarse)';
+
+function subscribeToTouchLayout(onChange: () => void) {
+  const query = window.matchMedia(touchLayoutQuery);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+}
+
+function isTouchLayout() {
+  return window.matchMedia(touchLayoutQuery).matches;
+}
+
 function ActivityBlocks({
   heading,
   initialBlocks,
@@ -346,19 +376,63 @@ function ActivityBlocks({
   className?: string;
 }) {
   const isDropdown = appearance === 'dropdown';
+  const touchLayout = useSyncExternalStore(
+    subscribeToTouchLayout,
+    isTouchLayout,
+    () => false,
+  );
+  const mobileSections = appearance === 'sections' && touchLayout;
   const [initialState] = useState(() => {
     let id = 0;
     const blocks = createListBlocks(initialBlocks, () => id++);
     return { blocks, nextId: id };
   });
-  const [blocks, setBlocks] = useState(initialState.blocks);
+  const [{ blocks }, setHistory] = useState<BlockHistory>(() => ({
+    blocks: initialState.blocks,
+    past: [],
+    future: [],
+  }));
   const [drag, setDrag] = useState<BlockDrag | null>(null);
+  const [collapsed, setCollapsed] = useState<Record<number, boolean>>(() =>
+    Object.fromEntries(
+      initialState.blocks.slice(1).map(({ id }) => [id, true]),
+    ),
+  );
 
   const editor = useRef<HTMLDivElement>(null);
   const [editRequest, requestEdit] = useState<EditorFocus | null>(null);
   const dropHint = useRef<ActivityDropHint | null>(null);
   const touchSource = useRef<BlockSource | null>(null);
   const baseDepth = appearance === 'sections' ? 0 : 1;
+
+  const setBlocks: UpdateBlocks = (update) => {
+    setHistory((current) => {
+      const next = update(current.blocks);
+      if (next === current.blocks) return current;
+      return {
+        blocks: next,
+        past: [...current.past, current.blocks],
+        future: [],
+      };
+    });
+  };
+
+  function restoreBlocks(redo: boolean) {
+    requestEdit(null);
+    const element = editor.current;
+    if (element && !element.contains(element.ownerDocument.activeElement))
+      element.focus({ preventScroll: true });
+    setHistory((current) => {
+      const { blocks, past, future } = current;
+      const restored = (redo ? future : past).at(-1);
+      if (!restored) return current;
+      return {
+        blocks: restored,
+        past: redo ? [...past, blocks] : past.slice(0, -1),
+        future: redo ? future.slice(0, -1) : [...future, blocks],
+      };
+    });
+  }
 
   function focusBeforeDeletedBlock(id: number) {
     let previous: EditorFocus | null = null;
@@ -426,14 +500,16 @@ function ActivityBlocks({
   function dropActivityBlock(event: DragEvent<HTMLDivElement>) {
     if (!drag) return;
     event.preventDefault();
-    const target =
-      dropHint.current &&
-      getActivityDropInsertion(
-        blocks,
-        drag.block.id,
-        baseDepth,
-        dropHint.current,
-      );
+    const target = !(event.target instanceof Element)
+      ? null
+      : getActivityDropTarget(
+          blocks,
+          drag.block.id,
+          baseDepth,
+          event.target,
+          event.currentTarget,
+          dropHint.current,
+        );
     if (target) moveActivityBlock(drag, target);
     else clearDrag();
   }
@@ -442,17 +518,34 @@ function ActivityBlocks({
     const sameList = source.parentId === target.parentId;
     const index =
       sameList && source.index < target.index ? target.index - 1 : target.index;
-    if (edit) requestEdit({ id: source.block.id, caret: edit.caret });
+    if (edit) {
+      const { block, parentId } = source;
+      if (edit.value !== block.value) {
+        setBlocks((current) =>
+          updateSiblingList(current, parentId, (items) =>
+            items.map((item) =>
+              item.id === block.id ? { ...item, value: edit.value } : item,
+            ),
+          ),
+        );
+      }
+      requestEdit({ id: block.id, caret: edit.caret });
+    }
     setBlocks((current) => {
       let moved: ListBlock | undefined;
       const remaining = updateSiblingList(current, source.parentId, (items) => {
-        moved = items.find(({ id }) => id === source.block.id);
+        const position = items.findIndex(({ id }) => id === source.block.id);
+        if (position === -1) return items;
+        moved = items[position];
+        if (edit?.outdent) {
+          moved = { ...moved, children: items.slice(position + 1) };
+          return items.slice(0, position);
+        }
         return items.filter(({ id }) => id !== source.block.id);
       });
       if (!moved) return current;
       const movedBlock = {
         ...moved,
-        value: edit?.value ?? moved.value,
         sectionKind:
           target.depth === 0 ? (moved.sectionKind ?? 'free') : undefined,
         bulleted: target.depth > 0,
@@ -484,7 +577,16 @@ function ActivityBlocks({
     );
   }
 
+  const sectionDisclosure = mobileSections
+    ? {
+        collapsed,
+        toggle(id: number) {
+          setCollapsed((current) => ({ ...current, [id]: !current[id] }));
+        },
+      }
+    : undefined;
   const touchEvents = useActivitySectionTouchDrag(editor, {
+    onTap: sectionDisclosure?.toggle,
     onStart(sectionId) {
       if (baseDepth !== 0) return;
       const index = blocks.findIndex((block) => block.id === sectionId);
@@ -516,11 +618,17 @@ function ActivityBlocks({
   return (
     <div
       ref={editor}
+      tabIndex={-1}
       {...touchEvents}
       onDragOver={showDropHint}
       onDragLeave={leaveEditor}
       onDrop={dropActivityBlock}
-      className={`flex min-w-0 flex-col gap-2 ${isDropdown ? styles.activityDropdownContent : ''} ${className ?? ''}`}
+      onKeyDown={(event) => {
+        if (!isUndoKey(event)) return;
+        event.preventDefault();
+        restoreBlocks(event.shiftKey);
+      }}
+      className={`flex min-w-0 flex-col gap-2 focus:outline-none ${isDropdown ? styles.activityDropdownContent : ''} ${className ?? ''}`}
     >
       {heading && (
         <h6 className={`${text.body.body2.semibold} ${color.text.default}`}>
@@ -547,15 +655,26 @@ function ActivityBlocks({
           moveActivityBlock={moveActivityBlock}
           editRequest={editRequest}
           requestEdit={requestEdit}
+          restoreBlocks={restoreBlocks}
           focusBeforeDeletedBlock={focusBeforeDeletedBlock}
           depth={baseDepth}
           createId={() => nextId.current++}
           sectionList={appearance === 'sections'}
+          sectionDisclosure={sectionDisclosure}
           boxedEmpty={appearance === 'block'}
           instructionsId={instructionsId}
         />
       </div>
     </div>
+  );
+}
+
+function isUndoKey(event: KeyboardEvent<HTMLElement>) {
+  return (
+    !event.nativeEvent.isComposing &&
+    event.keyCode !== 229 &&
+    (event.metaKey || event.ctrlKey) &&
+    event.key.toLowerCase() === 'z'
   );
 }
 
@@ -570,11 +689,13 @@ function ActivityBlockList({
   moveActivityBlock,
   editRequest,
   requestEdit,
+  restoreBlocks,
   focusBeforeDeletedBlock,
   depth,
   parentId = null,
   parentLocation,
   sectionList = false,
+  sectionDisclosure,
   boxedEmpty = false,
   sectionKind,
   nested = false,
@@ -589,11 +710,16 @@ function ActivityBlockList({
   moveActivityBlock: MoveActivityBlock;
   editRequest: EditorFocus | null;
   requestEdit: Dispatch<SetStateAction<EditorFocus | null>>;
+  restoreBlocks: (redo: boolean) => void;
   focusBeforeDeletedBlock: (id: number) => void;
   depth: number;
   parentId?: number | null;
   parentLocation?: BlockLocation;
   sectionList?: boolean;
+  sectionDisclosure?: {
+    collapsed: Record<number, boolean>;
+    toggle: (id: number) => void;
+  };
   boxedEmpty?: boolean;
   sectionKind?: ActivitySectionKind;
   nested?: boolean;
@@ -604,8 +730,8 @@ function ActivityBlockList({
       ? editRequest.id
       : undefined;
   const caret = editRequest?.caret;
+  const restoreCaret = useRef<number | null>(null);
   const skipBlur = useRef<number | null>(null);
-  const addButton = useRef<HTMLButtonElement>(null);
   const [dragAnnouncement, setDragAnnouncement] = useState('');
   const pendingHandleFocus = useRef<HTMLButtonElement>(null);
   const dragInstructionsId = useId();
@@ -619,12 +745,18 @@ function ActivityBlockList({
     if (!input || activeId === undefined || caret === undefined) return;
     skipBlur.current = null;
     input.focus();
-    input.setSelectionRange(caret, caret);
-  }, [activeId, caret]);
+    if (editRequest?.selectAll) input.select();
+    else input.setSelectionRange(caret, caret);
+  }, [activeId, caret, editRequest?.selectAll]);
 
   useLayoutEffect(() => {
-    if (!blocks.length) addButton.current?.focus();
-  }, [blocks.length]);
+    if (restoreCaret.current === null) return;
+    inputRef.current?.setSelectionRange(
+      restoreCaret.current,
+      restoreCaret.current,
+    );
+    restoreCaret.current = null;
+  }, [editRequest?.value]);
 
   function splitBlock(
     index: number,
@@ -682,6 +814,27 @@ function ActivityBlockList({
     const input = event.currentTarget;
     const { value, selectionStart, selectionEnd } = input;
 
+    if (isUndoKey(event) && editRequest) {
+      event.preventDefault();
+      event.stopPropagation();
+      const { past = [], future = [] } = editRequest;
+      const restored = (event.shiftKey ? future : past).at(-1);
+      if (restored === undefined) {
+        skipBlur.current = block.id;
+        input.blur();
+        restoreBlocks(event.shiftKey);
+        return;
+      }
+      restoreCaret.current = restored.length;
+      requestEdit({
+        ...editRequest,
+        value: restored,
+        past: event.shiftKey ? [...past, value] : past.slice(0, -1),
+        future: event.shiftKey ? future.slice(0, -1) : [...future, value],
+      });
+      return;
+    }
+
     if (event.key === 'Escape') {
       event.preventDefault();
       skipBlur.current = block.id;
@@ -689,7 +842,7 @@ function ActivityBlockList({
       return;
     }
 
-    if (event.key === 'Tab' && !event.shiftKey) {
+    if (event.key === 'Tab' && !event.shiftKey && !sectionDisclosure) {
       const previous = blocks[index - 1];
       if (previous && depth + 1 + blockHeight(block) <= 2) {
         event.preventDefault();
@@ -734,12 +887,12 @@ function ActivityBlockList({
           index: parentLocation.index + 1,
           depth: depth - 1,
         },
-        { value, caret: 0 },
+        { value, caret: 0, outdent: true },
       );
-    } else if (!sectionList && block.children.length === 0) {
+    } else if (!sectionDisclosure && block.children.length === 0) {
       event.preventDefault();
       skipBlur.current = block.id;
-      removeBlock(index, true);
+      removeBlock(index, !sectionList);
     }
   }
 
@@ -774,6 +927,20 @@ function ActivityBlockList({
           ? { onSelect: () => insertBlocks(insertAt, additions[0].blocks) }
           : { submenuTitle: '템플릿 선택', submenu: templateMenu(insertAt) }),
       },
+      ...(sectionDisclosure && blocks[index].sectionKind === 'free'
+        ? [
+            {
+              value: 'rename',
+              label: '이름 변경',
+              onSelect: () =>
+                requestEdit({
+                  id: blocks[index].id,
+                  caret: 0,
+                  selectAll: true,
+                }),
+            },
+          ]
+        : []),
       {
         value: 'delete',
         label: '삭제',
@@ -804,7 +971,7 @@ function ActivityBlockList({
       </div>
       {blocks.length ? (
         <ul
-          className={`flex min-w-0 flex-col ${sectionList ? styles.activitySectionList : styles.activityBlockList} ${text.textfield} ${nested ? styles.activityBlockChildren : ''}`}
+          className={`flex min-w-0 flex-col ${sectionList ? styles.activitySectionList : styles.activityBlockList} ${sectionDisclosure ? styles.mobileActivitySectionList : ''} ${text.textfield} ${nested ? styles.activityBlockChildren : ''}`}
         >
           {blocks.map((block, index) => (
             <li
@@ -812,6 +979,11 @@ function ActivityBlockList({
               className={styles.activityBlockItem}
               data-activity-block={block.id}
               data-activity-section={sectionList ? '' : undefined}
+              data-mobile-section-dragging={
+                sectionDisclosure && drag?.block.id === block.id
+                  ? ''
+                  : undefined
+              }
               data-dragged-body={
                 !sectionList && drag?.block.id === block.id ? '' : undefined
               }
@@ -822,9 +994,12 @@ function ActivityBlockList({
               }
             >
               <div
-                className={`flex min-w-0 items-start ${styles.activityBlockRow} ${sectionList ? styles.activitySectionHeading : ''}`}
+                className={`flex min-w-0 items-start ${styles.activityBlockRow} ${sectionList ? styles.activitySectionHeading : ''} ${sectionDisclosure ? styles.mobileActivitySectionHeading : ''}`}
                 data-activity-row=''
                 data-section-heading={sectionList ? '' : undefined}
+                data-section-collapsed={
+                  sectionDisclosure?.collapsed[block.id] ? '' : undefined
+                }
                 data-dragging={
                   drag?.block.id === block.id
                     ? 'source'
@@ -840,10 +1015,31 @@ function ActivityBlockList({
                     : undefined
                 }
               >
+                {sectionDisclosure && (
+                  <button
+                    type='button'
+                    className={styles.mobileActivitySectionToggle}
+                    aria-label={
+                      sectionDisclosure.collapsed[block.id]
+                        ? '섹션 열기'
+                        : '섹션 닫기'
+                    }
+                    aria-expanded={!sectionDisclosure.collapsed[block.id]}
+                    aria-controls={`${dragInstructionsId}-section-${block.id}`}
+                    onClick={() => sectionDisclosure.toggle(block.id)}
+                  >
+                    <ChevronDownSmallIcon
+                      width={16}
+                      height={16}
+                      aria-hidden='true'
+                    />
+                  </button>
+                )}
                 <ActivityBlockMenu
                   label={`${block.label ?? `본문 블록 ${index + 1}`} 메뉴`}
                   items={blockMenu(index)}
                   dragging={drag !== null}
+                  mobileSection={Boolean(sectionDisclosure)}
                   instructionsId={
                     blocks.length > 1 ? dragInstructionsId : undefined
                   }
@@ -885,14 +1081,26 @@ function ActivityBlockList({
                     aria-label={block.label ?? `본문 블록 ${index + 1}`}
                     aria-describedby={instructionsId}
                     className={`min-w-0 flex-1 [font:inherit] ${sectionList ? text.body.body2.semibold : ''}`}
-                    placeholder={block.placeholder}
+                    placeholder={
+                      sectionList
+                        ? freeActivityBlock.placeholder
+                        : block.placeholder
+                    }
                     value={editRequest.value ?? block.value}
                     maxLength={Math.max(bodyLimit, block.value.length)}
                     onChange={(event) => {
                       const value = event.currentTarget.value;
                       requestEdit((current) =>
                         current?.id === block.id
-                          ? { ...current, value }
+                          ? {
+                              ...current,
+                              value,
+                              past: [
+                                ...(current.past ?? []),
+                                current.value ?? block.value,
+                              ],
+                              future: [],
+                            }
                           : current,
                       );
                     }}
@@ -917,6 +1125,7 @@ function ActivityBlockList({
                 ) : (
                   <span
                     className={styles.activityBlockDisplay}
+                    data-no-section-drag={sectionDisclosure ? '' : undefined}
                     data-empty={block.value ? undefined : ''}
                     onClick={(event) => {
                       event.preventDefault();
@@ -932,13 +1141,23 @@ function ActivityBlockList({
                       });
                     }}
                   >
-                    {block.value || block.placeholder}
+                    {block.value ||
+                      (sectionList
+                        ? freeActivityBlock.placeholder
+                        : block.placeholder)}
                   </span>
                 )}
               </div>
               {(sectionList || block.children.length > 0) && (
                 <div
+                  id={
+                    sectionDisclosure
+                      ? `${dragInstructionsId}-section-${block.id}`
+                      : undefined
+                  }
+                  hidden={sectionDisclosure?.collapsed[block.id]}
                   data-activity-section-body={sectionList ? '' : undefined}
+                  data-activity-children=''
                   data-section-drop-inside={
                     sectionList &&
                     drag?.hint?.kind === 'inside' &&
@@ -955,33 +1174,36 @@ function ActivityBlockList({
                       : undefined
                   }
                 >
-                  <ActivityBlockList
-                    blocks={block.children}
-                    createId={createId}
-                    instructionsId={instructionsId}
-                    sectionKind={block.sectionKind ?? sectionKind}
-                    drag={drag}
-                    startDrag={startDrag}
-                    clearDrag={clearDrag}
-                    moveActivityBlock={moveActivityBlock}
-                    editRequest={editRequest}
-                    requestEdit={requestEdit}
-                    focusBeforeDeletedBlock={focusBeforeDeletedBlock}
-                    depth={depth + 1}
-                    parentId={block.id}
-                    parentLocation={{ parentId, index }}
-                    nested={!sectionList}
-                    boxedEmpty={sectionList}
-                    updateBlocks={(update) =>
-                      updateBlocks((current) =>
-                        current.map((item) =>
-                          item.id === block.id
-                            ? { ...item, children: update(item.children) }
-                            : item,
-                        ),
-                      )
-                    }
-                  />
+                  {!sectionDisclosure?.collapsed[block.id] && (
+                    <ActivityBlockList
+                      blocks={block.children}
+                      createId={createId}
+                      instructionsId={instructionsId}
+                      sectionKind={block.sectionKind ?? sectionKind}
+                      drag={drag}
+                      startDrag={startDrag}
+                      clearDrag={clearDrag}
+                      moveActivityBlock={moveActivityBlock}
+                      editRequest={editRequest}
+                      requestEdit={requestEdit}
+                      restoreBlocks={restoreBlocks}
+                      focusBeforeDeletedBlock={focusBeforeDeletedBlock}
+                      depth={depth + 1}
+                      parentId={block.id}
+                      parentLocation={{ parentId, index }}
+                      nested={!sectionList}
+                      boxedEmpty={sectionList}
+                      updateBlocks={(update) =>
+                        updateBlocks((current) =>
+                          current.map((item) =>
+                            item.id === block.id
+                              ? { ...item, children: update(item.children) }
+                              : item,
+                          ),
+                        )
+                      }
+                    />
+                  )}
                 </div>
               )}
             </li>
@@ -996,7 +1218,6 @@ function ActivityBlockList({
           )}
           {additions.length === 1 ? (
             <button
-              ref={addButton}
               type='button'
               className={emptyButtonClassName}
               onClick={() => insertBlocks(0, additions[0].blocks)}
@@ -1011,10 +1232,7 @@ function ActivityBlockList({
               trigger={({ ref, ...props }) => (
                 <button
                   {...props}
-                  ref={(element) => {
-                    ref(element);
-                    addButton.current = element;
-                  }}
+                  ref={ref}
                   type='button'
                   className={emptyButtonClassName}
                 >

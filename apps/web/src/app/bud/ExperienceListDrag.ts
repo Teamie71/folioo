@@ -152,25 +152,42 @@ export function resolveActivityDropHint(
     target.depth === 0
       ? item.querySelector(':scope > [data-activity-section-body]')
       : null;
-  const sectionRect = sectionBody?.contains(hit)
+  const sectionBodyRect = sectionBody?.contains(hit)
     ? sectionBody.getBoundingClientRect()
-    : rowRect;
+    : null;
   const insideAllowed = canDrop(source, target, 'inside');
   const sticky =
     previous?.targetId === target.node.id ? previous.kind : undefined;
+  const rowMeasure = sectionBodyRect ?? rowRect;
+  const fullMeasure = target.depth === 0 ? rowMeasure : itemRect;
+  const siblingMeasure =
+    target.depth === 0 && source.depth === 0 ? rowRect : fullMeasure;
   const kind = insideAllowed
-    ? target.depth === 0
-      ? blockKind(clientY, sectionRect, sectionRect, sticky)
-      : blockKind(clientY, rowRect, itemRect, sticky)
-    : siblingKind(
-        clientY,
-        source.depth === 0 && target.depth === 0 ? rowRect : itemRect,
-        sticky,
-      );
+    ? blockKind(clientY, rowMeasure, fullMeasure, sticky)
+    : siblingKind(clientY, siblingMeasure, sticky);
   const hint = { targetId: target.node.id, kind };
   return getActivityDropInsertion(blocks, sourceId, baseDepth, hint)
     ? hint
     : null;
+}
+
+export function getActivityDropTarget(
+  blocks: readonly Node[],
+  sourceId: number,
+  baseDepth: number,
+  hit: Element,
+  root: HTMLElement,
+  hint: ActivityDropHint | null,
+) {
+  if (hint) return getActivityDropInsertion(blocks, sourceId, baseDepth, hint);
+  const body = hit.closest('[data-activity-children]');
+  if (!body || !root.contains(body)) return null;
+  const item = hit.closest<HTMLElement>('[data-activity-block]');
+  if (!item || item !== body.parentElement) return null;
+  return getActivityDropInsertion(blocks, sourceId, baseDepth, {
+    targetId: Number(item.dataset.activityBlock),
+    kind: 'inside',
+  });
 }
 
 export function resolveSectionTouchDropHint(
