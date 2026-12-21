@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { color, text } from '@bud-design/tokens';
 import {
+  AgentAttachment,
   AgentChatComposer,
   type AgentChatComposerProps,
   type AgentSubmission,
@@ -32,14 +33,18 @@ function AgentPreview({ generating = false, ...props }: AgentPreviewProps) {
         onStop={() => setGenerating(false)}
       />
       {lastSubmission && (
-        <p
-          role='status'
-          className={`wrap-anywhere whitespace-pre-wrap ${text.caption.caption1.regular} ${color.text.secondary}`}
-        >
-          {[lastSubmission.text, lastSubmission.attachment?.name]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
+        <div role='status' className='grid min-w-0 gap-2'>
+          {lastSubmission.attachment && (
+            <AgentAttachment file={lastSubmission.attachment} />
+          )}
+          {lastSubmission.text && (
+            <p
+              className={`wrap-anywhere whitespace-pre-wrap ${text.caption.caption1.regular} ${color.text.secondary}`}
+            >
+              {lastSubmission.text}
+            </p>
+          )}
+        </div>
       )}
     </div>
   );
