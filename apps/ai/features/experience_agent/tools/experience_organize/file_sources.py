@@ -53,6 +53,7 @@ class LoadedFile:
     sources: tuple[SourceEvidence, ...]
     failed_units: tuple[int, ...] = ()
     truncated: bool = False
+    read_error: str | None = None
 
 
 class WholeFileLoader:
@@ -91,9 +92,21 @@ class WholeFileLoader:
             )
         except Exception:
             return file_ids
+        matches = []
+        for file in page.files:
+            if not file.filename:
+                continue
+            start = 0
+            while (start := message.find(file.filename, start)) >= 0:
+                matches.append((start, start + len(file.filename), str(file.attachment_id)))
+                start += 1
         named = list(
             dict.fromkeys(
-                str(f.attachment_id) for f in page.files if f.filename and f.filename in message
+                file_id
+                for start, end, file_id in matches
+                if not any(
+                    a <= start and end <= b and (a, b) != (start, end) for a, b, _ in matches
+                )
             )
         )
         if named and set(named) != set(file_ids):
@@ -125,12 +138,14 @@ class WholeFileLoader:
         filename = None
         used = 0
         position: Position | None = None
+        read_error = None
         while True:
             result = await self._read(
                 scope, position, min(READ_CHUNK_CHARS, self._max_chars - used)
             )
             if result.status not in ("completed", "partial"):
                 if sources:
+                    read_error = result.error_code or "file_unreadable"
                     break  # 앞부분은 읽었다. 남은 부분은 빠진 것으로 알린다.
                 raise ToolDispatchError(
                     result.error_code or "file_unreadable",
@@ -166,7 +181,12 @@ class WholeFileLoader:
                 "no_readable_content", "파일에서 읽을 수 있는 내용을 찾지 못했습니다."
             )
         return LoadedFile(
-            str(file_id), filename, tuple(sources), tuple(failed), truncated=position is not None
+            str(file_id),
+            filename,
+            tuple(sources),
+            tuple(failed),
+            truncated=position is not None and read_error is None,
+            read_error=read_error,
         )
 
     async def _read(self, scope: dict, position: Position | None, max_chars: int) -> ReadResult:
@@ -198,6 +218,8 @@ def file_notices(loaded: LoadedFile) -> list[str]:
         notices.append(f"{name}의 일부 쪽({pages})은 읽지 못해 정리에서 빠졌습니다.")
     if loaded.truncated:
         notices.append(f"{name}이 길어 앞부분만 정리에 사용했습니다. 사용자에게 알려주세요.")
+    if loaded.read_error:
+        notices.append(f"{name}의 나머지 내용을 읽지 못했습니다. 확인한 앞부분만 사용했습니다.")
     return notices
 
 

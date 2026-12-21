@@ -333,6 +333,16 @@ class FileReader:
                 error_code=snapshot.error_code,
                 notices=(_UNREADABLE,),
             )
+        if not snapshot.has_text:
+            record_file_result(attachment_id, failed=True)
+            return SearchResult(
+                "failed",
+                info,
+                failed_units=snapshot.failed_units,
+                error_code="no_readable_content",
+                notices=(_UNREADABLE,),
+            )
+        record_file_result(attachment_id, failed=False)
         info = replace(info, total_units=snapshot.unit_count)
         failed = snapshot.failed_units
         units = snapshot.units
@@ -530,6 +540,8 @@ class FileReader:
                 error_code="no_readable_content",
                 notices=(_UNREADABLE,),
             )
+        if snapshot.has_text:
+            record_file_result(info.attachment_id, failed=False)
         if next_position is not None:
             notices.append(MORE_NOTICE)
         notices.extend(
@@ -573,8 +585,6 @@ class FileReader:
         if isinstance(prepared, _Unavailable):
             if prepared.status == "failed":
                 record_file_result(attachment_id, failed=True)
-        else:
-            record_file_result(attachment_id, failed=False)
         return prepared
 
     async def _prepare_once(

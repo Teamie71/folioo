@@ -151,8 +151,18 @@ def build_organize_handler(
         data = {**result.data, "files": files_read}
         if notices:
             data = {**data, "notices": [*data.get("notices", []), *notices]}
+        active_work = result.active_work
+        if notices and result.requires_input and active_work:
+            active_work = tuple(
+                work.model_copy(update={"payload": {**work.payload, "notices": notices}})
+                if work.kind == "selection" else work
+                for work in active_work
+            )
+            if isinstance(data.get("selection"), dict):
+                data["selection"] = {**data["selection"], "notices": notices}
         return result.model_copy(
-            update={"sources": tuple(kept.values()), "sources_in_message": False, "data": data}
+            update={"sources": tuple(kept.values()), "sources_in_message": False, "data": data,
+                    "active_work": active_work}
         )
 
     async def organize(args: ExperienceOrganizeInput, context: ToolExecutionContext) -> ToolResult:

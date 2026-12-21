@@ -168,6 +168,7 @@ class ExperienceSelection(_Contract):
     activity_version: int = Field(ge=0, strict=True)
     expires_at: AwareDatetime | None = None
     candidates: tuple[ExperienceCandidate, ...] = Field(min_length=1)
+    notices: tuple[str, ...] = Field(default=(), exclude_if=lambda value: not value)
 
     @model_validator(mode="after")
     def unique_candidates(self) -> Self:

@@ -26,7 +26,10 @@ from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceSelection,
     SelectionSubmission,
 )
-from features.experience_agent.tools.experience_organize.selection import selection_options
+from features.experience_agent.tools.experience_organize.selection import (
+    _selection_from_work,
+    selection_options,
+)
 
 NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -50,6 +53,7 @@ class SelectionRequiredEvent(BaseModel):
     selection_id: UUID
     expires_at: AwareDatetime
     candidates: tuple[SelectionOption, ...] = Field(min_length=1)
+    notices: tuple[str, ...] = Field(default=(), exclude_if=lambda value: not value)
 
     @model_validator(mode="after")
     def unique_candidates(self) -> Self:
@@ -96,6 +100,7 @@ def selection_required_event(
         activity_id=work.activity_id,
         activity_name=activity.name,
         expires_at=work.expires_at,
+        notices=_selection_from_work(work).notices,
         **options,
     )
 
