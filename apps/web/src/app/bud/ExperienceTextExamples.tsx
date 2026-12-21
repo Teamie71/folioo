@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
   type Dispatch,
   type DragEvent,
+  type HTMLAttributes,
   type SetStateAction,
   type KeyboardEvent,
 } from 'react';
@@ -678,6 +679,35 @@ function isUndoKey(event: KeyboardEvent<HTMLElement>) {
   );
 }
 
+function ActivityBlockBody({
+  panelId,
+  collapsed,
+  className,
+  children,
+  ...attributes
+}: HTMLAttributes<HTMLDivElement> & { panelId?: string; collapsed?: boolean }) {
+  if (!panelId)
+    return (
+      <div {...attributes} className={className}>
+        {children}
+      </div>
+    );
+
+  return (
+    <div
+      {...attributes}
+      id={panelId}
+      data-collapsed={collapsed ? '' : undefined}
+      inert={collapsed}
+      className={styles.mobileActivitySectionPanel}
+    >
+      <div className={styles.mobileActivitySectionClip}>
+        <div className={className}>{children}</div>
+      </div>
+    </div>
+  );
+}
+
 function ActivityBlockList({
   blocks,
   updateBlocks,
@@ -1149,13 +1179,13 @@ function ActivityBlockList({
                 )}
               </div>
               {(sectionList || block.children.length > 0) && (
-                <div
-                  id={
+                <ActivityBlockBody
+                  panelId={
                     sectionDisclosure
                       ? `${dragInstructionsId}-section-${block.id}`
                       : undefined
                   }
-                  hidden={sectionDisclosure?.collapsed[block.id]}
+                  collapsed={sectionDisclosure?.collapsed[block.id]}
                   data-activity-section-body={sectionList ? '' : undefined}
                   data-activity-children=''
                   data-section-drop-inside={
@@ -1174,37 +1204,35 @@ function ActivityBlockList({
                       : undefined
                   }
                 >
-                  {!sectionDisclosure?.collapsed[block.id] && (
-                    <ActivityBlockList
-                      blocks={block.children}
-                      createId={createId}
-                      instructionsId={instructionsId}
-                      sectionKind={block.sectionKind ?? sectionKind}
-                      drag={drag}
-                      startDrag={startDrag}
-                      clearDrag={clearDrag}
-                      moveActivityBlock={moveActivityBlock}
-                      editRequest={editRequest}
-                      requestEdit={requestEdit}
-                      restoreBlocks={restoreBlocks}
-                      focusBeforeDeletedBlock={focusBeforeDeletedBlock}
-                      depth={depth + 1}
-                      parentId={block.id}
-                      parentLocation={{ parentId, index }}
-                      nested={!sectionList}
-                      boxedEmpty={sectionList}
-                      updateBlocks={(update) =>
-                        updateBlocks((current) =>
-                          current.map((item) =>
-                            item.id === block.id
-                              ? { ...item, children: update(item.children) }
-                              : item,
-                          ),
-                        )
-                      }
-                    />
-                  )}
-                </div>
+                  <ActivityBlockList
+                    blocks={block.children}
+                    createId={createId}
+                    instructionsId={instructionsId}
+                    sectionKind={block.sectionKind ?? sectionKind}
+                    drag={drag}
+                    startDrag={startDrag}
+                    clearDrag={clearDrag}
+                    moveActivityBlock={moveActivityBlock}
+                    editRequest={editRequest}
+                    requestEdit={requestEdit}
+                    restoreBlocks={restoreBlocks}
+                    focusBeforeDeletedBlock={focusBeforeDeletedBlock}
+                    depth={depth + 1}
+                    parentId={block.id}
+                    parentLocation={{ parentId, index }}
+                    nested={!sectionList}
+                    boxedEmpty={sectionList}
+                    updateBlocks={(update) =>
+                      updateBlocks((current) =>
+                        current.map((item) =>
+                          item.id === block.id
+                            ? { ...item, children: update(item.children) }
+                            : item,
+                        ),
+                      )
+                    }
+                  />
+                </ActivityBlockBody>
               )}
             </li>
           ))}
@@ -1475,7 +1503,7 @@ export function ExperienceTextExamples() {
       <Grid title='경험 활동 본문 · 모바일'>
         <Card title='리스트 빈 블록 안내'>
           <ActivityBlocks
-            className='max-w-[20.5rem]'
+            className={`max-w-[20.5rem] ${styles.activityListExample}`}
             initialBlocks={[
               {
                 label: '모바일 리스트 활동 계기',

@@ -252,7 +252,14 @@ export const activitySectionHeading = style({
   },
 });
 
+const sectionMotionDuration = '200ms';
+const sectionMotion = `${sectionMotionDuration} ease-in-out`;
+const sectionMotionMedia = '(prefers-reduced-motion: no-preference)';
+
 export const mobileActivitySectionList = style({ gap: vars.spacing.xs });
+globalStyle(`${mobileActivitySectionList} > ${activityBlockItem}`, {
+  rowGap: vars.spacing.none,
+});
 globalStyle(
   `${mobileActivitySectionList} > ${activityBlockItem}[data-drop-position=before]::before`,
   { insetBlockStart: `calc(-1 * ${vars.spacing.xs} / 2 - 1px)` },
@@ -268,14 +275,11 @@ globalStyle(`${activityBlockItem}[data-mobile-section-dragging]`, {
 export const mobileActivitySectionHeading = style({
   alignItems: 'center',
   gap: vars.spacing['2xs'],
-  marginInline: 0,
+  margin: 0,
   paddingBlock: vars.spacing.xs,
   paddingInline: `calc(${vars.spacing.xs} + ${vars.spacing['3xs']})`,
   borderRadius: vars.radius.md,
   backgroundColor: color.bg.hover,
-  selectors: {
-    '&[data-section-collapsed]': { marginBlockEnd: 0 },
-  },
 });
 
 export const mobileActivitySectionToggle = style({
@@ -289,6 +293,37 @@ export const mobileActivitySectionToggle = style({
   selectors: {
     '&[aria-expanded=false]': { transform: 'rotate(-90deg)' },
   },
+  '@media': {
+    [sectionMotionMedia]: { transition: `transform ${sectionMotion}` },
+  },
+});
+
+export const mobileActivitySectionPanel = style({
+  display: 'grid',
+  gridTemplateRows: '1fr',
+  visibility: 'visible',
+  selectors: {
+    '&[data-collapsed]': { gridTemplateRows: '0fr', visibility: 'hidden' },
+  },
+  '@media': {
+    [sectionMotionMedia]: {
+      transition: `grid-template-rows ${sectionMotion}, visibility 0s`,
+      selectors: {
+        '&[data-collapsed]': {
+          transitionDelay: `0s, ${sectionMotionDuration}`,
+        },
+      },
+    },
+  },
+});
+
+export const mobileActivitySectionClip = style({
+  minBlockSize: 0,
+  overflow: 'hidden',
+});
+
+globalStyle(`${mobileActivitySectionClip} > div`, {
+  marginBlockStart: vars.spacing.xs,
 });
 
 globalStyle(`${mobileActivitySectionHeading} > h6`, { flex: '1 1 auto' });
