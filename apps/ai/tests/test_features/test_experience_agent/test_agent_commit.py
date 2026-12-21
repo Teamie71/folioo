@@ -172,10 +172,22 @@ async def test_lost_response_checks_actual_commit_instead_of_resending(open_save
 
 @pytest.mark.asyncio
 async def test_lost_response_with_no_visible_result_remains_unconfirmed(open_saver, repo, user_id):
-    committer = FakeCommitter(commit=httpx.ConnectError("끊김"), found=False)
+    committer = FakeCommitter(commit=httpx.ReadTimeout("응답 유실"), found=False)
     _, result = await run_with(repo, user_id, open_saver, committer)
     assert result.status == "blocked" and result.code == "commit_check_required"
     assert len(committer.sent) == 1 and len(committer.checked) == 1
+
+
+@pytest.mark.parametrize("error", [httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout])
+@pytest.mark.asyncio
+async def test_commit_connection_failure_is_retryable_without_lookup(
+    open_saver, repo, user_id, error
+):
+    committer = FakeCommitter(commit=error("연결 실패"))
+    _, result = await run_with(repo, user_id, open_saver, committer)
+    assert result.status == "failed" and result.code == "commit_not_applied"
+    assert result.request.retryable
+    assert len(committer.sent) == 1 and committer.checked == []
 
 
 @pytest.mark.parametrize(

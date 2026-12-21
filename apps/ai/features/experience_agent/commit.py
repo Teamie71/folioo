@@ -20,6 +20,7 @@
 import asyncio
 from typing import Protocol
 
+import httpx
 from pydantic import ValidationError
 
 from features.experience_agent.agent import ExecutionStoppedError
@@ -131,6 +132,11 @@ async def send_commit(committer: MapCommitter, request: CommitRequest) -> Commit
         ) from None
     except asyncio.CancelledError:
         raise
+    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
+        # 연결·연결 대기 단계에서 실패해 POST가 전송되지 않았다.
+        raise ExecutionStoppedError(
+            "commit_not_applied", "저장 서버에 연결하지 못했습니다. 다시 시도해 주세요."
+        ) from None
     except Exception:
         # 응답 유실·시간 초과·응답 형식 오류는 서버에서 이미 저장됐을 수 있다.
         return await confirm_commit(committer, request)
