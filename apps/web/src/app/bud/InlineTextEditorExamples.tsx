@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ChevronLeftIcon, TrashIcon } from '@/components/bud/Icons';
 import { color, radius, text } from '@bud-design/tokens';
 import {
@@ -24,6 +24,7 @@ type PreviewProps = {
   className?: string;
   initialValue: string;
   maxLength?: number;
+  preserveDisplayHeight?: boolean;
   children?: ReactNode;
 } & EditorLayout;
 
@@ -32,10 +33,13 @@ function EditorPreview({
   className,
   initialValue,
   maxLength,
+  preserveDisplayHeight = false,
   children,
   ...layout
 }: PreviewProps) {
   const [value, setValue] = useState(initialValue);
+  const preview = useRef<HTMLDivElement>(null);
+  const [displayHeight, setDisplayHeight] = useState<number>();
 
   const editorProps: InlineTextEditorProps = {
     ...(layout.width === 'hug'
@@ -45,11 +49,24 @@ function EditorPreview({
     className,
     value,
     maxLength,
+    onModeChange: preserveDisplayHeight
+      ? (mode) => {
+          setDisplayHeight(
+            mode === 'edit'
+              ? preview.current?.getBoundingClientRect().height
+              : undefined,
+          );
+        }
+      : undefined,
     onSave: setValue,
   };
 
   return (
-    <div className='flex min-w-0 flex-col gap-2'>
+    <div
+      ref={preview}
+      className='flex min-w-0 flex-col gap-2'
+      style={{ minHeight: displayHeight }}
+    >
       <InlineTextEditor {...editorProps} />
       {children}
     </div>
@@ -153,6 +170,7 @@ export function InlineTextEditorExamples() {
               initialValue='김폴리오'
               device='mobile'
               maxLength={25}
+              preserveDisplayHeight
             />
           </div>
         </Card>
