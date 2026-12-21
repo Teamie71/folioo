@@ -156,6 +156,40 @@ async def test_submitted_choice_organizes_only_chosen_experience_and_saves(
 
 
 @pytest.mark.asyncio
+async def test_claimed_choice_survives_worker_interruption(open_saver, repo, clean_db, user_id):
+    selected = Organized()
+    async with open_saver() as (_, saver):
+        turn, tools, event = await wait_for_choice(
+            repo, user_id, saver, TWO,
+            Candidates("결제 오류를 해결했다.", "검수 업무를 자동화했다."), selected,
+        )
+        chosen = event.candidates[1].candidate_id
+        interrupted = runtime(repo, user_id, saver, tools, [])
+
+        async def crash(*args, **kwargs):
+            raise RuntimeError("worker stopped after accepting selection")
+
+        interrupted._continue_selection = crash
+        with pytest.raises(RuntimeError):
+            await interrupted.submit_selection(
+                turn,
+                SelectionSubmission(selection_id=event.selection_id, candidate_ids=(chosen,)),
+                verify_sources=allow,
+            )
+        await clean_db.execute(
+            "UPDATE ai_experience_request SET lease_expires_at=now()-interval '1 second' "
+            "WHERE user_id=$1 AND request_id=$2", int(user_id), turn.request_id,
+        )
+        committer = FakeCommitter()
+        recovered = await runtime(
+            repo, user_id, saver, tools, [AIMessage(content="정리했어요.")], committer
+        ).settle_expired(user_id, str(turn.request_id))
+        assert recovered.status == "completed", recovered.code
+        assert len(committer.sent) == 1
+        assert [[s.text for s in call] for call in selected.calls] == [["검수 업무를 자동화했다."]]
+
+
+@pytest.mark.asyncio
 async def test_choice_sharing_a_sentence_with_unchosen_experience_explains_why(
     open_saver, repo, user_id
 ):

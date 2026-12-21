@@ -20,11 +20,12 @@ import json
 from langchain_core.messages import AIMessage, ToolMessage, messages_from_dict, messages_to_dict
 from pydantic import JsonValue
 
-from features.experience_agent.state import AgentState
+from features.experience_agent.state import AgentState, SourceEvidence
 from features.experience_agent.tools.experience_organize.bundle import (
     QUOTE_ROLE,
     SelectedSources,
 )
+from features.experience_agent.tools.experience_organize.context import _origin
 from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceSelection,
     SelectionSubmission,
@@ -41,10 +42,26 @@ def waiting_selection(state: AgentState) -> ExperienceSelection | None:
 
 
 def overlapping_candidates(
-    selection: ExperienceSelection, submission: SelectionSubmission
+    selection: ExperienceSelection, submission: SelectionSubmission,
+    sources: tuple[SourceEvidence, ...] = (),
 ) -> tuple[str, ...]:
     """고른 경험과 같은 원문 구간을 쓰는, 고르지 않은 후보. 함께 골라야 정리할 수 있다."""
     chosen = set(submission.candidate_ids)
+    by_id = {source.source_id: source for source in sources}
+
+    def overlap(left, right):
+        if left.source_ref == right.source_ref:
+            return left.start < right.end and left.end > right.start
+        if left.source_ref not in by_id or right.source_ref not in by_id:
+            return False
+        left_root, left_unit, left_base = _origin(by_id[left.source_ref])
+        right_root, right_unit, right_base = _origin(by_id[right.source_ref])
+        return (
+            left_root == right_root and left_unit is not None and left_unit == right_unit
+            and left_base is not None and right_base is not None
+            and left_base + left.start < right_base + right.end
+            and left_base + left.end > right_base + right.start
+        )
     picked = [
         span
         for candidate in selection.candidates
@@ -56,9 +73,7 @@ def overlapping_candidates(
         for candidate in selection.candidates
         if candidate.candidate_id not in chosen
         and any(
-            other.source_ref == span.source_ref
-            and other.start < span.end
-            and other.end > span.start
+            overlap(other, span)
             for other in candidate.source_spans
             for span in picked
         )

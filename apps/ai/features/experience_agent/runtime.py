@@ -74,6 +74,7 @@ from features.experience_agent.tools.experience_organize.selection_resume import
     waiting_selection,
 )
 from features.experience_agent.tools.experience_organize.selection_waiting import (
+    _selection_fingerprint,
     claim_waiting_selection,
     load_waiting_selection,
 )
@@ -402,6 +403,7 @@ class AgentRuntime:
             and activity is not None
             and state.phase == "awaiting_input"
             and state.commit_request is None
+            and not (row.input_meta or {}).get("selection_submission")
             and any(
                 item.kind in ("question", "selection")
                 for item in load_active_work(
@@ -417,9 +419,32 @@ class AgentRuntime:
         if state is not None and (
             state.commit_request is not None or state.commit_result is not None
         ):
-            if self._committer is None or claimed.cancel_requested:
+            if self._committer is None:
                 # 저장됐을 수 있으므로 실패로 닫지 않는다. 취소 표시가 있으면 완료 저장도
                 # 거절되므로 그대로 두고, 저장 연결이 없으면 연결 뒤 다시 정리한다.
+                return AgentRunResult("blocked", claimed, message, code="commit_check_required")
+            if claimed.cancel_requested:
+                try:
+                    result = state.commit_result
+                    if result is None and state.commit_request is not None:
+                        result = await confirm_commit(self._committer, state.commit_request)
+                    if result is None:
+                        return AgentRunResult(
+                            "blocked", claimed, message, code="commit_check_required"
+                        )
+                    finished = await self.repository.turns.complete_turn(
+                        user_id,
+                        str(turn.session_id),
+                        request_id,
+                        owner_token=str(owner),
+                        ai_responses=["중단 요청 전에 변경 사항이 이미 맵에 반영되었습니다."],
+                        commit_result=result,
+                        allow_cancelled_commit=True,
+                    )
+                    if finished is not None:
+                        return AgentRunResult("completed", finished.request, finished.message)
+                except CommitUnknownError:
+                    pass
                 return AgentRunResult("blocked", claimed, message, code="commit_check_required")
             return await self.resume(turn, owner_token=owner)
         if claimed.cancel_requested:
@@ -431,7 +456,43 @@ class AgentRuntime:
             and state.phase == "awaiting_input"
             and waiting_selection(state) is not None
         ):
-            return await self._continue_selection(turn, config, None, owner, auto=True)
+            marker = (claimed.input_meta or {}).get("selection_submission")
+            if marker is not None:
+                try:
+                    selection = waiting_selection(state)
+                    if (
+                        not isinstance(marker, dict)
+                        or marker.get("checkpoint_id")
+                        != snapshot.config.get("configurable", {}).get("checkpoint_id")
+                        or str(selection.selection_id) != marker.get("selection_id")
+                        or state.request_hash != turn.request_hash()
+                        or state.activity.activity_version != activity.activity_version
+                        or marker.get("fingerprint") != _selection_fingerprint(selection, state.sources)
+                        or (claimed.input_meta or {}).get("selection_offers", {}).get(str(selection.selection_id)) != marker.get("fingerprint")
+                    ):
+                        raise ValueError("selection changed")
+                    selection.validate_sources(state.sources)
+                    submission = SelectionSubmission.model_validate(
+                        {
+                            "selection_id": marker["selection_id"],
+                            "candidate_ids": marker["candidate_ids"],
+                        }
+                    )
+                    if not set(submission.candidate_ids) <= {
+                        candidate.candidate_id for candidate in selection.candidates
+                    }:
+                        raise ValueError("unknown candidate")
+                except (AttributeError, KeyError, TypeError, ValueError):
+                    error = ExecutionStoppedError(
+                        "selection_unavailable",
+                        "이전 선택을 확인하지 못했습니다. 다시 요청해 주세요.",
+                    )
+                else:
+                    return await self._continue_selection(
+                        turn, config, submission, owner, auto=False
+                    )
+            else:
+                return await self._continue_selection(turn, config, None, owner, auto=True)
         elif state is not None and state.phase == "awaiting_input":
             error = ExecutionStoppedError(
                 "input_expired", "답변 기한이 지났어요. 다시 요청해 주세요."
@@ -568,9 +629,8 @@ class AgentRuntime:
         request = create_initial_state(turn, message_id=message.id, activity=activity).request
         config = checkpoint_config(request)
         try:
-            waiting = waiting_selection(
-                AgentState.model_validate((await self.graph.aget_state(config)).values)
-            )
+            state = AgentState.model_validate((await self.graph.aget_state(config)).values)
+            waiting = waiting_selection(state)
         except ValueError:
             waiting = None
         if (
@@ -579,7 +639,7 @@ class AgentRuntime:
             and (waiting.request_id == request.request_id)
         ):
             # 고르지 않은 경험과 같은 문장을 쓰면 경험을 나눌 수 없어 거절한다. 함께 고르게 안내한다.
-            overlap = overlapping_candidates(waiting, submission)
+            overlap = overlapping_candidates(waiting, submission, state.sources)
             if overlap:
                 return AgentRunResult(
                     "blocked", code="selection_overlap", detail={"candidate_ids": list(overlap)}

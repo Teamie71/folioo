@@ -171,11 +171,11 @@ async def test_lost_response_checks_actual_commit_instead_of_resending(open_save
 
 
 @pytest.mark.asyncio
-async def test_lost_response_that_was_not_applied_fails_for_retry(open_saver, repo, user_id):
+async def test_lost_response_with_no_visible_result_remains_unconfirmed(open_saver, repo, user_id):
     committer = FakeCommitter(commit=httpx.ConnectError("끊김"), found=False)
     _, result = await run_with(repo, user_id, open_saver, committer)
-    assert result.status == "failed" and result.code == "commit_not_applied"
-    assert result.request.committed_version is None
+    assert result.status == "blocked" and result.code == "commit_check_required"
+    assert len(committer.sent) == 1 and len(committer.checked) == 1
 
 
 @pytest.mark.parametrize(
@@ -267,6 +267,21 @@ async def test_cancel_while_commit_is_in_flight_waits_for_check_instead_of_faili
     assert result.status == "blocked" and result.code == "commit_check_required"
     request = await repository.requests.get_request(user_id, str(turn.request_id))
     assert request.status == "running" and len(committer.sent) == 1
+
+    await clean_db.execute(
+        "UPDATE ai_experience_request SET lease_expires_at=now()-interval '1 second' "
+        "WHERE user_id=$1 AND request_id=$2", int(user_id), turn.request_id,
+    )
+    confirmed = FakeCommitter(found=True)
+    async with open_saver() as (_, saver):
+        settled = await AgentRuntime(
+            repository, MemoryMapReader(user_id), saver,
+            model=ScriptedModel([]), committer=confirmed,
+        ).settle_expired(user_id, str(turn.request_id))
+    assert settled.status == "completed"
+    assert settled.request.committed_version == 43
+    assert "이미 맵에 반영" in settled.message.ai_responses[0]
+    assert confirmed.sent == [] and confirmed.checked == [str(turn.request_id)]
 
 
 @pytest.mark.asyncio

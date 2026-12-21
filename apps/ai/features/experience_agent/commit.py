@@ -148,8 +148,8 @@ async def confirm_commit(committer: MapCommitter, request: CommitRequest) -> Com
         ) from None
     if found.committed and found.result is not None:
         return found.result
-    raise ExecutionStoppedError(
-        "commit_not_applied", "맵에 반영되지 않았습니다. 다시 요청해 주세요."
+    raise CommitUnknownError(
+        "commit_check_required", "저장 결과를 아직 확인하지 못했습니다. 잠시 후 다시 확인해 주세요."
     )
 
 

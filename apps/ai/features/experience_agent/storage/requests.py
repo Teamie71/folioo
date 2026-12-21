@@ -244,7 +244,7 @@ class RequestRepository:
         return recorded is not None
 
     async def record_failed_attachments(
-        self, user_id: str, request_id: str, attachment_ids: list[str]
+        self, user_id: str, request_id: str, attachment_ids: list[str], *, retry_count: int = 0
     ) -> None:
         """실행에서 읽지 못한 첨부 ID를 요청 행에 합쳐 남긴다(화면의 파일 처리 실패 카드용).
 
@@ -266,10 +266,12 @@ class RequestRepository:
                        true),
                    updated_at=now()
              WHERE user_id=$1 AND request_id=$2
+               AND COALESCE((input_meta->>'retry_count')::int, 0)=$4
             """,
             int(user_id),
             uuid.UUID(request_id),
             [str(uuid.UUID(item)) for item in attachment_ids],
+            retry_count,
         )
 
     async def record_selection_offer(
@@ -519,6 +521,7 @@ class RequestRepository:
         committed_activity_version: int | None = None,
         fallback_message: str | None = None,
         owner_token: str,
+        allow_cancelled_commit: bool = False,
     ) -> RequestRow | None:
         """요청을 완료로 저장한다. lease를 비워 정리 대상에서 제외한다.
 
@@ -550,7 +553,7 @@ class RequestRepository:
                AND status = 'running'
                AND owner_token = $6::uuid
                AND lease_expires_at > clock_timestamp()
-               AND NOT cancel_requested
+               AND (NOT cancel_requested OR ($9::boolean AND $3::jsonb IS NOT NULL))
          RETURNING {REQUEST_COLUMNS}
             """,
             int(user_id),
@@ -561,6 +564,7 @@ class RequestRepository:
             _require_token(owner_token),
             fallback_message,
             committed_activity_version,
+            allow_cancelled_commit,
         )
         if record is None:
             logger.warning("완료 처리를 건너뜁니다 — 실행권이 없습니다 (request_id=%s)", request_id)

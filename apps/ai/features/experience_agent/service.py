@@ -167,6 +167,20 @@ class ExperienceMapService:
         session = await self.repository.sessions.get_session(user_id, session_id)
         if session is None:
             raise SessionNotFoundError()
+        existing = await self.repository.requests.get_request(user_id, request_id)
+        if existing is not None and existing.status == "completed":
+            if existing.session_id != session_id:
+                raise IdempotencyKeyReusedError()
+            message = await self.repository.messages.get_message(user_id, session_id, request_id)
+            saved = stored_turn(existing, message) if message is not None else None
+            if (
+                saved is None
+                or saved.user_message != user_message
+                or saved.view != view
+                or tuple(str(item.attachment_id) for item in saved.attachments) != attachment_ids
+            ):
+                raise IdempotencyKeyReusedError()
+            return saved
         attachments = await self._resolve_attachments(user_id, request_id, attachment_ids)
         try:
             turn = TurnInput(
@@ -180,7 +194,6 @@ class ExperienceMapService:
             )
         except ValidationError as exc:
             raise InvalidRequestError("메시지와 파일 중 하나 이상이 필요합니다.") from exc
-        existing = await self.repository.requests.get_request(user_id, request_id)
         if existing is not None and (
             existing.session_id != session_id or existing.request_hash != turn.request_hash()
         ):
@@ -262,7 +275,7 @@ class ExperienceMapService:
         else:
             with collect_file_failures() as failed:
                 result = await self.runtime.retry(turn, progress=self._progress(emit))
-            await self._record_failed_files(user_id, request_id, failed, turn.attachments)
+            await self._record_failed_files(user_id, request_id, failed, turn.attachments, result.request)
         await self._emit_finished(user_id, request_id, session_id, result, emit)
         return result
 
@@ -332,7 +345,7 @@ class ExperienceMapService:
                 else None
             )
             if message is not None:
-                await self._record_failed_files(user_id, request_id, failed, message.attachments)
+                await self._record_failed_files(user_id, request_id, failed, message.attachments, result.request if result else None)
         return result
 
     def _settle_done(self, task: asyncio.Task) -> None:
@@ -354,7 +367,11 @@ class ExperienceMapService:
     ) -> RequestStateResponse:
         row = await self._request_in_session(user_id, session_id, request_id)
         row, selection = await self._settled(user_id, row)
-        return _to_request_state(row).model_copy(
+        latest = await self.repository.requests.get_latest_request(user_id, session_id)
+        result = _to_request_state(row)
+        if result.error is not None and (latest is None or latest.request_id != row.request_id):
+            result = result.model_copy(update={"error": result.error.model_copy(update={"retryable": False})})
+        return result.model_copy(
             update={"selection": selection, "selection_result": _selection_result(row.input_meta)}
         )
 
@@ -366,7 +383,7 @@ class ExperienceMapService:
         await emit(started_event(request_id))
         with collect_file_failures() as failed:
             result = await self.runtime.run(turn, progress=self._progress(emit))
-        await self._record_failed_files(turn.user_id, request_id, failed, turn.attachments)
+        await self._record_failed_files(turn.user_id, request_id, failed, turn.attachments, result.request)
         await self._emit_finished(turn.user_id, request_id, str(turn.session_id), result, emit)
         return result
 
@@ -376,6 +393,7 @@ class ExperienceMapService:
         request_id: str,
         failed: set[UUID],
         attachments: tuple[TurnAttachment, ...] | list[dict[str, Any]],
+        run_request: RequestRow | None,
     ) -> None:
         """이 요청에 첨부된 파일 중 읽지 못한 것만 남긴다(이전 요청 파일 실패는 제외)."""
         ids = []
@@ -387,10 +405,12 @@ class ExperienceMapService:
             )
             if raw is not None and UUID(str(raw)) in failed:
                 ids.append(str(raw))
-        if not ids:
+        if not ids or run_request is None:
             return
         try:
-            await self.repository.requests.record_failed_attachments(user_id, request_id, ids)
+            await self.repository.requests.record_failed_attachments(
+                user_id, request_id, ids, retry_count=(run_request.input_meta or {}).get("retry_count", 0)
+            )
         except Exception:
             logger.exception("읽지 못한 첨부를 기록하지 못했습니다.")
 
@@ -433,7 +453,7 @@ class ExperienceMapService:
                     verify_sources=_checkpoint_sources_available,
                     progress=self._progress(emit),
                 )
-            await self._record_failed_files(user_id, request_id, failed, turn.attachments)
+            await self._record_failed_files(user_id, request_id, failed, turn.attachments, result.request)
         await self._emit_finished(user_id, request_id, session_id, result, emit)
         return result
 

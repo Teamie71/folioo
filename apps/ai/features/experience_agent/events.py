@@ -76,7 +76,11 @@ def finished_events(
 ) -> list[BaseModel]:
     """실행이 끝난 뒤 보낼 이벤트. 저장·답변은 DB에 확정된 값만 사용한다."""
     row, message = result.request, result.message
-    if result.status in ("completed", "replay") and row is not None and message is not None:
+    if (
+        row is not None
+        and message is not None
+        and (result.status in ("completed", "replay") or row.status == "completed")
+    ):
         events: list[BaseModel] = []
         commit = CommitResult.model_validate(row.result) if row.result else None
         if commit is not None:

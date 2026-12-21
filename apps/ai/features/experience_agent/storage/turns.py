@@ -190,6 +190,7 @@ class TurnRepository:
         commit_result: CommitResult | None = None,
         suggestion: dict[str, Any] | None = None,
         fallback_message: str | None = None,
+        allow_cancelled_commit: bool = False,
     ) -> TurnFinishResult | None:
         """저장 성공 결과 또는 조회 답변을 같은 대화 행에 기록하고 요청을 완료한다."""
         return await self._finish_turn(
@@ -202,6 +203,7 @@ class TurnRepository:
             commit_result=commit_result,
             suggestion=suggestion,
             fallback_message=fallback_message,
+            allow_cancelled_commit=allow_cancelled_commit,
         )
 
     async def fail_turn(
@@ -260,9 +262,12 @@ class TurnRepository:
         error: dict[str, Any] | None = None,
         failed_node: str | None = None,
         allow_expired_lease: bool = False,
+        allow_cancelled_commit: bool = False,
     ) -> TurnFinishResult | None:
         """소속·실행권을 확인하고 요청 종료와 답변 갱신 중 하나라도 실패하면 롤백한다."""
         _require_token(owner_token)
+        if allow_cancelled_commit and (status != "completed" or commit_result is None):
+            raise ValueError("취소 후 완료에는 확인된 저장 결과가 필요합니다.")
         if not ai_responses or any(
             not isinstance(text, str) or not text.strip() for text in ai_responses
         ):
@@ -296,6 +301,7 @@ class TurnRepository:
                     else None,
                     suggestion=suggestion,
                     fallback_message=fallback_message,
+                    allow_cancelled_commit=allow_cancelled_commit,
                 )
             else:
                 if request.cancel_requested:
