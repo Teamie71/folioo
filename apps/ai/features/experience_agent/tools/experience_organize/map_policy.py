@@ -79,6 +79,7 @@ class _Node:
     slot: str | None
     content: str | None
     editable: bool
+    deletable: bool
 
 
 def catalog_slots(catalog: TemplateCatalog) -> dict[str, SlotInfo]:
@@ -138,6 +139,7 @@ def _nodes(
             slot=slots.get(block.block_id),
             content=block.content,
             editable=block.is_text_editable,
+            deletable=block.is_deletable,
         )
         for block in blocks
     }
@@ -211,6 +213,35 @@ def check_changes(
                 fail("duplicate_target")
             updated.add(target)
             continue
+        if action == "delete":
+            target = str(item.get("target_id"))
+            node = nodes.get(target)
+            recorded = existing_draft is not None and is_recorded_edit(existing_draft, item)
+            if not recorded:
+                fail("unsupported_action")
+                continue
+            if node is None:
+                fail("unknown_target")
+                continue
+            subtree = {target}
+            while True:
+                descendants = {key for key, child in nodes.items() if child.parent in subtree}
+                if descendants <= subtree:
+                    break
+                subtree.update(descendants)
+            if (
+                node.level <= ACTIVITY_LEVEL
+                or not isinstance(item.get("explicit_request"), dict)
+                or any(nodes[key].kind != "CONTENT" or not nodes[key].deletable for key in subtree)
+            ):
+                fail("delete_not_allowed")
+                continue
+            if any(key not in {block.block_id for block in blocks} for key in subtree):
+                fail("delete_created_block")
+                continue
+            for key in subtree:
+                nodes.pop(key)
+            continue
         if action != "add":
             fail("unsupported_action")
             continue
@@ -222,7 +253,7 @@ def check_changes(
         level = parent.level + 1
         section_kind = item.get("section_kind")
         slot_id = item.get("slot_id")
-        node = _Node(level, "CONTENT", str(parent_key), None, None, None, True)
+        node = _Node(level, "CONTENT", str(parent_key), None, None, None, True, True)
         if level > MAX_BLOCK_LEVEL:
             fail("too_deep")
         elif section_kind is not None:
