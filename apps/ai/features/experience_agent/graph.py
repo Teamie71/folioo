@@ -14,6 +14,7 @@
 | 2026.12.21 | 최진혁 | 상태 전용 원문은 도구 결과 메시지에 출처 이름만 담음 [FO-252] |
 | 2026.12.21 | 최진혁 | 에이전트 판단·도구·저장 단계 진행 알림 [FO-252] |
 | 2026.12.22 | 최진혁 | 사용자 카테고리 하위 내용 실패 시 부분 저장 방지 [FO-254] |
+| 2026.12.22 | 최진혁 | 변경안 보정으로 직접 뺀 하위 내용은 정리 실패로 보지 않음 [FO-254] |
 """
 
 import json
@@ -229,13 +230,28 @@ async def tool_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) 
 def _unfinished_category_content(state: AgentState) -> bool:
     """사용자가 새 카테고리에 요청한 내용이 실패한 채 일부만 저장되지 않도록 한다."""
     targets_by_call: dict[str, str] = {}
+    revise_calls: set[str] = set()
     completed: dict[str, bool] = {}
+    children: dict[str, set[str]] = {}
+    removed: set[str] = set()
     for message in messages_from_dict(list(state.tool_messages)):
         if isinstance(message, AIMessage):
             for call in message.tool_calls:
-                target = call.get("args", {}).get("target_category_item_id")
+                args = call.get("args", {})
+                target = args.get("target_category_item_id")
                 if call.get("name") == "experience_organize" and isinstance(target, str):
                     targets_by_call[call["id"]] = target
+                elif call.get("name") == "block_edit" and args.get("action") == "revise_draft":
+                    revise_calls.add(call["id"])
+        elif isinstance(message, ToolMessage) and message.tool_call_id in revise_calls:
+            # 사용자가 변경안 보정으로 직접 뺀 작업. 성공한 보정 결과만 센다.
+            try:
+                payload = json.loads(message.content)
+                data = payload.get("data") if payload.get("status") == "ok" else None
+                if isinstance(data, dict) and data.get("status") == "revised":
+                    removed.update(str(i) for i in data.get("removed_item_ids") or ())
+            except (TypeError, ValueError, AttributeError):
+                pass
         elif isinstance(message, ToolMessage) and message.tool_call_id in targets_by_call:
             target = targets_by_call[message.tool_call_id]
             try:
@@ -247,6 +263,12 @@ def _unfinished_category_content(state: AgentState) -> bool:
                     and isinstance(plan, dict)
                     and plan.get("status") == "planned"
                 )
+                if completed[target]:
+                    children.setdefault(target, set()).update(
+                        str(item.get("change", {}).get("item_id"))
+                        for item in plan.get("items") or ()
+                        if isinstance(item, dict)
+                    )
             except (TypeError, ValueError, AttributeError):
                 completed[target] = False
     ids = {item.get("item_id") for item in state.draft.items}
@@ -254,9 +276,13 @@ def _unfinished_category_content(state: AgentState) -> bool:
         target in ids
         and (
             not success
-            or not any(
-                item.get("action") == "add" and item.get("parent_item_id") == target
-                for item in state.draft.items
+            or not (
+                any(
+                    item.get("action") == "add" and item.get("parent_item_id") == target
+                    for item in state.draft.items
+                )
+                # 정리한 하위 내용을 사용자가 모두 직접 뺀 경우는 실패가 아니다.
+                or (children.get(target) and children[target] <= removed)
             )
         )
         for target, success in completed.items()

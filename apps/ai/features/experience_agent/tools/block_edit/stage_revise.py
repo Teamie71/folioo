@@ -9,6 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 변경안 버전·의존성·바꿀 수 있는 필드·원문 숫자 확인 뒤 제외·교체하고 전체 변경안 재검증 [FO-254] |
+| 2026.12.22 | 최진혁 | 앞선 호출 기록 보존, placement 생략 시 after_id 유지 [FO-254] |
 
 ## 역할
 
@@ -31,11 +32,7 @@ from features.experience_agent.integrations.map_context import CurrentActivitySn
 from features.experience_agent.state import DraftState
 from features.experience_agent.tools.block_edit.stage_move import _Tree
 from features.experience_agent.tools.block_edit.tool import BlockEditInput
-from features.experience_agent.tools.block_edit.validation import (
-    _fingerprint,
-    record_edit_call,
-    validate_edit,
-)
+from features.experience_agent.tools.block_edit.validation import record_edit_call, validate_edit
 from features.experience_agent.tools.contracts import (
     ToolDispatchError,
     ToolExecutionContext,
@@ -96,7 +93,8 @@ def _replace(
                 merged.pop(key, None)
             else:
                 merged[key] = replacement[key]
-    if "placement" in replacement and replacement.get("placement") != "after":
+    # placement를 생략(None)하고 after_id만 주는 형식도 허용되므로 first·last에서만 기준을 지운다.
+    if replacement.get("placement") in ("first", "last"):
         merged.pop("after_id", None)
     content = merged.get("content")
     if action == "add" and merged.get("section_kind") is not None and content is not None:
@@ -147,7 +145,11 @@ def stage_draft_revise(
     wanted = (*arguments.replace_item_ids, *arguments.remove_item_ids)
     unknown = [item_id for item_id in wanted if item_id not in by_id]
     if unknown:
-        raise ToolDispatchError("unknown_item", f"변경안에 없는 작업입니다: {', '.join(unknown)}")
+        raise ToolDispatchError(
+            "unknown_item",
+            f"변경안에 없는 작업입니다: {', '.join(unknown)}. revise_draft는 이번 요청 변경안의 "
+            "item_id만 받습니다. 맵 블록 내용 수정은 action=update를 쓰세요.",
+        )
 
     removed = set(arguments.remove_item_ids)
     for item_id in arguments.remove_item_ids:
@@ -179,23 +181,13 @@ def stage_draft_revise(
     for item in revised:
         tree.apply(item)
 
-    changed = {entry["item_id"] for entry in replaced}
-    receipts = [
-        receipt.model_dump(mode="json")
-        | (
-            {"item_fingerprint": _fingerprint(by_id[receipt.item_id])}
-            # 블록 편집으로 만든 작업을 사용자 요청으로 바꿨으면 그 작업의 기록도 새 내용으로 맞춘다.
-            if receipt.item_id in changed and receipt.item_fingerprint is not None
-            else {}
-        )
-        for receipt in context.draft.edit_call_receipts
-    ]
+    # 앞선 호출 기록(edit_call_receipts)은 바꾸지 않는다. 고친 작업을 같은 호출로 다시 부르면
+    # item_unchanged=false로 보정된 사실을 알린다.
     draft = DraftState.model_validate(
         {
             **context.draft.model_dump(mode="json"),
             "version": context.draft.version + 1,
             "items": revised,
-            "edit_call_receipts": receipts,
         }
     )
     draft = record_edit_call(draft, checked)
@@ -207,7 +199,7 @@ def stage_draft_revise(
             "draft_version": draft.version,
             "remaining_items": len(revised),
             "note": (
-                "저장 전 변경안을 고쳤습니다. 실제 반영은 저장 결과를 확인해야 합니다."
+                "저장 전 변경안을 고쳤습니다. 답변 뒤 서버가 자동 저장하니 반영 여부를 묻지 마세요."
                 if revised
                 else "변경안의 작업을 모두 뺐습니다. 이번 요청에서는 저장할 내용이 없습니다."
             ),

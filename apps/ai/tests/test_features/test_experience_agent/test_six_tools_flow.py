@@ -9,6 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 실제 조회·편집 핸들러와 HTTP 저장 성공·거절 흐름 검증 [FO-254] |
+| 2026.12.22 | 최진혁 | 보정으로 직접 뺀 카테고리 하위 내용은 저장 차단하지 않음 검증 [FO-254] |
 """
 
 import json
@@ -538,10 +539,11 @@ async def test_real_chat_http_stream_connects_edit_and_save(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("unsupported", [False, True])
+@pytest.mark.parametrize("mode", ["planned", "unsupported", "removed"])
 async def test_default_runtime_creates_category_and_grounded_child_atomically(
-    integration_pool, repo, user_id, open_saver, monkeypatch, unsupported
+    integration_pool, repo, user_id, open_saver, monkeypatch, mode
 ):
+    unsupported = mode == "unsupported"
     text = "협업 경험 카테고리를 만들고 그 아래에 정리해줘. 검수 업무를 자동화해서 하루 2시간을 줄였다."
     quote = "검수 업무를 자동화해서 하루 2시간을 줄였다."
     turn = await new_turn(repo, user_id, text)
@@ -650,14 +652,45 @@ async def test_default_runtime_creates_category_and_grounded_child_atomically(
             },
         )
 
+    async def remove_child():
+        # 사용자가 정리된 하위 내용을 변경안 보정으로 직접 빼는 경우.
+        result = next(
+            json.loads(m.content)
+            for m in model.calls[-1]
+            if getattr(m, "name", None) == "experience_organize"
+        )
+        child_id = result["data"]["plan"]["items"][0]["change"]["item_id"]
+        return AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "id": "revise",
+                    "name": "block_edit",
+                    "args": {
+                        "action": "revise_draft",
+                        "expected_draft_version": result["draft"]["version"],
+                        "reason": "사용자가 하위 내용 제외",
+                        "remove_item_ids": [child_id],
+                    },
+                }
+            ],
+        )
+
+    steps = [choose, remove_child] if mode == "removed" else [choose]
+    model = ScriptedModel([*steps, AIMessage(content="경험을 정리했어요.")])
     async with open_saver() as (_, saver):
         runtime = assembly.build_agent_runtime(
             integration_pool,
             saver,
-            model=ScriptedModel([choose, AIMessage(content="경험을 정리했어요.")]),
+            model=model,
             committer=ExperienceMapMainClient(request=backend, catalog_client=FakeCatalog()),
         )
         outcome = await runtime.run(turn)
+    if mode == "removed":
+        # 직접 뺀 하위 내용은 정리 실패가 아니므로 빈 카테고리만 저장한다.
+        assert outcome.status == "completed", outcome.code
+        assert [item["item_id"] for item in sent[0]["items"]] == [category_id]
+        return
     if unsupported:
         assert outcome.status == "failed" and outcome.code == "category_content_incomplete"
         assert not sent and outcome.request.committed_version is None

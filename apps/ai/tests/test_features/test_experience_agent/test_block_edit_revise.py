@@ -9,20 +9,31 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 제외 의존성·교체 가능 필드·원문 숫자·버전·재호출·저장 요청 변환 검증 [FO-254] |
+| 2026.12.22 | 최진혁 | 편집 후 교체 런타임 저장, placement 생략 시 after_id 유지 검증 [FO-254] |
 """
 
 from dataclasses import replace
+from uuid import NAMESPACE_URL, uuid5
 
 import pytest
+from langchain_core.messages import AIMessage
 from pydantic import ValidationError
 
 from features.experience_agent.integrations.contracts import CommitRequest
+from features.experience_agent.integrations.map_context import CurrentActivitySnapshot
+from features.experience_agent.runtime import AgentRuntime
 from features.experience_agent.state import DraftState
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.block_edit.handler import build_block_edit
 from features.experience_agent.tools.block_edit.stage_revise import stage_draft_revise
 from features.experience_agent.tools.block_edit.tool import BlockEditInput
 from features.experience_agent.tools.contracts import ToolDispatchError
+from tests.test_features.test_experience_agent.test_agent_runtime import (
+    MemoryMapReader,
+    ScriptedModel,
+    new_turn,
+)
+from tests.test_features.test_experience_agent.test_block_edit_delete import row
 from tests.test_features.test_experience_agent.test_block_edit_delete import scope as delete_scope
 
 _PROOF = {"message_id": "30", "quote": "삭제해줘"}
@@ -177,3 +188,102 @@ async def test_registered_handler_dispatches_revise(scope):
         context,
     )
     assert result.data["status"] == "revised" and len(result.draft.items) == 3
+
+
+def test_omitted_placement_keeps_after_id(scope):
+    context, snapshot = scope
+    context = with_message(context, "새 카테고리를 결제 오류 사례 뒤로 옮겨줘")
+    result = stage_draft_revise(
+        revise(replace_item_ids=["c1"], replacement_items=[{"placement": None, "after_id": "26"}]),
+        context,
+        snapshot,
+    )
+    item = result.draft.items[1]
+    assert "placement" not in item and item["after_id"] == "26"
+
+
+@pytest.mark.asyncio
+async def test_edit_then_replace_commits_through_runtime(open_saver, repo, user_id):
+    """block_edit로 만든 작업을 같은 요청에서 고쳐도 호출 기록 검사에 막히지 않고 저장된다."""
+    text = "결제 오류 개선을 결제 실패율 개선으로 고쳐줘. 아니 결제 실패율 30% 개선으로 고쳐줘 30%"
+    turn = await new_turn(repo, user_id, text)
+    edit_id = "be_" + uuid5(NAMESPACE_URL, f"{turn.request_id}:edit").hex
+
+    async def reader_snapshot(user, activity_id):
+        activity = MemoryMapReader(user_id).activity
+        return CurrentActivitySnapshot(
+            activity,
+            (
+                row("200", "1", 2, "EXPERIENCE", activity.name),
+                row("201", "200", 3, "SECTION_PROBLEM_SOLVING"),
+                row("202", "201", 4, content="결제 오류 개선"),
+            ),
+        )
+
+    class Reader:
+        get_activity_snapshot = staticmethod(reader_snapshot)
+
+    edit = AIMessage(
+        content="",
+        tool_calls=[
+            {
+                "id": "edit",
+                "name": "block_edit",
+                "args": {"action": "update", "target_id": "202", "content": "결제 실패율 개선"},
+            }
+        ],
+    )
+    fix = AIMessage(
+        content="",
+        tool_calls=[
+            {
+                "id": "fix",
+                "name": "block_edit",
+                "args": {
+                    "action": "revise_draft",
+                    "expected_draft_version": 1,
+                    "reason": "사용자가 문장 정정",
+                    "replace_item_ids": [edit_id],
+                    "replacement_items": [{"content": "결제 실패율 30% 개선"}],
+                },
+            }
+        ],
+    )
+
+    class Committer:
+        sent = []
+
+        async def commit(self, **kwargs):
+            self.sent.append(kwargs)
+            from features.experience_agent.integrations.contracts import CommitResult
+
+            return CommitResult(
+                request_id=kwargs["request_id"],
+                previous_version=42,
+                map_version=43,
+                activity_id="200",
+                previous_activity_version=7,
+                activity_version=8,
+                revert_to_version=42,
+                can_revert=True,
+                applied=[
+                    {"item_id": edit_id, "block_id": "202", "path": "인턴", "action": "update"}
+                ],
+            )
+
+        async def get_commit(self, request_id):
+            raise AssertionError("확정된 저장 결과는 재조회하지 않습니다")
+
+    committer = Committer()
+    async with open_saver() as (_, saver):
+        result = await AgentRuntime(
+            repo,
+            MemoryMapReader(user_id),
+            saver,
+            model=ScriptedModel([edit, fix, AIMessage(content="고쳤어요.")]),
+            tools=ToolRegistry({"block_edit": build_block_edit(Reader())}),
+            committer=committer,
+        ).run(turn)
+    assert result.status == "completed", result.code
+    (item,) = committer.sent[0]["items"]
+    assert item.item_id == edit_id and item.content == "결제 실패율 30% 개선"
