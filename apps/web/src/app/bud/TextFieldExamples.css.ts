@@ -82,6 +82,38 @@ export const legacyProfile = style({
   backgroundColor: '#fdfdfd',
 });
 
+export const experienceGroupName = style({
+  display: 'flex',
+  alignItems: 'center',
+  gap: vars.spacing.xs,
+  minInlineSize: 0,
+  paddingBlock: vars.spacing['2xs'],
+  paddingInline: vars.spacing.xs,
+  borderRadius: vars.radius.md,
+  '@media': {
+    '(hover: hover)': {
+      selectors: {
+        // 레거시 그룹 행의 gray3. BUD의 일반 hover 토큰보다 한 단계 진하다.
+        '&:hover': { backgroundColor: color.bg.unselected },
+      },
+    },
+  },
+});
+
+export const experienceSidebarActivityName = style({
+  minInlineSize: 0,
+  marginInlineStart: vars.spacing.xl,
+  paddingBlock: vars.spacing['2xs'],
+  paddingInlineStart: vars.spacing.sm,
+  paddingInlineEnd: vars.spacing['2xs'],
+  borderRadius: vars.radius.md,
+  backgroundColor: color.bg.unselected,
+});
+
+globalStyle(`${experienceSidebarActivityName} > textarea`, {
+  fontWeight: typography.body.body2.regular.weight,
+});
+
 export const activityBlockPadding = style({ padding: vars.spacing.md });
 
 export const activityBlockRow = style({

@@ -2,6 +2,7 @@
 
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { color, radius, text } from '@bud-design/tokens';
+import { ChevronDownSmallIcon } from '@bud-design/icons';
 import { Accordion, TextField } from '@bud-design/ui';
 import {
   TextFieldExampleCard as Card,
@@ -34,53 +35,95 @@ const importedMapBody = [
   '이 본문은 이전 경험 기록을 옮긴 예시예요. 내용을 줄이거나 범위를 선택해 교체할 수 있고, 입력 한도를 넘긴 기존 문장은 그대로 보존돼요.',
 ].join('\n');
 
+function nameCaretAtPoint(element: HTMLElement, x: number, y: number) {
+  const document = element.ownerDocument as Document & {
+    caretPositionFromPoint?: (
+      x: number,
+      y: number,
+    ) => { offsetNode: Node; offset: number } | null;
+  };
+  const position = document.caretPositionFromPoint?.(x, y);
+  const range = position ? null : document.caretRangeFromPoint?.(x, y);
+  const node = position?.offsetNode ?? range?.startContainer;
+  const offset = position?.offset ?? range?.startOffset;
+
+  if (!node || offset === undefined || !element.contains(node)) return null;
+
+  const prefix = document.createRange();
+  prefix.selectNodeContents(element);
+  prefix.setEnd(node, offset);
+  return prefix.toString().length;
+}
+
 function ExperienceName({
   label,
-  initialValue,
+  value,
+  onSave,
   placeholder,
+  truncate = false,
 }: {
   label: string;
-  initialValue: string;
+  value: string;
+  onSave: (value: string) => void;
   placeholder: string;
+  truncate?: boolean;
 }) {
-  const [value, setValue] = useState(initialValue);
-  const [draft, setDraft] = useState(initialValue);
+  const [draft, setDraft] = useState(value);
   const [editing, setEditing] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const editCaret = useRef<number | null>(null);
   const restoreFocus = useRef(false);
+  const finished = useRef(false);
 
   useLayoutEffect(() => {
-    if (editing) {
-      input.current?.focus();
-      input.current?.select();
+    const field = input.current;
+    if (editing && field) {
+      field.focus();
+      const caret = editCaret.current;
+      if (caret === null) field.select();
+      else field.setSelectionRange(caret, caret);
     } else if (restoreFocus.current) {
       restoreFocus.current = false;
       trigger.current?.focus({ preventScroll: true });
     }
   }, [editing]);
 
+  function startEdit(caret: number | null) {
+    editCaret.current = caret;
+    finished.current = false;
+    setDraft(value);
+    setEditing(true);
+  }
+
   function finish(save: boolean, keyboard: boolean) {
-    if (save && draft !== value) setValue(draft);
+    if (finished.current) return;
+    finished.current = true;
+    const nextName = draft.trim() ? draft : '';
+    if (save && nextName !== value) onSave(nextName);
     restoreFocus.current = keyboard;
     setEditing(false);
   }
 
   if (editing) {
     return (
-      <input
+      <TextField.Input
         ref={input}
         aria-label={label}
-        className='block w-full bg-transparent [font:inherit]'
-        maxLength={nameLimit}
+        className='resize-none overflow-hidden [letter-spacing:inherit] outline-none [font:inherit]'
+        maxLength={Math.max(nameLimit, value.length)}
         placeholder={placeholder}
         value={draft}
         onChange={(event) => setDraft(event.currentTarget.value)}
         onBlur={() => finish(true, false)}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-          if (event.key === 'Enter' || event.key === 'Escape') {
+          if (
+            event.key === 'Escape' ||
+            (event.key === 'Enter' && !event.shiftKey)
+          ) {
             event.preventDefault();
+            event.stopPropagation();
             finish(event.key === 'Enter', true);
           }
         }}
@@ -93,10 +136,20 @@ function ExperienceName({
       ref={trigger}
       type='button'
       aria-label={`${label} 수정: ${value || placeholder}`}
-      className={`block max-w-full cursor-text text-left wrap-anywhere [font:inherit] ${value ? '' : color.text.placeholder}`}
-      onClick={() => {
-        setDraft(value);
-        setEditing(true);
+      className={`block w-full touch-manipulation text-left outline-none select-text [font:inherit] ${truncate ? 'cursor-pointer truncate' : 'cursor-text wrap-anywhere whitespace-pre-wrap'}`}
+      onClick={(event) => {
+        if (event.detail === 0) startEdit(null);
+      }}
+      onDoubleClick={(event) => {
+        event.preventDefault();
+        const caret = value
+          ? (nameCaretAtPoint(
+              event.currentTarget,
+              event.clientX,
+              event.clientY,
+            ) ?? value.length)
+          : 0;
+        startEdit(caret);
       }}
     >
       {value || placeholder}
@@ -340,23 +393,67 @@ function MapField({
 }
 
 export function ExperienceTextExamples() {
+  const [groupName, setGroupName] = useState('새로운 그룹 1');
+  const [activityName, setActivityName] = useState('새로운 활동 1');
+  const [groupExpanded, setGroupExpanded] = useState(true);
+  const groupActivitiesId = useId();
+
   return (
     <>
       <Grid title='경험 그룹명·활동명'>
-        <Card title='경험 리스트 헤더 · 그룹명'>
-          <div className={text.body.body2.regular}>
-            <ExperienceName
-              label='그룹명'
-              initialValue='새로운 그룹 1'
-              placeholder='그룹명을 입력해 주세요.'
-            />
+        <Card title='경험 리스트 사이드바' compact>
+          <div className='flex min-w-0 flex-col gap-1'>
+            <div
+              className={`${styles.experienceGroupName} ${text.body.body2.regular} ${color.text.default}`}
+            >
+              <button
+                type='button'
+                aria-label={groupName || '그룹'}
+                aria-expanded={groupExpanded}
+                aria-controls={groupActivitiesId}
+                className='flex size-4 shrink-0 cursor-pointer items-center justify-center'
+                onClick={(event) => {
+                  event.currentTarget.focus({ preventScroll: true });
+                  setGroupExpanded((expanded) => !expanded);
+                }}
+              >
+                <ChevronDownSmallIcon
+                  aria-hidden='true'
+                  color='default'
+                  className={`transition-transform ${groupExpanded ? 'rotate-0' : '-rotate-90'}`}
+                />
+              </button>
+              <div className='min-w-0 flex-1'>
+                <ExperienceName
+                  label='그룹명'
+                  value={groupName}
+                  onSave={setGroupName}
+                  placeholder='그룹명을 입력해 주세요.'
+                  truncate
+                />
+              </div>
+            </div>
+            <div
+              id={groupActivitiesId}
+              hidden={!groupExpanded}
+              className={`${styles.experienceSidebarActivityName} ${text.body.body2.semibold} ${color.text.default}`}
+            >
+              <ExperienceName
+                label='사이드바 활동명'
+                value={activityName}
+                onSave={setActivityName}
+                placeholder='활동명을 입력해 주세요.'
+                truncate
+              />
+            </div>
           </div>
         </Card>
-        <Card title='경험 리스트 헤더 · 활동명'>
-          <div className={text.header.h5}>
+        <Card title='경험 리스트 헤더 · 활동명' compact>
+          <div className={`${text.header.h5} ${color.text.default}`}>
             <ExperienceName
               label='활동명'
-              initialValue='새로운 활동 1'
+              value={activityName}
+              onSave={setActivityName}
               placeholder='활동명을 입력해 주세요.'
             />
           </div>
