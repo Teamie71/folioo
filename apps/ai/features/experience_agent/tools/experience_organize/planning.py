@@ -147,8 +147,12 @@ def _frontier(
     source_ref를 주면 그 주변 원문의 위치만 고른다.
     """
     used = {
-        (item.location.get("file_id"), item.location.get("extraction_id"),
-         item.location["extended_from"][0], tuple(item.location["extended_from"][1]))
+        (
+            item.location.get("file_id"),
+            item.location.get("extraction_id"),
+            item.location["extended_from"][0],
+            tuple(item.location["extended_from"][1]),
+        )
         for item in context
         if isinstance(item.location.get("extended_from"), list)
     }
@@ -158,8 +162,10 @@ def _frontier(
         for record in source.location.get("extend", ()) or ()
         if isinstance(record, dict)
         and record.get("direction") == direction
-        and (record["file_id"], record["extraction_id"], direction, tuple(record["position"])) not in used
-        and (record["file_id"], record["extraction_id"], direction, tuple(record["position"])) not in exhausted
+        and (record["file_id"], record["extraction_id"], direction, tuple(record["position"]))
+        not in used
+        and (record["file_id"], record["extraction_id"], direction, tuple(record["position"]))
+        not in exhausted
         and (source_ref is None or source.source_id == source_ref)
     ]
     if not found:

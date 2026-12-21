@@ -160,8 +160,12 @@ async def test_claimed_choice_survives_worker_interruption(open_saver, repo, cle
     selected = Organized()
     async with open_saver() as (_, saver):
         turn, tools, event = await wait_for_choice(
-            repo, user_id, saver, TWO,
-            Candidates("결제 오류를 해결했다.", "검수 업무를 자동화했다."), selected,
+            repo,
+            user_id,
+            saver,
+            TWO,
+            Candidates("결제 오류를 해결했다.", "검수 업무를 자동화했다."),
+            selected,
         )
         chosen = event.candidates[1].candidate_id
         interrupted = runtime(repo, user_id, saver, tools, [])
@@ -178,7 +182,9 @@ async def test_claimed_choice_survives_worker_interruption(open_saver, repo, cle
             )
         await clean_db.execute(
             "UPDATE ai_experience_request SET lease_expires_at=now()-interval '1 second' "
-            "WHERE user_id=$1 AND request_id=$2", int(user_id), turn.request_id,
+            "WHERE user_id=$1 AND request_id=$2",
+            int(user_id),
+            turn.request_id,
         )
         committer = FakeCommitter()
         recovered = await runtime(

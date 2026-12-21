@@ -275,7 +275,9 @@ class ExperienceMapService:
         else:
             with collect_file_failures() as failed:
                 result = await self.runtime.retry(turn, progress=self._progress(emit))
-            await self._record_failed_files(user_id, request_id, failed, turn.attachments, result.request)
+            await self._record_failed_files(
+                user_id, request_id, failed, turn.attachments, result.request
+            )
         await self._emit_finished(user_id, request_id, session_id, result, emit)
         return result
 
@@ -345,7 +347,13 @@ class ExperienceMapService:
                 else None
             )
             if message is not None:
-                await self._record_failed_files(user_id, request_id, failed, message.attachments, result.request if result else None)
+                await self._record_failed_files(
+                    user_id,
+                    request_id,
+                    failed,
+                    message.attachments,
+                    result.request if result else None,
+                )
         return result
 
     def _settle_done(self, task: asyncio.Task) -> None:
@@ -370,7 +378,9 @@ class ExperienceMapService:
         latest = await self.repository.requests.get_latest_request(user_id, session_id)
         result = _to_request_state(row)
         if result.error is not None and (latest is None or latest.request_id != row.request_id):
-            result = result.model_copy(update={"error": result.error.model_copy(update={"retryable": False})})
+            result = result.model_copy(
+                update={"error": result.error.model_copy(update={"retryable": False})}
+            )
         return result.model_copy(
             update={"selection": selection, "selection_result": _selection_result(row.input_meta)}
         )
@@ -383,7 +393,9 @@ class ExperienceMapService:
         await emit(started_event(request_id))
         with collect_file_failures() as failed:
             result = await self.runtime.run(turn, progress=self._progress(emit))
-        await self._record_failed_files(turn.user_id, request_id, failed, turn.attachments, result.request)
+        await self._record_failed_files(
+            turn.user_id, request_id, failed, turn.attachments, result.request
+        )
         await self._emit_finished(turn.user_id, request_id, str(turn.session_id), result, emit)
         return result
 
@@ -409,7 +421,10 @@ class ExperienceMapService:
             return
         try:
             await self.repository.requests.record_failed_attachments(
-                user_id, request_id, ids, retry_count=(run_request.input_meta or {}).get("retry_count", 0)
+                user_id,
+                request_id,
+                ids,
+                retry_count=(run_request.input_meta or {}).get("retry_count", 0),
             )
         except Exception:
             logger.exception("읽지 못한 첨부를 기록하지 못했습니다.")
@@ -453,7 +468,9 @@ class ExperienceMapService:
                     verify_sources=_checkpoint_sources_available,
                     progress=self._progress(emit),
                 )
-            await self._record_failed_files(user_id, request_id, failed, turn.attachments, result.request)
+            await self._record_failed_files(
+                user_id, request_id, failed, turn.attachments, result.request
+            )
         await self._emit_finished(user_id, request_id, session_id, result, emit)
         return result
 

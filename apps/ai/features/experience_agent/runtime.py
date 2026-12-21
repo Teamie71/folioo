@@ -467,8 +467,12 @@ class AgentRuntime:
                         or str(selection.selection_id) != marker.get("selection_id")
                         or state.request_hash != turn.request_hash()
                         or state.activity.activity_version != activity.activity_version
-                        or marker.get("fingerprint") != _selection_fingerprint(selection, state.sources)
-                        or (claimed.input_meta or {}).get("selection_offers", {}).get(str(selection.selection_id)) != marker.get("fingerprint")
+                        or marker.get("fingerprint")
+                        != _selection_fingerprint(selection, state.sources)
+                        or (claimed.input_meta or {})
+                        .get("selection_offers", {})
+                        .get(str(selection.selection_id))
+                        != marker.get("fingerprint")
                     ):
                         raise ValueError("selection changed")
                     selection.validate_sources(state.sources)

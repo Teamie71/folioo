@@ -270,13 +270,18 @@ async def test_cancel_while_commit_is_in_flight_waits_for_check_instead_of_faili
 
     await clean_db.execute(
         "UPDATE ai_experience_request SET lease_expires_at=now()-interval '1 second' "
-        "WHERE user_id=$1 AND request_id=$2", int(user_id), turn.request_id,
+        "WHERE user_id=$1 AND request_id=$2",
+        int(user_id),
+        turn.request_id,
     )
     confirmed = FakeCommitter(found=True)
     async with open_saver() as (_, saver):
         settled = await AgentRuntime(
-            repository, MemoryMapReader(user_id), saver,
-            model=ScriptedModel([]), committer=confirmed,
+            repository,
+            MemoryMapReader(user_id),
+            saver,
+            model=ScriptedModel([]),
+            committer=confirmed,
         ).settle_expired(user_id, str(turn.request_id))
     assert settled.status == "completed"
     assert settled.request.committed_version == 43

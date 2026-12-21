@@ -42,7 +42,8 @@ def waiting_selection(state: AgentState) -> ExperienceSelection | None:
 
 
 def overlapping_candidates(
-    selection: ExperienceSelection, submission: SelectionSubmission,
+    selection: ExperienceSelection,
+    submission: SelectionSubmission,
     sources: tuple[SourceEvidence, ...] = (),
 ) -> tuple[str, ...]:
     """고른 경험과 같은 원문 구간을 쓰는, 고르지 않은 후보. 함께 골라야 정리할 수 있다."""
@@ -57,11 +58,15 @@ def overlapping_candidates(
         left_root, left_unit, left_base = _origin(by_id[left.source_ref])
         right_root, right_unit, right_base = _origin(by_id[right.source_ref])
         return (
-            left_root == right_root and left_unit is not None and left_unit == right_unit
-            and left_base is not None and right_base is not None
+            left_root == right_root
+            and left_unit is not None
+            and left_unit == right_unit
+            and left_base is not None
+            and right_base is not None
             and left_base + left.start < right_base + right.end
             and left_base + left.end > right_base + right.start
         )
+
     picked = [
         span
         for candidate in selection.candidates
@@ -72,11 +77,7 @@ def overlapping_candidates(
         candidate.candidate_id
         for candidate in selection.candidates
         if candidate.candidate_id not in chosen
-        and any(
-            overlap(other, span)
-            for other in candidate.source_spans
-            for span in picked
-        )
+        and any(overlap(other, span) for other in candidate.source_spans for span in picked)
     )
 
 
