@@ -11,6 +11,7 @@
 | 2026.12.22 | 최진혁 | 현재 활동·요청 근거·버전·호출 지문과 모호한 이동 요청 검사 [FO-254] |
 | 2026.12.22 | 최진혁 | 변경안 버전 충돌·활동명 대상 오류 안내, 활동명 변경 근거에 '활동' 또는 현재 활동 이름 요구 [FO-254] |
 | 2026.12.22 | 최진혁 | '지우지 마' 부정 차단, 따옴표 속 대상 이름은 모호성 검사에서 제외 [FO-254] |
+| 2026.12.22 | 최진혁 | 변경안 보정으로 고친 작업도 블록 편집 기록으로 인정 [FO-254] |
 
 사용자 요청의 실제 의도와 모호성은 메인 에이전트가 확인한다. 여기서는 별도 LLM 호출 없이
 명확하지 않은 표현을 보수적으로 차단한다. 표현 규칙만으로 모든 의도를 증명하지는 못한다.
@@ -93,15 +94,23 @@ def is_recorded_edit(draft: DraftState, item: dict) -> bool:
         (candidate for candidate in draft.items if candidate.get("item_id") == item_id), None
     )
     receipt = next((entry for entry in draft.edit_call_receipts if entry.item_id == item_id), None)
-    return (
-        original == item
-        and receipt is not None
-        and receipt.item_fingerprint is not None
-        and receipt.item_fingerprint == _fingerprint(item)
+    if original != item or receipt is None or receipt.item_fingerprint is None:
+        return False
+    # 가장 최근 변경안 보정이 이 작업을 고쳤으면 그 결과와, 아니면 처음 기록과 비교한다.
+    revised = next(
+        (
+            entry.revised_items[item_id]
+            for entry in reversed(draft.edit_call_receipts)
+            if item_id in entry.revised_items
+        ),
+        receipt.item_fingerprint,
     )
+    return revised == _fingerprint(item)
 
 
-def record_edit_call(draft: DraftState, edit: ValidatedEdit) -> DraftState:
+def record_edit_call(
+    draft: DraftState, edit: ValidatedEdit, revised_items: Mapping[str, str] | None = None
+) -> DraftState:
     """항목과 별도로 호출 완료 기록을 변경안에 보관한다."""
     if edit.replayed or any(
         receipt.item_id == edit.item_id for receipt in draft.edit_call_receipts
@@ -117,6 +126,7 @@ def record_edit_call(draft: DraftState, edit: ValidatedEdit) -> DraftState:
                     item_id=edit.item_id,
                     fingerprint=edit.fingerprint,
                     item_fingerprint=_fingerprint(item) if item is not None else None,
+                    revised_items=dict(revised_items or {}),
                 ).model_dump(mode="json"),
             ],
         }
