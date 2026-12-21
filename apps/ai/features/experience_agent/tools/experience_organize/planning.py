@@ -409,7 +409,11 @@ def build_selected_organize_handler(
                 items = staged_items(context.draft.items, plan_additions(plan))
             except ReconcileError as error:
                 raise ToolDispatchError("invalid_plan", str(error)) from None
-            draft = DraftState(version=context.draft.version + 1, items=items)
+            draft = DraftState(
+                version=context.draft.version + 1,
+                items=items,
+                edit_call_receipts=context.draft.edit_call_receipts,
+            )
         return ToolResult(
             data={
                 "plan": plan.model_dump(mode="json"),

@@ -26,7 +26,7 @@ from langchain_core.runnables import Runnable
 from features.experience_agent.context import ActiveWork, CurrentActivity
 from features.experience_agent.integrations.map_context import CurrentActivitySnapshot
 from features.experience_agent.runtime import AgentRuntime
-from features.experience_agent.state import DraftState, SourceEvidence
+from features.experience_agent.state import DraftState, EditCallReceipt, SourceEvidence
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.turns import TurnInput
 from features.experience_agent.tools import ToolRegistry
@@ -381,6 +381,64 @@ async def test_draft_is_not_mistaken_for_actual_commit(open_saver, repo, user_id
         ).run(turn)
     assert result.status == "failed" and result.code == "commit_not_connected"
     assert result.message.ai_responses != ["반영 완료"]
+
+
+@pytest.mark.asyncio
+async def test_other_tool_cannot_drop_block_edit_receipts(open_saver, repo, user_id):
+    turn = await new_turn(repo, user_id, "활동 이름을 인턴으로 바꿔줘")
+
+    async def choose():
+        message = await repo.messages.get_message(
+            user_id, str(turn.session_id), str(turn.request_id)
+        )
+        return AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "id": "edit",
+                    "name": "block_edit",
+                    "args": {
+                        "action": "rename_activity",
+                        "target_id": "200",
+                        "content": "인턴",
+                        "explicit_request": {
+                            "message_id": str(message.id),
+                            "quote": turn.user_message,
+                        },
+                    },
+                },
+                {
+                    "id": "organize",
+                    "name": "experience_organize",
+                    "args": {
+                        "instruction": "정리",
+                        "source_refs": [f"message:{message.id}"],
+                    },
+                },
+            ],
+        )
+
+    async def edit(args, context):
+        return ToolResult(
+            draft=DraftState(
+                version=1,
+                items=({"item_id": "it1", "action": "update"},),
+                edit_call_receipts=(EditCallReceipt(item_id="it1", fingerprint="a" * 64),),
+            )
+        )
+
+    async def organize(args, context):
+        return ToolResult(draft=DraftState(version=2, items=context.draft.items))
+
+    async with open_saver() as (_, saver):
+        result = await AgentRuntime(
+            repo,
+            MemoryMapReader(user_id),
+            saver,
+            model=ScriptedModel([choose]),
+            tools=ToolRegistry({"block_edit": edit, "experience_organize": organize}),
+        ).run(turn)
+    assert result.status == "failed" and result.code == "draft_call_history_conflict"
     assert result.request.committed_version is None
 
 

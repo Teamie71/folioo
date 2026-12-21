@@ -171,6 +171,14 @@ async def tool_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) 
             )
         sources[source.source_id] = source
     draft = result.draft or state.draft
+    previous_receipts = {receipt.item_id: receipt for receipt in state.draft.edit_call_receipts}
+    next_receipts = {receipt.item_id: receipt for receipt in draft.edit_call_receipts}
+    if any(next_receipts.get(key) != receipt for key, receipt in previous_receipts.items()) or (
+        call["name"] != "block_edit" and set(next_receipts) != set(previous_receipts)
+    ):
+        raise ExecutionStoppedError(
+            "draft_call_history_conflict", "변경안의 편집 기록이 달라 처리를 중단했습니다."
+        )
     if draft != state.draft and draft.version != state.draft.version + 1:
         raise ExecutionStoppedError(
             "draft_version_conflict", "변경안 버전이 맞지 않아 처리를 중단했습니다."

@@ -44,12 +44,21 @@ class SourceEvidence(_StateModel):
     location: dict[str, JsonValue]
 
 
+class EditCallReceipt(_StateModel):
+    """변경안 항목이 수정·삭제돼도 남는 블록 편집 호출 기록."""
+
+    item_id: str = Field(min_length=1)
+    fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
+    item_fingerprint: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+
 class DraftState(_StateModel):
     """저장 전 계획만 보관하며 실제 맵 정책 검증은 별도 계층에서 수행한다."""
 
     version: int = Field(default=0, ge=0, strict=True)
     items: tuple[dict[str, JsonValue], ...] = ()
     validation_errors: tuple[dict[str, JsonValue], ...] = ()
+    edit_call_receipts: tuple[EditCallReceipt, ...] = ()
 
     @model_validator(mode="after")
     def unique_items(self) -> Self:
@@ -60,6 +69,9 @@ class DraftState(_StateModel):
             if not isinstance(item_id, str) or not item_id.strip() or item_id in seen:
                 raise ValueError("변경안 작업에는 유일한 item_id가 필요합니다.")
             seen.add(item_id)
+        receipt_ids = [receipt.item_id for receipt in self.edit_call_receipts]
+        if len(receipt_ids) != len(set(receipt_ids)):
+            raise ValueError("블록 편집 호출 기록은 중복할 수 없습니다.")
         return self
 
 

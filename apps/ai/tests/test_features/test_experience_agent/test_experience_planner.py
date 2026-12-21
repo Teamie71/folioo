@@ -20,7 +20,7 @@ from features.experience_agent.integrations.map_context import (
     MapBlockRow,
 )
 from features.experience_agent.integrations.templates import TemplateCatalog
-from features.experience_agent.state import DraftState, SourceEvidence
+from features.experience_agent.state import DraftState, EditCallReceipt, SourceEvidence
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
 from features.experience_agent.tools.experience_organize.bundle import build_selected_sources
@@ -532,6 +532,7 @@ async def test_second_call_sees_draft_and_replaces_same_block_update():
     sources = await prepared("auto")
     draft = DraftState(
         version=1,
+        edit_call_receipts=(EditCallReceipt(item_id="be_previous", fingerprint="a" * 64),),
         items=(
             {
                 "item_id": "o1-1",
@@ -560,6 +561,7 @@ async def test_second_call_sees_draft_and_replaces_same_block_update():
     result = await run(FakeModel(auto_facts, write), sources, draft=draft)
     assert [item["item_id"] for item in result.draft.items] == ["o2-1"]
     assert result.draft.version == 2
+    assert result.draft.edit_call_receipts == draft.edit_call_receipts
 
 
 @pytest.mark.asyncio
