@@ -8,11 +8,13 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.21 | 최진혁 | 파일 전체 읽기·읽지 못한 쪽·한도·접근 거절·추출 대기, 정리 도구 연결·읽지 못한 파일 건너뛰기 검증 [FO-252] |
+| 2026.12.21 | 최진혁 | 파일 전체 읽기·읽지 못한 쪽·한도·접근 거절·추출 대기, 정리 도구 연결·읽지 못한 파일 건너뛰기·사용자가 말한 파일 이름 우선 검증 [FO-252] |
 
 LLM은 후보 추출 대역을 사용한다. 파일 읽기는 FileReader 대역을 사용한다.
 """
 
+from dataclasses import replace
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
@@ -170,6 +172,9 @@ class EmptyFileLoader:
     def __init__(self, good):
         self.good = good
 
+    async def named_files(self, file_ids, ctx):
+        return file_ids
+
     async def load(self, file_id, ctx):
         if file_id == FILE_ID:
             return await self.good.load(file_id, ctx)
@@ -198,3 +203,33 @@ async def test_unreadable_file_among_several_is_skipped_and_reported():
             ExperienceOrganizeInput(instruction="정리해줘", source_refs=(str(other),)), context()
         )
     assert error.value.code == "no_readable_content"
+
+
+class NamedCatalog(FakeCatalog):
+    """활동 첨부 목록: 포트폴리오.pdf(FILE_ID)와 빈 문서.pdf."""
+
+    def __init__(self):
+        super().__init__()
+        self.other = uuid4()
+
+    async def search_activity_files(self, *, user_id, activity_id, limit, query=None, offset=0):
+        files = [
+            SimpleNamespace(attachment_id=FILE_ID, filename="포트폴리오.pdf"),
+            SimpleNamespace(attachment_id=self.other, filename="빈 문서.pdf"),
+        ]
+        return SimpleNamespace(files=files, next_offset=None)
+
+
+def said(message):
+    return replace(context(), request=REQUEST.model_copy(update={"user_message": message}))
+
+
+@pytest.mark.asyncio
+async def test_file_named_by_user_wins_over_wrong_model_file_id():
+    """모델이 다른 파일 ID를 옮겨 적어도 사용자가 이름으로 말한 파일을 쓴다."""
+    catalog = NamedCatalog()
+    files = WholeFileLoader(catalog=catalog, reader=PageReader(), poll_interval=0, retry_delay=0)
+    wrong = [str(catalog.other)]
+    assert await files.named_files(wrong, said("포트폴리오.pdf로 정리해줘")) == [str(FILE_ID)]
+    # 이름을 말하지 않았으면 모델이 고른 파일을 그대로 쓴다.
+    assert await files.named_files(wrong, said("첨부한 파일 정리해줘")) == wrong

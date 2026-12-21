@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 일반 원문은 후보 추출 후 2개 이상이면 선택 대기, 1개면 바로 정리, 선택 원문은 변경안 작성 [FO-252] |
 | 2026.12.21 | 최진혁 | 선택 대기 시간 5분(디자인 기준) [FO-252] |
-| 2026.12.21 | 최진혁 | source_refs의 파일 ID는 파일 전체 원문을 직접 읽어 정리(읽지 못한 파일은 건너뛰고 안내), 후보 추출 실패 사유 로그 [FO-252] |
+| 2026.12.21 | 최진혁 | source_refs의 파일 ID는 파일 전체 원문을 직접 읽어 정리(읽지 못한 파일은 건너뛰고 안내, 사용자가 말한 파일 이름 우선), 후보 추출 실패 사유 로그 [FO-252] |
 
 ## 역할
 
@@ -112,8 +112,9 @@ def build_organize_handler(
         }
         if not wanted or files is None:
             return await organize(args, context)
+        chosen = await files.named_files(list(dict.fromkeys(wanted.values())), context)
         loaded, unreadable, first_error = [], [], None
-        for file_id in dict.fromkeys(wanted.values()):
+        for file_id in chosen:
             try:
                 loaded.append(await files.load(UUID(file_id), context))
             except ToolDispatchError as error:

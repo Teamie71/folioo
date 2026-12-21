@@ -9,6 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 파일 전체 원문을 쪽 단위 근거로 불러오기(추출 대기·읽지 못한 쪽·글자 한도) [FO-252] |
+| 2026.12.21 | 최진혁 | 사용자 발언에 활동 파일 이름이 있으면 그 파일을 사용(모델의 파일 ID 오기 방지) [FO-252] |
 
 ## 역할
 
@@ -19,6 +20,7 @@
 """
 
 import asyncio
+import logging
 import time
 from dataclasses import dataclass
 from uuid import UUID
@@ -31,6 +33,8 @@ from features.experience_agent.integrations.files.reader import FileReader, Posi
 from features.experience_agent.state import SourceEvidence
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
 from features.experience_agent.tools.file_lookup.tool import _source
+
+logger = logging.getLogger(__name__)
 
 # 파일 하나에서 정리에 쓰는 최대 글자 수. 64쪽 PDF가 약 4만 6천 자다.
 MAX_FILE_CHARS = 200_000
@@ -70,6 +74,32 @@ class WholeFileLoader:
         self._wait_limit = wait_limit
         self._poll_interval = poll_interval
         self._retry_delay = retry_delay
+
+    async def named_files(self, file_ids: list[str], context: ToolExecutionContext) -> list[str]:
+        """사용자 발언에 활동 파일 이름이 그대로 있으면 그 파일들을 쓴다.
+
+        모델이 긴 파일 ID를 다른 파일 것으로 옮겨 적는 일이 있다. 기준은 모델 지시가 아니라 사용자 원문이다.
+        """
+        message = context.request.user_message or ""
+        if not message:
+            return file_ids
+        try:
+            page = await self._catalog.search_activity_files(
+                user_id=int(context.request.user_id),
+                activity_id=int(context.request.activity_id),
+                limit=50,
+            )
+        except Exception:
+            return file_ids
+        named = list(
+            dict.fromkeys(
+                str(f.attachment_id) for f in page.files if f.filename and f.filename in message
+            )
+        )
+        if named and set(named) != set(file_ids):
+            logger.warning("사용자가 말한 파일과 모델이 고른 파일이 달라 말한 파일을 사용합니다.")
+            return named
+        return file_ids
 
     async def load(self, file_id: UUID, context: ToolExecutionContext) -> LoadedFile:
         user_id = int(context.request.user_id)
