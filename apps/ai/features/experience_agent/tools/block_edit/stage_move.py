@@ -278,7 +278,7 @@ def stage_block_move(
                 if status == "already_staged"
                 else "저장된 위치와 변경안의 위치가 요청과 같습니다."
                 if status == "unchanged"
-                else "이동 변경안을 준비했습니다. 실제 반영은 저장 결과를 확인해야 합니다."
+                else "이동 변경안을 준비했습니다. 답변 뒤 서버가 자동 저장하니 반영 여부를 묻지 마세요."
             ),
         },
         draft=draft,

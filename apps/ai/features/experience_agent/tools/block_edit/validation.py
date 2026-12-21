@@ -9,6 +9,8 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 현재 활동·요청 근거·버전·호출 지문과 모호한 이동 요청 검사 [FO-254] |
+| 2026.12.22 | 최진혁 | 변경안 버전 충돌·활동명 대상 오류 안내, 활동명 변경 근거에 '활동' 또는 현재 활동 이름 요구 [FO-254] |
+| 2026.12.22 | 최진혁 | '지우지 마' 부정 차단, 따옴표 속 대상 이름은 모호성 검사에서 제외 [FO-254] |
 
 사용자 요청의 실제 의도와 모호성은 메인 에이전트가 확인한다. 여기서는 별도 LLM 호출 없이
 명확하지 않은 표현을 보수적으로 차단한다. 표현 규칙만으로 모든 의도를 증명하지는 못한다.
@@ -35,7 +37,7 @@ _REQUEST_VERBS = {
     "create_category": re.compile(r"(?:만들어|만들|생성해|생성하|추가해|추가하)"),
 }
 _AMBIGUOUS = re.compile(
-    r"(?:하지\s*마|하지\s*말|지\s*말|지\s*않|안\s*(?:바꾸|고치|삭제|지우|옮기|이동|만들|생성|추가)|"
+    r"(?:하지\s*마|지\s*마|지\s*말|지\s*않|안\s*(?:바꾸|고치|삭제|지우|옮기|이동|만들|생성|추가)|"
     r"(?:될까|할까|하면|한다면|하는지|가능한지|방법|예시|취소|해도\s*(?:돼|되|될|괜찮)))"
 )
 _QUOTED = re.compile(r'"[^"\r\n]*"|\'[^\'\r\n]*\'|“[^”\r\n]*”|‘[^’\r\n]*’')
@@ -150,10 +152,23 @@ def validate_edit(
     if verb is not None and (
         proof is None
         or not _explicit_verb(verb, request.user_message or "", proof.quote)
-        or _AMBIGUOUS.search(request.user_message or "")
+        # 따옴표로 감싼 대상 이름("취소 사유" 등)은 지시가 아니므로 빼고 모호성을 본다.
+        or _AMBIGUOUS.search(_QUOTED.sub(" ", request.user_message or ""))
     ):
         raise ToolDispatchError(
             "request_intent_unclear", "요청한 편집이 명확하지 않습니다. 사용자에게 확인해 주세요."
+        )
+    # 블록 이름을 바꾸려는 요청이 활동 이름 변경으로 잘못 들어오는 것을 막는다.
+    if (
+        arguments.action == "rename_activity"
+        and proof is not None
+        and "활동" not in proof.quote
+        and current.name not in proof.quote
+    ):
+        raise ToolDispatchError(
+            "request_intent_unclear",
+            "활동 이름 변경 근거에는 '활동' 또는 현재 활동 이름이 있어야 합니다. "
+            "블록 내용 수정이면 action=update를 쓰세요.",
         )
     if arguments.action == "move" and _AMBIGUOUS_MOVE.search(request.user_message or ""):
         raise ToolDispatchError(
@@ -176,7 +191,10 @@ def validate_edit(
             )
 
     if arguments.action == "rename_activity" and arguments.target_id != request.activity_id:
-        raise ToolDispatchError("activity_scope_mismatch", "현재 활동의 이름만 변경할 수 있습니다.")
+        raise ToolDispatchError(
+            "activity_scope_mismatch",
+            "rename_activity는 현재 활동 이름만 바꿉니다. 블록 내용은 action=update로 수정하세요.",
+        )
     if arguments.action == "create_category" and arguments.parent_id != request.activity_id:
         raise ToolDispatchError(
             "activity_scope_mismatch", "카테고리는 현재 활동 아래에 생성합니다."
@@ -207,7 +225,9 @@ def validate_edit(
         and (arguments.expected_draft_version != context.draft.version)
     ):
         raise ToolDispatchError(
-            "draft_version_conflict", "변경안이 바뀌었습니다. 다시 확인해 주세요."
+            "draft_version_conflict",
+            f"현재 변경안 버전은 {context.draft.version}입니다. 맵·활동 버전이 아니라 "
+            "직전 도구 결과의 draft.version을 쓰거나, 보정이 아니면 생략하세요.",
         )
     return ValidatedEdit(
         blocks=MappingProxyType(blocks),

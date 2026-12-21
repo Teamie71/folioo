@@ -118,9 +118,11 @@ TOOL_DEFINITIONS = (
         "대상이 모호하면 먼저 사용자에게 묻고, 수정 문장은 직접 완성하세요. "
         "삭제·이동·활동명 변경·카테고리 생성의 explicit_request에는 서버의 current_message_id와 "
         "사용자 원문에서 그대로 인용한 quote를 넣습니다. 이동은 first·last·after와 after_id를 사용합니다. "
-        "staged는 저장 전입니다. 저장 전 변경안을 빼거나 문장·위치를 고치려면 revise_draft에 "
-        "expected_draft_version(현재 draft.version)·reason과 remove_item_ids 또는 "
-        "replace_item_ids·replacement_items(같은 순서, content·placement·after_id만 변경)를 넣습니다.",
+        "블록 내용은 update, 활동 이름은 rename_activity. staged는 답변 뒤 자동 저장됩니다. "
+        "사용자가 같은 메시지에서 취소한 요청은 넣지 않고, 이미 넣었으면 revise_draft로 뺍니다. "
+        "revise_draft는 이번 요청 변경안 작업을 빼거나 고칠 때만: expected_draft_version=직전 결과의 "
+        "draft.version(맵 버전 아님), reason, remove_item_ids 또는 replace_item_ids·"
+        "replacement_items(같은 순서, content·placement·after_id만).",
         BlockEditInput,
         True,
     ),

@@ -170,6 +170,7 @@ def test_same_call_replay_is_identified_and_changed_input_is_rejected(scope):
         '사용자가 "삭제해줘"라고 말한 사례를 정리해줘',
         "삭제해줘라는 문구를 정리해줘",
         "삭제해줘. 아니, 삭제하지 마",
+        "결제 오류 사례를 지우지 마",
     ],
 )
 def test_delete_requires_matching_clear_user_request(scope, message):
@@ -183,6 +184,27 @@ def test_delete_requires_matching_clear_user_request(scope, message):
     with pytest.raises(ToolDispatchError) as error:
         validate_edit(arguments, context, snapshot)
     assert error.value.code == "request_intent_unclear"
+
+
+@pytest.mark.parametrize("name", ["취소 사유", "사용 방법"])
+def test_quoted_target_name_is_not_read_as_ambiguous_wording(scope, name):
+    """따옴표 안 대상 이름의 '취소'·'방법'은 지시가 아니다. 실제 부정은 계속 막는다."""
+    context, snapshot = scope
+    for message, accepted in ((f'"{name}" 카테고리를 만들어줘', True),
+                              (f'"{name}" 카테고리는 만들지 말아줘', False)):  # fmt: skip
+        ctx = replace(context, request=context.request.model_copy(update={"user_message": message}))
+        arguments = BlockEditInput(
+            action="create_category",
+            parent_id="20",
+            content=name,
+            explicit_request={"message_id": "30", "quote": message},
+        )
+        if accepted:
+            validate_edit(arguments, ctx, snapshot)
+            continue
+        with pytest.raises(ToolDispatchError) as error:
+            validate_edit(arguments, ctx, snapshot)
+        assert error.value.code == "request_intent_unclear"
 
 
 def test_quote_cannot_hide_that_request_words_were_inside_reported_speech(scope):

@@ -90,7 +90,7 @@ def stage_category_create(
             "level": 3,
             "position": siblings.index(temporary_key) + 1,
             "temporary_reference": {"parent_item_id": checked.item_id},
-            "note": "카테고리 생성 변경안입니다. 실제 저장은 아직 확인되지 않았습니다.",
+            "note": "카테고리 생성 변경안입니다. 답변 뒤 서버가 자동 저장하니 반영 여부를 묻지 마세요.",
         },
         draft=draft,
     )
