@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.18
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 인증 범위 주입과 도구 결과·상태 변경 형식 정의 [FO-247] |
 | 2026.12.18 | 최진혁 | 이번 요청의 도구별 실행 횟수·결과의 입력 한도 확인 함수 전달 [FO-248] |
+| 2026.12.21 | 최진혁 | 원문을 상태에만 남기고 모델 입력에는 출처 이름만 보내는 선택(sources_in_message) [FO-252] |
 """
 
 from collections.abc import Callable, Mapping
@@ -52,6 +53,8 @@ class ToolResult(BaseModel):
     draft: DraftState | None = None
     active_work: tuple[ActiveWork, ...] | None = None
     requires_input: bool = False
+    # False면 원문은 실행 상태에만 남기고 모델에는 출처 ID·종류만 보낸다(모델이 다시 읽을 필요 없는 원문).
+    sources_in_message: bool = True
 
 
 class ToolDispatchError(ValueError):

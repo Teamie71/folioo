@@ -34,24 +34,17 @@ import re
 from collections.abc import Sequence
 from typing import Annotated, Literal, Protocol
 
-import asyncpg
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import Runnable
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints
 
-from features.experience_agent.config import load_execution_settings
 from features.experience_agent.integrations.map_context import MapBlockRow
-from features.experience_agent.integrations.map_reader import ExperienceMapRepository
 from features.experience_agent.integrations.templates import (
     TemplateCatalog,
-    get_template_catalog_client,
 )
 from features.experience_agent.tools.contracts import ToolDispatchError
 from features.experience_agent.tools.experience_organize.bundle import CONTEXT_ROLE
 from features.experience_agent.tools.experience_organize.fact_guard import unsupported_tokens
-from features.experience_agent.tools.experience_organize.file_context import (
-    SelectedFileContextFetcher,
-)
 from features.experience_agent.tools.experience_organize.map_policy import (
     MapPolicy,
     catalog_slots,
@@ -61,7 +54,6 @@ from features.experience_agent.tools.experience_organize.map_policy import (
 from features.experience_agent.tools.experience_organize.planning import (
     CandidateBundle,
     SelectedPlanInput,
-    build_selected_organize_handler,
 )
 from features.experience_agent.tools.experience_organize.reconcile import (
     ReconcileError,
@@ -873,20 +865,3 @@ class TwoStepPlanner:
                 refs.extend(ref for ref in fact.source_refs if ref not in refs)
             items.append({"change": change, "candidate_ids": candidates, "source_refs": refs})
         return items
-
-
-def build_experience_organize(
-    pool: asyncpg.Pool,
-    *,
-    model: PlanModel | None = None,
-    expander: SelectedFileContextFetcher | None = None,
-):
-    """실제 맵 조회·카탈로그·계획 모델을 묶은 experience_organize 핸들러.
-
-    선택 제출로 경험별 원문이 상태에 들어오는 연결(5단계) 전까지 도구 목록에는 등록하지 않는다.
-    """
-    policy = MapPolicy(ExperienceMapRepository(pool), get_template_catalog_client())
-    planner = TwoStepPlanner(model or default_plan_model(load_execution_settings().model), policy)
-    return build_selected_organize_handler(
-        planner, policy, expander, existing_contents=policy.existing_contents
-    )

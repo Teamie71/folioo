@@ -13,6 +13,7 @@
 | 2026.12.19 | 최진혁 | 기본 도구에 conversation_lookup 등록 [FO-251] |
 | 2026.12.21 | 최진혁 | 도구별 폴더 정리에 따른 import 경로 변경 [FO-252] |
 | 2026.12.21 | 최진혁 | 맵 저장 연결(committer) 전달. 기본은 미연결 [FO-252] |
+| 2026.12.21 | 최진혁 | 기본 도구에 experience_organize 등록(파일 이웃 원문 이어 읽기 포함) [FO-252] |
 
 ## 역할
 
@@ -27,14 +28,39 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from features.experience_agent.commit import MapCommitter
 from features.experience_agent.config import AgentExecutionSettings
+from features.experience_agent.integrations.files.attachments import AttachmentResolveClient
 from features.experience_agent.integrations.files.catalog import ActivityFileRepository
+from features.experience_agent.integrations.files.download import AttachmentDownloader
+from features.experience_agent.integrations.files.flow import FileExtractionFlow
+from features.experience_agent.integrations.files.reader import FileReader
 from features.experience_agent.integrations.map_reader import ExperienceMapRepository
 from features.experience_agent.runtime import AgentRuntime
 from features.experience_agent.storage import ExperienceRepository
+from features.experience_agent.storage.file_extraction import FileExtractionRepository
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.conversation_lookup.tool import build_conversation_lookup
 from features.experience_agent.tools.experience_lookup.tool import build_experience_lookup
+from features.experience_agent.tools.experience_organize.file_context import (
+    SelectedFileContextFetcher,
+)
+from features.experience_agent.tools.experience_organize.handler import build_experience_organize
 from features.experience_agent.tools.file_lookup.tool import build_file_lookup
+
+
+def _file_context_fetcher(pool: asyncpg.Pool) -> SelectedFileContextFetcher:
+    """선택한 경험의 파일 원문 앞뒤 쪽을 더 읽는다. 파일 조회와 같은 추출 저장소를 쓴다."""
+    resolver = AttachmentResolveClient()
+    catalog = ActivityFileRepository(pool)
+    repository = FileExtractionRepository(pool)
+    flow = FileExtractionFlow(
+        catalog=catalog,
+        repository=repository,
+        resolver=resolver,
+        downloader=AttachmentDownloader(resolver),
+    )
+    return SelectedFileContextFetcher(
+        catalog=catalog, reader=FileReader(flow=flow, repository=repository)
+    )
 
 
 def build_tool_registry(pool: asyncpg.Pool) -> ToolRegistry:
@@ -43,6 +69,9 @@ def build_tool_registry(pool: asyncpg.Pool) -> ToolRegistry:
         {
             "conversation_lookup": build_conversation_lookup(pool),
             "experience_lookup": build_experience_lookup(pool),
+            "experience_organize": build_experience_organize(
+                pool, expander=_file_context_fetcher(pool)
+            ),
             "file_lookup": build_file_lookup(pool),
         }
     )

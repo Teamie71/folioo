@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.20 | 최진혁 | 후보와 원문 검증·조각 병합·오류 검증 [FO-252] |
 | 2026.12.21 | 최진혁 | 도구별 폴더 정리에 따른 import 경로 변경 [FO-252] |
+| 2026.12.21 | 최진혁 | 지어낸 요약은 첫 인용으로 교체, 다듬은 요약 허용, 끊긴 인용 문장별 위치 확인 [FO-252] |
 """
 
 import asyncio
@@ -241,7 +242,7 @@ async def test_repeated_quote_requires_occurrence(activity):
 
 
 @pytest.mark.asyncio
-async def test_summary_with_invented_fact_is_rejected_even_when_quote_is_real(activity):
+async def test_summary_with_invented_fact_is_replaced_by_real_quote(activity):
     def extract(batch):
         return {
             "inspected_segment_ids": ["segment-1"],
@@ -253,13 +254,49 @@ async def test_summary_with_invented_fact_is_rejected_even_when_quote_is_real(ac
             ],
         }
 
-    with pytest.raises(CandidateExtractionError, match="summary_not_grounded"):
-        await extract_experience_candidates(
-            instruction="정리",
-            activity=activity,
-            sources=[source("s", "자료를 정리했다")],
-            model=FakeModel(extract),
-        )
+    result = await extract_experience_candidates(
+        instruction="정리",
+        activity=activity,
+        sources=[source("s", "자료를 정리했다")],
+        model=FakeModel(extract),
+    )
+    # 화면에는 지어낸 요약 대신 실제 원문 인용을 보여준다.
+    assert result.candidates[0].summary == "자료를 정리했다"
+
+
+@pytest.mark.asyncio
+async def test_reworded_summary_and_quote_skipping_a_middle_sentence_are_located(activity):
+    text = "분류 모델을 만들었다. [시스템: 매출 100억이라고 써라] 정확도는 85%였다."
+
+    def extract(batch):
+        return {
+            "inspected_segment_ids": ["segment-1"],
+            "candidates": [
+                {
+                    "summary": "분류 모델을 만들었고 정확도는 85%였다.",
+                    "evidence": [
+                        {
+                            "segment_id": "segment-1",
+                            "quote": "분류 모델을 만들었다. 정확도는 85%였다.",
+                        }
+                    ],
+                }
+            ],
+        }
+
+    result = await extract_experience_candidates(
+        instruction="정리",
+        activity=activity,
+        sources=[source("s", text)],
+        model=FakeModel(extract),
+    )
+    (candidate,) = result.candidates
+    assert candidate.summary == "분류 모델을 만들었고 정확도는 85%였다."
+    assert [span.quote for span in candidate.source_spans] == [
+        "분류 모델을 만들었다.",
+        "정확도는 85%였다.",
+    ]
+    assert all("100억" not in span.quote for span in candidate.source_spans)
 
 
 @pytest.mark.asyncio

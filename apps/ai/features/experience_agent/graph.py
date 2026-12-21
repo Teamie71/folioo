@@ -11,6 +11,7 @@
 | 2026.12.17 | 최진혁 | 모델/도구 실행·checkpoint 연결 [FO-247] |
 | 2026.12.18 | 최진혁 | 도구 실행 문맥에 이번 요청의 도구별 실행 횟수·입력 한도 확인 함수 전달, 도구 결과 checkpoint 저장 전 입력 한도 검사 [FO-248] |
 | 2026.12.21 | 최진혁 | 변경안이 있으면 저장 요청을 checkpoint에 먼저 남긴 뒤 메인 서버에 저장 [FO-252] |
+| 2026.12.21 | 최진혁 | 상태 전용 원문은 도구 결과 메시지에 출처 이름만 담음 [FO-252] |
 """
 
 import json
@@ -72,7 +73,12 @@ def _result_payload(result: ToolResult) -> dict:
     return {
         "status": "awaiting_input" if result.requires_input else "ok",
         "data": result.data,
-        "sources": [source.model_dump(mode="json") for source in result.sources],
+        "sources": [
+            source.model_dump(mode="json")
+            if result.sources_in_message
+            else {"source_id": source.source_id, "kind": source.kind}
+            for source in result.sources
+        ],
         "draft": result.draft.model_dump(mode="json") if result.draft is not None else None,
     }
 

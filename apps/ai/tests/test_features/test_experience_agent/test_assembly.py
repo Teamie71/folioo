@@ -12,6 +12,7 @@
 | 2026.12.18 | 최진혁 | 기본 도구 experience_lookup 등록·같은 DB 연결 검증 [FO-250] |
 | 2026.12.19 | 최진혁 | 기본 도구 conversation_lookup 등록·같은 DB 연결 검증 [FO-251] |
 | 2026.12.21 | 최진혁 | 도구별 폴더 정리에 따른 import 경로 변경 [FO-252] |
+| 2026.12.21 | 최진혁 | 기본 도구에 experience_organize 추가 [FO-252] |
 """
 
 from langgraph.checkpoint.memory import InMemorySaver
@@ -30,12 +31,9 @@ class _Pool:
 def test_default_tools_register_only_implemented_tools():
     registry = build_tool_registry(_Pool())
 
-    assert registry.enabled_names == ("experience_lookup", "conversation_lookup", "file_lookup")
-    assert [s["function"]["name"] for s in registry.sdk_schemas()] == [
-        "experience_lookup",
-        "conversation_lookup",
-        "file_lookup",
-    ]
+    names = ("experience_lookup", "conversation_lookup", "file_lookup", "experience_organize")
+    assert registry.enabled_names == names
+    assert [s["function"]["name"] for s in registry.sdk_schemas()] == list(names)
 
 
 def test_runtime_uses_one_pool_and_default_tools():
@@ -46,6 +44,7 @@ def test_runtime_uses_one_pool_and_default_tools():
         "experience_lookup",
         "conversation_lookup",
         "file_lookup",
+        "experience_organize",
     )
     assert isinstance(runtime.tools._handlers["file_lookup"], FileLookupTool)
     assert isinstance(runtime.tools._handlers["experience_lookup"], ExperienceLookupTool)
