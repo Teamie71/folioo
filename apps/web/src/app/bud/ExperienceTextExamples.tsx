@@ -1383,12 +1383,14 @@ export function ExperienceTextExamples() {
         <Card title='경험 리스트 뷰' wide>
           <ActivityBlocks
             appearance='sections'
+            className={styles.activityListExample}
             initialBlocks={activitySections}
           />
         </Card>
         <Card title='빈 블록 안내'>
           <ActivityBlocks
             heading='상세정보'
+            className={styles.activityListExample}
             initialBlocks={[
               {
                 label: '상세정보 템플릿',
@@ -1411,7 +1413,7 @@ export function ExperienceTextExamples() {
                 content: (
                   <ActivityBlocks
                     appearance='dropdown'
-                    className='px-[0.5rem]'
+                    className={`px-[0.5rem] ${styles.activityListExample}`}
                     initialBlocks={[
                       {
                         label: '활동 본문',

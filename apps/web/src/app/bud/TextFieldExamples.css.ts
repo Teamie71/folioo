@@ -118,6 +118,7 @@ export const activityBlockPadding = style({ padding: vars.spacing.md });
 export const activityBlockList = style({ gap: vars.spacing['3xs'] });
 
 export const activitySectionList = style({ gap: vars.spacing.lg });
+export const activityListExample = style({});
 const activityBlockDropLine = {
   content: '""',
   display: 'block',
@@ -358,6 +359,14 @@ export const activityBlockMenu = style({
       order: 1,
     },
   },
+  '@media': {
+    '(width < 48rem), (hover: none) and (pointer: coarse)': {
+      selectors: {
+        [`${activityListExample} ${activityBlockRow}:not([data-section-heading]) > &`]:
+          { display: 'none' },
+      },
+    },
+  },
 });
 
 export const activityBlockDragHandle = style({
@@ -381,6 +390,12 @@ export const activityBlockDragHandle = style({
   },
   '@media': {
     '(hover: none)': { opacity: 1 },
+    '(width < 48rem)': {
+      selectors: {
+        [`${activitySectionList} ${activitySectionHeading}:not([data-dragging]) > ${activityBlockMenu} > &`]:
+          { opacity: 1 },
+      },
+    },
     '(hover: hover)': {
       selectors: {
         [`${activityBlockRow}:not([data-dragging]):hover > ${activityBlockMenu} > &`]:
