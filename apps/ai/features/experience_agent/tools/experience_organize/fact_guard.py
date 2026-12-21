@@ -41,7 +41,7 @@ def _number_matches(text: str) -> Iterator[tuple[str, int]]:
                 before -= 1
             if before >= 0 and text[before].isdigit():
                 value = value[1:]
-        yield value.replace(",", ""), match.end()
+        yield value.lstrip("+").replace(",", ""), match.end()
 
 
 def _numbers(text: str) -> set[str]:

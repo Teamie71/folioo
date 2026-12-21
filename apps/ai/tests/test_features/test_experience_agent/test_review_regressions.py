@@ -55,3 +55,9 @@ def test_separate_sources_do_not_form_a_range_or_number_with_unit():
 
 def test_number_and_unit_do_not_cross_a_line_break():
     assert unsupported_tokens("3%", ["3\n%"]) == ("3%",)
+
+
+@pytest.mark.parametrize("source, result", [("+3%", "3%"), ("3%", "+3%")])
+def test_optional_plus_sign_does_not_change_positive_value(source, result):
+    assert unsupported_tokens(result, [source]) == ()
+    assert unsupported_tokens("-3%", [source]) == ("-3",)
