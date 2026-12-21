@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.21
-최근 수정일: 2026.12.21
+최근 수정일: 2026.12.22
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 칸 판별·구조 검사·지어낸 숫자 차단·변경안 합치기·나누기→쓰기 계획 검증 [FO-252] |
 | 2026.12.21 | 최진혁 | 다시 써도 일부 사실만 빠지면 쓴 작업 유지, anchor_alias에 쓴 새 에피소드 이름 처리, 빈 템플릿 묶음·빈 칸 채우기, 같은 칸 문장 합치기, 지어낸 사실만 제외, 같은 업무라고 한 경험만 기존 앵커에 붙이기, 고친 작업만 다시 쓴 답 바꿔 끼우기 검증 [FO-252] |
+| 2026.12.22 | 최진혁 | 사용자 카테고리 생성·하위 내용·원문 근거 검증 [FO-254] |
 """
 
 from dataclasses import replace
@@ -31,6 +32,7 @@ from features.experience_agent.state import (
 )
 from features.experience_agent.storage.turns import TurnInput
 from features.experience_agent.tools import ToolRegistry
+from features.experience_agent.tools.block_edit.stage_category import stage_category_create
 from features.experience_agent.tools.block_edit.stage_delete import stage_block_delete
 from features.experience_agent.tools.block_edit.stage_move import stage_block_move
 from features.experience_agent.tools.block_edit.stage_update import (
@@ -321,7 +323,7 @@ def quote_of(payload, candidate_id):
     return experience["quotes"][0]["source_ref"]
 
 
-async def run(model, sources, reader=None, draft=None, request=REQUEST):
+async def run(model, sources, reader=None, draft=None, request=REQUEST, target=None):
     policy = MapPolicy(reader or FakeReader(), FakeCatalog())
     handler = build_selected_organize_handler(
         TwoStepPlanner(model, policy), policy, existing_contents=policy.existing_contents
@@ -335,7 +337,11 @@ async def run(model, sources, reader=None, draft=None, request=REQUEST):
     )
     return await ToolRegistry({"experience_organize": handler}).execute(
         "experience_organize",
-        {"instruction": "정리", "source_refs": [s.source_id for s in sources]},
+        {
+            "instruction": "정리",
+            "source_refs": [s.source_id for s in sources],
+            **({"target_category_item_id": target} if target is not None else {}),
+        },
         context,
     )
 
@@ -524,6 +530,389 @@ async def test_organize_preserves_previously_staged_move():
             [tampered], snapshot.blocks, CATALOG, existing_draft=staged.draft
         )
     }
+
+
+@pytest.mark.asyncio
+async def test_organize_preserves_explicit_user_category_and_child_reference():
+    sources = await prepared("auto")
+    snapshot = CurrentActivitySnapshot(ACTIVITY, BLOCKS)
+    quote = "커뮤니케이션 경험 카테고리를 만들어줘"
+    request = REQUEST.model_copy(update={"user_message": quote + ". " + MESSAGE.text})
+    context = ToolExecutionContext(request, ACTIVITY, "edit", (), DraftState())
+    args = BlockEditInput(
+        action="create_category",
+        parent_id="20",
+        content="커뮤니케이션 경험",
+        explicit_request={"message_id": "1", "quote": quote},
+    )
+    staged = stage_category_create(args, context, snapshot)
+    category = staged.draft.items[0]
+    child = {
+        "item_id": "child",
+        "action": "add",
+        "parent_item_id": category["item_id"],
+        "content": "팀과 협업",
+    }
+    assert not check_changes(
+        [category, child], snapshot.blocks, CATALOG, existing_draft=staged.draft
+    )
+    assert "category_required" in {
+        issue.code for issue in check_changes([category], snapshot.blocks, CATALOG)
+    }
+    assert "category_required" in {
+        issue.code
+        for issue in check_changes(
+            [{**category, "content": "변조"}], snapshot.blocks, CATALOG, existing_draft=staged.draft
+        )
+    }
+    turn = TurnInput(
+        user_id=request.user_id,
+        session_id=request.session_id,
+        activity_id=request.activity_id,
+        request_id=request.request_id,
+        user_message=request.user_message,
+    )
+    state = create_initial_state(turn, message_id=request.message_id, activity=ACTIVITY)
+    combined = staged.draft.model_copy(update={"items": (category, child)})
+    commit = build_commit_request(state.model_copy(update={"draft": combined}))
+    assert commit.items[1].parent_item_id == commit.items[0].item_id
+
+    class Reader(FakeReader):
+        async def get_activity_snapshot(self, user_id, activity_id):
+            return snapshot
+
+    def write(payload):
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "slot_id": "TASK.BASIC.RESULT",
+                    "anchor_alias": "b_2",
+                    "content": "검수 자동화로 일 2시간 절감",
+                    "fact_ids": ["f1"],
+                }
+            ]
+        }
+
+    result = await run(
+        FakeModel(auto_facts, write), sources, reader=Reader(), draft=combined, request=request
+    )
+    assert result.data["plan"]["status"] == "planned"
+    assert result.draft.items[:2] == combined.items
+    assert result.draft.edit_call_receipts == staged.draft.edit_call_receipts
+    assert any(item.get("slot_id") == "TASK.BASIC.RESULT" for item in result.draft.items)
+
+
+@pytest.mark.asyncio
+async def test_organize_actually_adds_sourced_content_under_new_user_category():
+    sources = await prepared("auto")
+    quote = "협업 경험 카테고리를 만들어줘"
+    request = REQUEST.model_copy(
+        update={"user_message": quote + ". 그 아래에 검수 업무 경험을 정리해줘."}
+    )
+    context = ToolExecutionContext(request, ACTIVITY, "category", (), DraftState())
+    staged = stage_category_create(
+        BlockEditInput(
+            action="create_category",
+            parent_id="20",
+            content="협업 경험",
+            explicit_request={"message_id": "1", "quote": quote},
+        ),
+        context,
+        CurrentActivitySnapshot(ACTIVITY, BLOCKS),
+    )
+    target = staged.data["item_id"]
+
+    def write(payload):
+        assert payload["target_category"] == {"item_id": target, "name": "협업 경험"}
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "content": "검수 업무 자동화로 하루 2시간 절감",
+                    "fact_ids": ["f1"],
+                }
+            ]
+        }
+
+    model = FakeModel(auto_facts, write)
+    result = await run(model, sources, draft=staged.draft, request=request, target=target)
+    assert result.data["plan"]["status"] == "planned"
+    assert len(result.draft.items) == 2 and result.draft.items[0] == staged.draft.items[0]
+    child = result.draft.items[1]
+    assert child["action"] == "add" and child["parent_item_id"] == target
+    assert child["content"] == "검수 업무 자동화로 하루 2시간 절감"
+    assert child["source_refs"] and child["candidate_ids"] == ["auto"]
+    assert child.get("slot_id") is None and child.get("section_kind") is None
+    assert result.draft.edit_call_receipts == staged.draft.edit_call_receipts
+    turn = TurnInput(
+        user_id=request.user_id,
+        session_id=request.session_id,
+        activity_id=request.activity_id,
+        request_id=request.request_id,
+        user_message=request.user_message,
+    )
+    state = create_initial_state(turn, message_id=request.message_id, activity=ACTIVITY)
+    commit = build_commit_request(state.model_copy(update={"draft": result.draft}))
+    assert commit.items[1].parent_item_id == commit.items[0].item_id
+
+    # 같은 내용이 이미 같은 카테고리에 준비되어 있으면 출처만 합치고 중복하지 않는다.
+    again = await run(
+        FakeModel(auto_facts, write), sources, draft=result.draft, request=request, target=target
+    )
+    assert len(again.draft.items) == 2 and again.draft.items[1]["parent_item_id"] == target
+
+
+@pytest.mark.asyncio
+async def test_target_category_requires_untampered_recorded_creation_and_user_name():
+    sources = await prepared("auto")
+    quote = "협업 경험 카테고리를 만들어줘"
+    request = REQUEST.model_copy(update={"user_message": quote + ". 그 아래에 정리해줘."})
+    context = ToolExecutionContext(request, ACTIVITY, "category", (), DraftState())
+    args = BlockEditInput(
+        action="create_category",
+        parent_id="20",
+        content="협업 경험",
+        explicit_request={"message_id": "1", "quote": quote},
+    )
+    staged = stage_category_create(args, context, CurrentActivitySnapshot(ACTIVITY, BLOCKS))
+    target = staged.data["item_id"]
+    model = FakeModel(auto_facts, lambda payload: {"items": []})
+    for draft, expected in (
+        (DraftState(), "invalid_target_category"),
+        (DraftState(items=staged.draft.items), "invalid_target_category"),
+        (
+            staged.draft.model_copy(
+                update={"items": ({**staged.draft.items[0], "content": "변조"},)}
+            ),
+            "invalid_target_category",
+        ),
+    ):
+        with pytest.raises(ToolDispatchError) as error:
+            await run(model, sources, draft=draft, request=request, target=target)
+        assert error.value.code == expected
+    unnamed = request.model_copy(update={"user_message": "새 카테고리 아래에 정리해줘"})
+    with pytest.raises(ToolDispatchError) as error:
+        await run(model, sources, draft=staged.draft, request=unnamed, target=target)
+    assert error.value.code == "target_category_unclear"
+    assert model.payloads == []
+
+
+@pytest.mark.asyncio
+async def test_target_category_rejects_planner_output_for_another_parent():
+    from tests.test_features.test_experience_agent.test_selected_bundle import planned
+
+    sources = await prepared("auto")
+    quote = "협업 경험 카테고리를 만들어줘"
+    request = REQUEST.model_copy(update={"user_message": quote + ". 그 아래에 정리해줘."})
+    context = ToolExecutionContext(request, ACTIVITY, "category", sources, DraftState())
+    staged = stage_category_create(
+        BlockEditInput(
+            action="create_category",
+            parent_id="20",
+            content="협업 경험",
+            explicit_request={"message_id": "1", "quote": quote},
+        ),
+        context,
+        CurrentActivitySnapshot(ACTIVITY, BLOCKS),
+    )
+
+    async def wrong_plan(value):
+        return planned(value, "auto", value.bundles[0].quotes[0].source_id)
+
+    async def allow(plan, ctx):
+        return True
+
+    handler = build_selected_organize_handler(wrong_plan, allow)
+    registry = ToolRegistry({"experience_organize": handler})
+    with pytest.raises(ToolDispatchError) as error:
+        await registry.execute(
+            "experience_organize",
+            {
+                "instruction": "정리",
+                "source_refs": [source.source_id for source in sources],
+                "target_category_item_id": staged.data["item_id"],
+            },
+            replace(context, draft=staged.draft),
+        )
+    assert error.value.code == "invalid_target_category"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "item",
+    [
+        {
+            "action": "add",
+            "slot_id": "TASK.SUMMARY",
+            "content": "검수 업무 자동화",
+            "fact_ids": ["f1"],
+        },
+        {
+            "action": "update",
+            "target_alias": "b_2",
+            "content": "검수 업무 자동화",
+            "fact_ids": ["f1"],
+        },
+        {"action": "add", "content": "검수 업무 자동화로 하루 3시간 절감", "fact_ids": ["f1"]},
+    ],
+)
+async def test_custom_category_rejects_wrong_shape_and_unsupported_numbers(item):
+    sources = await prepared("auto")
+    quote = "협업 경험 카테고리를 만들어줘"
+    request = REQUEST.model_copy(update={"user_message": quote + ". 그 아래에 정리해줘."})
+    context = ToolExecutionContext(request, ACTIVITY, "category", (), DraftState())
+    staged = stage_category_create(
+        BlockEditInput(
+            action="create_category",
+            parent_id="20",
+            content="협업 경험",
+            explicit_request={"message_id": "1", "quote": quote},
+        ),
+        context,
+        CurrentActivitySnapshot(ACTIVITY, BLOCKS),
+    )
+    with pytest.raises(ToolDispatchError) as error:
+        await run(
+            FakeModel(auto_facts, lambda payload: {"items": [item]}),
+            sources,
+            draft=staged.draft,
+            request=request,
+            target=staged.data["item_id"],
+        )
+    assert error.value.code == "invalid_plan"
+
+
+@pytest.mark.asyncio
+async def test_custom_category_does_not_silently_save_only_some_facts():
+    sources = await prepared("auto")
+    quote = "협업 경험 카테고리를 만들어줘"
+    request = REQUEST.model_copy(update={"user_message": quote + ". 그 아래에 정리해줘."})
+    context = ToolExecutionContext(request, ACTIVITY, "category", (), DraftState())
+    staged = stage_category_create(
+        BlockEditInput(
+            action="create_category",
+            parent_id="20",
+            content="협업 경험",
+            explicit_request={"message_id": "1", "quote": quote},
+        ),
+        context,
+        CurrentActivitySnapshot(ACTIVITY, BLOCKS),
+    )
+
+    def assign(payload):
+        result = auto_facts(payload)
+        result["facts"].append(
+            {**result["facts"][0], "fact_id": "f2", "statement": "검수 업무 자동화"}
+        )
+        return result
+
+    def incomplete(payload):
+        return {"items": [{"action": "add", "content": "검수 업무 자동화", "fact_ids": ["f1"]}]}
+
+    with pytest.raises(ToolDispatchError) as error:
+        await run(
+            FakeModel(assign, incomplete),
+            sources,
+            draft=staged.draft,
+            request=request,
+            target=staged.data["item_id"],
+        )
+    assert error.value.code == "invalid_plan"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "case", ["wrong_source", "unsupported_fact", "missing_experience", "valid"]
+)
+async def test_custom_category_requires_grounded_facts_for_every_selected_experience(case):
+    sources = await prepared("pay", "auto")
+    quote = "협업 경험 카테고리를 만들어줘"
+    request = REQUEST.model_copy(update={"user_message": quote + ". 그 아래에 두 경험을 정리해줘."})
+    context = ToolExecutionContext(request, ACTIVITY, "category", (), DraftState())
+    staged = stage_category_create(
+        BlockEditInput(
+            action="create_category",
+            parent_id="20",
+            content="협업 경험",
+            explicit_request={"message_id": "1", "quote": quote},
+        ),
+        context,
+        CurrentActivitySnapshot(ACTIVITY, BLOCKS),
+    )
+
+    def assign(payload):
+        pay_ref, auto_ref = quote_of(payload, "pay"), quote_of(payload, "auto")
+        facts = [
+            {
+                "fact_id": "f1",
+                "candidate_id": "auto",
+                "statement": "검수 업무 자동화로 하루 2시간 절감",
+                "source_refs": [auto_ref],
+            }
+        ]
+        if case != "missing_experience":
+            facts.append(
+                {
+                    "fact_id": "f2",
+                    "candidate_id": "pay",
+                    "statement": "결제 오류 99건 해결"
+                    if case == "unsupported_fact"
+                    else "결제 오류 해결",
+                    "source_refs": [auto_ref if case == "wrong_source" else pay_ref],
+                }
+            )
+        return {
+            "status": "ok",
+            "facts": facts,
+            "unused": [
+                {
+                    "candidate_id": experience["candidate_id"],
+                    "source_ref": source["source_ref"],
+                    "reason": "관련 없는 주변 문맥",
+                }
+                for experience in payload["experiences"]
+                for source in experience["context"]
+            ],
+        }
+
+    def write(payload):
+        assert case == "valid", (
+            "근거가 잘못됐거나 선택한 경험이 빠지면 문장 작성 전에 중단해야 합니다."
+        )
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "content": "검수 업무 자동화로 하루 2시간 절감",
+                    "fact_ids": ["f1"],
+                },
+                {"action": "add", "content": "결제 오류 해결", "fact_ids": ["f2"]},
+            ]
+        }
+
+    model = FakeModel(assign, write)
+    if case == "valid":
+        result = await run(
+            model, sources, draft=staged.draft, request=request, target=staged.data["item_id"]
+        )
+        assert result.data["plan"]["status"] == "planned"
+        assert {item["content"] for item in result.draft.items[1:]} == {
+            "검수 업무 자동화로 하루 2시간 절감",
+            "결제 오류 해결",
+        }
+        assert {cid for item in result.draft.items[1:] for cid in item["candidate_ids"]} == {
+            "pay",
+            "auto",
+        }
+    else:
+        with pytest.raises(ToolDispatchError) as error:
+            await run(
+                model, sources, draft=staged.draft, request=request, target=staged.data["item_id"]
+            )
+        assert error.value.code == "invalid_plan"
+        assert len(model.payloads) == 1
+        assert len(staged.draft.items) == 1
 
 
 def test_only_unchanged_recorded_block_edit_can_bypass_organize_rename_rule():

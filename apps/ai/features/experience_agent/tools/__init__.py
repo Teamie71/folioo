@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.21
+최근 수정일: 2026.12.22
 
 ## 수정 이력
 
@@ -18,6 +18,7 @@
 | 2026.12.20 | 최진혁 | conversation_lookup 이어 읽기 안내를 cursor 입력 기준으로 수정 [FO-251] |
 | 2026.12.21 | 최진혁 | 도구별 폴더(`<도구>/tool.py`) 경로로 입력 스키마 import 변경 [FO-252] |
 | 2026.12.21 | 최진혁 | experience_organize source_refs에 파일 ID 허용(파일 전체 정리) [FO-252] |
+| 2026.12.22 | 최진혁 | 저장 전 사용자 카테고리 정리 대상 안내 [FO-254] |
 
 ## 역할
 
@@ -105,7 +106,9 @@ TOOL_DEFINITIONS = (
         "이전 사용자 발언·파일은 조회 결과의 source_id를 source_refs에 사용합니다. "
         "첨부파일 전체를 정리하려면 file_id를 source_refs에 넣습니다. 서버가 파일 전체를 읽으므로 "
         "file_lookup으로 먼저 나눠 읽지 않아도 됩니다. "
-        "검색 발췌에 source_id가 없으면 먼저 해당 대화를 read로 읽습니다.",
+        "검색 발췌에 source_id가 없으면 먼저 해당 대화를 read로 읽습니다. "
+        "사용자가 방금 만든 사용자 카테고리 아래 정리를 요청하면 "
+        "target_category_item_id에 해당 생성 작업 ID를 전달합니다.",
         ExperienceOrganizeInput,
         True,
     ),

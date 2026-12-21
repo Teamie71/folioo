@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.22 | 최진혁 | 현재 활동·요청 근거·버전·재전송과 모호한 이동 요청 검사 [FO-254] |
+| 2026.12.22 | 최진혁 | 현재 활동·요청 근거·버전·호출 지문과 모호한 이동 요청 검사 [FO-254] |
 
 사용자 요청의 실제 의도와 모호성은 메인 에이전트가 확인한다. 여기서는 별도 LLM 호출 없이
 명확하지 않은 표현을 보수적으로 차단한다. 표현 규칙만으로 모든 의도를 증명하지는 못한다.
@@ -189,6 +189,9 @@ def validate_edit(
         raise ToolDispatchError("invalid_call_id", "도구 호출을 확인하지 못했습니다.")
     item_id = "be_" + uuid5(NAMESPACE_URL, f"{request.request_id}:{context.tool_call_id}").hex
     payload = arguments.model_dump(mode="json")
+    # 새 선택 필드가 없는 기존 호출의 지문은 배포 전후에도 유지한다.
+    if payload.get("section_kind") is None:
+        payload.pop("section_kind", None)
     fingerprint = _fingerprint(payload)
     receipt = next(
         (item for item in context.draft.edit_call_receipts if item.item_id == item_id), None

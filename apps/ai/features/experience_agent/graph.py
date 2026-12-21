@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.21
+최근 수정일: 2026.12.22
 
 ## 수정 이력
 
@@ -13,6 +13,7 @@
 | 2026.12.21 | 최진혁 | 변경안이 있으면 저장 요청을 checkpoint에 먼저 남긴 뒤 메인 서버에 저장 [FO-252] |
 | 2026.12.21 | 최진혁 | 상태 전용 원문은 도구 결과 메시지에 출처 이름만 담음 [FO-252] |
 | 2026.12.21 | 최진혁 | 에이전트 판단·도구·저장 단계 진행 알림 [FO-252] |
+| 2026.12.22 | 최진혁 | 사용자 카테고리 하위 내용 실패 시 부분 저장 방지 [FO-254] |
 """
 
 import json
@@ -225,6 +226,43 @@ async def tool_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) 
     }
 
 
+def _unfinished_category_content(state: AgentState) -> bool:
+    """사용자가 새 카테고리에 요청한 내용이 실패한 채 일부만 저장되지 않도록 한다."""
+    targets_by_call: dict[str, str] = {}
+    completed: dict[str, bool] = {}
+    for message in messages_from_dict(list(state.tool_messages)):
+        if isinstance(message, AIMessage):
+            for call in message.tool_calls:
+                target = call.get("args", {}).get("target_category_item_id")
+                if call.get("name") == "experience_organize" and isinstance(target, str):
+                    targets_by_call[call["id"]] = target
+        elif isinstance(message, ToolMessage) and message.tool_call_id in targets_by_call:
+            target = targets_by_call[message.tool_call_id]
+            try:
+                payload = json.loads(message.content)
+                data = payload.get("data")
+                plan = data.get("plan") if isinstance(data, dict) else None
+                completed[target] = (
+                    payload.get("status") == "ok"
+                    and isinstance(plan, dict)
+                    and plan.get("status") == "planned"
+                )
+            except (TypeError, ValueError, AttributeError):
+                completed[target] = False
+    ids = {item.get("item_id") for item in state.draft.items}
+    return any(
+        target in ids
+        and (
+            not success
+            or not any(
+                item.get("action") == "add" and item.get("parent_item_id") == target
+                for item in state.draft.items
+            )
+        )
+        for target, success in completed.items()
+    )
+
+
 async def finalize(state: AgentState, runtime: Runtime[AgentExecutionContext]) -> dict:
     """답변을 확인하고, 변경안이 있으면 보낼 저장 요청을 먼저 checkpoint에 남긴다."""
     await runtime.context.guard()
@@ -232,6 +270,11 @@ async def finalize(state: AgentState, runtime: Runtime[AgentExecutionContext]) -
         raise ExecutionStoppedError("incomplete_response", "처리 결과를 확인하지 못했습니다.")
     if state.commit_request is not None or state.commit_result is not None:
         raise ExecutionStoppedError("invalid_state", "이미 저장 단계에 들어간 요청입니다.")
+    if _unfinished_category_content(state):
+        raise ExecutionStoppedError(
+            "category_content_incomplete",
+            "카테고리에 넣을 내용을 완성하지 못해 변경안을 저장하지 않았습니다.",
+        )
     if not state.draft.items:
         return {"phase": "finished"}
     if runtime.context.committer is None:

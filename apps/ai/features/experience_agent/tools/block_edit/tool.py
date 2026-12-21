@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.21
+최근 수정일: 2026.12.22
 
 ## 수정 이력
 
@@ -11,6 +11,7 @@
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.17 | 최진혁 | 도구 등록용 입력 계약 정의 [FO-247] |
 | 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/block_edit.py`에서 `tools/block_edit/tool.py`로 이동 [FO-252] |
+| 2026.12.22 | 최진혁 | 기본·사용자 카테고리 생성 입력 계약 [FO-254] |
 
 ## 역할
 
@@ -30,6 +31,7 @@ from features.experience_agent.integrations.contracts import (
     BigintId,
     CommitPlacement,
     ExplicitRequest,
+    SectionKind,
 )
 from features.experience_agent.tools.contracts import ToolInput
 
@@ -42,6 +44,7 @@ class BlockEditInput(ToolInput):
     ]
     target_id: BigintId | None = None
     content: str | None = None
+    section_kind: SectionKind | None = None
     parent_id: BigintId | None = None
     placement: CommitPlacement = "last"
     after_id: BigintId | None = None
@@ -63,10 +66,17 @@ class BlockEditInput(ToolInput):
             and self.target_id is None
         ):
             raise ValueError("대상 블록 ID가 필요합니다.")
-        if self.action in ("update", "rename_activity", "create_category") and not (
+        if self.action in ("update", "rename_activity") and not (
             self.content and self.content.strip()
         ):
             raise ValueError("새 내용이 필요합니다.")
+        if self.action == "create_category":
+            if self.section_kind is None and not (self.content and self.content.strip()):
+                raise ValueError("사용자 카테고리 이름이 필요합니다.")
+            if self.section_kind is not None and self.content is not None:
+                raise ValueError("기본 카테고리는 section_kind만 사용합니다.")
+        elif self.section_kind is not None:
+            raise ValueError("section_kind는 카테고리 생성에만 사용할 수 있습니다.")
         if (
             self.action in ("delete", "move", "rename_activity", "create_category")
             and self.explicit_request is None

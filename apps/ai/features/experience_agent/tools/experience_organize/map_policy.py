@@ -9,7 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 기존 블록 칸을 작성 가이드 문구로 판별, 카테고리·앵커·하위 템플릿 구조 검사, 버전 확인 [FO-252] |
-| 2026.12.22 | 최진혁 | 기록된 활동명·카테고리 변경과 블록 이동을 반영해 경험 정리 변경안 검사 [FO-254] |
+| 2026.12.22 | 최진혁 | 기록된 카테고리 생성·이름 변경·블록 이동을 반영해 경험 정리 변경안 검사 [FO-254] |
 
 ## 역할
 
@@ -320,7 +320,33 @@ def check_changes(
                 fail("duplicate_category")
             node.kind, node.section = f"{SECTION_PREFIX}{section_kind}", str(section_kind)
         elif level == CATEGORY_LEVEL:
-            fail("category_required")
+            recorded = existing_draft is not None and is_recorded_edit(existing_draft, item)
+            after = item.get("after_id")
+            placement = item.get("placement")
+            if (
+                not recorded
+                or parent.kind != "EXPERIENCE"
+                or str(parent_key) != activity
+                or slot_id is not None
+                or not isinstance(item.get("explicit_request"), dict)
+                or not isinstance(content, str)
+                or not content.strip()
+                or len(content.encode("utf-16-le")) // 2 > MAX_CONTENT_LENGTH
+            ):
+                fail("category_required")
+            elif (
+                placement not in (None, "first", "last", "after")
+                or (placement in ("first", "last") and after is not None)
+                or (
+                    (placement == "after" or (placement is None and after is not None))
+                    and (
+                        not isinstance(after, str)
+                        or after not in nodes
+                        or nodes[after].parent != str(parent_key)
+                    )
+                )
+            ):
+                fail("invalid_placement")
         elif slot_id is None:
             if parent.slot is not None and slots[parent.slot].is_anchor:
                 fail("template_slot_required")

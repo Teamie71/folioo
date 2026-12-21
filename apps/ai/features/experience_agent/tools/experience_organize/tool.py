@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.21
+최근 수정일: 2026.12.22
 
 ## 수정 이력
 
@@ -14,6 +14,7 @@
 | 2026.12.21 | 최진혁 | 핸들러 위치와 등록 시점 안내 [FO-252] |
 | 2026.12.21 | 최진혁 | 핸들러를 handler.py로 옮기고 기본 도구 등록 반영 [FO-252] |
 | 2026.12.21 | 최진혁 | source_refs의 파일 ID(파일 전체 정리) 판별 함수 [FO-252] |
+| 2026.12.22 | 최진혁 | 저장 전 사용자 카테고리 대상 입력 [FO-254] |
 
 ## 역할
 
@@ -38,6 +39,17 @@ class ExperienceOrganizeInput(ToolInput):
 
     instruction: str = Field(min_length=1)
     source_refs: tuple[str, ...] = Field(min_length=1)
+    target_category_item_id: str | None = Field(
+        default=None,
+        description="사용자가 지정한 저장 전 사용자 카테고리 생성 작업 ID",
+    )
+
+    @field_validator("target_category_item_id")
+    @classmethod
+    def nonblank_target(cls, value: str | None) -> str | None:
+        if value is not None and (not value.strip() or value != value.strip()):
+            raise ValueError("카테고리 작업 ID를 확인해 주세요.")
+        return value
 
     @field_validator("instruction")
     @classmethod
