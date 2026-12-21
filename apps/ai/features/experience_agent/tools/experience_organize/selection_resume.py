@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.21
-최근 수정일: 2026.12.21
+최근 수정일: 2026.12.22
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 선택한 경험 원문 묶음 추가·선택 대기 종료·선택 원문 정리 호출 기록, 겹침 거절 사유 [FO-252] |
+| 2026.12.22 | 최진혁 | 선택 재개 시 사용자 카테고리 대상 보존 [FO-254] |
 
 선택 확보(claim_waiting_selection)와 실행 재개는 실행기가 맡는다. 여기서는 checkpoint에
 넣을 값만 만든다. 이어서 실행하면 도구 단계가 선택 원문으로 experience_organize를 실행하고,
@@ -81,8 +82,8 @@ def overlapping_candidates(
     )
 
 
-def _instruction(state: AgentState) -> str:
-    """선택 대기를 만든 정리 호출의 지시. 찾지 못하면 이번 사용자 발언을 쓴다."""
+def _waiting_args(state: AgentState) -> dict[str, JsonValue]:
+    """선택 대기를 만든 정리 호출의 지시와 선택적 카테고리 대상을 복원한다."""
     messages = messages_from_dict(list(state.tool_messages))
     waiting_ids = set()
     for message in messages:
@@ -98,8 +99,12 @@ def _instruction(state: AgentState) -> str:
             for call in message.tool_calls:
                 instruction = call["args"].get("instruction")
                 if call["id"] in waiting_ids and isinstance(instruction, str) and instruction:
-                    return instruction
-    return state.request.user_message or "선택한 경험을 정리해줘"
+                    result = {"instruction": instruction}
+                    target = call["args"].get("target_category_item_id")
+                    if isinstance(target, str) and target.strip():
+                        result["target_category_item_id"] = target
+                    return result
+    return {"instruction": state.request.user_message or "선택한 경험을 정리해줘"}
 
 
 def selection_resume_values(
@@ -130,7 +135,7 @@ def selection_resume_values(
             {
                 "id": f"selection-{selection.selection_id}",
                 "name": TOOL_NAME,
-                "args": {"instruction": _instruction(state), "source_refs": quotes},
+                "args": {**_waiting_args(state), "source_refs": quotes},
             }
         ],
     )

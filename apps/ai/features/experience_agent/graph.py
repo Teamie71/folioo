@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.21
+최근 수정일: 2026.12.22
 
 ## 수정 이력
 
@@ -13,6 +13,8 @@
 | 2026.12.21 | 최진혁 | 변경안이 있으면 저장 요청을 checkpoint에 먼저 남긴 뒤 메인 서버에 저장 [FO-252] |
 | 2026.12.21 | 최진혁 | 상태 전용 원문은 도구 결과 메시지에 출처 이름만 담음 [FO-252] |
 | 2026.12.21 | 최진혁 | 에이전트 판단·도구·저장 단계 진행 알림 [FO-252] |
+| 2026.12.22 | 최진혁 | 사용자 카테고리 하위 내용 실패 시 부분 저장 방지 [FO-254] |
+| 2026.12.22 | 최진혁 | 변경안 보정으로 직접 뺀 하위 내용은 정리 실패로 보지 않음 [FO-254] |
 """
 
 import json
@@ -171,6 +173,14 @@ async def tool_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) 
             )
         sources[source.source_id] = source
     draft = result.draft or state.draft
+    previous_receipts = {receipt.item_id: receipt for receipt in state.draft.edit_call_receipts}
+    next_receipts = {receipt.item_id: receipt for receipt in draft.edit_call_receipts}
+    if any(next_receipts.get(key) != receipt for key, receipt in previous_receipts.items()) or (
+        call["name"] != "block_edit" and set(next_receipts) != set(previous_receipts)
+    ):
+        raise ExecutionStoppedError(
+            "draft_call_history_conflict", "변경안의 편집 기록이 달라 처리를 중단했습니다."
+        )
     if draft != state.draft and draft.version != state.draft.version + 1:
         raise ExecutionStoppedError(
             "draft_version_conflict", "변경안 버전이 맞지 않아 처리를 중단했습니다."
@@ -217,6 +227,68 @@ async def tool_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) 
     }
 
 
+def _unfinished_category_content(state: AgentState) -> bool:
+    """사용자가 새 카테고리에 요청한 내용이 실패한 채 일부만 저장되지 않도록 한다."""
+    targets_by_call: dict[str, str] = {}
+    revise_calls: set[str] = set()
+    completed: dict[str, bool] = {}
+    children: dict[str, set[str]] = {}
+    removed: set[str] = set()
+    for message in messages_from_dict(list(state.tool_messages)):
+        if isinstance(message, AIMessage):
+            for call in message.tool_calls:
+                args = call.get("args", {})
+                target = args.get("target_category_item_id")
+                if call.get("name") == "experience_organize" and isinstance(target, str):
+                    targets_by_call[call["id"]] = target
+                elif call.get("name") == "block_edit" and args.get("action") == "revise_draft":
+                    revise_calls.add(call["id"])
+        elif isinstance(message, ToolMessage) and message.tool_call_id in revise_calls:
+            # 사용자가 변경안 보정으로 직접 뺀 작업. 성공한 보정 결과만 센다.
+            try:
+                payload = json.loads(message.content)
+                data = payload.get("data") if payload.get("status") == "ok" else None
+                if isinstance(data, dict) and data.get("status") == "revised":
+                    removed.update(str(i) for i in data.get("removed_item_ids") or ())
+            except (TypeError, ValueError, AttributeError):
+                pass
+        elif isinstance(message, ToolMessage) and message.tool_call_id in targets_by_call:
+            target = targets_by_call[message.tool_call_id]
+            try:
+                payload = json.loads(message.content)
+                data = payload.get("data")
+                plan = data.get("plan") if isinstance(data, dict) else None
+                completed[target] = (
+                    payload.get("status") == "ok"
+                    and isinstance(plan, dict)
+                    and plan.get("status") == "planned"
+                )
+                if completed[target]:
+                    children.setdefault(target, set()).update(
+                        str(item.get("change", {}).get("item_id"))
+                        for item in plan.get("items") or ()
+                        if isinstance(item, dict)
+                    )
+            except (TypeError, ValueError, AttributeError):
+                completed[target] = False
+    ids = {item.get("item_id") for item in state.draft.items}
+    return any(
+        target in ids
+        and (
+            not success
+            or not (
+                any(
+                    item.get("action") == "add" and item.get("parent_item_id") == target
+                    for item in state.draft.items
+                )
+                # 정리한 하위 내용을 사용자가 모두 직접 뺀 경우는 실패가 아니다.
+                or (children.get(target) and children[target] <= removed)
+            )
+        )
+        for target, success in completed.items()
+    )
+
+
 async def finalize(state: AgentState, runtime: Runtime[AgentExecutionContext]) -> dict:
     """답변을 확인하고, 변경안이 있으면 보낼 저장 요청을 먼저 checkpoint에 남긴다."""
     await runtime.context.guard()
@@ -224,6 +296,11 @@ async def finalize(state: AgentState, runtime: Runtime[AgentExecutionContext]) -
         raise ExecutionStoppedError("incomplete_response", "처리 결과를 확인하지 못했습니다.")
     if state.commit_request is not None or state.commit_result is not None:
         raise ExecutionStoppedError("invalid_state", "이미 저장 단계에 들어간 요청입니다.")
+    if _unfinished_category_content(state):
+        raise ExecutionStoppedError(
+            "category_content_incomplete",
+            "카테고리에 넣을 내용을 완성하지 못해 변경안을 저장하지 않았습니다.",
+        )
     if not state.draft.items:
         return {"phase": "finished"}
     if runtime.context.committer is None:

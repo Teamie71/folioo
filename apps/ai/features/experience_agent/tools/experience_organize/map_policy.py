@@ -9,6 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 기존 블록 칸을 작성 가이드 문구로 판별, 카테고리·앵커·하위 템플릿 구조 검사, 버전 확인 [FO-252] |
+| 2026.12.22 | 최진혁 | 기록된 카테고리 생성·이름 변경·블록 이동을 반영해 경험 정리 변경안 검사 [FO-254] |
 
 ## 역할
 
@@ -21,7 +22,7 @@
   만들거나 이름을 바꾸지 않는다.
 - 칸(slot)은 카탈로그에 있는 것만, 그 칸의 카테고리·단계와 맞는 자리에만 둔다.
 - 하위 템플릿 칸(level 5)은 같은 카테고리의 앵커(level 4) 아래에만, 앵커 하나에는 템플릿 하나만 둔다.
-- 활동명·카테고리 이름은 수정하지 않고 내용 블록만 수정한다.
+- 경험 정리는 활동명·카테고리 이름을 수정하지 않는다. 앞서 검증된 블록 편집은 보존한다.
 """
 
 from collections.abc import Sequence
@@ -37,6 +38,8 @@ from features.experience_agent.integrations.map_context import (
     MapBlockRow,
 )
 from features.experience_agent.integrations.templates import TemplateCatalog
+from features.experience_agent.state import DraftState
+from features.experience_agent.tools.block_edit.validation import is_recorded_edit
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
 from features.experience_agent.tools.experience_organize.contracts import ExperiencePlan
 from features.experience_agent.tools.experience_organize.reconcile import (
@@ -76,6 +79,7 @@ class _Node:
     slot: str | None
     content: str | None
     editable: bool
+    deletable: bool
 
 
 def catalog_slots(catalog: TemplateCatalog) -> dict[str, SlotInfo]:
@@ -135,6 +139,7 @@ def _nodes(
             slot=slots.get(block.block_id),
             content=block.content,
             editable=block.is_text_editable,
+            deletable=block.is_deletable,
         )
         for block in blocks
     }
@@ -153,12 +158,15 @@ def check_changes(
     items: Sequence[dict[str, JsonValue]],
     blocks: Sequence[MapBlockRow],
     catalog: TemplateCatalog,
+    *,
+    existing_draft: DraftState | None = None,
 ) -> tuple[PolicyIssue, ...]:
-    """최종 저장 전 변경안 전체를 현재 활동 블록·카탈로그와 대조한다."""
+    """기존 블록 편집은 기록과 대조하고 새 경험 정리는 맵·카탈로그 규칙을 지킨다."""
     slots = catalog_slots(catalog)
     nodes, activity = _nodes(blocks, catalog)
     issues: list[PolicyIssue] = []
     updated: set[str] = set()
+    moved: set[str] = set()
 
     def children(parent: str) -> list[_Node]:
         return [node for node in nodes.values() if node.parent == parent]
@@ -176,12 +184,28 @@ def check_changes(
         if action == "update":
             target = str(item.get("target_id"))
             node = nodes.get(target)
+            recorded = existing_draft is not None and is_recorded_edit(existing_draft, item)
             if node is None:
                 fail("unknown_target")
             elif node.level == ACTIVITY_LEVEL:
-                fail("activity_rename_not_allowed")
+                if not recorded or node.kind != "EXPERIENCE" or target != activity:
+                    fail("activity_rename_not_allowed")
+                elif (
+                    not isinstance(content, str)
+                    or not content.strip()
+                    or len(content.encode("utf-16-le")) // 2 > 20
+                    or not isinstance(item.get("explicit_request"), dict)
+                ):
+                    fail("invalid_activity_rename")
             elif node.level == CATEGORY_LEVEL:
-                fail("category_rename_not_allowed")
+                if not recorded or node.kind != "CONTENT":
+                    fail("category_rename_not_allowed")
+                elif not node.editable:
+                    fail("not_editable")
+                elif not isinstance(content, str) or not content.strip():
+                    fail("content_required")
+                elif len(content.encode("utf-16-le")) // 2 > MAX_CONTENT_LENGTH:
+                    fail("content_too_long")
             elif not node.editable:
                 fail("not_editable")
             elif not (isinstance(content, str) and content.strip()):
@@ -189,6 +213,91 @@ def check_changes(
             if target in updated:
                 fail("duplicate_target")
             updated.add(target)
+            continue
+        if action == "move":
+            target = str(item.get("target_id"))
+            parent_key = item.get("parent_id") or item.get("parent_item_id")
+            parent_key = str(parent_key) if parent_key is not None else ""
+            node, parent = nodes.get(target), nodes.get(parent_key)
+            if existing_draft is None or not is_recorded_edit(existing_draft, item):
+                fail("unsupported_action")
+                continue
+            if node is None or parent is None:
+                fail("unknown_target")
+                continue
+            subtree = {target}
+            while True:
+                descendants = {key for key, child in nodes.items() if child.parent in subtree}
+                if descendants <= subtree:
+                    break
+                subtree.update(descendants)
+            after = item.get("after_id")
+            placement = item.get("placement")
+            if (
+                node.kind != "CONTENT"
+                or node.level <= ACTIVITY_LEVEL
+                or target in moved
+                or parent_key in subtree
+                or not isinstance(item.get("explicit_request"), dict)
+                or any(nodes[key].kind.startswith(SECTION_PREFIX) for key in subtree)
+                or not (
+                    (parent.kind == "EXPERIENCE" and parent.level == ACTIVITY_LEVEL)
+                    or (parent.kind == "CONTENT" or parent.kind.startswith(SECTION_PREFIX))
+                    and parent.level < MAX_BLOCK_LEVEL
+                )
+            ):
+                fail("move_not_allowed")
+                continue
+            if (placement == "after" or (placement is None and after is not None)) and (
+                not isinstance(after, str)
+                or after == target
+                or after not in nodes
+                or nodes[after].parent != parent_key
+            ):
+                fail("invalid_placement")
+                continue
+            if placement not in (None, "first", "last", "after") or (
+                placement in ("first", "last") and after is not None
+            ):
+                fail("invalid_placement")
+                continue
+            delta = parent.level + 1 - node.level
+            if max(nodes[key].level for key in subtree) + delta > MAX_BLOCK_LEVEL:
+                fail("too_deep")
+                continue
+            node.parent = parent_key
+            for key in subtree:
+                nodes[key].level += delta
+            moved.add(target)
+            continue
+        if action == "delete":
+            target = str(item.get("target_id"))
+            node = nodes.get(target)
+            recorded = existing_draft is not None and is_recorded_edit(existing_draft, item)
+            if not recorded:
+                fail("unsupported_action")
+                continue
+            if node is None:
+                fail("unknown_target")
+                continue
+            subtree = {target}
+            while True:
+                descendants = {key for key, child in nodes.items() if child.parent in subtree}
+                if descendants <= subtree:
+                    break
+                subtree.update(descendants)
+            if (
+                node.level <= ACTIVITY_LEVEL
+                or not isinstance(item.get("explicit_request"), dict)
+                or any(nodes[key].kind != "CONTENT" or not nodes[key].deletable for key in subtree)
+            ):
+                fail("delete_not_allowed")
+                continue
+            if any(key not in {block.block_id for block in blocks} for key in subtree):
+                fail("delete_created_block")
+                continue
+            for key in subtree:
+                nodes.pop(key)
             continue
         if action != "add":
             fail("unsupported_action")
@@ -201,7 +310,7 @@ def check_changes(
         level = parent.level + 1
         section_kind = item.get("section_kind")
         slot_id = item.get("slot_id")
-        node = _Node(level, "CONTENT", str(parent_key), None, None, None, True)
+        node = _Node(level, "CONTENT", str(parent_key), None, None, None, True, True)
         if level > MAX_BLOCK_LEVEL:
             fail("too_deep")
         elif section_kind is not None:
@@ -211,7 +320,33 @@ def check_changes(
                 fail("duplicate_category")
             node.kind, node.section = f"{SECTION_PREFIX}{section_kind}", str(section_kind)
         elif level == CATEGORY_LEVEL:
-            fail("category_required")
+            recorded = existing_draft is not None and is_recorded_edit(existing_draft, item)
+            after = item.get("after_id")
+            placement = item.get("placement")
+            if (
+                not recorded
+                or parent.kind != "EXPERIENCE"
+                or str(parent_key) != activity
+                or slot_id is not None
+                or not isinstance(item.get("explicit_request"), dict)
+                or not isinstance(content, str)
+                or not content.strip()
+                or len(content.encode("utf-16-le")) // 2 > MAX_CONTENT_LENGTH
+            ):
+                fail("category_required")
+            elif (
+                placement not in (None, "first", "last", "after")
+                or (placement in ("first", "last") and after is not None)
+                or (
+                    (placement == "after" or (placement is None and after is not None))
+                    and (
+                        not isinstance(after, str)
+                        or after not in nodes
+                        or nodes[after].parent != str(parent_key)
+                    )
+                )
+            ):
+                fail("invalid_placement")
         elif slot_id is None:
             if parent.slot is not None and slots[parent.slot].is_anchor:
                 fail("template_slot_required")
@@ -320,4 +455,4 @@ class MapPolicy:
             items = staged_items(context.draft.items, plan_additions(plan))
         except ReconcileError:
             return (PolicyIssue("", "duplicate_target"),)
-        return check_changes(items, view.blocks, view.catalog)
+        return check_changes(items, view.blocks, view.catalog, existing_draft=context.draft)

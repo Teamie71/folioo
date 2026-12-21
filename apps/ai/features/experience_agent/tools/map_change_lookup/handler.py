@@ -1,0 +1,240 @@
+"""프로그램 설명: 소유자가 저장한 경험맵 변경 결과 조회
+
+작성자: 최진혁
+최초 작성일: 2026.12.22
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 소유자 범위의 저장 이력·요청별 결과와 페이지 조회 [FO-254] |
+| 2026.12.22 | 최진혁 | 이력 cursor의 id가 문자열이 아니면 invalid_cursor로 안내 [FO-254] |
+"""
+
+import base64
+import binascii
+import json
+from datetime import datetime
+from uuid import UUID
+
+import asyncpg
+
+from common.http_client import MainServerError
+from features.experience_agent.integrations.backend import _to_commit_result
+from features.experience_agent.tools.contracts import (
+    ToolDispatchError,
+    ToolExecutionContext,
+    ToolResult,
+)
+from features.experience_agent.tools.map_change_lookup.tool import MapChangeLookupInput
+
+
+def _cursor(payload: dict) -> str:
+    return base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode()).decode()
+
+
+def _decode_cursor(
+    value: str, *, action: str, user_id: str, activity_id: str | None, request_id: str | None
+) -> dict:
+    try:
+        if len(value) > 2048:
+            raise ValueError
+        payload = json.loads(base64.b64decode(value, altchars=b"-_", validate=True))
+        if (
+            not isinstance(payload, dict)
+            or payload.get("action") != action
+            or payload.get("user") != user_id
+            or payload.get("activity") != activity_id
+            or payload.get("request") != request_id
+        ):
+            raise ValueError
+        return payload
+    except (ValueError, TypeError, UnicodeDecodeError, binascii.Error):
+        raise ToolDispatchError(
+            "invalid_cursor", "조회 범위가 바뀌었거나 이어 읽기 정보가 올바르지 않습니다."
+        ) from None
+
+
+class MapChangeLookup:
+    """메인 서버가 확정한 커밋 원장만 읽으며 현재 맵 상태로 해석하지 않는다."""
+
+    def __init__(self, pool: asyncpg.Pool | asyncpg.Connection):
+        self._pool = pool
+
+    async def __call__(
+        self, args: MapChangeLookupInput, context: ToolExecutionContext
+    ) -> ToolResult:
+        user = context.request.user_id
+        if (context.activity.user_id, context.activity.activity_id) != (
+            user,
+            context.request.activity_id,
+        ):
+            raise ToolDispatchError(
+                "activity_scope_mismatch", "현재 활동의 사용자 범위를 확인해 주세요."
+            )
+        activity = args.activity_id or (
+            context.request.activity_id if args.action == "history" else None
+        )
+        request = str(args.request_id) if args.request_id else None
+        cursor = (
+            _decode_cursor(
+                args.cursor,
+                action=args.action,
+                user_id=user,
+                activity_id=activity,
+                request_id=request,
+            )
+            if args.cursor
+            else {}
+        )
+        if args.action == "history":
+            try:
+                when = datetime.fromisoformat(cursor["at"]) if cursor else None
+                if cursor and not isinstance(cursor["id"], str):
+                    raise ValueError
+                before = UUID(cursor["id"]) if cursor else None
+                if when is not None and when.utcoffset() is None:
+                    raise ValueError
+            except (ValueError, KeyError, TypeError):
+                raise ToolDispatchError(
+                    "invalid_cursor", "이력 이어 읽기 정보를 확인해 주세요."
+                ) from None
+            rows = await self._pool.fetch(
+                """SELECT request_id, block_id, created_at, result->>'previous_version' AS previous_version,
+                          result->>'map_version' AS map_version,
+                          jsonb_array_length(CASE WHEN jsonb_typeof(result->'applied')='array'
+                              THEN result->'applied' ELSE '[]'::jsonb END) AS applied_count
+                     FROM ai_commit_request WHERE user_id=$1 AND block_id=$2
+                      AND ($3::timestamptz IS NULL OR (created_at, request_id)<($3,$4::uuid))
+                     ORDER BY created_at DESC, request_id DESC LIMIT $5""",
+                int(user),
+                int(activity),
+                when,
+                before,
+                args.limit + 1,
+            )
+            entries = [
+                {
+                    "request_id": str(row["request_id"]),
+                    "activity_id": str(row["block_id"]),
+                    "created_at": row["created_at"].isoformat(),
+                    "previous_version": row["previous_version"],
+                    "map_version": row["map_version"],
+                    "applied_count": row["applied_count"],
+                }
+                for row in rows[: args.limit]
+            ]
+
+            def build(count):
+                has_more = len(rows) > count
+                last = rows[count - 1] if count else None
+                next_cursor = (
+                    _cursor(
+                        {
+                            "action": "history",
+                            "user": user,
+                            "activity": activity,
+                            "request": None,
+                            "at": last["created_at"].isoformat(),
+                            "id": str(last["request_id"]),
+                        }
+                    )
+                    if has_more and last
+                    else None
+                )
+                return ToolResult(
+                    data={
+                        "status": "ok",
+                        "activity_id": activity,
+                        "items": entries[:count],
+                        "has_more": has_more,
+                        "next_cursor": next_cursor,
+                        "notice": "활동 ID가 기록된 과거 저장 이력입니다. 오래된 형식의 기록은 빠질 수 있으며 현재 맵 상태나 되돌리기 가능 여부가 아닙니다.",
+                    }
+                )
+
+            return self._fit(entries, build, context)
+        assert request is not None
+        row = await self._pool.fetchrow(
+            "SELECT request_id, block_id, created_at, result FROM ai_commit_request WHERE user_id=$1 AND request_id=$2 AND ($3::bigint IS NULL OR block_id=$3)",
+            int(user),
+            UUID(request),
+            int(activity) if activity is not None else None,
+        )
+        if row is None:
+            return ToolResult(
+                data={
+                    "status": "not_found",
+                    "notice": "조회 가능한 저장 결과가 없습니다. 저장되지 않았다고 단정할 수는 없습니다.",
+                }
+            )
+        try:
+            offset = cursor.get("offset", 0)
+            if not isinstance(offset, int) or isinstance(offset, bool) or offset < 0:
+                raise ValueError
+            raw = json.loads(row["result"]) if isinstance(row["result"], str) else row["result"]
+            result = _to_commit_result(raw, request)
+            if offset > len(result.applied):
+                raise ValueError
+        except (ValueError, TypeError, KeyError, MainServerError):
+            raise ToolDispatchError(
+                "invalid_result", "저장 결과 또는 이어 읽기 정보를 확인하지 못했습니다."
+            ) from None
+        items = [
+            item.model_dump(mode="json", exclude_none=True)
+            for item in result.applied[offset : offset + args.limit]
+        ]
+
+        def build(count):
+            end = offset + count
+            more = end < len(result.applied)
+            next_cursor = (
+                _cursor(
+                    {
+                        "action": "read_result",
+                        "user": user,
+                        "activity": activity,
+                        "request": request,
+                        "offset": end,
+                    }
+                )
+                if more and count
+                else None
+            )
+            return ToolResult(
+                data={
+                    "status": "ok",
+                    "request_id": request,
+                    "activity_id": result.activity_id,
+                    "created_at": row["created_at"].isoformat(),
+                    "previous_version": result.previous_version,
+                    "map_version": result.map_version,
+                    "previous_activity_version": result.previous_activity_version,
+                    "activity_version": result.activity_version,
+                    "applied": items[:count],
+                    "has_more": more,
+                    "next_cursor": next_cursor,
+                    "notice": "저장 당시의 결과입니다. 현재 맵 상태나 되돌리기 가능 여부는 별도 확인이 필요합니다.",
+                }
+            )
+
+        return self._fit(items, build, context)
+
+    @staticmethod
+    def _fit(items: list, build, context: ToolExecutionContext) -> ToolResult:
+        count = len(items)
+        result = build(count)
+        while count > 1 and context.fits is not None and not context.fits(result, 0.1):
+            count = max(1, count // 2)
+            result = build(count)
+        if context.fits is not None and not context.fits(result, 0.1):
+            raise ToolDispatchError(
+                "context_full",
+                "저장 결과를 표시할 공간이 부족합니다. 새 대화에서 다시 확인해 주세요.",
+            )
+        return result
+
+
+def build_map_change_lookup(pool: asyncpg.Pool | asyncpg.Connection) -> MapChangeLookup:
+    return MapChangeLookup(pool)

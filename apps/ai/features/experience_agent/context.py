@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.18
+최근 수정일: 2026.12.22
 
 ## 수정 이력
 
@@ -13,6 +13,7 @@
 | 2026.12.17 | 최진혁 | checkpoint의 도구 교환 복원과 보수적 입력량 계산 [FO-247] |
 | 2026.12.18 | 최진혁 | 서버가 확인한 활동 첨부 목록을 실행 정보에 포함 [FO-248] |
 | 2026.12.20 | 최진혁 | 현재 사용자 원문의 출처 참조를 실행 정보에 표시 [FO-252] |
+| 2026.12.22 | 최진혁 | 블록 편집 요청의 현재 메시지 ID 전달 [FO-254] |
 """
 
 import json
@@ -237,6 +238,13 @@ def build_agent_context(
         and "experience_organize" in available_tools
     ):
         runtime["current_message_source_id"] = f"message:{request.message_id}"
+    if (
+        request.user_message
+        and request.user_message.strip()
+        and available_tools is not None
+        and "block_edit" in available_tools
+    ):
+        runtime["current_message_id"] = str(request.message_id)
     if available_tools is not None:
         runtime["available_tools"] = list(available_tools)
     if activity_files is not None:

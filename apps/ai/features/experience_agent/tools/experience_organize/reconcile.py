@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.21
-최근 수정일: 2026.12.21
+최근 수정일: 2026.12.22
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 같은 블록 수정은 최신 작업으로 교체, 같은 추가는 근거만 합침 [FO-252] |
 | 2026.12.21 | 최진혁 | 같은 추가 합치기는 앞선 변경안과만, 내용 없는 템플릿 칸은 제외 [FO-252] |
+| 2026.12.22 | 최진혁 | 기존 문장 보존 검사의 숫자 경계를 정규화 전 원문으로 판정 [FO-254] |
 
 ## 역할
 
@@ -28,8 +29,99 @@ from collections.abc import Sequence
 from pydantic import JsonValue
 
 from features.experience_agent.tools.experience_organize.contracts import ExperiencePlan
+from features.experience_agent.tools.experience_organize.fact_guard import number_spans
 
 Item = dict[str, JsonValue]
+
+
+def _norm_positions(text: str) -> tuple[str, list[int]]:
+    """비교용 문자열과 각 글자의 원문 위치를 함께 만든다."""
+    chars, positions = [], []
+    negative_signs = {
+        start
+        for number, start, _ in number_spans(text)
+        if number.startswith("-") and text[start] == "-"
+    }
+    for index, char in enumerate(text):
+        if (
+            not (char.isspace() or char in ".,·/()[]-→~")
+            or (
+                char == "."
+                and index > 0
+                and index + 1 < len(text)
+                and text[index - 1].isdigit()
+                and text[index + 1].isdigit()
+            )
+            or (char == "-" and index in negative_signs)
+        ):
+            chars.append(char)
+            positions.append(index)
+    return "".join(chars), positions
+
+
+def _norm(text: str) -> str:
+    """공백과 문장부호는 무시하되 소수점과 숫자 부호는 보존한다."""
+    return _norm_positions(text)[0]
+
+
+def preserves_content(before: str, after: str) -> bool:
+    """이전 문장이 유지되는지 비교하고 숫자의 일부만 일치하는 경우는 거절한다."""
+    original = _norm(before)
+    result, positions = _norm_positions(after)
+    original_numbers = [number for number, _, _ in number_spans(before)]
+    result_numbers = list(number_spans(after))
+    if not original:
+        return True
+    start = 0
+    while (start := result.find(original, start)) >= 0:
+        end = start + len(original)
+        raw_start, raw_end = positions[start], positions[end - 1] + 1
+        # 숫자 경계는 정규화 전 원문으로 본다. "5 / 2026"의 5는 그대로 남은 것이고,
+        # "15"·"5.5"·"-5"의 일부인 5는 남은 것이 아니다.
+        left_ok = not (
+            original[0].isdigit()
+            and raw_start > 0
+            and (
+                after[raw_start - 1].isdigit()
+                or after[raw_start - 1] in "+-"
+                or (
+                    after[raw_start - 1] == "." and raw_start > 1 and after[raw_start - 2].isdigit()
+                )
+            )
+        )
+        right_ok = not (
+            original[-1].isdigit()
+            and raw_end < len(after)
+            and (
+                after[raw_end].isdigit()
+                or (
+                    after[raw_end] == "."
+                    and raw_end + 1 < len(after)
+                    and after[raw_end + 1].isdigit()
+                )
+            )
+        )
+        matched_numbers = [
+            number
+            for number, number_start, number_end in result_numbers
+            if number_start < raw_end and number_end > raw_start
+        ]
+        if left_ok and right_ok and matched_numbers == original_numbers:
+            return True
+        start += 1
+    return False
+
+
+def latest_update(draft: Sequence[Item], target_id: str) -> Item | None:
+    """같은 대상의 가장 최근 저장 전 수정 작업."""
+    return next(
+        (
+            item
+            for item in reversed(draft)
+            if item.get("action") == "update" and item.get("target_id") == target_id
+        ),
+        None,
+    )
 
 
 def plan_additions(plan: ExperiencePlan) -> tuple[Item, ...]:

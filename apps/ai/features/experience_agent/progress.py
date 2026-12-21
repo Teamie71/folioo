@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.21
-최근 수정일: 2026.12.21
+최근 수정일: 2026.12.22
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 에이전트 판단·도구별·저장 단계 이름과 고정 문구, 알림 실패가 실행을 막지 않는 단계 표시 [FO-252] |
+| 2026.12.22 | 최진혁 | 블록 편집·저장 이력 조회 진행 단계 추가 [FO-254] |
 
 단계 이름은 화면 계약이다. 새 도구를 추가하면 STEP_PHRASES에도 넣어야 진행 상황이 보인다.
 """
@@ -26,6 +27,8 @@ StepName = Literal[
     "experience_lookup",
     "file_lookup",
     "experience_organize",
+    "block_edit",
+    "map_change_lookup",
     "commit",
 ]
 StepStatus = Literal["running", "completed", "failed"]
@@ -36,6 +39,8 @@ STEP_PHRASES: dict[str, str] = {
     "experience_lookup": "경험 맵을 확인하고 있어요.",
     "file_lookup": "첨부파일을 읽고 있어요.",
     "experience_organize": "경험을 정리하고 있어요.",
+    "block_edit": "경험 맵의 변경 내용을 준비하고 있어요.",
+    "map_change_lookup": "이전 저장 결과를 확인하고 있어요.",
     "commit": "경험 맵에 저장하고 있어요.",
 }
 

@@ -31,26 +31,40 @@ _LATIN = re.compile(r"[A-Za-z][A-Za-z0-9+#]*(?:[.\-][A-Za-z0-9+#]+)*")
 _LINE_BREAKS = "\r\n\v\f\x85\u2028\u2029"
 
 
-def _number_matches(text: str) -> Iterator[tuple[str, int]]:
-    """숫자 바로 앞의 범위 구분 하이픈과 음수 부호를 구분한다."""
+def number_spans(text: str) -> Iterator[tuple[str, int, int]]:
+    """범위 구분과 부호를 구분한 숫자 및 원문 위치를 반환한다."""
+    previous_end: int | None = None
     for match in _NUMBER.finditer(text):
         value = match.group()
         if value.startswith("-"):
             before = match.start() - 1
             while before >= 0 and text[before].isspace() and text[before] not in _LINE_BREAKS:
                 before -= 1
-            if before >= 0 and text[before].isdigit():
+            previous_unit = (
+                _UNIT_AFTER.match(text, previous_end) if previous_end is not None else None
+            )
+            current_unit = _UNIT_AFTER.match(text, match.end())
+            same_unit_range = False
+            if previous_unit is not None and current_unit is not None:
+                between = text[previous_unit.end() : match.start()]
+                same_unit_range = (
+                    previous_unit.group(1).lower() == current_unit.group(1).lower()
+                    and previous_unit.end() <= match.start()
+                    and all(char.isspace() and char not in _LINE_BREAKS for char in between)
+                )
+            if (before >= 0 and text[before].isdigit()) or same_unit_range:
                 value = value[1:]
-        yield value.lstrip("+").replace(",", ""), match.end()
+        yield value.lstrip("+").replace(",", ""), match.start(), match.end()
+        previous_end = match.end()
 
 
 def _numbers(text: str) -> set[str]:
-    return {value for value, _ in _number_matches(text)}
+    return {value for value, _, _ in number_spans(text)}
 
 
 def _with_units(text: str) -> set[str]:
     result = set()
-    for number, end in _number_matches(text):
+    for number, _, end in number_spans(text):
         unit = _UNIT_AFTER.match(text, end)
         if unit:
             result.add(number + unit.group(1).lower())

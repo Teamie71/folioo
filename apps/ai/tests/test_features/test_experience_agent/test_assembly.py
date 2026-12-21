@@ -31,7 +31,14 @@ class _Pool:
 def test_default_tools_register_only_implemented_tools():
     registry = build_tool_registry(_Pool())
 
-    names = ("experience_lookup", "conversation_lookup", "file_lookup", "experience_organize")
+    names = (
+        "experience_lookup",
+        "conversation_lookup",
+        "file_lookup",
+        "experience_organize",
+        "block_edit",
+        "map_change_lookup",
+    )
     assert registry.enabled_names == names
     assert [s["function"]["name"] for s in registry.sdk_schemas()] == list(names)
 
@@ -45,6 +52,8 @@ def test_runtime_uses_one_pool_and_default_tools():
         "conversation_lookup",
         "file_lookup",
         "experience_organize",
+        "block_edit",
+        "map_change_lookup",
     )
     assert isinstance(runtime.tools._handlers["file_lookup"], FileLookupTool)
     assert isinstance(runtime.tools._handlers["experience_lookup"], ExperienceLookupTool)

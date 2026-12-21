@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.18
-최근 수정일: 2026.12.21
+최근 수정일: 2026.12.22
 
 ## 수정 이력
 
@@ -16,6 +16,7 @@
 | 2026.12.21 | 최진혁 | 기본 도구에 experience_organize 등록(파일 이웃 원문 이어 읽기 포함) [FO-252] |
 | 2026.12.21 | 최진혁 | experience_organize에 파일 전체 원문 불러오기 연결 [FO-252] |
 | 2026.12.21 | 최진혁 | 선택 제출 뒤 원문 묶음용 파일 이웃 쪽 읽기를 실행기에 연결 [FO-252] |
+| 2026.12.22 | 최진혁 | 블록 편집·저장 이력 조회를 기본 도구에 연결 [FO-254] |
 
 ## 역할
 
@@ -40,6 +41,7 @@ from features.experience_agent.runtime import AgentRuntime
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.file_extraction import FileExtractionRepository
 from features.experience_agent.tools import ToolRegistry
+from features.experience_agent.tools.block_edit.handler import build_block_edit
 from features.experience_agent.tools.conversation_lookup.tool import build_conversation_lookup
 from features.experience_agent.tools.experience_lookup.tool import build_experience_lookup
 from features.experience_agent.tools.experience_organize.file_context import (
@@ -48,6 +50,7 @@ from features.experience_agent.tools.experience_organize.file_context import (
 from features.experience_agent.tools.experience_organize.file_sources import WholeFileLoader
 from features.experience_agent.tools.experience_organize.handler import build_experience_organize
 from features.experience_agent.tools.file_lookup.tool import build_file_lookup
+from features.experience_agent.tools.map_change_lookup.handler import build_map_change_lookup
 
 
 def _file_readers(pool: asyncpg.Pool) -> tuple[SelectedFileContextFetcher, WholeFileLoader]:
@@ -77,6 +80,8 @@ def build_tool_registry(pool: asyncpg.Pool) -> ToolRegistry:
             "experience_lookup": build_experience_lookup(pool),
             "experience_organize": build_experience_organize(pool, expander=expander, files=files),
             "file_lookup": build_file_lookup(pool),
+            "block_edit": build_block_edit(ExperienceMapRepository(pool)),
+            "map_change_lookup": build_map_change_lookup(pool),
         }
     )
 

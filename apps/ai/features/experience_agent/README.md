@@ -4,7 +4,7 @@
 
 최초 작성일: 2026-12-15
 
-최근 수정일: 2026-12-21
+최근 수정일: 2026-12-22
 
 ## 수정 이력
 
@@ -29,6 +29,7 @@
 | 2026-12-21 | 최진혁 | 처리 실패 첨부 기록·종료 이벤트·대화 기록 표시 [FO-252] |
 | 2026-12-21 | 최진혁 | 재시도 스트림 실행(24시간·마지막 요청·저장 기록 먼저 확인) [FO-252] |
 | 2026-12-21 | 최진혁 | 파일 ID로 파일 전체를 읽어 경험 후보 선택, 빈 칸 채우기·기존 묶음은 같은 업무만·단위 숫자 검사, 정리 모델 연결 상태 반영 [FO-252] |
+| 2026-12-22 | 최진혁 | 블록 편집·저장 이력 조회를 기본 도구에 연결하고 저장 경계 검증 [FO-254] |
 | 2026-12-15 | 최진혁 | 인증·기록 저장소 이관 [FO-246] |
 | 2026-12-15 | 최진혁 | FO-245: 새 폴더 구조와 파일별 역할 준비 |
 
@@ -47,10 +48,10 @@ API와 서버 초기화가 이 저장소를 사용하고, 공통 DB 연결·기�
 
 기존 맵 조회·트리 변환은 `integrations/map_reader.py`·`map_context.py`로 이관했습니다.
 기존 전체 맵 조회·별칭 계약은 유지합니다. 신규 `get_activity_snapshot()`은 현재 활동의 내용과
-두 버전을 읽기 전용 repeatable-read로 조회합니다. 경험정리 조회 도구의 검색·읽기 핸들러는 후속 구현입니다.
+두 버전을 읽기 전용 repeatable-read로 조회합니다. 경험정리 조회 도구의 검색·읽기 핸들러를 연결했습니다.
 템플릿 자료형·조회·캐시는 `integrations/templates.py`로 이관했습니다.
 기존 HTTP 경로·1시간 캐시·동시 조회 제어·응답 검증을 유지합니다.
-LLM에 템플릿을 제공해 변경안을 작성하는 기능은 후속 구현입니다.
+LLM에 템플릿을 제공해 변경안을 작성하는 기능을 연결했습니다.
 기존 commit·결과 조회는 `integrations/backend.py`, 요청·결과 호환 자료형은
 `integrations/contracts.py`로 이관했습니다. 활동 버전·이동·배치·명시적 요청 근거를
 전송하고 구조화 오류를 해석합니다. 기존 API에는 선택적 활동 버전 필드와 move 결과를
@@ -63,7 +64,7 @@ LLM에 템플릿을 제공해 변경안을 작성하는 기능은 후속 구현�
 옛 미사용 48시간 기록 삭제 함수·설정은 이관하지 않으며 기존 DB 기록은 유지합니다.
 메모리 맵·템플릿·객체 저장소 대역과 대응 테스트는 `tests/test_features/test_experience_agent/`로 옮겼습니다.
 옛 기능 패키지는 제거했으며 Docker 이미지도 신규 패키지를 복사합니다.
-메인 에이전트·도구 호출·내부 실행 흐름을 구현하고 조회 세 도구와 경험 정리 핸들러를 연결했습니다. 블록 편집과 변경 조회는 후속입니다.
+메인 에이전트·도구 호출·내부 실행 흐름과 여섯 도구를 연결했습니다. 블록 편집은 저장 전 변경안 보정(`revise_draft`: 작업 빼기·문장/위치 고치기)까지 지원합니다.
 `context.py`의 입력 구성과 `prompts.py`의 고정 지침은 구현했습니다.
 `state.py`의 상태 형식과 `checkpoint.py`의 복구 검사는 구현했습니다.
 웹 채팅·선택 제출·재시도는 HTTP/SSE에 연결했습니다. 카카오 실행은 후속입니다.
@@ -91,7 +92,7 @@ LLM에 템플릿을 제공해 변경안을 작성하는 기능은 후속 구현�
 | `integrations/files/` | 첨부 resolve·다운로드·활동 첨부 목록·추출 재사용·읽기/검색·조각 요약(FO-248). 형식별 추출은 `files/extraction/` |
 | `channels/kakao/` | 요청·응답 형식·설정·기존 상태 조회·콜백 전송 이관. 신규 실행·실제 채널 연결은 후속 작업 |
 | `tools/` | 여섯 도구의 등록부(`__init__.py`)·공통 형식(`contracts.py`)과 도구별 폴더. 한 도구만 쓰는 코드는 그 도구 폴더에 둠. `ToolRegistry()` 자체는 비어 있음 |
-| `assembly.py` | 실행기 조립과 기본 도구 등록(`experience_lookup`·`conversation_lookup`·`file_lookup`). Studio와 HTTP 실행(`service._default_runtime`)이 사용 |
+| `assembly.py` | 실행기 조립과 여섯 기본 도구 등록. Studio와 HTTP 실행(`service._default_runtime`)이 사용 |
 
 ## 여섯 도구
 
@@ -105,8 +106,8 @@ LLM에 템플릿을 제공해 변경안을 작성하는 기능은 후속 구현�
 | `conversation_lookup/` | 과거 사용자 발언 검색(현재·지정·전체 활동)·앞뒤 턴 구간 읽기. FO-251에서 실제 핸들러 연결 |
 | `file_lookup/` | 첨부 찾기·원문 읽기/검색. FO-248에서 실제 핸들러 연결(`assembly.build_tool_registry`) |
 | `experience_organize/` | 정리 지시·원문 근거 참조로 후보 추출→선택 대기(2개 이상)·바로 정리(1개)·변경안 작성. 기본 도구에 등록 |
-| `block_edit/` | 수정·삭제·이동·활동명/카테고리·변경안 보정 입력 스키마 |
-| `map_change_lookup/` | 반영 이력·지정 요청 저장 결과 입력 스키마 |
+| `block_edit/` | 현재 활동의 이름·내용 수정, 삭제, 이동, 카테고리 생성 변경안과 저장 전 변경안 보정(`revise_draft`) |
+| `map_change_lookup/` | 소유자 범위의 활동별 저장 이력·지정 요청 결과 조회. 과거 결과를 현재 상태로 단정하지 않음 |
 
 `experience_organize/` 내부 구성 — FO-244 주요 함수 기준
 
@@ -192,7 +193,7 @@ API 접수·인증 → 요청 확보·원문 선저장 → Context 구성 → �
 | 실패 | … → `error` → `processing_complete(failed)` |
 | 거절(겹침·중복 제출 등) | … → `error`(`details`에 추가 정보) → `processing_complete(running)` |
 
-`node_status.node`는 새 단계 이름입니다: `agent`(요청 판단)·`conversation_lookup`·`experience_lookup`·`file_lookup`·`experience_organize`·`commit`. 문구는 `progress.py`에 있습니다.
+`node_status.node`는 새 단계 이름입니다: `agent`(요청 판단)·여섯 도구 이름·`commit`. 문구는 `progress.py`에 있습니다.
 
 상태 조회는 진행 중 요청의 실행권이 만료됐으면 먼저 정리합니다.
 
@@ -278,7 +279,7 @@ API 접수·인증 → 요청 확보·원문 선저장 → Context 구성 → �
 | `checkpoint_config(request)` | 사용자·활동·세션·요청을 포함한 전용 thread 구성. 다른 턴의 대화·변경안을 자동 누적하지 않음 |
 | `load_turn_checkpoint(graph, repository, request=..., activity=..., owner_token=...)` | 현재 DB의 소속·원문/첨부·실행권·취소·기준 버전을 확인한 뒤 최신 저장 상태 조회 |
 
-연결 순서: **요청·원문 선저장 → 같은 시점의 활동/맵 조회 → `set_base_versions()` → 초기 상태 구성 → 그래프 실행**입니다. 기본 그래프는 `StateGraph(AgentState)`에 checkpointer를 연결하고 노드에서 JSON 값의 변경분을 반환합니다. 실행기는 `durability="sync"`로 checkpoint 저장을 기다립니다. 실제 기능 핸들러·HTTP 연결은 후속 작업입니다.
+연결 순서: **요청·원문 선저장 → 같은 시점의 활동/맵 조회 → `set_base_versions()` → 초기 상태 구성 → 그래프 실행**입니다. 기본 그래프는 `StateGraph(AgentState)`에 checkpointer를 연결하고 노드에서 JSON 값의 변경분을 반환합니다. 실행기는 `durability="sync"`로 checkpoint 저장을 기다립니다. 웹 채팅과 도구 핸들러는 연결되어 있습니다.
 
 | 복구 결과 | 실행 계층에서 할 일 |
 | --- | --- |
@@ -297,9 +298,9 @@ API 접수·인증 → 요청 확보·원문 선저장 → Context 구성 → �
 
 ## 다음 작업
 
-1. 나머지 도구의 실제 핸들러를 구현하고 `ToolRegistry`에 연결합니다. 구현한 도구는 `assembly.build_tool_registry`에 추가합니다. `file_lookup`은 FO-248에서 연결했습니다.
-2. 변경안 정책 검증·보정·최종 commit·실제 결과 확인 후 복구를 구현합니다.
-3. 사용자 선택 응답·독립 중단 API·실행권 인수 정책·HTTP/SSE 연결을 검증합니다.
+1. 큰 형제 목록의 결과 크기와, 저장 시 활동 버전 충돌 후 최신 상태 재조회·변경안 재검증을 보완합니다.
+2. 실제 프론트엔드·메인 서버·모델을 연결한 사용자 흐름을 검증합니다.
+3. 카카오 실행과 남은 복구 정책을 별도로 검증합니다.
 
 기반 이관·옛 폴더 제거와 내부 실행 흐름은 완료했습니다. 웹 채팅·선택 제출·재시도 HTTP 접수는 연결했고(FO-252) 카카오는 503입니다.
 

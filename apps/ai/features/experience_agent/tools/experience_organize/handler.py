@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.21
-최근 수정일: 2026.12.21
+최근 수정일: 2026.12.22
 
 ## 수정 이력
 
@@ -11,6 +11,7 @@
 | 2026.12.21 | 최진혁 | 일반 원문은 후보 추출 후 2개 이상이면 선택 대기, 1개면 바로 정리, 선택 원문은 변경안 작성 [FO-252] |
 | 2026.12.21 | 최진혁 | 선택 대기 시간 5분(디자인 기준) [FO-252] |
 | 2026.12.21 | 최진혁 | source_refs의 파일 ID는 파일 전체 원문을 직접 읽어 정리(읽지 못한 파일은 건너뛰고 안내, 사용자가 말한 파일 이름 우선), 후보 추출 실패 사유 로그 [FO-252] |
+| 2026.12.22 | 최진혁 | 후보 선택 전 사용자 카테고리 대상 검사 [FO-254] |
 
 ## 역할
 
@@ -66,6 +67,7 @@ from features.experience_agent.tools.experience_organize.planner import (
 )
 from features.experience_agent.tools.experience_organize.planning import (
     build_selected_organize_handler,
+    validate_target_category,
 )
 from features.experience_agent.tools.experience_organize.selection import (
     _selection_from_work,
@@ -104,6 +106,7 @@ def build_organize_handler(
     """후보 추출과 선택 원문 정리를 한 도구로 묶는다."""
 
     async def handle(args: ExperienceOrganizeInput, context: ToolExecutionContext) -> ToolResult:
+        validate_target_category(args, context)
         known = {source.source_id for source in context.sources}
         wanted = {
             ref: file_id

@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
-최근 수정일: 2026.12.21
+최근 수정일: 2026.12.22
 
 ## 수정 이력
 
@@ -13,6 +13,7 @@
 | 2026.12.21 | 최진혁 | 경험별 인용·주변 원문 묶음 전달, 원문 부족 시 이웃 쪽 추가 조회 후 재계획(더 읽을 수 없는 위치는 다시 읽지 않음), 상태별 안내 [FO-252] |
 | 2026.12.21 | 최진혁 | 원문 글자 일치 대신 지어낸 숫자·영문 이름 차단, 기존 변경안과 합치기, 맵 구조 검사 결과 전달 [FO-252] |
 | 2026.12.21 | 최진혁 | 원문 묶음을 만들 때 남긴 기록(읽지 못한 범위 등)도 계획에 전달 [FO-252] |
+| 2026.12.22 | 최진혁 | 사용자 카테고리 대상·생성 기록과 하위 변경안 검사 [FO-254] |
 
 계획 모델과 현재 맵·템플릿 정책 검증은 호출자가 주입한다. 실제 맵 저장은 하지 않는다.
 
@@ -29,8 +30,9 @@ from typing import Literal, Protocol
 from pydantic import JsonValue, ValidationError
 
 from features.experience_agent.context import CurrentActivity
-from features.experience_agent.integrations.contracts import CommitUpdateItem
+from features.experience_agent.integrations.contracts import CommitAddItem, CommitUpdateItem
 from features.experience_agent.state import DraftState, SourceEvidence
+from features.experience_agent.tools.block_edit.validation import is_recorded_edit
 from features.experience_agent.tools.contracts import (
     ToolDispatchError,
     ToolExecutionContext,
@@ -55,7 +57,9 @@ from features.experience_agent.tools.experience_organize.file_context import (
 from features.experience_agent.tools.experience_organize.map_policy import PolicyIssue
 from features.experience_agent.tools.experience_organize.reconcile import (
     ReconcileError,
+    latest_update,
     plan_additions,
+    preserves_content,
     staged_items,
 )
 from features.experience_agent.tools.experience_organize.tool import ExperienceOrganizeInput
@@ -89,6 +93,37 @@ class SelectedPlanInput:
     notes: tuple[dict[str, JsonValue], ...] = ()
     # 앞선 저장 전 변경안. 계획 모델이 같은 블록을 다시 고칠 때 앞선 내용을 보존하게 한다.
     draft: DraftState = DraftState()
+    target_category_item_id: str | None = None
+
+
+def validate_target_category(args: ExperienceOrganizeInput, context: ToolExecutionContext) -> None:
+    """현재 요청에서 검증해 만든 사용자 카테고리만 새 내용의 부모로 허용한다."""
+    target = args.target_category_item_id
+    if target is None:
+        return
+    category = next((item for item in context.draft.items if item.get("item_id") == target), None)
+    if (
+        category is None
+        or category.get("action") != "add"
+        or category.get("parent_id") != context.request.activity_id
+        or category.get("section_kind") is not None
+        or category.get("slot_id") is not None
+        or not isinstance(category.get("explicit_request"), dict)
+        or not is_recorded_edit(context.draft, category)
+    ):
+        raise ToolDispatchError(
+            "invalid_target_category", "현재 요청에서 만든 사용자 카테고리를 확인해 주세요."
+        )
+    name = category.get("content")
+    message = context.request.user_message or ""
+    if (
+        not isinstance(name, str)
+        or not name.strip()
+        or "".join(name.split()).casefold() not in "".join(message.split()).casefold()
+    ):
+        raise ToolDispatchError(
+            "target_category_unclear", "사용자가 지정한 카테고리인지 확인해 주세요."
+        )
 
 
 class SelectedPlanner(Protocol):
@@ -273,6 +308,7 @@ def build_selected_organize_handler(
     """
 
     async def handle(args: ExperienceOrganizeInput, context: ToolExecutionContext) -> ToolResult:
+        validate_target_category(args, context)
         scope = _selection_scope(context.sources, args.source_refs)
         added: list[SourceEvidence] = []
         # 묶음을 만들 때 남긴 기록(담지 못한 주변 원문 등)부터 전달한다.
@@ -290,6 +326,7 @@ def build_selected_organize_handler(
                 bundles,
                 tuple(notes),
                 context.draft,
+                args.target_category_item_id,
             )
             try:
                 plan = ExperiencePlan.model_validate(await planner(plan_input))
@@ -372,6 +409,16 @@ def build_selected_organize_handler(
         by_id = {source.source_id: source for source in scope}
         draft = None
         if plan.status == "planned":
+            if args.target_category_item_id is not None and any(
+                not isinstance(item.change, CommitAddItem)
+                or item.change.parent_item_id != args.target_category_item_id
+                or item.change.section_kind is not None
+                or item.change.slot_id is not None
+                for item in plan.items
+            ):
+                raise ToolDispatchError(
+                    "invalid_target_category", "요청한 카테고리 아래에만 내용을 추가해 주세요."
+                )
             existing = await existing_contents(context) if existing_contents else {}
             for item in plan.items:
                 content = item.change.content
@@ -379,15 +426,17 @@ def build_selected_organize_handler(
                     continue
                 allowed = [by_id[ref].text for ref in item.source_refs]
                 if isinstance(item.change, CommitUpdateItem):
-                    allowed.append(existing.get(str(item.change.target_id), ""))
-                    for previous in reversed(context.draft.items):
-                        if (
-                            previous.get("action") == "update"
-                            and previous.get("target_id") == item.change.target_id
-                        ):
-                            if isinstance(previous.get("content"), str):
-                                allowed.append(previous["content"])
-                            break
+                    previous = latest_update(context.draft.items, item.change.target_id)
+                    if previous is not None:
+                        before = previous.get("content")
+                        if isinstance(before, str):
+                            if not preserves_content(before, content):
+                                raise ToolDispatchError(
+                                    "draft_content_removed", "기존 변경안의 내용을 보존해 주세요."
+                                )
+                            allowed.append(before)
+                    else:
+                        allowed.append(existing.get(str(item.change.target_id), ""))
                 if unsupported_tokens(content, allowed):
                     raise ToolDispatchError(
                         "unsupported_text",
@@ -409,7 +458,11 @@ def build_selected_organize_handler(
                 items = staged_items(context.draft.items, plan_additions(plan))
             except ReconcileError as error:
                 raise ToolDispatchError("invalid_plan", str(error)) from None
-            draft = DraftState(version=context.draft.version + 1, items=items)
+            draft = DraftState(
+                version=context.draft.version + 1,
+                items=items,
+                edit_call_receipts=context.draft.edit_call_receipts,
+            )
         return ToolResult(
             data={
                 "plan": plan.model_dump(mode="json"),

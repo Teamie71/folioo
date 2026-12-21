@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.21
+최근 수정일: 2026.12.22
 
 ## 수정 이력
 
@@ -18,6 +18,7 @@
 | 2026.12.20 | 최진혁 | conversation_lookup 이어 읽기 안내를 cursor 입력 기준으로 수정 [FO-251] |
 | 2026.12.21 | 최진혁 | 도구별 폴더(`<도구>/tool.py`) 경로로 입력 스키마 import 변경 [FO-252] |
 | 2026.12.21 | 최진혁 | experience_organize source_refs에 파일 ID 허용(파일 전체 정리) [FO-252] |
+| 2026.12.22 | 최진혁 | 사용자 카테고리 정리 대상과 블록 편집 요청 근거 안내, 변경안 보정 사용법 [FO-254] |
 
 ## 역할
 
@@ -105,19 +106,32 @@ TOOL_DEFINITIONS = (
         "이전 사용자 발언·파일은 조회 결과의 source_id를 source_refs에 사용합니다. "
         "첨부파일 전체를 정리하려면 file_id를 source_refs에 넣습니다. 서버가 파일 전체를 읽으므로 "
         "file_lookup으로 먼저 나눠 읽지 않아도 됩니다. "
-        "검색 발췌에 source_id가 없으면 먼저 해당 대화를 read로 읽습니다.",
+        "검색 발췌에 source_id가 없으면 먼저 해당 대화를 read로 읽습니다. "
+        "사용자가 방금 만든 사용자 카테고리 아래 정리를 요청하면 "
+        "target_category_item_id에 해당 생성 작업 ID를 전달합니다.",
         ExperienceOrganizeInput,
         True,
     ),
     ToolDefinition(
         "block_edit",
-        "현재 활동의 명시적 편집·변경안 보정. 삭제·이동·이름 변경 등은 사용자 원문 근거가 필요합니다.",
+        "현재 활동의 활동명 변경·블록 수정·삭제·이동·카테고리 생성안을 준비합니다. "
+        "대상이 모호하면 먼저 사용자에게 묻고, 수정 문장은 직접 완성하세요. "
+        "삭제·이동·활동명 변경·카테고리 생성의 explicit_request에는 서버의 current_message_id와 "
+        "사용자 원문에서 그대로 인용한 quote를 넣습니다. 이동은 first·last·after와 after_id를 사용합니다. "
+        "블록 내용은 update, 활동 이름은 rename_activity. staged는 답변 뒤 자동 저장됩니다. "
+        "사용자가 같은 메시지에서 취소한 요청은 넣지 않고, 이미 넣었으면 revise_draft로 뺍니다. "
+        "revise_draft는 이번 요청 변경안 작업을 빼거나 고칠 때만: expected_draft_version=직전 결과의 "
+        "draft.version(맵 버전 아님), reason, remove_item_ids 또는 replace_item_ids·"
+        "replacement_items(같은 순서, content·placement·after_id만).",
         BlockEditInput,
         True,
     ),
     ToolDefinition(
         "map_change_lookup",
-        "실제 반영 이력·특정 요청의 저장 결과 조회. 과거 결과를 현재 상태로 단정하지 않습니다.",
+        "실제 저장 이력과 특정 요청의 저장 결과를 조회합니다. history는 현재 활동이 기본이며 "
+        "activity_id로 다른 본인 활동을 선택할 수 있습니다. history에서 request_id를 확인한 뒤 "
+        "read_result로 자세히 읽고, has_more면 next_cursor로 이어 읽습니다. "
+        "과거 결과를 현재 맵 상태나 되돌리기 가능 여부로 단정하지 않습니다.",
         MapChangeLookupInput,
     ),
 )
