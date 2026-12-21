@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.20
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -14,11 +14,15 @@
 | 2026.12.18 | 최진혁 | experience_lookup 설명에 기능별 호출 예시·활동 범위 검색·이어 읽기 안내 추가 [FO-250] |
 | 2026.12.19 | 최진혁 | 숫자 ID 칸에 이름을 넣은 오류에 이름 입력 항목 안내, experience_lookup 설명에 그룹·활동 이름 입력 추가 [FO-250] |
 | 2026.12.19 | 최진혁 | conversation_lookup 설명에 과거 발언 대상·단어별 검색·범위·구간 읽기 예시 추가, experience_lookup과 역할 구분 [FO-251] |
+| 2026.12.20 | 최진혁 | 경험 정리에 사용할 사용자 발언·파일 출처 참조 안내 [FO-252] |
 | 2026.12.20 | 최진혁 | conversation_lookup 이어 읽기 안내를 cursor 입력 기준으로 수정 [FO-251] |
+| 2026.12.21 | 최진혁 | 도구별 폴더(`<도구>/tool.py`) 경로로 입력 스키마 import 변경 [FO-252] |
+| 2026.12.21 | 최진혁 | experience_organize source_refs에 파일 ID 허용(파일 전체 정리) [FO-252] |
 
 ## 역할
 
 여섯 도구의 설명·입력 규칙을 정의하고 준비된 핸들러만 모델에 노출한다.
+도구마다 하위 폴더 하나를 두고, 입력 스키마·핸들러는 `<도구>/tool.py`에 둔다.
 
 ## 구현 상태
 
@@ -32,18 +36,21 @@ from langchain_core.utils.function_calling import convert_to_openai_tool
 from pydantic import ValidationError
 
 from features.experience_agent.integrations.contracts import BIGINT_ID_PATTERN
-from features.experience_agent.tools.block_edit import BlockEditInput
+from features.experience_agent.tools.block_edit.tool import BlockEditInput
 from features.experience_agent.tools.contracts import (
     ToolDispatchError,
     ToolExecutionContext,
     ToolInput,
     ToolResult,
 )
-from features.experience_agent.tools.conversation_lookup import ConversationLookupInput
-from features.experience_agent.tools.experience_lookup import ExperienceLookupInput
-from features.experience_agent.tools.experience_organize import ExperienceOrganizeInput
-from features.experience_agent.tools.file_lookup import FileLookupInput
-from features.experience_agent.tools.map_change_lookup import MapChangeLookupInput
+from features.experience_agent.tools.conversation_lookup.tool import ConversationLookupInput
+from features.experience_agent.tools.experience_lookup.tool import ExperienceLookupInput
+from features.experience_agent.tools.experience_organize.tool import (
+    ExperienceOrganizeInput,
+    file_id_ref,
+)
+from features.experience_agent.tools.file_lookup.tool import FileLookupInput
+from features.experience_agent.tools.map_change_lookup.tool import MapChangeLookupInput
 
 ToolHandler = Callable[[ToolInput, ToolExecutionContext], Awaitable[ToolResult]]
 
@@ -93,7 +100,12 @@ TOOL_DEFINITIONS = (
     ),
     ToolDefinition(
         "experience_organize",
-        "확보한 원문 참조와 현재 활동·템플릿으로 저장 전 변경안 작성. 실제 맵 저장은 하지 않습니다.",
+        "확보한 원문 참조와 현재 활동·템플릿으로 저장 전 변경안 작성. 실제 맵 저장은 하지 않습니다. "
+        "이번 사용자 발언은 서버 실행 정보의 current_message_source_id, "
+        "이전 사용자 발언·파일은 조회 결과의 source_id를 source_refs에 사용합니다. "
+        "첨부파일 전체를 정리하려면 file_id를 source_refs에 넣습니다. 서버가 파일 전체를 읽으므로 "
+        "file_lookup으로 먼저 나눠 읽지 않아도 됩니다. "
+        "검색 발췌에 source_id가 없으면 먼저 해당 대화를 read로 읽습니다.",
         ExperienceOrganizeInput,
         True,
     ),
@@ -171,7 +183,8 @@ class ToolRegistry:
             ) from None
         if isinstance(arguments, ExperienceOrganizeInput):
             known = {source.source_id for source in context.sources}
-            if not set(arguments.source_refs).issubset(known):
+            # 파일 ID(UUID)는 핸들러가 현재 활동 첨부인지 확인하고 파일 전체를 읽는다.
+            if any(ref not in known and file_id_ref(ref) is None for ref in arguments.source_refs):
                 raise ToolDispatchError(
                     "unknown_source", "먼저 원문을 조회해 유효한 source_refs를 확보해주세요."
                 )

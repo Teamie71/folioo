@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.16
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -11,6 +11,8 @@
 | 2026.12.15 | 최진혁 | 기존 오류 형식 이관 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진·업로드 전용 미사용 오류 제거, 유지 계약 분리 |
+| 2026.12.21 | 최진혁 | 턴 첨부 조회 실패 오류 [FO-252] |
+| 2026.12.21 | 최진혁 | 첨부 크기 초과(100MB) 오류 [FO-252] |
 
 이관 원본: experience_map/errors.py (작성 정보 미확인).
 
@@ -221,6 +223,30 @@ class InvalidRequestError(ExperienceMapError):
     status_code = 422
     code = "invalid_request"
     message = "요청 형식이 올바르지 않습니다."
+
+
+class AttachmentUnavailableError(ExperienceMapError):
+    """티켓의 첨부를 읽을 수 없다(조회 결과 누락·파일별 실패)."""
+
+    status_code = 422
+    code = "attachment_unavailable"
+    message = "첨부파일을 읽을 수 없어요. 파일을 다시 첨부해 주세요."
+
+
+class AttachmentResolveFailedError(ExperienceMapError):
+    """메인 서버 첨부 조회가 실패했다. 잠시 뒤 다시 시도할 수 있다."""
+
+    status_code = 503
+    code = "attachment_resolve_failed"
+    message = "첨부파일을 확인하지 못했어요. 잠시 후 다시 시도해 주세요."
+
+
+class AttachmentTooLargeError(ExperienceMapError):
+    """첨부 한 건이 100MB를 넘는다(화면설계서 파일 제한)."""
+
+    status_code = 422
+    code = "attachment_too_large"
+    message = "100MB를 넘는 파일은 첨부할 수 없어요."
 
 
 # ===== 스트림 진행 중 실패 (SSE error 이벤트) =====

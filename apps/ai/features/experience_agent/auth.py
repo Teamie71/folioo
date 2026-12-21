@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.15 | 최진혁 | 티켓 인증·분당 요청 보호 이관 [FO-246] |
+| 2026.12.21 | 최진혁 | 턴 티켓의 첨부 ID 목록(aids) 검증 [FO-252] |
 
 ## 역할
 
@@ -63,6 +64,7 @@ import logging
 import time
 from collections import deque
 from typing import Literal
+from uuid import UUID
 
 import jwt
 from pydantic import BaseModel, Field, model_validator
@@ -101,6 +103,11 @@ class TicketPayload(BaseModel):
     bid: str = Field(..., description="세션이 묶인 활동 block ID (십진 문자열)")
     scope: TicketScope = Field(..., description="turn(턴 실행) 또는 read(조회 전용)")
     rid: str | None = Field(None, description="scope=turn일 때만 있는 request_id")
+    aids: list[UUID] | None = Field(
+        None,
+        max_length=5,
+        description="이번 턴의 첨부 ID. 사용자가 첨부한 순서. 첨부가 없으면 claim이 없다",
+    )
     iat: int = Field(..., description="발급 시각")
     exp: int = Field(..., description="만료 시각")
 
@@ -110,6 +117,10 @@ class TicketPayload(BaseModel):
             raise ValueError("scope=turn 티켓에는 rid가 있어야 합니다.")
         if self.scope == "read" and self.rid:
             raise ValueError("scope=read 티켓에는 rid가 있으면 안 됩니다.")
+        if self.aids is not None and (
+            self.scope != "turn" or len(set(self.aids)) != len(self.aids)
+        ):
+            raise ValueError("첨부 ID는 턴 티켓에만 중복 없이 담을 수 있습니다.")
         return self
 
 

@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.18
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 요청별 첨부 목록·파일별 결과 조회 [FO-248] |
 | 2026.12.18 | 최진혁 | integrations/files 패키지로 이동 [FO-248] |
+| 2026.12.21 | 최진혁 | 첨부 1건 최대 크기(100MB) [FO-252] |
 """
 
 from collections.abc import Awaitable, Callable
@@ -24,6 +25,8 @@ from common.http_client import MainServerError, get_http_client
 from features.experience_agent.integrations.contracts import BigintId
 
 RESOLVE_PATH = "/internal/attachments/resolve"
+# 화면설계서 파일 제한: 1건당 최대 100MB. 메인 서버 업로드 제한과 같아야 한다.
+ATTACHMENT_MAX_BYTES = 100 * 1024 * 1024
 HttpRequest = Callable[..., Awaitable[httpx.Response]]
 
 

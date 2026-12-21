@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.16
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -10,6 +10,8 @@
 | --- | --- | --- |
 | 2026.12.16 | 최진혁 | 원문 선저장·중복 방지·요청과 대화의 종료 연결 [FO-247] |
 | 2026.12.17 | 최진혁 | 같은 소유자의 만료된 취소 요청 원자적 정리 [FO-247] |
+| 2026.12.21 | 최진혁 | 저장된 요청·원문으로 접수 입력 복원(stored_turn) [FO-252] |
+| 2026.12.21 | 최진혁 | 실패 원인별 재시도 허용 기록, 실패 요청 재시도 확보(reopen_turn) [FO-252] |
 """
 
 import hashlib
@@ -23,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 
 from features.experience_agent.errors import IdempotencyKeyReusedError, SessionNotFoundError
 from features.experience_agent.integrations.contracts import CommitResult
+from features.experience_agent.retry_policy import is_retryable
 from features.experience_agent.storage.messages import MessageRepository
 from features.experience_agent.storage.models import MessageRow, RequestRow
 from features.experience_agent.storage.requests import (
@@ -73,6 +76,25 @@ class TurnInput(BaseModel):
             self.model_dump(mode="json"), ensure_ascii=False, sort_keys=True, separators=(",", ":")
         )
         return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+
+def stored_turn(row: RequestRow, message: MessageRow) -> TurnInput | None:
+    """저장된 요청·원문으로 접수 당시 입력을 다시 만든다. 해시가 다르면 None."""
+    meta = row.input_meta or {}
+    try:
+        turn = TurnInput(
+            user_id=row.user_id,
+            session_id=row.session_id,
+            activity_id=meta["activity_id"],
+            request_id=row.request_id,
+            user_message=message.user_message,
+            attachments=tuple(TurnAttachment.model_validate(item) for item in message.attachments),
+            channel=meta.get("channel", "WEB"),
+            view=meta.get("view"),
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
+    return turn if turn.request_hash() == row.request_hash else None
 
 
 @dataclass(frozen=True)
@@ -141,6 +163,22 @@ class TurnRepository:
             )
             return TurnStartResult(claim.outcome, claim.request, message)
 
+    async def reopen_turn(
+        self, user_id: str, session_id: str, request_id: str
+    ) -> TurnStartResult | None:
+        """재시도할 수 있는 실패 요청과 그 대화 행을 함께 실행 중으로 되돌린다. 못 하면 None."""
+        async with self._pool.acquire() as conn, conn.transaction():
+            if await self._lock_session(conn, user_id, session_id) is None:
+                raise SessionNotFoundError()
+            requests = RequestRepository(conn, lease_seconds=self._lease_seconds)
+            request = await requests.reopen_for_retry(user_id, session_id, request_id)
+            if request is None:
+                return None
+            message = await MessageRepository(conn)._reopen(user_id, session_id, request_id)
+            if message is None:
+                raise ValueError("재시도할 대화 행이 없습니다. 재시도를 취소합니다.")
+            return TurnStartResult(ClaimOutcome.CLAIMED, request, message)
+
     async def complete_turn(
         self,
         user_id: str,
@@ -152,6 +190,7 @@ class TurnRepository:
         commit_result: CommitResult | None = None,
         suggestion: dict[str, Any] | None = None,
         fallback_message: str | None = None,
+        allow_cancelled_commit: bool = False,
     ) -> TurnFinishResult | None:
         """저장 성공 결과 또는 조회 답변을 같은 대화 행에 기록하고 요청을 완료한다."""
         return await self._finish_turn(
@@ -164,6 +203,7 @@ class TurnRepository:
             commit_result=commit_result,
             suggestion=suggestion,
             fallback_message=fallback_message,
+            allow_cancelled_commit=allow_cancelled_commit,
         )
 
     async def fail_turn(
@@ -195,7 +235,7 @@ class TurnRepository:
         self, user_id: str, session_id: str, request_id: str, *, owner_token: str
     ) -> TurnFinishResult | None:
         """만료된 lease라도 동일 토큰이 소유한 취소 요청만 원자적으로 종료한다."""
-        message = "Studio 실행이 중단되었습니다. 다시 요청해주세요."
+        message = "Studio 실행이 중단되었습니다. 다시 요청해 주세요."
         return await self._finish_turn(
             user_id,
             session_id,
@@ -222,9 +262,12 @@ class TurnRepository:
         error: dict[str, Any] | None = None,
         failed_node: str | None = None,
         allow_expired_lease: bool = False,
+        allow_cancelled_commit: bool = False,
     ) -> TurnFinishResult | None:
         """소속·실행권을 확인하고 요청 종료와 답변 갱신 중 하나라도 실패하면 롤백한다."""
         _require_token(owner_token)
+        if allow_cancelled_commit and (status != "completed" or commit_result is None):
+            raise ValueError("취소 후 완료에는 확인된 저장 결과가 필요합니다.")
         if not ai_responses or any(
             not isinstance(text, str) or not text.strip() for text in ai_responses
         ):
@@ -258,6 +301,7 @@ class TurnRepository:
                     else None,
                     suggestion=suggestion,
                     fallback_message=fallback_message,
+                    allow_cancelled_commit=allow_cancelled_commit,
                 )
             else:
                 if request.cancel_requested:
@@ -270,6 +314,7 @@ class TurnRepository:
                     owner_token=owner_token,
                     error=error or {},
                     failed_node=failed_node,
+                    retryable=is_retryable((error or {}).get("code")),
                     allow_expired_lease=allow_expired_lease,
                 )
             if finished is None:

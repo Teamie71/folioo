@@ -2,7 +2,7 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.16
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -10,6 +10,8 @@
 | --- | --- | --- |
 | 2026.12.16 | 최진혁 | 결과 형식 이관·활동 버전 응답 반영 [FO-246] |
 | 2026.12.16 | 최진혁 | 원문 선저장 상태·채팅 길이 무제한 정책 반영 [FO-247] |
+| 2026.12.21 | 최진혁 | 진행 단계 새 이름, 경험 선택 이벤트, 상태 조회의 대기 중 선택, 오류 추가 정보, 요청 상태·대화 기록의 선택 결과 [FO-252] |
+| 2026.12.21 | 최진혁 | 읽지 못한 첨부 표시(대화 기록 첨부의 failed, 종료 이벤트의 failed_attachment_ids) [FO-252] |
 
 경로와 payload는 API 명세 5절(AI 서버 API)과 6절(SSE 이벤트)을 따른다.
 """
@@ -23,6 +25,11 @@ from features.experience_agent.integrations.contracts import (
     CommitResult,
     GapType,
     NodeName,
+)
+from features.experience_agent.progress import StepName
+from features.experience_agent.tools.experience_organize.selection_public import (
+    SelectionRequiredEvent,
+    SelectionResult,
 )
 
 DECIMAL_ID_PATTERN = re.compile(r"^[1-9][0-9]*$")
@@ -79,6 +86,11 @@ class SessionStateResponse(BaseModel):
     active_request_id: str | None = None
     retryable: bool = False
     failed_node: NodeName | None = None
+    selection: SelectionRequiredEvent | None = Field(
+        None,
+        description="선택을 기다리는 요청이면 화면에 다시 보여줄 경험 후보. 없으면 필드 생략",
+        exclude_if=lambda v: v is None,
+    )
 
 
 # ===== POST /sessions/{session_id}/chat/stream =====
@@ -159,6 +171,18 @@ class RequestStateResponse(BaseModel):
     result: CommitResult | None = None
     suggestion: SuggestionInfo | None = None
     error: RequestErrorInfo | None = None
+    selection: SelectionRequiredEvent | None = Field(
+        None,
+        description="선택을 기다리는 요청이면 화면에 다시 보여줄 경험 후보. 없으면 필드 생략",
+        exclude_if=lambda v: v is None,
+    )
+    selection_result: SelectionResult | None = Field(
+        None,
+        description=(
+            "경험 선택이 끝난 요청의 후보 전체·고른 경험·시간 만료 자동 선택 여부. 없으면 필드 생략"
+        ),
+        exclude_if=lambda v: v is None,
+    )
 
 
 # ===== GET /sessions/{session_id}/messages =====
@@ -170,8 +194,12 @@ class MessageAttachment(BaseModel):
     원본 보관과 별개로 화면에는 파일명·형식을 전달한다.
     """
 
+    attachment_id: str | None = Field(
+        None, description="첨부 ID. 처리 실패 파일을 다시 첨부할 때 사용"
+    )
     filename: str
     content_type: str
+    failed: bool = Field(False, description="이 요청에서 파일을 읽지 못했으면 true")
 
 
 class MessageItem(BaseModel):
@@ -201,6 +229,13 @@ class MessageItem(BaseModel):
         "WEB", description="메시지를 남긴 채널. 카톡 메시지의 AI 응답은 카톡으로 보낸 요약이다."
     )
     created_at: str
+    selection: SelectionResult | None = Field(
+        None,
+        description=(
+            "경험 선택이 끝난 요청의 후보 전체·고른 경험·시간 만료 자동 선택 여부. 없으면 필드 생략"
+        ),
+        exclude_if=lambda v: v is None,
+    )
 
 
 class MessagesResponse(BaseModel):
@@ -220,11 +255,11 @@ class ProcessingStartedEvent(BaseModel):
 
 class NodeStatusEvent(BaseModel):
     type: Literal["node_status"] = "node_status"
-    node: NodeName
-    status: Literal["running", "completed", "failed"]
-    phrase: str | None = Field(
-        None, description="에이전트 문서 4절 노드별 고정 문구. running 상태에만 채운다."
+    node: StepName = Field(
+        description="실행 단계. agent(요청 판단)·도구 이름(conversation_lookup 등)·commit(저장)"
     )
+    status: Literal["running", "completed", "failed"]
+    phrase: str | None = Field(None, description="단계별 고정 문구. running 상태에만 채운다.")
 
 
 class CommitResultEvent(BaseModel):
@@ -262,6 +297,11 @@ class ProcessingCompleteEvent(BaseModel):
     type: Literal["processing_complete"] = "processing_complete"
     request_id: str
     status: RequestStatus
+    failed_attachment_ids: list[str] = Field(
+        default_factory=list,
+        exclude_if=lambda v: not v,
+        description="이 요청에서 읽지 못한 첨부 ID(첨부 순서). 없으면 필드가 빠진다",
+    )
 
 
 class ErrorEventPayload(BaseModel):
@@ -269,6 +309,11 @@ class ErrorEventPayload(BaseModel):
     failed_node: NodeName | None = None
     retryable: bool = False
     message: str
+    details: dict[str, list[str]] | None = Field(
+        None,
+        description="추가 정보. 예: selection_overlap이면 함께 골라야 할 candidate_ids",
+        exclude_if=lambda v: v is None,
+    )
 
 
 class ErrorEvent(BaseModel):
@@ -289,6 +334,7 @@ ExperienceMapEvent = (
     | ProcessingCompleteEvent
     | ErrorEvent
     | PingEvent
+    | SelectionRequiredEvent
 )
 
 

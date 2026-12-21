@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.18
-최근 수정일: 2026.12.18
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.18 | 최진혁 | 나눠 읽기·이어 읽기·범위 읽기·실패 위치·검색(기호·유니코드 형태)·입력 한도·읽을 내용 없음·접근 실패·다른 사용자 차단 검증, 검색 발췌 최대 길이·재추출 중 읽기·이어 읽기 공백 검증, 잘린 일치의 검색어 제외·잘림 표시 검증 [FO-248] |
+| 2026.12.21 | 최진혁 | 읽지 못한 파일의 실행별 실패 기록 검증 [FO-252] |
 """
 
 import pytest
@@ -190,6 +191,31 @@ async def test_unreadable_files_ask_for_reupload(setup, call_args):
     result = await reader.read_extracted_file(**call_args(reader))
     assert (result.status, result.error_code) == ("failed", "all_units_failed")
     assert "다시 첨부" in result.notices[0]
+
+
+@pytest.mark.asyncio
+async def test_unreadable_files_are_collected_for_the_screen(setup, call_args):
+    from features.experience_agent.integrations.files.failures import collect_file_failures
+
+    make, _, _, _ = setup
+    reader, _ = reader_for(make, ["", ""])
+    args = call_args(reader)
+    with collect_file_failures() as failed:
+        await reader.read_extracted_file(**args)
+    assert failed == {args["attachment_id"]}
+
+    flow, _, _ = make("text/plain", b"   \n  \n")
+    empty = FileReader(flow=flow, repository=flow._repository)
+    args = call_args(empty)
+    with collect_file_failures() as failed:
+        await empty.read_extracted_file(**args)
+    assert failed == {args["attachment_id"]}
+
+    good, _ = reader_for(make, ["내용"])
+    args = call_args(good)
+    with collect_file_failures() as failed:
+        await good.read_extracted_file(**args)
+    assert failed == set()
 
 
 @pytest.mark.asyncio

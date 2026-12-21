@@ -2,7 +2,7 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -10,10 +10,12 @@
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | 요청·실행권 보호 테스트 분리 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 옛 화면 설정의 DB 조회 회귀 검증 및 30일 삭제 전용 테스트 정리 |
+| 2026.12.21 | 최진혁 | 재시도 가능 실패의 24시간 재시도 기한, 재시도 확보는 한 번만·선택 기록 초기화 검증 [FO-252] |
 """
 
 import asyncio
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -490,9 +492,44 @@ async def test_new_request_does_not_rewrite_previous_failure(repo, user_id):
     await repo.requests.claim_request(user_id, session.session_id, previous, HASH_A)
     await fail(repo, user_id, previous, retryable=True)
     before = await repo.requests.get_request(user_id, previous)
-    assert before.retryable and before.retry_expires_at is None
+    # 재시도 가능한 실패에는 24시간 재시도 기한이 붙는다.
+    window = before.retry_expires_at - datetime.now(UTC)
+    assert before.retryable and timedelta(hours=23) < window <= timedelta(hours=24, minutes=1)
     await repo.requests.claim_request(user_id, session.session_id, new_request_id(), HASH_B)
     assert await repo.requests.get_request(user_id, previous) == before
+
+
+@pytest.mark.asyncio
+async def test_retry_reopens_failed_request_only_once(repo, clean_db, user_id):
+    session = await repo.sessions.get_or_create_session(user_id, "200")
+    rid = new_request_id()
+    await repo.requests.claim_request(user_id, session.session_id, rid, HASH_A)
+    await fail(repo, user_id, rid, retryable=True)
+    await clean_db.execute(
+        "UPDATE ai_experience_request SET input_meta=input_meta || "
+        """'{"selection_submission": {}, "selection_offers": {}, "failed_attachment_ids": ["x"]}'"""
+        "::jsonb WHERE request_id=$1",
+        uuid.UUID(rid),
+    )
+    first, second = await asyncio.gather(
+        repo.requests.reopen_for_retry(user_id, session.session_id, rid),
+        repo.requests.reopen_for_retry(user_id, session.session_id, rid),
+    )
+    reopened = [row for row in (first, second) if row is not None]
+    assert len(reopened) == 1
+    row = reopened[0]
+    assert row.status == "running" and row.owner_token and row.error is None
+    assert not {"selection_submission", "selection_offers", "failed_attachment_ids"} & set(
+        row.input_meta
+    )
+    assert row.input_meta["retry_count"] == 1
+    attachment_id = str(uuid.uuid4())
+    await repo.requests.record_failed_attachments(user_id, rid, [attachment_id], retry_count=0)
+    row = await repo.requests.get_request(user_id, rid)
+    assert "failed_attachment_ids" not in row.input_meta
+    await repo.requests.record_failed_attachments(user_id, rid, [attachment_id], retry_count=1)
+    row = await repo.requests.get_request(user_id, rid)
+    assert row.input_meta["failed_attachment_ids"] == [attachment_id]
 
 
 @pytest.mark.asyncio
@@ -573,3 +610,171 @@ async def test_other_user_cannot_cancel_request(repo, user_id):
     await claim(repo, user_id, session.session_id, rid)
     assert not await repo.requests.request_cancellation(str(int(user_id) + 1), rid)
     assert not (await repo.requests.get_request(user_id, rid)).cancel_requested
+
+
+@pytest.mark.asyncio
+async def test_selection_claim_records_one_submission_and_allows_expired_retry(
+    repo, user_id, clean_db
+):
+    session = await repo.sessions.get_or_create_session(user_id, "200")
+    request_id = new_request_id()
+    claimed = await repo.requests.claim_request(user_id, session.session_id, request_id, HASH_A)
+    owner = claimed.request.owner_token
+    assert await repo.requests.set_base_versions(
+        user_id, request_id, owner_token=owner, map_version=1, activity_version=3
+    )
+    selection_id = uuid.uuid4()
+    params = dict(
+        user_id=user_id,
+        session_id=session.session_id,
+        request_id=request_id,
+        request_hash=HASH_A,
+        activity_id="200",
+        activity_version=3,
+        selection_id=selection_id,
+        checkpoint_id="checkpoint-original",
+        selection_fingerprint="a" * 64,
+        selection_expires_at=datetime.now(UTC) + timedelta(minutes=5),
+        candidate_ids=("a", "b"),
+        expected_owner=owner,
+    )
+    assert await repo.requests.record_selection_offer(
+        user_id,
+        session.session_id,
+        request_id,
+        request_hash=HASH_A,
+        activity_id="200",
+        activity_version=3,
+        selection_id=selection_id,
+        fingerprint="a" * 64,
+        expires_at=params["selection_expires_at"],
+        expected_active_id=None,
+    )
+    assert (
+        await repo.requests.claim_selection_submission(
+            **{**params, "selection_expires_at": datetime.now(UTC) - timedelta(seconds=1)}
+        )
+        is None
+    )
+    results = await asyncio.gather(
+        *(repo.requests.claim_selection_submission(**params) for _ in range(3))
+    )
+    winners = [row for row in results if row is not None]
+    assert len(winners) == 1
+    new_owner = winners[0].owner_token
+    assert winners[0].input_meta["selection_submission"] == {
+        "selection_id": str(selection_id),
+        "candidate_ids": ["a", "b"],
+        "checkpoint_id": "checkpoint-original",
+        "fingerprint": "a" * 64,
+    }
+    assert (
+        await repo.requests.claim_selection_submission(**{**params, "expected_owner": new_owner})
+        is None
+    )
+    await clean_db.execute(
+        "UPDATE ai_experience_request SET lease_expires_at=now()-interval '1 second' WHERE user_id=$1 AND request_id=$2",
+        int(user_id),
+        uuid.UUID(request_id),
+    )
+    assert (
+        await repo.requests.claim_selection_submission(
+            **{**params, "expected_owner": new_owner, "candidate_ids": ("b",)}
+        )
+        is None
+    )
+    assert (
+        await repo.requests.claim_selection_submission(
+            **{**params, "expected_owner": new_owner, "checkpoint_id": "checkpoint-changed"}
+        )
+        is None
+    )
+    retry = await repo.requests.claim_selection_submission(
+        **{
+            **params,
+            "expected_owner": new_owner,
+            "candidate_ids": ("b", "a"),
+            "selection_expires_at": datetime.now(UTC) - timedelta(seconds=1),
+        }
+    )
+    assert retry is not None and retry.owner_token != new_owner
+    assert (
+        await repo.requests.claim_selection_submission(**{**params, "expected_owner": new_owner})
+        is None
+    )
+
+
+@pytest.mark.asyncio
+async def test_selection_offer_is_immutable_under_concurrent_writes(repo, user_id):
+    session = await repo.sessions.get_or_create_session(user_id, "200")
+    request_id = new_request_id()
+    claimed = await repo.requests.claim_request(user_id, session.session_id, request_id, HASH_A)
+    assert await repo.requests.set_base_versions(
+        user_id,
+        request_id,
+        owner_token=claimed.request.owner_token,
+        map_version=1,
+        activity_version=3,
+    )
+    selection_id = uuid.uuid4()
+    expires = datetime.now(UTC) + timedelta(minutes=5)
+
+    async def offer(digest, identifier=selection_id, expected=None):
+        return await repo.requests.record_selection_offer(
+            user_id,
+            session.session_id,
+            request_id,
+            request_hash=HASH_A,
+            activity_id="200",
+            activity_version=3,
+            selection_id=identifier,
+            fingerprint=digest,
+            expires_at=expires,
+            expected_active_id=expected,
+        )
+
+    results = await asyncio.gather(offer("a" * 64), offer("b" * 64))
+    assert sorted(results) == [False, True]
+    winner = "a" * 64 if results[0] else "b" * 64
+    loser = "b" * 64 if results[0] else "a" * 64
+    assert await offer(winner, expected=str(selection_id))
+    assert not await offer(loser, expected=str(selection_id))
+    new_id = uuid.uuid4()
+    assert await offer(loser, new_id, expected=str(selection_id))
+    assert not await offer(winner, expected=str(new_id))
+    assert not await offer(loser, expected=str(new_id))
+
+
+@pytest.mark.asyncio
+async def test_concurrent_different_selection_offers_cannot_overwrite_each_other(repo, user_id):
+    session = await repo.sessions.get_or_create_session(user_id, "200")
+    request_id = new_request_id()
+    claimed = await repo.requests.claim_request(user_id, session.session_id, request_id, HASH_A)
+    assert await repo.requests.set_base_versions(
+        user_id,
+        request_id,
+        owner_token=claimed.request.owner_token,
+        map_version=1,
+        activity_version=3,
+    )
+    ids = [uuid.uuid4(), uuid.uuid4()]
+
+    async def offer(identifier):
+        return await repo.requests.record_selection_offer(
+            user_id,
+            session.session_id,
+            request_id,
+            request_hash=HASH_A,
+            activity_id="200",
+            activity_version=3,
+            selection_id=identifier,
+            fingerprint="a" * 64,
+            expires_at=datetime.now(UTC) + timedelta(minutes=2),
+            expected_active_id=None,
+        )
+
+    results = await asyncio.gather(*(offer(identifier) for identifier in ids))
+    assert sorted(results) == [False, True]
+    row = await repo.requests.get_request(user_id, request_id)
+    assert row.input_meta["active_selection_id"] == str(ids[results.index(True)])
+    assert len(row.input_meta["selection_offers"]) == 1

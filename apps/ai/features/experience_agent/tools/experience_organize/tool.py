@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -10,6 +10,10 @@
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.17 | 최진혁 | 도구 등록용 입력 계약 정의 [FO-247] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/experience_organize.py`에서 `tools/experience_organize/tool.py`로 이동 [FO-252] |
+| 2026.12.21 | 최진혁 | 핸들러 위치와 등록 시점 안내 [FO-252] |
+| 2026.12.21 | 최진혁 | 핸들러를 handler.py로 옮기고 기본 도구 등록 반영 [FO-252] |
+| 2026.12.21 | 최진혁 | source_refs의 파일 ID(파일 전체 정리) 판별 함수 [FO-252] |
 
 ## 역할
 
@@ -18,8 +22,11 @@ plan_experience_changes()의 상세 계약을 구현 전에 다시 검증하며 
 
 ## 구현 상태
 
-도구 설명·입력 스키마를 정의한다. 실제 기능 핸들러 연결은 후속 작업이다.
+도구 설명·입력 스키마를 정의한다. 핸들러는 handler.build_experience_organize이며 기본 도구에 등록한다.
+일반 원문은 후보를 추출해 둘 이상이면 선택을 기다리고 하나면 바로 정리한다.
 """
+
+from uuid import UUID
 
 from pydantic import Field, field_validator
 
@@ -45,3 +52,11 @@ class ExperienceOrganizeInput(ToolInput):
         if any(not item.strip() for item in value) or len(set(value)) != len(value):
             raise ValueError("원문 참조는 비어 있지 않고 유일해야 합니다.")
         return value
+
+
+def file_id_ref(ref: str) -> str | None:
+    """파일 ID(UUID) 형식의 원문 참조면 정규화한 값을 돌려준다. 파일 전체 정리에 쓴다."""
+    try:
+        return str(UUID(ref))
+    except ValueError:
+        return None

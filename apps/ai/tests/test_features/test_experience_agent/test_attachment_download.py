@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.18
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 다운로드·서명 URL 갱신(실측 만료 400·임박 선갱신)·실패 및 자원 정리 검증 [FO-248] |
 | 2026.12.18 | 최진혁 | 임시 파일·URL 갱신 오류 변환과 다운로드 기한 검증 [FO-248] |
+| 2026.12.21 | 최진혁 | 100MB 초과 파일은 요청 없이 거절 [FO-252] |
 """
 
 import asyncio
@@ -156,6 +157,23 @@ async def test_untrusted_url_is_rejected(bad_url: str) -> None:
             user_id="123", request_id="request", attachment=file(download_url=bad_url)
         ):
             pytest.fail()
+
+
+@pytest.mark.asyncio
+async def test_file_over_100mb_is_refused_without_downloading() -> None:
+    from features.experience_agent.integrations.files.attachments import ATTACHMENT_MAX_BYTES
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        pytest.fail("100MB를 넘는 파일은 내려받지 않아야 한다")
+
+    downloader = AttachmentDownloader(
+        Resolver(file()), transport=httpx.MockTransport(handler), clock=lambda: NOW
+    )
+    big = file(size_bytes=ATTACHMENT_MAX_BYTES + 1)
+    with pytest.raises(AttachmentDownloadError) as exc:
+        async with downloader.download(user_id="123", request_id="request", attachment=big):
+            pytest.fail()
+    assert exc.value.code == "file_too_large" and exc.value.retryable is False
 
 
 @pytest.mark.parametrize(

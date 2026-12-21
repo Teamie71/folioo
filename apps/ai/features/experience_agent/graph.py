@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.18
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -10,6 +10,9 @@
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 모델/도구 실행·checkpoint 연결 [FO-247] |
 | 2026.12.18 | 최진혁 | 도구 실행 문맥에 이번 요청의 도구별 실행 횟수·입력 한도 확인 함수 전달, 도구 결과 checkpoint 저장 전 입력 한도 검사 [FO-248] |
+| 2026.12.21 | 최진혁 | 변경안이 있으면 저장 요청을 checkpoint에 먼저 남긴 뒤 메인 서버에 저장 [FO-252] |
+| 2026.12.21 | 최진혁 | 상태 전용 원문은 도구 결과 메시지에 출처 이름만 담음 [FO-252] |
+| 2026.12.21 | 최진혁 | 에이전트 판단·도구·저장 단계 진행 알림 [FO-252] |
 """
 
 import json
@@ -26,7 +29,9 @@ from features.experience_agent.agent import (
     ExecutionStoppedError,
     invoke_agent,
 )
+from features.experience_agent.commit import build_commit_request, send_commit
 from features.experience_agent.context import ContextBudgetExceededError, load_active_work
+from features.experience_agent.progress import step
 from features.experience_agent.state import AgentState
 from features.experience_agent.tools.contracts import (
     ToolDispatchError,
@@ -57,7 +62,8 @@ async def reserve_model(state: AgentState, runtime: Runtime[AgentExecutionContex
 
 async def agent_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) -> dict:
     await runtime.context.guard()
-    return await invoke_agent(state, runtime.context)
+    async with step(runtime.context.progress, "agent"):
+        return await invoke_agent(state, runtime.context)
 
 
 async def reserve_tool(state: AgentState, runtime: Runtime[AgentExecutionContext]) -> dict:
@@ -70,7 +76,12 @@ def _result_payload(result: ToolResult) -> dict:
     return {
         "status": "awaiting_input" if result.requires_input else "ok",
         "data": result.data,
-        "sources": [source.model_dump(mode="json") for source in result.sources],
+        "sources": [
+            source.model_dump(mode="json")
+            if result.sources_in_message
+            else {"source_id": source.source_id, "kind": source.kind}
+            for source in result.sources
+        ],
         "draft": result.draft.model_dump(mode="json") if result.draft is not None else None,
     }
 
@@ -130,7 +141,8 @@ async def tool_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) 
         fits=fits,
     )
     try:
-        result = await execution.tools.execute(call["name"], call["args"], context)
+        async with step(execution.progress, call["name"]):
+            result = await execution.tools.execute(call["name"], call["args"], context)
     except ToolDispatchError as error:
         await execution.guard()
         message = ToolMessage(
@@ -148,7 +160,7 @@ async def tool_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) 
         raise
     except Exception:
         raise ExecutionStoppedError(
-            "tool_execution_failed", "도구 처리에 실패했습니다. 다시 요청해주세요."
+            "tool_execution_failed", "도구 처리에 실패했습니다. 다시 요청해 주세요."
         ) from None
     await execution.guard()
     sources = {item.source_id: item for item in state.sources}
@@ -206,16 +218,39 @@ async def tool_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) 
 
 
 async def finalize(state: AgentState, runtime: Runtime[AgentExecutionContext]) -> dict:
-    """실제 commit 연결 전에는 변경안을 저장 완료로 처리하지 않는다."""
+    """답변을 확인하고, 변경안이 있으면 보낼 저장 요청을 먼저 checkpoint에 남긴다."""
     await runtime.context.guard()
-    if state.draft.items or state.commit_request is not None or state.commit_result is not None:
-        raise ExecutionStoppedError(
-            "commit_not_connected",
-            "변경안은 준비됐지만 저장 기능이 아직 연결되지 않아 맵에 반영하지 않았습니다.",
-        )
     if pending_tool_calls(state) or not state.final_responses:
         raise ExecutionStoppedError("incomplete_response", "처리 결과를 확인하지 못했습니다.")
-    return {"phase": "finished"}
+    if state.commit_request is not None or state.commit_result is not None:
+        raise ExecutionStoppedError("invalid_state", "이미 저장 단계에 들어간 요청입니다.")
+    if not state.draft.items:
+        return {"phase": "finished"}
+    if runtime.context.committer is None:
+        raise ExecutionStoppedError(
+            "commit_not_connected",
+            "변경안은 준비됐지만 저장 기능이 연결되지 않아 맵에 반영하지 않았습니다.",
+        )
+    request = build_commit_request(state)
+    return {"commit_request": request.model_dump(mode="json"), "phase": "commit_pending"}
+
+
+async def commit(state: AgentState, runtime: Runtime[AgentExecutionContext]) -> dict:
+    """저장 요청이 checkpoint에 남은 뒤에만 한 번 전송한다. 실패 판단은 commit.py가 한다."""
+    if state.commit_request is None or runtime.context.committer is None:
+        raise ExecutionStoppedError("invalid_state", "저장 요청을 확인하지 못했습니다.")
+    await runtime.context.guard()
+    async with step(runtime.context.progress, "commit"):
+        result = await send_commit(runtime.context.committer, state.commit_request)
+    candidate = AgentState.model_validate(
+        {
+            **state.checkpoint_values(),
+            "commit_result": result.model_dump(mode="json"),
+            "phase": "committed",
+        }
+    )
+    values = candidate.checkpoint_values()
+    return {key: values[key] for key in ("commit_result", "phase")}
 
 
 def build_agent_graph(checkpointer: BaseCheckpointSaver):
@@ -230,6 +265,7 @@ def build_agent_graph(checkpointer: BaseCheckpointSaver):
         ("reserve_tool", reserve_tool),
         ("tools", tool_node),
         ("finalize", finalize),
+        ("commit", commit),
     ):
         graph.add_node(name, node)
     graph.add_edge(START, "reserve_model")
@@ -247,5 +283,10 @@ def build_agent_graph(checkpointer: BaseCheckpointSaver):
         else ("reserve_tool" if pending_tool_calls(state) else "reserve_model"),
         {END: END, "reserve_tool": "reserve_tool", "reserve_model": "reserve_model"},
     )
-    graph.add_edge("finalize", END)
+    graph.add_conditional_edges(
+        "finalize",
+        lambda state: "commit" if state.phase == "commit_pending" else END,
+        {"commit": "commit", END: END},
+    )
+    graph.add_edge("commit", END)
     return graph.compile(checkpointer=checkpointer)

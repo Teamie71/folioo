@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.20
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -12,6 +12,8 @@
 | 2026.12.17 | 최진혁 | 도구 등록용 입력 계약 정의 [FO-247] |
 | 2026.12.19 | 최진혁 | 사용자 원문 검색(현재·지정·전체 활동, 기간, 단어별 일치 수·최신순)과 앞뒤 턴 구간 읽기, 조회 기준점 cursor, 다른 활동 AI 응답 제외, 사용자 발언만 인용·일부 검색어만 맞음 안내, 현재 활동 여부 표시, 긴 원문 나눠 읽기 [FO-251] |
 | 2026.12.20 | 최진혁 | 자모 분리 원문 발췌 위치 맞춤, 부분 일치 안내는 첫 페이지만, 입력 한도로 줄인 결과의 발췌·안내 재계산, 이어 읽기 안내를 cursor 입력 기준으로 수정 [FO-251] |
+| 2026.12.20 | 최진혁 | 반환된 사용자 원문을 구간별 출처로 등록 [FO-252] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/conversation_lookup.py`에서 `tools/conversation_lookup/tool.py`로 이동 [FO-252] |
 
 ## 역할
 
@@ -32,6 +34,7 @@ import asyncpg
 from pydantic import AwareDatetime, Field, JsonValue, model_validator
 
 from features.experience_agent.integrations.contracts import BigintId
+from features.experience_agent.state import SourceEvidence
 from features.experience_agent.storage.conversations import (
     ConversationRepository,
     ConversationSession,
@@ -461,6 +464,8 @@ class ConversationLookupTool:
                     part = {**base, **extra, field: chunk}
                     if len(chunks) > 1:
                         part["part"] = {"index": number, "total": len(chunks)}
+                        if extra["role"] == "user":
+                            part["text_length"] = len(text)
                     if number > 1:
                         part.pop("attachments", None)
                     parts.append(part)
@@ -523,7 +528,41 @@ class ConversationLookupTool:
         position = data.pop("next_position")
 
         def build(count: int) -> ToolResult:
-            kept = records[:count]
+            kept = [dict(item) if isinstance(item, dict) else item for item in records[:count]]
+            sources: list[SourceEvidence] = []
+            for record in kept:
+                if not isinstance(record, dict) or record.get("role") != "user":
+                    continue
+                text = record.get("text")
+                # 일부만 표시한 검색 발췌와 아직 끝나지 않은 턴은 원문 출처로 등록하지 않는다.
+                if (
+                    not isinstance(text, str)
+                    or not text.strip()
+                    or record.get("text_complete") is False
+                    or record.get("turn_status") not in ("completed", "failed")
+                ):
+                    continue
+                message_id = record["message_id"]
+                source_id = f"message:{message_id}"
+                location: dict[str, JsonValue] = {
+                    "message_id": message_id,
+                    "request_id": record["request_id"],
+                    "activity_id": record["activity_id"],
+                }
+                part = record.get("part")
+                if isinstance(part, dict):
+                    start = (int(part["index"]) - 1) * READ_PART_CHARS
+                    end = start + len(text)
+                    source_id += f":{start}-{end}"
+                    location.update(
+                        start_offset=start, end_offset=end, text_length=record["text_length"]
+                    )
+                record["source_id"] = source_id
+                sources.append(
+                    SourceEvidence(
+                        source_id=source_id, kind="message", text=text, location=location
+                    )
+                )
             more = bool(data["has_more"]) or count < full
             next_at: str | None = None
             if count < full:
@@ -569,7 +608,8 @@ class ConversationLookupTool:
                     "has_more": more,
                     "next_cursor": f"{anchor}.{next_at}.{key}" if more and next_at else None,
                     "notices": notices,
-                }
+                },
+                sources=tuple(sources),
             )
 
         count = full

@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.18
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -11,6 +11,8 @@
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.17 | 최진혁 | 도구 입력 계약·py-zerox 추출 모델 방침 정의 [FO-247] |
 | 2026.12.18 | 최진혁 | 파일 찾기·원문 읽기·내용 검색 핸들러, 원문 근거·이어 읽기 cursor·조회 한도·일시 오류 재시도, 남은 입력 한도에 들어가는 만큼 한 번에 읽기·범위 생략 시 전체 읽기 안내·안 들어가면 자동 나눠 읽기·조각 요약·추출 중 대기·검색 조각 다시 읽기 안내, 범위 이어 읽기 cursor 끝 위치·추출본 ID, 요약 실패 시 나머지 취소, 안내 포함 맞춤 읽기, 경과 시간 기준 추출 대기, cursor와 범위 동시 지정 차단, 원문 없는 실패 결과의 실패 위치 목록을 입력 한도에 맞춤·검색 발췌 잘림 표시, 실패 위치 축소 시 안내문도 다시 구성·파일 밖 시작 위치에는 cursor 미발급 [FO-248] |
+| 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/file_lookup.py`에서 `tools/file_lookup/tool.py`로 이동 [FO-252] |
+| 2026.12.21 | 최진혁 | 요약 결과 안내에 파일 전체 경험 정리는 file_id로 experience_organize 호출 추가 [FO-252] |
 
 ## 역할
 
@@ -708,8 +710,8 @@ def _summary_output(
     next_cursor = encode_cursor(rest, extraction_id=info.extraction_id)
     notices = [
         "파일이 한 번에 담기지 않아 자동으로 나눠 읽고 조각별로 요약했습니다. "
-        "요약은 원문 근거가 아닙니다. 경험 정리에 쓸 수치·문장은 표시된 쪽을 "
-        "page_start·page_end(쪽이 없으면 unit_start·unit_end)로 다시 읽어 근거로 사용하세요."
+        "요약은 원문 근거가 아닙니다. 경험 정리는 file_id를 experience_organize에 넣으세요. "
+        "쪽 원문은 page_start·page_end(없으면 unit_start·unit_end)로 다시 읽어 근거로 쓰세요."
     ]
     for result, _ in chunks:
         notices.extend(n for n in result.notices if n != MORE_NOTICE and n not in notices)

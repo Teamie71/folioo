@@ -21,6 +21,7 @@ from typing import BinaryIO, Literal
 from uuid import UUID
 
 from features.experience_agent.integrations.files.attachments import (
+    ATTACHMENT_MAX_BYTES,
     AttachmentResolveClient,
     AttachmentResolveError,
     FailedAttachment,
@@ -194,6 +195,8 @@ class FileExtractionFlow:
     ) -> PreparedFile:
         """저장된 추출이 있으면 재사용하고 없으면 원본을 받아 추출·저장한다."""
         file = await self._access(user_id, activity_id, attachment_id, request_id)
+        if file.size_bytes > ATTACHMENT_MAX_BYTES:
+            return PreparedFile(file, "failed", error_code="file_too_large")
         kind = _kind(file.content_type)
         if kind is None:
             return PreparedFile(file, "failed", error_code="unsupported_file_type")

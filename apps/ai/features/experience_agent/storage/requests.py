@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -12,6 +12,10 @@
 | 2026.12.15 | 최진혁 | 요청 저장소 이관·실행권 보호 반영 [FO-246] |
 | 2026.12.16 | 최진혁 | 대화와의 원자적 저장·활동 버전 기록 지원 [FO-247] |
 | 2026.12.17 | 최진혁 | 유효 실행권의 원자적 교체로 중복 복구 차단·동일 소유자 취소 정리와 갱신기 취소 전파 [FO-247] |
+| 2026.12.20 | 최진혁 | 확인된 선택 제출 기록과 실행권 원자적 확보 [FO-252] |
+| 2026.12.21 | 최진혁 | 실행권 만료 요청 정리용 확보(claim_expired), 선택 결과 기록 [FO-252] |
+| 2026.12.21 | 최진혁 | 실행 중 읽지 못한 첨부 ID 기록 [FO-252] |
+| 2026.12.21 | 최진혁 | 재시도 가능 실패의 재시도 기한 기록, 실패 요청 재시도 확보 [FO-252] |
 
 ## 역할
 
@@ -32,6 +36,7 @@ import json
 import logging
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from enum import Enum
 from typing import Any
 
@@ -39,6 +44,7 @@ import asyncpg
 
 from features.experience_agent.config import LEASE_RENEW_INTERVAL_SECONDS, get_settings
 from features.experience_agent.errors import SessionNotFoundError
+from features.experience_agent.retry_policy import RETRY_WINDOW
 from features.experience_agent.storage.models import RequestRow
 
 logger = logging.getLogger(__name__)
@@ -195,6 +201,223 @@ class RequestRepository:
         )
         return RequestRow.from_record(record) if record else None
 
+    async def claim_expired(self, user_id: str, request_id: str) -> RequestRow | None:
+        """실행권이 만료된 진행 중 요청을 정리하려고 새 키로 확보한다. 한 호출만 성공한다.
+
+        정리(저장 여부 확인·중단 실패 처리) 전용이며 실행을 다시 시작하는 데 쓰지 않는다.
+        """
+        record = await self._pool.fetchrow(
+            f"""
+            UPDATE ai_experience_request
+               SET owner_token=$3, lease_expires_at=clock_timestamp()+make_interval(secs => $4),
+                   updated_at=now()
+             WHERE user_id=$1 AND request_id=$2 AND status='running'
+               AND lease_expires_at <= clock_timestamp()
+            RETURNING {REQUEST_COLUMNS}
+            """,
+            int(user_id),
+            uuid.UUID(request_id),
+            uuid.uuid4(),
+            self._lease_seconds,
+        )
+        return RequestRow.from_record(record) if record else None
+
+    async def record_selection_result(
+        self, user_id: str, request_id: str, *, owner_token: str, result: dict[str, Any]
+    ) -> bool:
+        """실행권을 가진 쪽만 선택 결과(화면 기록용)를 요청 행에 남긴다."""
+        recorded = await self._pool.fetchval(
+            """
+            UPDATE ai_experience_request
+               SET input_meta=jsonb_set(COALESCE(input_meta, '{}'::jsonb),
+                                        '{selection_result}', $3::jsonb, true),
+                   updated_at=now()
+             WHERE user_id=$1 AND request_id=$2 AND status='running'
+               AND owner_token=$4::uuid AND lease_expires_at > clock_timestamp()
+            RETURNING 1
+            """,
+            int(user_id),
+            uuid.UUID(request_id),
+            json.dumps(result, ensure_ascii=False),
+            _require_token(owner_token),
+        )
+        return recorded is not None
+
+    async def record_failed_attachments(
+        self, user_id: str, request_id: str, attachment_ids: list[str], *, retry_count: int = 0
+    ) -> None:
+        """실행에서 읽지 못한 첨부 ID를 요청 행에 합쳐 남긴다(화면의 파일 처리 실패 카드용).
+
+        실행이 끝난 뒤 호출하므로 상태·실행권을 보지 않는다. 같은 요청의 선택 제출처럼
+        이어진 실행의 실패도 합친다.
+        """
+        if not attachment_ids:
+            return
+        await self._pool.execute(
+            """
+            UPDATE ai_experience_request
+               SET input_meta=jsonb_set(
+                       COALESCE(input_meta, '{}'::jsonb), '{failed_attachment_ids}',
+                       (SELECT COALESCE(jsonb_agg(DISTINCT v ORDER BY v), '[]'::jsonb)
+                          FROM (SELECT jsonb_array_elements_text(
+                                       COALESCE(input_meta->'failed_attachment_ids', '[]'::jsonb)
+                                   ) AS v
+                                UNION SELECT unnest($3::text[])) AS ids),
+                       true),
+                   updated_at=now()
+             WHERE user_id=$1 AND request_id=$2
+               AND COALESCE((input_meta->>'retry_count')::int, 0)=$4
+            """,
+            int(user_id),
+            uuid.UUID(request_id),
+            [str(uuid.UUID(item)) for item in attachment_ids],
+            retry_count,
+        )
+
+    async def record_selection_offer(
+        self,
+        user_id: str,
+        session_id: str,
+        request_id: str,
+        *,
+        request_hash: str,
+        activity_id: str,
+        activity_version: int,
+        selection_id: uuid.UUID,
+        fingerprint: str,
+        expires_at: datetime,
+        expected_active_id: str | None,
+    ) -> bool:
+        """선택 ID의 내용 식별값을 최초 등록하며 다른 내용으로 덮어쓰지 않는다."""
+        if (
+            not isinstance(selection_id, uuid.UUID)
+            or not isinstance(fingerprint, str)
+            or len(fingerprint) != 64
+            or any(char not in "0123456789abcdef" for char in fingerprint)
+            or (expected_active_id is not None and not isinstance(expected_active_id, str))
+            or expires_at.tzinfo is None
+            or expires_at.utcoffset() is None
+        ):
+            raise ValueError("유효한 선택 식별값과 만료 시각이 필요합니다.")
+        result = await self._pool.fetchrow(
+            """
+            UPDATE ai_experience_request r
+               SET input_meta = jsonb_set(jsonb_set(
+                       COALESCE(r.input_meta, '{}'::jsonb), '{selection_offers}',
+                       COALESCE(r.input_meta->'selection_offers', '{}'::jsonb)
+                           || jsonb_build_object($7::text, $8::text), true),
+                       '{active_selection_id}', to_jsonb($7::text), true),
+                   updated_at=now()
+              FROM ai_experience_session s
+             WHERE r.user_id=$1 AND r.session_id=$2 AND r.request_id=$3
+               AND r.request_hash=$4 AND r.base_activity_version=$5
+               AND r.status='running' AND NOT r.cancel_requested
+               AND s.user_id=r.user_id AND s.session_id=r.session_id AND s.block_id=$6
+               AND $9::timestamptz > clock_timestamp()
+               AND jsonb_typeof(COALESCE(r.input_meta, '{}'::jsonb))='object'
+               AND jsonb_typeof(COALESCE(r.input_meta->'selection_offers', '{}'::jsonb))='object'
+               AND NOT COALESCE(r.input_meta, '{}'::jsonb) ? 'selection_submission'
+               AND (r.input_meta->>'active_selection_id' IS NOT DISTINCT FROM $10::text
+                    OR r.input_meta->>'active_selection_id' = $7::text)
+               AND (NOT COALESCE(r.input_meta->'selection_offers', '{}'::jsonb) ? $7::text
+                    OR (r.input_meta->'selection_offers'->>$7::text = $8::text
+                        AND r.input_meta->>'active_selection_id' = $7::text))
+            RETURNING r.request_id
+            """,
+            int(user_id),
+            uuid.UUID(session_id),
+            uuid.UUID(request_id),
+            request_hash,
+            activity_version,
+            int(activity_id),
+            str(selection_id),
+            fingerprint,
+            expires_at,
+            expected_active_id,
+        )
+        return result is not None
+
+    async def claim_selection_submission(
+        self,
+        user_id: str,
+        session_id: str,
+        request_id: str,
+        *,
+        request_hash: str,
+        activity_id: str,
+        activity_version: int,
+        selection_id: uuid.UUID,
+        checkpoint_id: str,
+        selection_fingerprint: str,
+        selection_expires_at: datetime,
+        candidate_ids: tuple[str, ...],
+        expected_owner: str,
+    ) -> RequestRow | None:
+        """호출자가 checkpoint·원문·만료를 검증한 선택을 기록하고 실행권을 확보한다.
+
+        이미 기록된 같은 제출만 기존 실행권이 만료된 뒤 인수할 수 있다.
+        이 함수만으로 checkpoint 확인이나 외부 입력 인증을 대신할 수 없다.
+        """
+        if (
+            not isinstance(selection_id, uuid.UUID)
+            or not isinstance(checkpoint_id, str)
+            or not checkpoint_id.strip()
+            or checkpoint_id != checkpoint_id.strip()
+            or not isinstance(selection_fingerprint, str)
+            or len(selection_fingerprint) != 64
+            or any(char not in "0123456789abcdef" for char in selection_fingerprint)
+            or not candidate_ids
+            or len(set(candidate_ids)) != len(candidate_ids)
+            or any(not item or item != item.strip() for item in candidate_ids)
+            or selection_expires_at.tzinfo is None
+            or selection_expires_at.utcoffset() is None
+        ):
+            raise ValueError("검증된 선택 ID와 후보 목록이 필요합니다.")
+        marker = json.dumps(
+            {
+                "selection_id": str(selection_id),
+                "candidate_ids": sorted(candidate_ids),
+                "checkpoint_id": checkpoint_id,
+                "fingerprint": selection_fingerprint,
+            },
+            ensure_ascii=False,
+        )
+        record = await self._pool.fetchrow(
+            """
+            UPDATE ai_experience_request r
+               SET input_meta=jsonb_set(COALESCE(r.input_meta, '{}'::jsonb),
+                                         '{selection_submission}', $7::jsonb, true),
+                   owner_token=$9, lease_expires_at=clock_timestamp()+make_interval(secs => $10),
+                   updated_at=now()
+              FROM ai_experience_session s
+             WHERE r.user_id=$1 AND r.session_id=$2 AND r.request_id=$3
+               AND r.request_hash=$4 AND r.base_activity_version=$5
+               AND r.status='running' AND NOT r.cancel_requested AND r.owner_token=$6
+               AND s.user_id=r.user_id AND s.session_id=r.session_id AND s.block_id=$8
+               AND r.input_meta->'selection_offers'->>$12::text = $13::text
+               AND r.input_meta->>'active_selection_id' = $12::text
+               AND ((NOT COALESCE(r.input_meta, '{}'::jsonb) ? 'selection_submission'
+                     AND $11::timestamptz > clock_timestamp())
+                    OR (r.input_meta->'selection_submission'=$7::jsonb
+                        AND r.lease_expires_at <= clock_timestamp()))
+            RETURNING r.*
+            """,
+            int(user_id),
+            uuid.UUID(session_id),
+            uuid.UUID(request_id),
+            request_hash,
+            activity_version,
+            _require_token(expected_owner),
+            marker,
+            int(activity_id),
+            uuid.uuid4(),
+            self._lease_seconds,
+            selection_expires_at,
+            str(selection_id),
+            selection_fingerprint,
+        )
+        return RequestRow.from_record(record) if record else None
+
     async def renew_request_lease(
         self, user_id: str, request_id: str, owner_token: str
     ) -> tuple[bool, bool]:
@@ -298,6 +521,7 @@ class RequestRepository:
         committed_activity_version: int | None = None,
         fallback_message: str | None = None,
         owner_token: str,
+        allow_cancelled_commit: bool = False,
     ) -> RequestRow | None:
         """요청을 완료로 저장한다. lease를 비워 정리 대상에서 제외한다.
 
@@ -329,7 +553,7 @@ class RequestRepository:
                AND status = 'running'
                AND owner_token = $6::uuid
                AND lease_expires_at > clock_timestamp()
-               AND NOT cancel_requested
+               AND (NOT cancel_requested OR ($9::boolean AND $3::jsonb IS NOT NULL))
          RETURNING {REQUEST_COLUMNS}
             """,
             int(user_id),
@@ -340,6 +564,7 @@ class RequestRepository:
             _require_token(owner_token),
             fallback_message,
             committed_activity_version,
+            allow_cancelled_commit,
         )
         if record is None:
             logger.warning("완료 처리를 건너뜁니다 — 실행권이 없습니다 (request_id=%s)", request_id)
@@ -359,8 +584,8 @@ class RequestRepository:
     ) -> RequestRow | None:
         """요청을 실패로 저장한다.
 
-        재시도 허용 여부는 호출자가 정한다. 기본은 허용하지 않으며,
-        옛 30분 TTL은 자동 부여하지 않는다. 새 재시도 정책은 실행 계층에서 연결한다.
+        재시도 허용 여부는 호출자가 정한다(`retry_policy`). 허용하면 재시도 기한
+        (`RETRY_WINDOW`, 24시간)을 함께 남긴다.
 
         완료 처리와 같은 소유권 규칙을 따른다. `owner_token` 이 맞지 않으면
         `None` 을 돌려주고 아무것도 바꾸지 않는다.
@@ -375,7 +600,8 @@ class RequestRepository:
                    error = $3::jsonb,
                    failed_node = $4,
                    retryable = $5,
-                   retry_expires_at = NULL,
+                   retry_expires_at = CASE WHEN $5
+                       THEN clock_timestamp() + make_interval(secs => $8) END,
                    lease_expires_at = NULL,
                    owner_token = NULL,
                    updated_at = now()
@@ -392,11 +618,58 @@ class RequestRepository:
             retryable,
             _require_token(owner_token),
             allow_expired_lease,
+            RETRY_WINDOW.total_seconds(),
         )
         if record is None:
             logger.warning("실패 처리를 건너뜁니다 — 실행권이 없습니다 (request_id=%s)", request_id)
             return None
         return RequestRow.from_record(record)
+
+    async def reopen_for_retry(
+        self, user_id: str, session_id: str, request_id: str
+    ) -> RequestRow | None:
+        """재시도할 수 있는 실패 요청을 다시 실행 중으로 확보한다. 못 하면 None.
+
+        조건: 재시도 가능 실패, 기한 안, 세션의 마지막 요청, 세션에 실행 중 요청 없음.
+        기준 버전은 남겨 저장 결과 확인에 쓰고, 이전 실행의 오류·결과·파일 실패·선택 기록은 지운다.
+        """
+        record = await self._pool.fetchrow(
+            f"""
+            UPDATE ai_experience_request r
+               SET status = 'running',
+                   error = NULL,
+                   failed_node = NULL,
+                   result = NULL,
+                   retryable = false,
+                   retry_expires_at = NULL,
+                   cancel_requested = false,
+                   lease_expires_at = clock_timestamp() + make_interval(secs => $4),
+                   owner_token = $5,
+                   input_meta = (COALESCE(input_meta, '{{}}'::jsonb)
+                                 - 'failed_attachment_ids' - 'selection_result'
+                                 - 'selection_offers' - 'selection_submission'
+                                 - 'active_selection_id')
+                                || jsonb_build_object(
+                                    'retry_count',
+                                    COALESCE((input_meta->>'retry_count')::int, 0) + 1),
+                   updated_at = now()
+             WHERE r.user_id = $1 AND r.session_id = $2 AND r.request_id = $3
+               AND r.status = 'failed' AND r.retryable
+               AND r.retry_expires_at > clock_timestamp()
+               AND NOT EXISTS (
+                   SELECT 1 FROM ai_experience_request o
+                    WHERE o.user_id = r.user_id AND o.session_id = r.session_id
+                      AND o.request_id <> r.request_id
+                      AND (o.created_at > r.created_at OR o.status = 'running'))
+         RETURNING {REQUEST_COLUMNS}
+            """,
+            int(user_id),
+            uuid.UUID(session_id),
+            uuid.UUID(request_id),
+            self._lease_seconds,
+            uuid.uuid4(),
+        )
+        return RequestRow.from_record(record) if record else None
 
 
 class LeaseRenewer:

@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.18
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -10,6 +10,12 @@
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 실행권·checkpoint·모델/도구·대화 종료·실제 Context 확인 연결·취소·실패 저장 경계와 대기 만료 검증 [FO-247] |
 | 2026.12.18 | 최진혁 | 파일 조회가 켜져 있으면 활동 첨부 목록을 Context에 미리 포함 [FO-248] |
+| 2026.12.21 | 최진혁 | 맵 저장 결과로 요청 완료, 저장 여부 미확인 요청의 복구 확인 [FO-252] |
+| 2026.12.21 | 최진혁 | 경험 선택 제출: 선택 확보 → 경험별 원문 묶음 → 선택 원문 정리로 실행 이어가기, 겹침 거절 사유 [FO-252] |
+| 2026.12.21 | 최진혁 | 단계 진행 알림 전달, 실행권 만료 요청 정리(저장 여부 확인·중단 실패 처리) [FO-252] |
+| 2026.12.21 | 최진혁 | 선택 시간 만료 시 모든 경험을 골라 정리 이어가기, 선택 결과 기록, 실행권 만료 뒤 새 채팅의 선택 닫기 [FO-252] |
+| 2026.12.21 | 최진혁 | 선택 대기 중 중지하면 그 자리에서 요청 종료 [FO-252] |
+| 2026.12.21 | 최진혁 | 실패 요청 재시도: 저장 기록 확인 후 이미 반영이면 완료, 아니면 처음부터 다시 실행 [FO-252] |
 """
 
 import asyncio
@@ -31,6 +37,7 @@ from features.experience_agent.agent import (
     build_context_budget,
 )
 from features.experience_agent.checkpoint import checkpoint_config, load_turn_checkpoint
+from features.experience_agent.commit import CommitUnknownError, MapCommitter, confirm_commit
 from features.experience_agent.config import AgentExecutionSettings, load_execution_settings
 from features.experience_agent.context import (
     AgentContext,
@@ -41,20 +48,42 @@ from features.experience_agent.context import (
     load_active_work,
     load_recent_turns,
 )
+from features.experience_agent.errors import SessionNotFoundError
 from features.experience_agent.graph import build_agent_graph
 from features.experience_agent.integrations.files.catalog import ActivityFilePage
 from features.experience_agent.integrations.map_reader import ExperienceMapRepository
+from features.experience_agent.progress import Progress
 from features.experience_agent.state import AgentState, SourceEvidence, create_initial_state
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.models import MessageRow, RequestRow
 from features.experience_agent.storage.requests import ClaimOutcome, LeaseRenewer
-from features.experience_agent.storage.turns import TurnInput
+from features.experience_agent.storage.turns import TurnInput, TurnStartResult, stored_turn
 from features.experience_agent.tools import ToolRegistry
+from features.experience_agent.tools.experience_organize.bundle import build_selected_sources
+from features.experience_agent.tools.experience_organize.contracts import SelectionSubmission
+from features.experience_agent.tools.experience_organize.file_context import (
+    SelectedFileContextFetcher,
+)
+from features.experience_agent.tools.experience_organize.selection_public import (
+    SelectionRequiredEvent,
+    selection_result,
+)
+from features.experience_agent.tools.experience_organize.selection_resume import (
+    overlapping_candidates,
+    selection_resume_values,
+    waiting_selection,
+)
+from features.experience_agent.tools.experience_organize.selection_waiting import (
+    _selection_fingerprint,
+    claim_waiting_selection,
+    load_waiting_selection,
+)
 
 logger = logging.getLogger(__name__)
 
 # Context에 미리 넣는 활동 첨부 수. 더 있으면 search로 찾도록 안내한다.
 ACTIVITY_FILE_LIMIT = 20
+ALREADY_APPLIED = "이미 맵에 반영된 요청이에요. 다시 실행하지 않았어요."
 
 
 class ActivityFileCatalog(Protocol):
@@ -75,6 +104,8 @@ class AgentRunResult:
     state: AgentState | None = None
     code: str | None = None
     context: AgentContext | None = None
+    # 거절 사유의 추가 정보. 예: 함께 골라야 하는 후보 ID.
+    detail: dict[str, JsonValue] | None = None
 
 
 class AgentRuntime:
@@ -91,8 +122,12 @@ class AgentRuntime:
         settings: AgentExecutionSettings | None = None,
         count_tokens: TokenCounter = conservative_token_count,
         file_catalog: ActivityFileCatalog | None = None,
+        committer: MapCommitter | None = None,
+        expander: SelectedFileContextFetcher | None = None,
     ) -> None:
         self.repository, self.map_reader = repository, map_reader
+        self._expander = expander
+        self._committer = committer
         self._file_catalog = file_catalog
         self.tools = tools or ToolRegistry()
         self.settings = settings or load_execution_settings()
@@ -104,6 +139,7 @@ class AgentRuntime:
         turn: TurnInput,
         *,
         on_cancel_claimed: Callable[[TurnInput, UUID], Awaitable[None]] | None = None,
+        progress: Progress | None = None,
     ) -> AgentRunResult:
         """새 요청만 실행하며 선택한 취소 정리는 이 호출이 확보한 실행권에만 적용한다."""
         if on_cancel_claimed is None:
@@ -130,6 +166,64 @@ class AgentRuntime:
                 ClaimOutcome.SESSION_BUSY: "running",
             }[started.outcome]
             return AgentRunResult(status, started.request, started.message)
+        return await self._start(
+            turn, started, progress=progress, on_cancel_claimed=on_cancel_claimed
+        )
+
+    async def retry(self, turn: TurnInput, *, progress: Progress | None = None) -> AgentRunResult:
+        """재시도할 수 있는 실패 요청을 다시 실행한다(화면설계서 10-3 다시 시도하기).
+
+        먼저 메인 서버 저장 기록을 확인해 이미 반영됐으면 다시 실행하지 않고 완료한다.
+        아니면 이전 실행의 checkpoint를 지우고 저장된 원문·첨부로 처음부터 실행한다.
+        """
+        started = await self.repository.turns.reopen_turn(
+            turn.user_id, str(turn.session_id), str(turn.request_id)
+        )
+        if started is None:
+            return AgentRunResult("blocked", code="retry_not_allowed")
+        owner = UUID(started.request.owner_token)
+        try:
+            if self._committer is not None and started.request.base_activity_version is not None:
+                try:
+                    found = await self._committer.get_commit(str(turn.request_id))
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    raise ExecutionStoppedError(
+                        "commit_check_failed",
+                        "저장 기록을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
+                    ) from None
+                if found.committed and found.result is not None:
+                    finished = await self.repository.turns.complete_turn(
+                        turn.user_id,
+                        str(turn.session_id),
+                        str(turn.request_id),
+                        owner_token=str(owner),
+                        ai_responses=[ALREADY_APPLIED],
+                        commit_result=found.result,
+                    )
+                    if finished is None:
+                        return AgentRunResult("blocked", code="finalization_rejected")
+                    return AgentRunResult("completed", finished.request, finished.message)
+            # thread_id는 사용자·활동·세션·요청으로 정해져 TurnInput으로도 만들 수 있다.
+            await self.graph.checkpointer.adelete_thread(
+                checkpoint_config(turn)["configurable"]["thread_id"]
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            return await self._fail(turn, owner, error)
+        return await self._start(turn, started, progress=progress)
+
+    async def _start(
+        self,
+        turn: TurnInput,
+        started: TurnStartResult,
+        *,
+        progress: Progress | None = None,
+        on_cancel_claimed: Callable[[TurnInput, UUID], Awaitable[None]] | None = None,
+    ) -> AgentRunResult:
+        """확보한 요청을 저장된 원문으로 처음부터 실행한다."""
         owner = UUID(started.request.owner_token)
         try:
             snapshot = await self.map_reader.get_activity_snapshot(turn.user_id, turn.activity_id)
@@ -166,7 +260,7 @@ class AgentRuntime:
                     "sources": [item.model_dump(mode="json") for item in sources],
                 }
             )
-            return await self._drive(state, owner, initial=True)
+            return await self._drive(state, owner, initial=True, progress=progress)
         except asyncio.CancelledError:
             # 서비스 기본 정책은 checkpoint를 남기며, Studio만 확보한 요청을 정리한다.
             if on_cancel_claimed is not None:
@@ -205,7 +299,9 @@ class AgentRuntime:
         except Exception:
             logger.exception("중단된 요청을 정리하지 못했습니다.")
 
-    async def resume(self, turn: TurnInput, *, owner_token: UUID) -> AgentRunResult:
+    async def resume(
+        self, turn: TurnInput, *, owner_token: UUID, progress: Progress | None = None
+    ) -> AgentRunResult:
         """기존 실행권을 가진 호출자만 명시적으로 복구하며 만료 실행권은 인수하지 않는다."""
         if not isinstance(owner_token, UUID):
             raise ValueError("기존 실행권의 UUID가 필요합니다.")
@@ -235,6 +331,8 @@ class AgentRuntime:
                 owner_token=owner_token,
             )
             state = recovery.state
+            if recovery.status == "commit_check_required" and self._committer is not None:
+                return await self._finish_checked_commit(turn, state, owner_token)
             if recovery.status not in ("ready", "finalize_required", "awaiting_input"):
                 return AgentRunResult("blocked", request, message, code=recovery.status)
             if recovery.status == "awaiting_input":
@@ -263,11 +361,362 @@ class AgentRuntime:
                 owner_token,
                 initial=False,
                 finalize_only=recovery.status == "finalize_required",
+                progress=progress,
             )
         except asyncio.CancelledError:
             raise
         except Exception as error:
             return await self._fail(turn, owner_token, error)
+
+    async def settle_expired(self, user_id: str, request_id: str) -> AgentRunResult | None:
+        """실행권이 만료된 진행 중 요청을 상태 조회 전에 정리한다. 실행을 다시 시작하지 않는다.
+
+        - 선택·질문 대기 중이고 기한이 남았으면 그대로 둔다(대기 중 실행권 만료는 정상).
+        - 저장 요청을 보냈을 수 있으면 메인 서버에 저장 여부를 확인해 완료·실패로 닫는다.
+        - 선택 시간이 지났으면 모든 경험을 고른 것으로 보고 정리·저장까지 이어 실행한다.
+        - 그 밖에는 중단된 요청으로 실패 처리한다. 정리할 것이 없으면 None.
+        """
+        row = await self.repository.requests.get_request(user_id, request_id)
+        if (
+            row is None
+            or row.status != "running"
+            or row.lease_expires_at is None
+            or row.lease_expires_at > datetime.now(UTC)
+        ):
+            return None
+        message = await self.repository.messages.get_message(user_id, row.session_id, request_id)
+        turn = stored_turn(row, message) if message is not None else None
+        if turn is None:
+            return None
+        state = None
+        config = None
+        try:
+            activity = await self.map_reader.get_current_activity(user_id, turn.activity_id)
+            request = create_initial_state(turn, message_id=message.id, activity=activity).request
+            config = checkpoint_config(request)
+            snapshot = await self.graph.aget_state(config)
+            state = AgentState.model_validate(snapshot.values) if snapshot.values else None
+        except (SessionNotFoundError, ValueError):
+            activity = None
+        if (
+            state is not None
+            and activity is not None
+            and state.phase == "awaiting_input"
+            and state.commit_request is None
+            and not (row.input_meta or {}).get("selection_submission")
+            and any(
+                item.kind in ("question", "selection")
+                for item in load_active_work(
+                    state.request, activity, state.active_work, now=datetime.now(UTC)
+                )
+            )
+        ):
+            return None
+        claimed = await self.repository.requests.claim_expired(user_id, request_id)
+        if claimed is None:
+            return None
+        owner = UUID(claimed.owner_token)
+        if state is not None and (
+            state.commit_request is not None or state.commit_result is not None
+        ):
+            if self._committer is None:
+                # 저장됐을 수 있으므로 실패로 닫지 않는다. 취소 표시가 있으면 완료 저장도
+                # 거절되므로 그대로 두고, 저장 연결이 없으면 연결 뒤 다시 정리한다.
+                return AgentRunResult("blocked", claimed, message, code="commit_check_required")
+            if claimed.cancel_requested:
+                try:
+                    result = state.commit_result
+                    if result is None and state.commit_request is not None:
+                        result = await confirm_commit(self._committer, state.commit_request)
+                    if result is None:
+                        return AgentRunResult(
+                            "blocked", claimed, message, code="commit_check_required"
+                        )
+                    finished = await self.repository.turns.complete_turn(
+                        user_id,
+                        str(turn.session_id),
+                        request_id,
+                        owner_token=str(owner),
+                        ai_responses=["중단 요청 전에 변경 사항이 이미 맵에 반영되었습니다."],
+                        commit_result=result,
+                        allow_cancelled_commit=True,
+                    )
+                    if finished is not None:
+                        return AgentRunResult("completed", finished.request, finished.message)
+                except CommitUnknownError:
+                    pass
+                return AgentRunResult("blocked", claimed, message, code="commit_check_required")
+            return await self.resume(turn, owner_token=owner)
+        if claimed.cancel_requested:
+            error = ExecutionStoppedError("cancelled", "요청이 중단되었습니다.")
+        elif (
+            state is not None
+            and activity is not None
+            and config is not None
+            and state.phase == "awaiting_input"
+            and waiting_selection(state) is not None
+        ):
+            marker = (claimed.input_meta or {}).get("selection_submission")
+            if marker is not None:
+                try:
+                    selection = waiting_selection(state)
+                    if (
+                        not isinstance(marker, dict)
+                        or marker.get("checkpoint_id")
+                        != snapshot.config.get("configurable", {}).get("checkpoint_id")
+                        or str(selection.selection_id) != marker.get("selection_id")
+                        or state.request_hash != turn.request_hash()
+                        or state.activity.activity_version != activity.activity_version
+                        or marker.get("fingerprint")
+                        != _selection_fingerprint(selection, state.sources)
+                        or (claimed.input_meta or {})
+                        .get("selection_offers", {})
+                        .get(str(selection.selection_id))
+                        != marker.get("fingerprint")
+                    ):
+                        raise ValueError("selection changed")
+                    selection.validate_sources(state.sources)
+                    submission = SelectionSubmission.model_validate(
+                        {
+                            "selection_id": marker["selection_id"],
+                            "candidate_ids": marker["candidate_ids"],
+                        }
+                    )
+                    if not set(submission.candidate_ids) <= {
+                        candidate.candidate_id for candidate in selection.candidates
+                    }:
+                        raise ValueError("unknown candidate")
+                except (AttributeError, KeyError, TypeError, ValueError):
+                    error = ExecutionStoppedError(
+                        "selection_unavailable",
+                        "이전 선택을 확인하지 못했습니다. 다시 요청해 주세요.",
+                    )
+                else:
+                    return await self._continue_selection(
+                        turn, config, submission, owner, auto=False
+                    )
+            else:
+                return await self._continue_selection(turn, config, None, owner, auto=True)
+        elif state is not None and state.phase == "awaiting_input":
+            error = ExecutionStoppedError(
+                "input_expired", "답변 기한이 지났어요. 다시 요청해 주세요."
+            )
+        else:
+            error = ExecutionStoppedError(
+                "execution_interrupted", "처리가 중단됐어요. 다시 요청해 주세요."
+            )
+        return await self._fail(turn, owner, error)
+
+    async def abandon_waiting(self, user_id: str, request_id: str) -> bool:
+        """선택·질문을 기다리던 요청을 새 채팅이 왔을 때 닫는다. 닫았으면 True."""
+        text = "새 요청을 보내 이전 경험 선택을 닫았어요."
+        return await self._close_waiting(user_id, request_id, code="selection_abandoned", text=text)
+
+    async def cancel_waiting(self, user_id: str, request_id: str) -> bool:
+        """선택·질문을 기다리던 요청을 사용자가 중지하면 바로 닫는다. 닫았으면 True.
+
+        대기 중에는 실행 중인 작업이 없어 취소 표시를 확인할 주체가 없다. 그대로 두면
+        대기 시간이 끝날 때까지 요청이 진행 중으로 남아 활동 편집 제한이 풀리지 않는다.
+        저장은 취소 표시가 있으면 `cancelled`로 기록된다.
+        """
+        return await self._close_waiting(
+            user_id, request_id, code="cancelled", text="요청이 중단되었습니다."
+        )
+
+    async def _close_waiting(self, user_id: str, request_id: str, *, code: str, text: str) -> bool:
+        """대기 중인 요청을 실패로 닫는다.
+
+        대기 중에는 실행 중인 작업이 없으므로 행에 기록된 실행권으로 닫는다. 대기가 길어
+        실행권이 만료됐으면 먼저 확보한다. 그사이 선택이 제출되거나 시간 만료로 정리가
+        시작돼 실행권이 바뀌었으면 닫지 않는다(실행권 비교로 한쪽만 성공).
+        """
+        row = await self.repository.requests.get_request(user_id, request_id)
+        if row is None or row.status != "running" or not row.owner_token:
+            return False
+        message = await self.repository.messages.get_message(user_id, row.session_id, request_id)
+        turn = stored_turn(row, message) if message is not None else None
+        if turn is None:
+            return False
+        try:
+            activity = await self.map_reader.get_current_activity(user_id, turn.activity_id)
+            request = create_initial_state(turn, message_id=message.id, activity=activity).request
+            snapshot = await self.graph.aget_state(checkpoint_config(request))
+            state = AgentState.model_validate(snapshot.values) if snapshot.values else None
+        except (SessionNotFoundError, ValueError):
+            return False
+        if (
+            state is None
+            or state.phase != "awaiting_input"
+            or state.commit_request is not None
+            or state.commit_result is not None
+        ):
+            return False
+        owner = row.owner_token
+        if row.lease_expires_at is None or row.lease_expires_at <= datetime.now(UTC):
+            claimed = await self.repository.requests.claim_expired(user_id, request_id)
+            if claimed is None:
+                return False
+            owner = claimed.owner_token
+        elif not load_active_work(
+            state.request, activity, state.active_work, now=datetime.now(UTC)
+        ):
+            # 실행권이 살아 있는데 대기 기한이 지났으면 시간 만료 정리가 실행 중이다.
+            return False
+        finished = await self.repository.turns.fail_turn(
+            user_id,
+            row.session_id,
+            request_id,
+            owner_token=owner,
+            ai_responses=[text],
+            error={"code": code, "message": text},
+        )
+        return finished is not None
+
+    async def selection_event(
+        self,
+        user_id: str,
+        request_id: str,
+        *,
+        verify_sources: Callable[[tuple[SourceEvidence, ...]], Awaitable[bool]],
+    ) -> SelectionRequiredEvent | None:
+        """선택을 기다리는 요청이면 화면용 선택을 읽고 제시 기록을 남긴다. 아니면 None."""
+        row = await self.repository.requests.get_request(user_id, request_id)
+        if row is None or row.status != "running":
+            return None
+        message = await self.repository.messages.get_message(user_id, row.session_id, request_id)
+        turn = stored_turn(row, message) if message is not None else None
+        if turn is None:
+            return None
+        try:
+            activity = await self.map_reader.get_current_activity(user_id, turn.activity_id)
+        except SessionNotFoundError:
+            return None
+        request = create_initial_state(turn, message_id=message.id, activity=activity).request
+        return await load_waiting_selection(
+            self.graph,
+            self.repository,
+            request=request,
+            activity=activity,
+            verify_sources=verify_sources,
+        )
+
+    async def submit_selection(
+        self,
+        turn: TurnInput,
+        submission: SelectionSubmission,
+        *,
+        verify_sources: Callable[[tuple[SourceEvidence, ...]], Awaitable[bool]],
+        progress: Progress | None = None,
+    ) -> AgentRunResult:
+        """사용자가 고른 경험으로 대기 중인 요청을 이어 실행한다.
+
+        서버가 인증·현재 원문 접근 확인(verify_sources)을 제공해야 한다. 선택을 확보한 뒤
+        경험별 원문 묶음을 만들고, 선택 원문으로 정리 → 안내 답변 → 저장까지 진행한다.
+        """
+        row = await self.repository.requests.get_request(turn.user_id, str(turn.request_id))
+        message = await self.repository.messages.get_message(
+            turn.user_id, str(turn.session_id), str(turn.request_id)
+        )
+        if (
+            row is None
+            or message is None
+            or row.session_id != str(turn.session_id)
+            or row.request_hash != turn.request_hash()
+        ):
+            return AgentRunResult("blocked", code="request_scope_mismatch")
+        if row.status != "running" or row.cancel_requested:
+            return AgentRunResult("blocked", row, message, code="selection_unavailable")
+        try:
+            activity = await self.map_reader.get_current_activity(turn.user_id, turn.activity_id)
+        except SessionNotFoundError:
+            return AgentRunResult("blocked", row, message, code="activity_deleted")
+        request = create_initial_state(turn, message_id=message.id, activity=activity).request
+        config = checkpoint_config(request)
+        try:
+            state = AgentState.model_validate((await self.graph.aget_state(config)).values)
+            waiting = waiting_selection(state)
+        except ValueError:
+            waiting = None
+        if (
+            waiting is not None
+            and waiting.selection_id == submission.selection_id
+            and (waiting.request_id == request.request_id)
+        ):
+            # 고르지 않은 경험과 같은 문장을 쓰면 경험을 나눌 수 없어 거절한다. 함께 고르게 안내한다.
+            overlap = overlapping_candidates(waiting, submission, state.sources)
+            if overlap:
+                return AgentRunResult(
+                    "blocked", code="selection_overlap", detail={"candidate_ids": list(overlap)}
+                )
+        claimed = await claim_waiting_selection(
+            self.graph,
+            self.repository,
+            request=request,
+            activity=activity,
+            submission=submission,
+            verify_sources=verify_sources,
+        )
+        if claimed is None:
+            return AgentRunResult("blocked", code="selection_unavailable")
+        owner = UUID(claimed.request.owner_token)
+        return await self._continue_selection(
+            turn, config, submission, owner, auto=False, progress=progress
+        )
+
+    async def _continue_selection(
+        self,
+        turn: TurnInput,
+        config: RunnableConfig,
+        submission: SelectionSubmission | None,
+        owner: UUID,
+        *,
+        auto: bool,
+        progress: Progress | None = None,
+    ) -> AgentRunResult:
+        """확보한 선택으로 원문을 묶고, 선택 결과를 남긴 뒤 정리·저장까지 이어 실행한다.
+
+        submission이 None이면(선택 시간 만료) 모든 후보를 고른 것으로 본다.
+        """
+        try:
+            state = AgentState.model_validate((await self.graph.aget_state(config)).values)
+            selection = waiting_selection(state)
+            if selection is None or (
+                submission is not None and selection.selection_id != submission.selection_id
+            ):
+                raise ExecutionStoppedError(
+                    "invalid_wait_state", "선택 대기를 확인하지 못했습니다."
+                )
+            if submission is None:
+                submission = SelectionSubmission(
+                    selection_id=selection.selection_id,
+                    candidate_ids=tuple(c.candidate_id for c in selection.candidates),
+                )
+            prepared = await build_selected_sources(
+                request=state.request,
+                selection=selection,
+                submission=submission,
+                sources=state.sources,
+                fetcher=self._expander,
+            )
+            await self._guard(state, owner)
+            recorded = await self.repository.requests.record_selection_result(
+                turn.user_id,
+                str(turn.request_id),
+                owner_token=str(owner),
+                result=selection_result(selection, submission, auto=auto).model_dump(mode="json"),
+            )
+            if not recorded:
+                raise ExecutionStoppedError(
+                    "ownership_lost", "실행권이 만료되었거나 변경되어 중단했습니다."
+                )
+            values = selection_resume_values(state, selection, prepared)
+            await self.graph.aupdate_state(config, values, as_node="agent")
+            state = AgentState.model_validate({**state.checkpoint_values(), **values})
+            return await self._drive(state, owner, initial=False, progress=progress)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            return await self._fail(turn, owner, error)
 
     async def _guard(self, state: AgentState, owner: UUID) -> None:
         """실행권·현재 활동 존재·해당 활동 버전을 확인하고 다른 활동의 변경은 허용한다."""
@@ -292,7 +741,7 @@ class AgentRuntime:
         if activity.activity_version != state.activity.activity_version:
             raise ExecutionStoppedError(
                 "activity_version_conflict",
-                "작업 중 활동 내용이 변경되었습니다. 최신 내용으로 다시 요청해주세요.",
+                "작업 중 활동 내용이 변경되었습니다. 최신 내용으로 다시 요청해 주세요.",
             )
 
     async def _activity_files(self, state: AgentState) -> dict[str, JsonValue] | None:
@@ -330,7 +779,13 @@ class AgentRuntime:
         }
 
     async def _drive(
-        self, state: AgentState, owner: UUID, *, initial: bool, finalize_only: bool = False
+        self,
+        state: AgentState,
+        owner: UUID,
+        *,
+        initial: bool,
+        finalize_only: bool = False,
+        progress: Progress | None = None,
     ) -> AgentRunResult:
         await self._guard(state, owner)
         base = None
@@ -365,6 +820,8 @@ class AgentRuntime:
                 settings=self.settings,
                 count_tokens=self._count_tokens,
                 guard=lambda: self._guard(state, owner),
+                committer=self._committer,
+                progress=progress,
             )
             config = checkpoint_config(state.request)
             request_row = await self.repository.requests.get_request(
@@ -390,6 +847,8 @@ class AgentRuntime:
                     done, _ = await asyncio.wait(
                         (task, cancelled, lost), return_when=asyncio.FIRST_COMPLETED
                     )
+                    if cancelled in done or lost in done:
+                        await self._stop_unless_commit_sent(config)
                     if cancelled in done:
                         raise ExecutionStoppedError("cancelled", "요청이 중단되었습니다.")
                     if lost in done:
@@ -402,6 +861,9 @@ class AgentRuntime:
                         if not job.done():
                             job.cancel()
                     await asyncio.gather(task, cancelled, lost, return_exceptions=True)
+        if state.phase == "committed":
+            # 저장 뒤에는 활동 버전이 올라가므로 버전 검사 없이 실제 저장 결과로 완료한다.
+            return await self._complete(state, owner, base)
         await self._guard(state, owner)
         if state.phase == "awaiting_input":
             request = await self.repository.requests.get_request(
@@ -427,16 +889,57 @@ class AgentRuntime:
             or state.commit_request is not None
             or state.commit_result is not None
         ):
-            raise ExecutionStoppedError(
-                "commit_not_connected",
-                "변경안 검증·저장이 아직 연결되지 않아 맵에 반영하지 않았습니다.",
+            raise ExecutionStoppedError("incomplete_response", "처리 결과를 확인하지 못했습니다.")
+        return await self._complete(state, owner, base)
+
+    async def _stop_unless_commit_sent(self, config: RunnableConfig) -> None:
+        """저장 요청을 이미 보냈을 수 있으면 실패로 닫지 않고 저장 여부 확인으로 넘긴다."""
+        snapshot = await self.graph.aget_state(config)
+        if snapshot.values.get("commit_request") is not None:
+            raise CommitUnknownError(
+                "commit_check_required",
+                "저장 결과를 확인하지 못했습니다. 잠시 후 다시 확인해 주세요.",
             )
+
+    async def _finish_checked_commit(
+        self, turn: TurnInput, state: AgentState, owner: UUID
+    ) -> AgentRunResult:
+        """보낸 저장 요청의 실제 결과를 확인해 완료한다. 저장 요청은 다시 보내지 않는다."""
+        resumed = await self.repository.requests.claim_resume(
+            state.request.user_id, str(state.request.request_id), owner_token=str(owner)
+        )
+        if resumed is None:
+            return AgentRunResult("blocked", code="ownership_lost")
+        owner = UUID(resumed.owner_token)
+        try:
+            result = state.commit_result
+            if result is None:
+                if self._committer is None or state.commit_request is None:
+                    raise ExecutionStoppedError("invalid_state", "저장 요청을 확인하지 못했습니다.")
+                result = await confirm_commit(self._committer, state.commit_request)
+            checked = AgentState.model_validate(
+                {
+                    **state.checkpoint_values(),
+                    "commit_result": result.model_dump(mode="json"),
+                    "phase": "committed",
+                }
+            )
+            return await self._complete(checked, owner, None)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            return await self._fail(turn, owner, error)
+
+    async def _complete(
+        self, state: AgentState, owner: UUID, base: AgentContext | None
+    ) -> AgentRunResult:
         finished = await self.repository.turns.complete_turn(
             state.request.user_id,
             str(state.request.session_id),
             str(state.request.request_id),
             owner_token=str(owner),
             ai_responses=list(state.final_responses),
+            commit_result=state.commit_result,
         )
         if finished is None:
             current = await self.repository.requests.get_request(
@@ -471,7 +974,7 @@ class AgentRuntime:
                 interrupt_after=["agent", "tools"],
             )
             state = AgentState.model_validate(result)
-            if state.phase in ("finished", "awaiting_input"):
+            if state.phase in ("finished", "awaiting_input", "committed"):
                 return state.checkpoint_values()
             snapshot = await self.graph.aget_state(config)
             if not snapshot.next:
@@ -481,6 +984,13 @@ class AgentRuntime:
             values = None
 
     async def _fail(self, turn: TurnInput, owner: UUID, error: Exception) -> AgentRunResult:
+        if isinstance(error, CommitUnknownError):
+            # 이미 저장됐을 수 있으므로 실패로 닫지 않는다. 복구 시 저장 여부부터 확인한다.
+            # 이 실행의 세대를 전달해 파일 실패를 기록하되 다른 실행권의 행은 사용하지 않는다.
+            row = await self.repository.requests.get_request(turn.user_id, str(turn.request_id))
+            if row is not None and row.owner_token == str(owner) and row.status == "running":
+                return AgentRunResult("blocked", request=row, code=error.code)
+            return AgentRunResult("blocked", code=error.code)
         if isinstance(error, ExecutionStoppedError):
             code, message = error.code, error.message
         elif isinstance(error, ContextBudgetExceededError):
@@ -491,12 +1001,12 @@ class AgentRuntime:
         elif isinstance(error, TimeoutError):
             code, message = (
                 "execution_timeout",
-                "외부 호출의 응답을 받지 못했습니다. 다시 요청해주세요.",
+                "외부 호출의 응답을 받지 못했습니다. 다시 요청해 주세요.",
             )
         else:
             code, message = (
                 "agent_execution_failed",
-                "요청을 처리하지 못했습니다. 다시 요청해주세요.",
+                "요청을 처리하지 못했습니다. 다시 요청해 주세요.",
             )
         finished = await self.repository.turns.fail_turn(
             turn.user_id,
