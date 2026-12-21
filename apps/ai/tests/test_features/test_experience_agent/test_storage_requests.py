@@ -523,6 +523,13 @@ async def test_retry_reopens_failed_request_only_once(repo, clean_db, user_id):
         row.input_meta
     )
     assert row.input_meta["retry_count"] == 1
+    attachment_id = str(uuid.uuid4())
+    await repo.requests.record_failed_attachments(user_id, rid, [attachment_id], retry_count=0)
+    row = await repo.requests.get_request(user_id, rid)
+    assert "failed_attachment_ids" not in row.input_meta
+    await repo.requests.record_failed_attachments(user_id, rid, [attachment_id], retry_count=1)
+    row = await repo.requests.get_request(user_id, rid)
+    assert row.input_meta["failed_attachment_ids"] == [attachment_id]
 
 
 @pytest.mark.asyncio

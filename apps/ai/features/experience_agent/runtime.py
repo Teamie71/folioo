@@ -986,6 +986,10 @@ class AgentRuntime:
     async def _fail(self, turn: TurnInput, owner: UUID, error: Exception) -> AgentRunResult:
         if isinstance(error, CommitUnknownError):
             # 이미 저장됐을 수 있으므로 실패로 닫지 않는다. 복구 시 저장 여부부터 확인한다.
+            # 이 실행의 세대를 전달해 파일 실패를 기록하되 다른 실행권의 행은 사용하지 않는다.
+            row = await self.repository.requests.get_request(turn.user_id, str(turn.request_id))
+            if row is not None and row.owner_token == str(owner) and row.status == "running":
+                return AgentRunResult("blocked", request=row, code=error.code)
             return AgentRunResult("blocked", code=error.code)
         if isinstance(error, ExecutionStoppedError):
             code, message = error.code, error.message

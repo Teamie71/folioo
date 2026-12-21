@@ -15,19 +15,23 @@
 """
 
 import asyncio
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
 from langchain_core.messages import AIMessage
 
 from features.experience_agent.events import finished_events
+from features.experience_agent.integrations.files.failures import record_file_result
 from features.experience_agent.runtime import AgentRunResult, AgentRuntime
 from features.experience_agent.service import ExperienceMapService
+from features.experience_agent.storage.turns import TurnAttachment
 from features.experience_agent.tools import ToolRegistry
+from features.experience_agent.tools.contracts import ToolResult
 from features.experience_agent.tools.experience_organize.contracts import SelectionSubmission
 from features.experience_agent.tools.experience_organize.handler import build_organize_handler
 from tests.test_features.test_experience_agent.test_agent_commit import (
+    DRAFT,
     FakeCommitter,
     run_with,
 )
@@ -124,6 +128,43 @@ async def test_single_experience_chat_streams_steps_then_saved_result(open_saver
         done.committed and done.map_version == 43 and done.ai_response == "담당업무에 정리했어요."
     )
     assert events[-1].status == "completed"
+
+
+@pytest.mark.asyncio
+async def test_unknown_commit_preserves_failed_attachment(open_saver, repo, user_id):
+    attachment_id = uuid4()
+    turn = (await new_turn(repo, user_id, "경험을 정리해줘")).model_copy(
+        update={
+            "attachments": (
+                TurnAttachment(
+                    attachment_id=attachment_id, filename="경험.txt", content_type="text/plain"
+                ),
+            ),
+        }
+    )
+
+    async def organize(args, context):
+        record_file_result(attachment_id, failed=True)
+        return ToolResult(data={"status": "planned"}, draft=DRAFT)
+
+    async def emit(event):
+        pass
+
+    async with open_saver() as (_, saver):
+        runtime = AgentRuntime(
+            repo,
+            MemoryMapReader(user_id),
+            saver,
+            model=ScriptedModel(
+                [organize_call(repo, user_id, turn), AIMessage(content="정리했어요.")]
+            ),
+            tools=ToolRegistry({"experience_organize": organize}),
+            committer=FakeCommitter(commit=httpx.ReadTimeout("응답 유실"), found=False),
+        )
+        result = await ExperienceMapService(repo, runtime).run_chat(turn, emit)
+    assert result.status == "blocked" and result.code == "commit_check_required"
+    row = await repo.requests.get_request(user_id, str(turn.request_id))
+    assert row.input_meta["failed_attachment_ids"] == [str(attachment_id)]
 
 
 @pytest.mark.asyncio
