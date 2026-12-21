@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.18
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 실행권·checkpoint·모델/도구·대화 종료·실제 Context 확인 연결·취소·실패 저장 경계와 대기 만료 검증 [FO-247] |
 | 2026.12.18 | 최진혁 | 파일 조회가 켜져 있으면 활동 첨부 목록을 Context에 미리 포함 [FO-248] |
+| 2026.12.21 | 최진혁 | 맵 저장 결과로 요청 완료, 저장 여부 미확인 요청의 복구 확인 [FO-252] |
 """
 
 import asyncio
@@ -31,6 +32,7 @@ from features.experience_agent.agent import (
     build_context_budget,
 )
 from features.experience_agent.checkpoint import checkpoint_config, load_turn_checkpoint
+from features.experience_agent.commit import CommitUnknownError, MapCommitter, confirm_commit
 from features.experience_agent.config import AgentExecutionSettings, load_execution_settings
 from features.experience_agent.context import (
     AgentContext,
@@ -91,8 +93,10 @@ class AgentRuntime:
         settings: AgentExecutionSettings | None = None,
         count_tokens: TokenCounter = conservative_token_count,
         file_catalog: ActivityFileCatalog | None = None,
+        committer: MapCommitter | None = None,
     ) -> None:
         self.repository, self.map_reader = repository, map_reader
+        self._committer = committer
         self._file_catalog = file_catalog
         self.tools = tools or ToolRegistry()
         self.settings = settings or load_execution_settings()
@@ -235,6 +239,8 @@ class AgentRuntime:
                 owner_token=owner_token,
             )
             state = recovery.state
+            if recovery.status == "commit_check_required" and self._committer is not None:
+                return await self._finish_checked_commit(turn, state, owner_token)
             if recovery.status not in ("ready", "finalize_required", "awaiting_input"):
                 return AgentRunResult("blocked", request, message, code=recovery.status)
             if recovery.status == "awaiting_input":
@@ -365,6 +371,7 @@ class AgentRuntime:
                 settings=self.settings,
                 count_tokens=self._count_tokens,
                 guard=lambda: self._guard(state, owner),
+                committer=self._committer,
             )
             config = checkpoint_config(state.request)
             request_row = await self.repository.requests.get_request(
@@ -390,6 +397,8 @@ class AgentRuntime:
                     done, _ = await asyncio.wait(
                         (task, cancelled, lost), return_when=asyncio.FIRST_COMPLETED
                     )
+                    if cancelled in done or lost in done:
+                        await self._stop_unless_commit_sent(config)
                     if cancelled in done:
                         raise ExecutionStoppedError("cancelled", "요청이 중단되었습니다.")
                     if lost in done:
@@ -402,6 +411,9 @@ class AgentRuntime:
                         if not job.done():
                             job.cancel()
                     await asyncio.gather(task, cancelled, lost, return_exceptions=True)
+        if state.phase == "committed":
+            # 저장 뒤에는 활동 버전이 올라가므로 버전 검사 없이 실제 저장 결과로 완료한다.
+            return await self._complete(state, owner, base)
         await self._guard(state, owner)
         if state.phase == "awaiting_input":
             request = await self.repository.requests.get_request(
@@ -427,16 +439,57 @@ class AgentRuntime:
             or state.commit_request is not None
             or state.commit_result is not None
         ):
-            raise ExecutionStoppedError(
-                "commit_not_connected",
-                "변경안 검증·저장이 아직 연결되지 않아 맵에 반영하지 않았습니다.",
+            raise ExecutionStoppedError("incomplete_response", "처리 결과를 확인하지 못했습니다.")
+        return await self._complete(state, owner, base)
+
+    async def _stop_unless_commit_sent(self, config: RunnableConfig) -> None:
+        """저장 요청을 이미 보냈을 수 있으면 실패로 닫지 않고 저장 여부 확인으로 넘긴다."""
+        snapshot = await self.graph.aget_state(config)
+        if snapshot.values.get("commit_request") is not None:
+            raise CommitUnknownError(
+                "commit_check_required",
+                "저장 결과를 확인하지 못했습니다. 잠시 후 다시 확인해주세요.",
             )
+
+    async def _finish_checked_commit(
+        self, turn: TurnInput, state: AgentState, owner: UUID
+    ) -> AgentRunResult:
+        """보낸 저장 요청의 실제 결과를 확인해 완료한다. 저장 요청은 다시 보내지 않는다."""
+        resumed = await self.repository.requests.claim_resume(
+            state.request.user_id, str(state.request.request_id), owner_token=str(owner)
+        )
+        if resumed is None:
+            return AgentRunResult("blocked", code="ownership_lost")
+        owner = UUID(resumed.owner_token)
+        try:
+            result = state.commit_result
+            if result is None:
+                if self._committer is None or state.commit_request is None:
+                    raise ExecutionStoppedError("invalid_state", "저장 요청을 확인하지 못했습니다.")
+                result = await confirm_commit(self._committer, state.commit_request)
+            checked = AgentState.model_validate(
+                {
+                    **state.checkpoint_values(),
+                    "commit_result": result.model_dump(mode="json"),
+                    "phase": "committed",
+                }
+            )
+            return await self._complete(checked, owner, None)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            return await self._fail(turn, owner, error)
+
+    async def _complete(
+        self, state: AgentState, owner: UUID, base: AgentContext | None
+    ) -> AgentRunResult:
         finished = await self.repository.turns.complete_turn(
             state.request.user_id,
             str(state.request.session_id),
             str(state.request.request_id),
             owner_token=str(owner),
             ai_responses=list(state.final_responses),
+            commit_result=state.commit_result,
         )
         if finished is None:
             current = await self.repository.requests.get_request(
@@ -471,7 +524,7 @@ class AgentRuntime:
                 interrupt_after=["agent", "tools"],
             )
             state = AgentState.model_validate(result)
-            if state.phase in ("finished", "awaiting_input"):
+            if state.phase in ("finished", "awaiting_input", "committed"):
                 return state.checkpoint_values()
             snapshot = await self.graph.aget_state(config)
             if not snapshot.next:
@@ -481,6 +534,9 @@ class AgentRuntime:
             values = None
 
     async def _fail(self, turn: TurnInput, owner: UUID, error: Exception) -> AgentRunResult:
+        if isinstance(error, CommitUnknownError):
+            # 이미 저장됐을 수 있으므로 실패로 닫지 않는다. 복구 시 저장 여부부터 확인한다.
+            return AgentRunResult("blocked", code=error.code)
         if isinstance(error, ExecutionStoppedError):
             code, message = error.code, error.message
         elif isinstance(error, ContextBudgetExceededError):

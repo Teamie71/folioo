@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.17 | 최진혁 | 메인 모델 호출·도구 교환 복원·직접 답변 처리 [FO-247] |
+| 2026.12.21 | 최진혁 | 실행 문맥에 맵 저장 연결(committer) 추가 [FO-252] |
 
 ## 역할
 
@@ -24,6 +25,7 @@ Context와 도구 결과를 읽고 직접 답변·추가 조회·변경안 작�
 import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from langchain_core.messages import AIMessage, messages_to_dict
 from langchain_core.runnables import Runnable
@@ -37,6 +39,9 @@ from features.experience_agent.context import (
 )
 from features.experience_agent.state import AgentState
 from features.experience_agent.tools import ToolRegistry
+
+if TYPE_CHECKING:
+    from features.experience_agent.commit import MapCommitter
 
 
 class ExecutionStoppedError(RuntimeError):
@@ -57,6 +62,8 @@ class AgentExecutionContext:
     settings: AgentExecutionSettings
     count_tokens: TokenCounter
     guard: Callable[[], Awaitable[None]]
+    # 없으면 변경안을 저장하지 않고 중단한다(Studio·테스트 기본값).
+    committer: "MapCommitter | None" = None
 
     @property
     def budget(self) -> ContextBudget:

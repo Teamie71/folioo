@@ -12,6 +12,7 @@
 | 2026.12.18 | 최진혁 | 기본 도구에 experience_lookup 등록 [FO-250] |
 | 2026.12.19 | 최진혁 | 기본 도구에 conversation_lookup 등록 [FO-251] |
 | 2026.12.21 | 최진혁 | 도구별 폴더 정리에 따른 import 경로 변경 [FO-252] |
+| 2026.12.21 | 최진혁 | 맵 저장 연결(committer) 전달. 기본은 미연결 [FO-252] |
 
 ## 역할
 
@@ -24,6 +25,7 @@ import asyncpg
 from langchain_core.runnables import Runnable
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
+from features.experience_agent.commit import MapCommitter
 from features.experience_agent.config import AgentExecutionSettings
 from features.experience_agent.integrations.files.catalog import ActivityFileRepository
 from features.experience_agent.integrations.map_reader import ExperienceMapRepository
@@ -53,8 +55,13 @@ def build_agent_runtime(
     tools: ToolRegistry | None = None,
     model: Runnable | None = None,
     settings: AgentExecutionSettings | None = None,
+    committer: MapCommitter | None = None,
 ) -> AgentRuntime:
-    """같은 DB 연결로 기록·맵 조회·활동 첨부 목록·기본 도구를 묶은 실행기를 만든다."""
+    """같은 DB 연결로 기록·맵 조회·활동 첨부 목록·기본 도구를 묶은 실행기를 만든다.
+
+    committer(ExperienceMapMainClient)는 변경안 도구를 등록할 때 함께 넘긴다.
+    없으면 변경안이 생겨도 맵에 저장하지 않고 commit_not_connected로 멈춘다.
+    """
     return AgentRuntime(
         ExperienceRepository(pool),
         ExperienceMapRepository(pool),
@@ -63,4 +70,5 @@ def build_agent_runtime(
         model=model,
         settings=settings,
         file_catalog=ActivityFileRepository(pool),
+        committer=committer,
     )
