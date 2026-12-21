@@ -501,3 +501,20 @@ def test_current_message_source_id_is_available_only_when_text_exists():
     assert "current_message_source_id" not in data_of(
         build_context(available_tools=["file_lookup"]).messages[1]
     )
+
+
+def test_block_edit_receives_current_message_id_only_when_available():
+    context = build_context(available_tools=["block_edit"])
+    assert data_of(context.messages[1])["current_message_id"] == "20"
+    assert "current_message_id" not in data_of(
+        build_context(available_tools=["file_lookup"]).messages[1]
+    )
+    request = make_request(
+        user_message=None,
+        attachments=[
+            {"filename": "파일.pdf", "attachment_id": "dff1ca52-b22f-4d25-b0d3-ccf8c44cff23"}
+        ],
+    )
+    assert "current_message_id" not in data_of(
+        build_context(request=request, available_tools=["block_edit"]).messages[1]
+    )
