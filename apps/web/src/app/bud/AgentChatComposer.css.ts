@@ -8,6 +8,7 @@ const agentShadow = `0 1px 4px ${vars.shadowColor.default}, inset 0 2px 4px ${va
 export const composer = style({
   '@layer': {
     [componentLayer]: {
+      position: 'relative',
       display: 'grid',
       gridTemplateColumns: 'minmax(0, 1fr) auto',
       alignItems: 'end',
@@ -20,6 +21,9 @@ export const composer = style({
       borderRadius: vars.radius['2xl'],
       backgroundColor: vars.color.bg.default,
       boxShadow: agentShadow,
+      selectors: {
+        '&[data-expanded]': { paddingBlockStart: vars.spacing.md },
+      },
     },
   },
 });
@@ -48,28 +52,61 @@ export const layout = {
 
 const inputTypography = vars.typography.body.body2.regular;
 
-export const input = style({
+const messageText = style({
   '@layer': {
     [componentLayer]: {
-      alignSelf: 'center',
+      fontFamily: 'inherit',
       fontSize: inputTypography.size,
       fontWeight: inputTypography.weight,
       lineHeight: inputTypography.lineHeight,
       letterSpacing: inputTypography.letterSpacing,
-      maxBlockSize: '8rem',
-      overflowY: 'auto',
-      borderRadius: vars.radius.xs,
-      selectors: {
-        '&:focus-visible': { outline: 'none' },
-      },
+      whiteSpace: 'pre-wrap',
+      overflowWrap: 'anywhere',
     },
   },
 });
+
+export const input = style([
+  messageText,
+  {
+    '@layer': {
+      [componentLayer]: {
+        alignSelf: 'center',
+        gridColumn: 1,
+        maxBlockSize: '8rem',
+        overflowY: 'auto',
+        borderRadius: vars.radius.xs,
+        selectors: {
+          '&:focus-visible': { outline: 'none' },
+          [`${composer}[data-expanded] > &`]: { gridColumn: '1 / -1' },
+        },
+      },
+    },
+  },
+]);
+
+export const measure = style([
+  messageText,
+  {
+    '@layer': {
+      [componentLayer]: {
+        position: 'absolute',
+        gridArea: '1 / 1 / 2 / 2',
+        insetInline: 0,
+        insetBlockStart: 0,
+        visibility: 'hidden',
+        pointerEvents: 'none',
+      },
+    },
+  },
+]);
 
 export const actions = style({
   '@layer': {
     [componentLayer]: {
       display: 'flex',
+      gridColumn: 2,
+      justifySelf: 'end',
       alignItems: 'center',
       gap: vars.spacing.xs,
     },

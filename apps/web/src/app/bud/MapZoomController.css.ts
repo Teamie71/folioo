@@ -35,6 +35,7 @@ export const percentField = style({
 });
 
 const percentTypography = vars.typography.caption.caption1.regular;
+const percentBorder = `inset 0 0 0 1px ${vars.color.border.button}`;
 
 globalStyle(`${percentField} > input`, {
   '@layer': {
@@ -43,12 +44,12 @@ globalStyle(`${percentField} > input`, {
       fontWeight: percentTypography.weight,
       lineHeight: percentTypography.lineHeight,
       letterSpacing: percentTypography.letterSpacing,
-      minBlockSize: 0,
+      minBlockSize: '1.6875rem',
       paddingBlock: vars.spacing['3xs'],
       paddingInline: vars.spacing.xs,
-      border: `1px solid ${vars.color.border.button}`,
+      border: 0,
       borderRadius: vars.radius.xs,
-      boxShadow: 'none',
+      boxShadow: percentBorder,
       textAlign: 'center',
       outline: 'none',
     },
@@ -57,24 +58,13 @@ globalStyle(`${percentField} > input`, {
 
 globalStyle(`${percentField} > input:focus-visible`, {
   '@layer': {
-    [componentLayer]: { boxShadow: 'none' },
+    [componentLayer]: { boxShadow: percentBorder },
   },
 });
 
 globalStyle(`${percentField} > input:disabled`, {
   '@layer': {
     [componentLayer]: { color: vars.color.text.unactive },
-  },
-});
-
-export const applyButton = style({
-  '@layer': {
-    [componentLayer]: {
-      position: 'absolute',
-      insetInlineStart: 0,
-      insetBlockEnd: `calc(100% + ${vars.spacing.xs})`,
-      whiteSpace: 'nowrap',
-    },
   },
 });
 

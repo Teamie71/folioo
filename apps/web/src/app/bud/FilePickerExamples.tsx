@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { color, radius, text, vars } from '@bud-design/tokens';
+import { color, text } from '@bud-design/tokens';
 import { InlineNotice } from '@/components/bud/Alert/InlineNotice';
 import { Toast } from '@/components/bud/Alert/Toast';
 import { IconButton } from '@/components/bud/Button/IconButton';
@@ -16,7 +16,7 @@ import { CorrectionPdfExample } from './FileItemExamples';
 import { AgentPromptExamples } from './FilesAgentSamples';
 import {
   AgentAttachment,
-  AgentMessageInput,
+  AgentComposerFields,
   type AttachmentInfo,
 } from './AgentChatComposer';
 import {
@@ -174,58 +174,48 @@ function AgentPickerExample({ mobile = false }: { mobile?: boolean }) {
           setInput('');
           setAttachment(undefined);
         }}
-        className={`relative mt-[1rem] grid w-full ${mobile ? 'max-w-[20.5625rem]' : 'max-w-[22.5rem]'} ${attachment ? 'gap-y-2' : ''} ${radius['2xl']} ${color.bg.default}`}
-        style={{
-          boxShadow:
-            '0 1px 4px ' +
-            vars.shadowColor.default +
-            ', inset 0 2px 4px ' +
-            vars.shadowColor.chatInner,
-        }}
+        className={`relative mt-[1rem] w-full ${mobile ? 'max-w-[20.5625rem]' : 'max-w-[22.5rem]'}`}
       >
-        {attachment && (
-          <div className='min-w-0 pt-[0.5rem] pr-[0.75rem] pl-[1rem]'>
-            <AgentAttachment
-              file={attachment}
-              onRemove={() => {
-                setAttachment(undefined);
-                picker.current?.focus();
-              }}
-            />
-          </div>
-        )}
-        <div
-          className={`flex min-w-0 pe-3 ${mobile ? 'ps-6' : 'ps-4'} ${attachment ? 'items-start pb-2' : 'min-h-[3rem] items-center'}`}
+        <AgentComposerFields
+          layout={mobile ? 'sheet' : 'panel'}
+          input={{
+            'aria-label': mobile ? '모바일 채팅 입력' : 'PC 채팅 입력',
+            placeholder: mobile
+              ? '질문하세요.'
+              : '내용 또는 파일을 추가해 주세요.',
+            value: input,
+            onChange: (event) => setInput(event.currentTarget.value),
+          }}
+          attachment={
+            attachment && (
+              <AgentAttachment
+                file={attachment}
+                onRemove={() => {
+                  setAttachment(undefined);
+                  picker.current?.focus();
+                }}
+              />
+            )
+          }
         >
-          <AgentMessageInput
-            className='min-w-0 flex-1'
-            aria-label={mobile ? '모바일 채팅 입력' : 'PC 채팅 입력'}
-            placeholder={
-              mobile ? '질문하세요.' : '내용 또는 파일을 추가해 주세요.'
-            }
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
+          <FilePicker
+            ref={picker}
+            appearance='Icon'
+            policy={agentFilePolicy}
+            onFilesSelect={([file]) => {
+              setAttachment(file);
+              setNotice((current) => ({ ...current, open: false }));
+            }}
+            onValidationError={(error) => showNotice(agentFileErrors[error])}
           />
-          <div className='flex shrink-0 items-center gap-2'>
-            <FilePicker
-              ref={picker}
-              appearance='Icon'
-              policy={agentFilePolicy}
-              onFilesSelect={([file]) => {
-                setAttachment(file);
-                setNotice((current) => ({ ...current, open: false }));
-              }}
-              onValidationError={(error) => showNotice(agentFileErrors[error])}
-            />
-            <IconButton
-              preset='send'
-              type='submit'
-              icon={<ChatSendArrowIcon color='inverse' />}
-              aria-label='전송'
-              disabled={!canSend}
-            />
-          </div>
-        </div>
+          <IconButton
+            preset='send'
+            type='submit'
+            icon={<ChatSendArrowIcon color='inverse' />}
+            aria-label='전송'
+            disabled={!canSend}
+          />
+        </AgentComposerFields>
       </form>
       {!mobile && (
         <div className='mt-4 grid gap-3'>

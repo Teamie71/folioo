@@ -65,7 +65,7 @@ const correctionTitle = '새로운 포트폴리오 첨삭';
 function ProfileEmail({ editing = false }: { editing?: boolean }) {
   return (
     <p
-      className={`flex items-center gap-3 ${text.body.body2.regular} ${editing ? color.text.default : color.text.secondary}`}
+      className={`flex items-center gap-3 ${styles.profileEmail} ${text.body.body2.regular} ${editing ? color.text.default : color.text.secondary}`}
     >
       <span
         aria-hidden='true'
@@ -170,6 +170,7 @@ export function InlineTextEditorExamples() {
       <Grid title='프로필 이름 · PC와 모바일'>
         <Card title='PC 프로필 모달 · 표시'>
           <EditorPreview
+            className={styles.profileModalNameEditor}
             label='프로필 이름'
             initialValue={longName}
             maxLength={25}
@@ -183,7 +184,9 @@ export function InlineTextEditorExamples() {
             label='프로필 이름'
             initialValue={longName}
             maxLength={25}
-          />
+          >
+            <ProfileEmail editing />
+          </EditorPreview>
         </Card>
         <Card title='PC 이전 시안 · 표시'>
           <div className={legacyProfileClassName}>

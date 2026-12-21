@@ -18,7 +18,7 @@ import { ChatSendArrowIcon } from '@/components/bud/Icons';
 import { ConfirmModal } from '@/components/bud/Modal/ConfirmModal';
 import {
   AgentAttachment,
-  AgentMessageInput,
+  AgentComposerFields,
   type AttachmentInfo,
 } from './AgentChatComposer';
 import {
@@ -364,31 +364,27 @@ function AgentFileItemExample() {
               setMessage('');
               setState('sent');
             }}
-            className={`mt-4 flex w-full max-w-[22.5rem] flex-col gap-2 px-4 pt-3 pb-2 ${radius['2xl']} ${color.bg.default}`}
-            style={{
-              boxShadow:
-                '0 1px 4px ' +
-                vars.shadowColor.default +
-                ', inset 0 2px 4px ' +
-                vars.shadowColor.chatInner,
-            }}
+            className='mt-4 w-full max-w-[22.5rem]'
           >
-            {hasDraft && (
-              <AgentAttachment
-                file={file}
-                onRemove={() => {
-                  setState('removed');
-                  agentPicker.current?.focus();
-                }}
-              />
-            )}
-            <AgentMessageInput
-              aria-label='첨부 메시지 입력'
-              placeholder='내용 또는 파일을 추가해 주세요.'
-              value={message}
-              onChange={(event) => setMessage(event.currentTarget.value)}
-            />
-            <div className='flex items-center justify-end gap-2'>
+            <AgentComposerFields
+              input={{
+                'aria-label': '첨부 메시지 입력',
+                placeholder: '내용 또는 파일을 추가해 주세요.',
+                value: message,
+                onChange: (event) => setMessage(event.currentTarget.value),
+              }}
+              attachment={
+                hasDraft && (
+                  <AgentAttachment
+                    file={file}
+                    onRemove={() => {
+                      setState('removed');
+                      agentPicker.current?.focus();
+                    }}
+                  />
+                )
+              }
+            >
               <FilePicker
                 ref={agentPicker}
                 appearance='Icon'
@@ -413,7 +409,7 @@ function AgentFileItemExample() {
                 disabled={!hasDraft}
                 type='submit'
               />
-            </div>
+            </AgentComposerFields>
           </form>
           {fileError && (
             <Toast

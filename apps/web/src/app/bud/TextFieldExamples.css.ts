@@ -48,9 +48,8 @@ globalStyle(`${withdrawalField} textarea`, {
 
 export const profileModalNameEditor = style({});
 
-// Figma 14756:382. 최신 PC 모달 예시는 공용 편집기보다 넓은 행과 1px 테두리를 쓴다.
+// Figma 14756:382. 최신 PC 모달의 버튼 간격과 1px 테두리까지 반영한 여백.
 globalStyle(profileModalNameEditor, {
-  inlineSize: '29.5rem',
   gap: vars.spacing.lg,
 });
 
@@ -67,6 +66,15 @@ globalStyle(`${profileModalNameEditor} input`, {
   insetInlineStart: `calc(${vars.spacing.sm} + 1px)`,
   insetBlockStart: `calc(${vars.spacing.xs} + 1px)`,
   inlineSize: `calc(100% - 2 * (${vars.spacing.sm} + 1px))`,
+});
+
+export const profileEmail = style({
+  paddingInlineStart: vars.spacing.sm,
+  selectors: {
+    [`${profileModalNameEditor} + &`]: {
+      paddingInlineStart: `calc(${vars.spacing.sm} + 1px)`,
+    },
+  },
 });
 
 export const legacyProfile = style({

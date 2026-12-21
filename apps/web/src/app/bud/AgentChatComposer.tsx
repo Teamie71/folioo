@@ -9,7 +9,7 @@ import {
   Toast,
   type TextFieldInputProps,
 } from '@bud-design/ui';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { agentFileErrors, agentFilePolicy } from './agentChatAttachmentPolicy';
 import * as agentStyles from './AgentChatComposer.css';
 
@@ -32,7 +32,7 @@ export type AgentChatComposerProps = {
 
 const agentMaxLength = 500;
 
-export function AgentMessageInput({
+function AgentMessageInput({
   className,
   maxLength = agentMaxLength,
   ...props
@@ -69,6 +69,50 @@ export function AgentMessageInput({
         event.currentTarget.form?.requestSubmit();
       }}
     />
+  );
+}
+
+export function AgentComposerFields({
+  layout = 'panel',
+  input,
+  attachment,
+  children,
+}: {
+  layout?: AgentChatComposerProps['layout'];
+  input: TextFieldInputProps & { value: string };
+  attachment?: ReactNode;
+  children: ReactNode;
+}) {
+  const measure = useRef<HTMLDivElement>(null);
+  const [wraps, setWraps] = useState(false);
+
+  useEffect(() => {
+    const element = measure.current;
+    if (!element) return;
+
+    const observer = new ResizeObserver(([entry]) => {
+      const lineHeight = parseFloat(getComputedStyle(element).lineHeight);
+      setWraps(entry.contentRect.height > lineHeight + 1);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const expanded = Boolean(attachment) || input.value.includes('\n') || wraps;
+
+  return (
+    <div
+      className={`${agentStyles.composer} ${agentStyles.layout[layout]}`}
+      data-expanded={expanded ? '' : undefined}
+    >
+      <div ref={measure} aria-hidden='true' className={agentStyles.measure}>
+        {input.value || '\u00a0'}
+        {input.value.endsWith('\n') ? '\u200b' : ''}
+      </div>
+      {attachment && <div className={agentStyles.attachment}>{attachment}</div>}
+      <AgentMessageInput {...input} />
+      <div className={agentStyles.actions}>{children}</div>
+    </div>
   );
 }
 
@@ -181,39 +225,41 @@ export function AgentChatComposer({
     <div className={className}>
       <form
         ref={composerRef}
-        className={`${agentStyles.composer} ${agentStyles.layout[layout]}`}
         onSubmit={(event) => {
           event.preventDefault();
           void runAction('send');
         }}
       >
-        {attachment && (
-          <AgentAttachment
-            className={agentStyles.attachment}
-            file={attachment}
-            onRemove={
-              busy
-                ? undefined
-                : () => {
-                    inputRef.current?.focus();
-                    setAttachment(null);
-                  }
-            }
-          />
-        )}
-        <AgentMessageInput
-          ref={inputRef}
-          aria-label='에이전트 채팅 입력'
-          placeholder={placeholder}
-          value={draft}
-          disabled={disabled}
-          readOnly={busy}
-          onChange={(event) => {
-            setDraft(event.currentTarget.value.slice(0, agentMaxLength));
-            setErrorMessage(undefined);
+        <AgentComposerFields
+          layout={layout}
+          input={{
+            ref: inputRef,
+            'aria-label': '에이전트 채팅 입력',
+            placeholder,
+            value: draft,
+            disabled,
+            readOnly: busy,
+            onChange: (event) => {
+              setDraft(event.currentTarget.value.slice(0, agentMaxLength));
+              setErrorMessage(undefined);
+            },
           }}
-        />
-        <div className={agentStyles.actions}>
+          attachment={
+            attachment && (
+              <AgentAttachment
+                file={attachment}
+                onRemove={
+                  busy
+                    ? undefined
+                    : () => {
+                        inputRef.current?.focus();
+                        setAttachment(null);
+                      }
+                }
+              />
+            )
+          }
+        >
           <FilePicker
             appearance='Icon'
             policy={agentFilePolicy}
@@ -252,7 +298,7 @@ export function AgentChatComposer({
               disabled={!canSend}
             />
           )}
-        </div>
+        </AgentComposerFields>
       </form>
       {fileNotice && (
         <Toast

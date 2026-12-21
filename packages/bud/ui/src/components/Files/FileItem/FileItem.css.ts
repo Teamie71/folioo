@@ -47,6 +47,14 @@ export const row = style({
   },
 });
 
+export const rowWithRemove = style({
+  '@layer': {
+    [componentLayer]: {
+      paddingInlineEnd: `calc(${rowRemoveInset} + ${rowRemoveSize} + ${vars.spacing['3xs']})`,
+    },
+  },
+});
+
 export const pdfIcon = style({
   '@layer': {
     [componentLayer]: {

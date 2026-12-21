@@ -2,8 +2,7 @@
 
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { color, radius, text } from '@bud-design/tokens';
-import { Accordion, IconButton, TextField } from '@bud-design/ui';
-import { ChevronDownIcon } from '@/components/bud/Icons';
+import { Accordion, TextField } from '@bud-design/ui';
 import {
   TextFieldExampleCard as Card,
   TextFieldExampleGrid as Grid,
@@ -178,20 +177,6 @@ function ActivityBlocks({
     setBlocks(blocks.filter((_, position) => position !== index));
   }
 
-  function moveBlock(index: number, direction: -1 | 1) {
-    const target = index + direction;
-    if (target < 0 || target >= blocks.length) return;
-
-    const block = blocks[index];
-    const reordered = [...blocks];
-    [reordered[index], reordered[target]] = [reordered[target], block];
-    pendingFocus.current = {
-      id: block.id,
-      caret: inputs.current.get(block.id)?.selectionStart ?? 0,
-    };
-    setBlocks(reordered);
-  }
-
   return (
     <div
       className={`flex min-w-0 flex-col gap-2 ${isDropdown ? styles.activityDropdownContent : ''} ${className ?? ''}`}
@@ -202,8 +187,8 @@ function ActivityBlocks({
           id={instructionsId}
           className={`${text.caption.caption1.regular} ${color.text.secondary}`}
         >
-          Enter로 블록을 나누고 Shift+Enter로 줄을 바꿉니다. 위·아래 버튼으로
-          순서를 바꾸고, 빈 블록은 Backspace 또는 Delete로 지웁니다.
+          Enter로 블록을 나누고 Shift+Enter로 줄을 바꿉니다. 빈 블록은 Backspace
+          또는 Delete로 지웁니다.
         </p>
       )}
       <div
@@ -264,24 +249,6 @@ function ActivityBlocks({
                     }
                   }}
                 />
-                {blocks.length > 1 && (
-                  <div className='flex shrink-0 items-center gap-1'>
-                    <IconButton
-                      size='s'
-                      icon={<ChevronDownIcon className='rotate-180' />}
-                      aria-label={`블록 ${index + 1} 위로 이동`}
-                      disabled={index === 0}
-                      onClick={() => moveBlock(index, -1)}
-                    />
-                    <IconButton
-                      size='s'
-                      icon={<ChevronDownIcon />}
-                      aria-label={`블록 ${index + 1} 아래로 이동`}
-                      disabled={index === blocks.length - 1}
-                      onClick={() => moveBlock(index, 1)}
-                    />
-                  </div>
-                )}
               </li>
             ))}
           </ul>

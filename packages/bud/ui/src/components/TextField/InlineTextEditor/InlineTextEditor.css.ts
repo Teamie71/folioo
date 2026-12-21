@@ -22,7 +22,7 @@ export const layout = styleVariants({
   fixed: {
     '@layer': {
       [componentLayer]: {
-        inlineSize: '26.5625rem',
+        inlineSize: '29.5rem',
       },
     },
   },
@@ -123,7 +123,7 @@ export const input = style({
 
 export const measure = style({
   '@layer': {
-    [componentLayer]: { visibility: 'hidden', whiteSpace: 'pre', overflow: 'hidden' },
+    [componentLayer]: { visibility: 'hidden' },
   },
 });
 

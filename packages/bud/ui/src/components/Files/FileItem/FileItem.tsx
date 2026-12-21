@@ -38,7 +38,14 @@ export function FileItem({
   const pdfIconSize = isTile ? 64 : 40;
 
   return (
-    <div className={cx(styles.surface, isTile ? styles.tile : styles.row, className)}>
+    <div
+      className={cx(
+        styles.surface,
+        isTile ? styles.tile : styles.row,
+        !isTile && showRemove && styles.rowWithRemove,
+        className,
+      )}
+    >
       {icon ? (
         <span className={styles.customIcon}>{icon}</span>
       ) : (

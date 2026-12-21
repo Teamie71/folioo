@@ -1,15 +1,18 @@
 'use client';
 
 import { MapZoomInIcon, MapZoomOutIcon } from '@bud-design/icons';
-import { ActionButton, IconButton } from '@bud-design/ui';
-import { InputField } from '@/components/bud/TextField/InputField';
+import { IconButton } from '@bud-design/ui';
+import { animate, useReducedMotion } from 'framer-motion';
 import {
   type ComponentProps,
   type KeyboardEvent,
   type PointerEvent,
+  useEffect,
   useRef,
   useState,
 } from 'react';
+
+import { InputField } from '@/components/bud/TextField/InputField';
 
 import * as styles from './MapZoomController.css';
 
@@ -17,6 +20,8 @@ const zoomStops = [25, 50, 100, 200] as const;
 const descendingStops = [...zoomStops].reverse();
 const minZoom = zoomStops[0];
 const maxZoom = zoomStops[zoomStops.length - 1];
+const stepDurationMs = 250;
+const inputDurationMs = 300;
 // Figma 150px 트랙에서 눈금·손잡이와 채움의 높이는 서로 다르다.
 const thumbStops = [5, 50, 101, 145];
 const fillStops = [5, 50, 104, styles.trackLength];
@@ -30,7 +35,7 @@ type MapZoomControllerProps = Pick<
   /** 표시 배율. 경험 맵의 실제 캔버스 배율로 변환하는 일은 호출 화면이 맡는다. */
   value?: number;
   defaultValue?: number;
-  onValueChange?: (value: number) => void;
+  onValueChange?: (value: number, durationMs: number) => void;
   disabled?: boolean;
 };
 
@@ -79,23 +84,43 @@ export function MapZoomController({
 }: MapZoomControllerProps) {
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue);
   const sliderRef = useRef<HTMLDivElement>(null);
+  const animation = useRef<ReturnType<typeof animate> | null>(null);
+  const prefersReducedMotion = useReducedMotion();
   const [draft, setDraft] = useState<string | null>(null);
   const currentValue = value ?? uncontrolledValue;
   const zoom = Number.isFinite(currentValue) ? clampZoom(currentValue) : 100;
   const shownZoom = Math.floor(zoom + 1e-9);
   const parsedDraft = draft?.trim() ? Number(draft) : NaN;
 
+  useEffect(() => () => animation.current?.stop(), []);
+
   function applyDraft() {
-    if (Number.isFinite(parsedDraft)) updateZoom(Math.round(parsedDraft));
+    if (Number.isFinite(parsedDraft))
+      updateZoom(Math.round(parsedDraft), inputDurationMs);
     setDraft(null);
   }
 
-  function updateZoom(next: number) {
+  function updateZoom(next: number, durationMs = 0) {
     const clamped = clampZoom(next);
+    animation.current?.stop();
+    animation.current = null;
     if (clamped === zoom) return;
 
-    if (value === undefined) setUncontrolledValue(clamped);
-    onValueChange?.(clamped);
+    const duration = prefersReducedMotion ? 0 : durationMs;
+    if (value === undefined) {
+      if (duration === 0) setUncontrolledValue(clamped);
+      else {
+        animation.current = animate(zoom, clamped, {
+          duration: duration / 1000,
+          ease: 'easeInOut',
+          onUpdate: setUncontrolledValue,
+          onComplete: () => {
+            animation.current = null;
+          },
+        });
+      }
+    }
+    onValueChange?.(clamped, duration);
   }
 
   function step(direction: -1 | 1) {
@@ -104,7 +129,7 @@ export function MapZoomController({
         ? (zoomStops.find((stop) => stop > zoom + 1e-9) ?? maxZoom)
         : (descendingStops.find((stop) => stop < zoom - 1e-9) ?? minZoom);
 
-    updateZoom(next);
+    updateZoom(next, stepDurationMs);
   }
 
   function updateFromPointer(event: PointerEvent<HTMLDivElement>) {
@@ -128,10 +153,10 @@ export function MapZoomController({
         step(-1);
         break;
       case 'Home':
-        updateZoom(minZoom);
+        updateZoom(minZoom, stepDurationMs);
         break;
       case 'End':
-        updateZoom(maxZoom);
+        updateZoom(maxZoom, stepDurationMs);
         break;
       default:
         return;
@@ -197,27 +222,6 @@ export function MapZoomController({
             event.currentTarget.blur();
           }}
         />
-        {!disabled &&
-          Number.isFinite(parsedDraft) &&
-          draft !== String(shownZoom) && (
-            <ActionButton
-              variant='brandOutline'
-              size='s'
-              className={styles.applyButton}
-              aria-label={`${label} 적용`}
-              onPointerDown={(event) => {
-                // 버튼을 탭할 때 입력창 blur가 먼저 실행되면 적용할 초안이 사라진다.
-                if (event.isPrimary && event.button === 0)
-                  event.preventDefault();
-              }}
-              onClick={() => {
-                applyDraft();
-                sliderRef.current?.focus({ preventScroll: true });
-              }}
-            >
-              적용
-            </ActionButton>
-          )}
       </div>
       <div className={styles.controls}>
         <IconButton

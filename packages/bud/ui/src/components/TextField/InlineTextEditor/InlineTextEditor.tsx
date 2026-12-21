@@ -126,7 +126,10 @@ function EditControl({
         className={cx(styles.field, device === 'mobile' && styles.mobileField, !hug && styles.fill)}
         data-editing=""
       >
-        <span className={cx(styles.value, styles.measure)} aria-hidden="true">
+        <span
+          className={cx(styles.value, styles.measure, hug && styles.singleLineValue)}
+          aria-hidden="true"
+        >
           {(hug ? draft : value) || '\u00a0'}
         </span>
         <input
@@ -221,9 +224,7 @@ export function InlineTextEditor({
       <div
         className={cx(styles.field, device === 'mobile' && styles.mobileField, !hug && styles.fill)}
       >
-        <span className={cx(styles.value, device === 'pc' && styles.singleLineValue)}>
-          {value || '\u00a0'}
-        </span>
+        <span className={cx(styles.value, hug && styles.singleLineValue)}>{value || '\u00a0'}</span>
       </div>
       <IconButton
         ref={editButtonRef}
