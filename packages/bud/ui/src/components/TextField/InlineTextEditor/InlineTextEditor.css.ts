@@ -94,7 +94,7 @@ export const mobileField = style({
     [componentLayer]: {
       paddingBlock: vars.spacing.xs,
       selectors: {
-        '&[data-editing]': { marginBlock: 0 },
+        '&[data-editing]': { blockSize: '2.4375rem', marginBlock: 0 },
       },
     },
   },

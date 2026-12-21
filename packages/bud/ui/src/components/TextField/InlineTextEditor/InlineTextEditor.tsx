@@ -126,12 +126,14 @@ function EditControl({
         className={cx(styles.field, device === 'mobile' && styles.mobileField, !hug && styles.fill)}
         data-editing=""
       >
-        <span
-          className={cx(styles.value, styles.measure, hug && styles.singleLineValue)}
-          aria-hidden="true"
-        >
-          {(hug ? draft : value) || '\u00a0'}
-        </span>
+        {device !== 'mobile' && (
+          <span
+            className={cx(styles.value, styles.measure, hug && styles.singleLineValue)}
+            aria-hidden="true"
+          >
+            {(hug ? draft : value) || '\u00a0'}
+          </span>
+        )}
         <input
           ref={inputRef}
           type="text"
