@@ -31,19 +31,27 @@ export type AgentChatComposerProps = {
 };
 
 const agentMaxLength = 500;
+export const agentLengthError = `입력 가능한 최대 글자수(${agentMaxLength}자)를 초과했어요.`;
 
 function AgentMessageInput({
   className,
-  maxLength = agentMaxLength,
+  onChange,
+  onLengthExceeded,
   ...props
-}: TextFieldInputProps) {
+}: TextFieldInputProps & { onLengthExceeded: () => void }) {
   const composing = useRef(false);
 
   return (
     <TextField.Input
       {...props}
-      maxLength={maxLength}
       className={`${agentStyles.input} ${className ?? ''}`}
+      onChange={(event) => {
+        if (event.currentTarget.value.length > agentMaxLength) {
+          onLengthExceeded();
+          return;
+        }
+        onChange?.(event);
+      }}
       onCompositionStart={() => {
         composing.current = true;
       }}
@@ -76,11 +84,13 @@ export function AgentComposerFields({
   layout = 'panel',
   input,
   attachment,
+  onLengthExceeded,
   children,
 }: {
   layout?: AgentChatComposerProps['layout'];
-  input: TextFieldInputProps & { value: string };
+  input: TextFieldInputProps & { value: string; maxLength?: never };
   attachment?: ReactNode;
+  onLengthExceeded: () => void;
   children: ReactNode;
 }) {
   const measure = useRef<HTMLDivElement>(null);
@@ -110,7 +120,7 @@ export function AgentComposerFields({
         {input.value.endsWith('\n') ? '\u200b' : ''}
       </div>
       {attachment && <div className={agentStyles.attachment}>{attachment}</div>}
-      <AgentMessageInput {...input} />
+      <AgentMessageInput {...input} onLengthExceeded={onLengthExceeded} />
       <div className={agentStyles.actions}>{children}</div>
     </div>
   );
@@ -172,7 +182,7 @@ export function AgentChatComposer({
   const [isSending, setIsSending] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string>();
-  const [fileNotice, setFileNotice] = useState<{
+  const [notice, setNotice] = useState<{
     message: string;
     sequence: number;
   }>();
@@ -184,6 +194,13 @@ export function AgentChatComposer({
   const busy = isSending || isStopping;
   const canSend =
     !disabled && !busy && !isGenerating && Boolean(draft.trim() || attachment);
+
+  function showNotice(message: string) {
+    setNotice((current) => ({
+      message,
+      sequence: (current?.sequence ?? 0) + 1,
+    }));
+  }
 
   async function runAction(action: 'send' | 'stop') {
     const pending = action === 'send' ? sendPending : stopPending;
@@ -232,6 +249,7 @@ export function AgentChatComposer({
       >
         <AgentComposerFields
           layout={layout}
+          onLengthExceeded={() => showNotice(agentLengthError)}
           input={{
             ref: inputRef,
             'aria-label': '에이전트 채팅 입력',
@@ -240,7 +258,10 @@ export function AgentChatComposer({
             disabled,
             readOnly: busy,
             onChange: (event) => {
-              setDraft(event.currentTarget.value.slice(0, agentMaxLength));
+              setDraft(event.currentTarget.value);
+              setNotice((current) =>
+                current?.message === agentLengthError ? undefined : current,
+              );
               setErrorMessage(undefined);
             },
           }}
@@ -267,16 +288,11 @@ export function AgentChatComposer({
             onFilesSelect={([file]) => {
               if (file) {
                 setAttachment(file);
-                setFileNotice(undefined);
+                setNotice(undefined);
                 setErrorMessage(undefined);
               }
             }}
-            onValidationError={(error) =>
-              setFileNotice((current) => ({
-                message: agentFileErrors[error],
-                sequence: (current?.sequence ?? 0) + 1,
-              }))
-            }
+            onValidationError={(error) => showNotice(agentFileErrors[error])}
           />
           {isGenerating ? (
             <IconButton
@@ -300,16 +316,16 @@ export function AgentChatComposer({
           )}
         </AgentComposerFields>
       </form>
-      {fileNotice && (
+      {notice && (
         <Toast
-          key={fileNotice.sequence}
+          key={notice.sequence}
           placement='anchor'
           anchor={composerRef}
-          message={fileNotice.message}
+          message={notice.message}
           showIcon
           duration={3500}
           onOpenChange={(open) => {
-            if (!open) setFileNotice(undefined);
+            if (!open) setNotice(undefined);
           }}
         />
       )}

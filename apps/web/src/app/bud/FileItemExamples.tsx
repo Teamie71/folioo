@@ -19,6 +19,7 @@ import { ConfirmModal } from '@/components/bud/Modal/ConfirmModal';
 import {
   AgentAttachment,
   AgentComposerFields,
+  agentLengthError,
   type AttachmentInfo,
 } from './AgentChatComposer';
 import {
@@ -330,7 +331,7 @@ function AgentFileItemExample() {
   const initialFile = { name: draftName, size: Math.round(1.2 * 1024 ** 2) };
   const [file, setFile] = useState<AttachmentInfo>(initialFile);
   const [hasStoredSize, setHasStoredSize] = useState(true);
-  const [fileError, setFileError] = useState<{
+  const [notice, setNotice] = useState<{
     message: string;
     sequence: number;
   }>();
@@ -340,6 +341,13 @@ function AgentFileItemExample() {
   const agentPicker = useRef<FilePickerHandle>(null);
   const hasDraft = state === 'draft' || state === 'ticketFailed';
   const hasSentAttachment = state === 'sent' || state === 'responseFailed';
+
+  function showNotice(message: string) {
+    setNotice((previous) => ({
+      message,
+      sequence: (previous?.sequence ?? 0) + 1,
+    }));
+  }
 
   return (
     <section className={fileExamplePanel}>
@@ -367,11 +375,17 @@ function AgentFileItemExample() {
             className='mt-4 w-full max-w-[22.5rem]'
           >
             <AgentComposerFields
+              onLengthExceeded={() => showNotice(agentLengthError)}
               input={{
                 'aria-label': '첨부 메시지 입력',
                 placeholder: '내용 또는 파일을 추가해 주세요.',
                 value: message,
-                onChange: (event) => setMessage(event.currentTarget.value),
+                onChange: (event) => {
+                  setMessage(event.currentTarget.value);
+                  setNotice((current) =>
+                    current?.message === agentLengthError ? undefined : current,
+                  );
+                },
               }}
               attachment={
                 hasDraft && (
@@ -393,13 +407,10 @@ function AgentFileItemExample() {
                   setFile(nextFile);
                   setHasStoredSize(true);
                   setState('draft');
-                  setFileError(undefined);
+                  setNotice(undefined);
                 }}
                 onValidationError={(reason) =>
-                  setFileError((previous) => ({
-                    message: agentFileErrors[reason],
-                    sequence: (previous?.sequence ?? 0) + 1,
-                  }))
+                  showNotice(agentFileErrors[reason])
                 }
               />
               <IconButton
@@ -411,16 +422,16 @@ function AgentFileItemExample() {
               />
             </AgentComposerFields>
           </form>
-          {fileError && (
+          {notice && (
             <Toast
-              key={fileError.sequence}
+              key={notice.sequence}
               placement='anchor'
               anchor={composer}
-              message={fileError.message}
+              message={notice.message}
               showIcon
               duration={3500}
               onOpenChange={(open) => {
-                if (!open) setFileError(undefined);
+                if (!open) setNotice(undefined);
               }}
             />
           )}

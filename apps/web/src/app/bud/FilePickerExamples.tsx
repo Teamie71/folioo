@@ -17,6 +17,7 @@ import { AgentPromptExamples } from './FilesAgentSamples';
 import {
   AgentAttachment,
   AgentComposerFields,
+  agentLengthError,
   type AttachmentInfo,
 } from './AgentChatComposer';
 import {
@@ -178,13 +179,21 @@ function AgentPickerExample({ mobile = false }: { mobile?: boolean }) {
       >
         <AgentComposerFields
           layout={mobile ? 'sheet' : 'panel'}
+          onLengthExceeded={() => showNotice(agentLengthError)}
           input={{
             'aria-label': mobile ? '모바일 채팅 입력' : 'PC 채팅 입력',
             placeholder: mobile
               ? '질문하세요.'
               : '내용 또는 파일을 추가해 주세요.',
             value: input,
-            onChange: (event) => setInput(event.currentTarget.value),
+            onChange: (event) => {
+              setInput(event.currentTarget.value);
+              setNotice((current) =>
+                current.message === agentLengthError
+                  ? { ...current, open: false }
+                  : current,
+              );
+            },
           }}
           attachment={
             attachment && (
