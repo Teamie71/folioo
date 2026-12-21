@@ -1,14 +1,45 @@
 'use client';
 
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type DragEvent,
+  type SetStateAction,
+  type KeyboardEvent,
+} from 'react';
 import { color, radius, text } from '@bud-design/tokens';
-import { ChevronDownSmallIcon } from '@bud-design/icons';
-import { Accordion, TextField } from '@bud-design/ui';
+import { ChevronDownSmallIcon, KebabMenuIcon } from '@bud-design/icons';
+import {
+  Accordion,
+  ActionMenu,
+  TextField,
+  Tooltip,
+  type ActionMenuItem,
+} from '@bud-design/ui';
 import {
   TextFieldExampleCard as Card,
   TextFieldExampleGrid as Grid,
 } from './TextFieldExampleGrid';
+import {
+  activitySections,
+  getBodyAdditions,
+  getSectionAdditions,
+  type ActivitySectionKind,
+  type BlockContent,
+} from './ExperienceListTemplates';
+import {
+  blockHeight,
+  getActivityDropInsertion,
+  isInBlock,
+  resolveActivityDropHint,
+  resolveSectionTouchDropHint,
+  type ActivityDropHint,
+} from './ExperienceListDrag';
 import * as styles from './TextFieldExamples.css';
+import { useActivitySectionTouchDrag } from './useActivitySectionTouchDrag';
 
 const nameLimit = 20;
 const bodyLimit = 500;
@@ -18,12 +49,6 @@ const detailPrompt =
 const mobileDetailPrompt =
   '어떤 계기로 이 경험을 시작했으며, 최종적으로 달성하고자 한 목표는 무엇인가요?';
 const summaryPrompt = '문제해결 에피소드를 한 줄로 요약해 주세요.';
-const problemPrompts = [
-  '어떤 문제가 발생했으며, 이를 해결해야 했던 이유는 무엇인가요?',
-  '문제의 원인은 무엇이었고, 어떤 방식으로 원인을 파악했나요?',
-  '해결책을 도출한 과정과 구체적인 실행 방법은 무엇인가요?',
-  '해결책 적용 후 나타난 결과와 그 검증 방법, 그리고 이 과정을 통해 배운 점은 무엇인가요?',
-];
 
 const importedMapBody = [
   '프로젝트 초기에 사용자 인터뷰를 진행하고 업무 흐름을 정리했어요. 반복해서 나오는 불편을 유형별로 나눈 뒤 발생 빈도와 영향 범위를 비교했어요.',
@@ -35,7 +60,7 @@ const importedMapBody = [
   '이 본문은 이전 경험 기록을 옮긴 예시예요. 내용을 줄이거나 범위를 선택해 교체할 수 있고, 입력 한도를 넘긴 기존 문장은 그대로 보존돼요.',
 ].join('\n');
 
-function nameCaretAtPoint(element: HTMLElement, x: number, y: number) {
+function caretAtPoint(element: HTMLElement, x: number, y: number) {
   const document = element.ownerDocument as Document & {
     caretPositionFromPoint?: (
       x: number,
@@ -143,11 +168,8 @@ function ExperienceName({
       onDoubleClick={(event) => {
         event.preventDefault();
         const caret = value
-          ? (nameCaretAtPoint(
-              event.currentTarget,
-              event.clientX,
-              event.clientY,
-            ) ?? value.length)
+          ? (caretAtPoint(event.currentTarget, event.clientX, event.clientY) ??
+            value.length)
           : 0;
         startEdit(caret);
       }}
@@ -157,43 +179,452 @@ function ExperienceName({
   );
 }
 
-type BlockContent = { label?: string; placeholder: string; bulleted?: boolean };
-type ListBlock = BlockContent & { id: number; value: string };
+type ListBlock = Omit<BlockContent, 'children'> & {
+  id: number;
+  value: string;
+  children: ListBlock[];
+};
+type UpdateBlocks = (update: (current: ListBlock[]) => ListBlock[]) => void;
+
+function createListBlocks(
+  contents: readonly BlockContent[],
+  createId: () => number,
+): ListBlock[] {
+  return contents.map(({ children = [], ...content }) => ({
+    ...content,
+    id: createId(),
+    value: '',
+    children: createListBlocks(children, createId),
+  }));
+}
+type BlockLocation = { parentId: number | null; index: number };
+type DropTarget = BlockLocation & { depth: number };
+type BlockSource = BlockLocation & { block: ListBlock };
+type EditorFocus = { id: number; caret: number; value?: string };
+type MoveActivityBlock = (
+  source: BlockSource,
+  target: DropTarget,
+  edit?: { value: string; caret: number },
+) => void;
+type BlockDrag = BlockSource & { hint: ActivityDropHint | null };
+
+function updateSiblingList(
+  blocks: ListBlock[],
+  parentId: number | null,
+  update: (current: ListBlock[]) => ListBlock[],
+): ListBlock[] {
+  if (parentId === null) return update(blocks);
+  return blocks.map((block) =>
+    block.id === parentId
+      ? { ...block, children: update(block.children) }
+      : block.children.length
+        ? {
+            ...block,
+            children: updateSiblingList(block.children, parentId, update),
+          }
+        : block,
+  );
+}
+
+function setActivityBlockDragImage(event: DragEvent<HTMLButtonElement>) {
+  const row = event.currentTarget.closest<HTMLElement>('[data-activity-row]');
+  if (!row) return;
+
+  const { left, top, width } = row.getBoundingClientRect();
+  const inset = 4;
+  const preview = row.cloneNode(true) as HTMLElement;
+  preview.querySelector(`.${styles.activityBlockMenu}`)?.remove();
+  preview.setAttribute('aria-hidden', 'true');
+  preview.classList.add(styles.activityBlockDragPreview, text.textfield);
+  preview.style.left = `${left + inset}px`;
+  preview.style.top = `${top}px`;
+  preview.style.width = `${Math.max(width - inset * 2, 0)}px`;
+  document.body.append(preview);
+  event.dataTransfer.setDragImage(
+    preview,
+    event.clientX - left - inset,
+    event.clientY - top,
+  );
+  requestAnimationFrame(() => preview.remove());
+}
+
+function ActivityBlockMenu({
+  label,
+  items,
+  dragging,
+  instructionsId,
+  onDragStart,
+  onDragEnd,
+  onMove,
+}: {
+  label: string;
+  items: ActionMenuItem[];
+  dragging: boolean;
+  instructionsId?: string;
+  onDragStart: (event: DragEvent<HTMLButtonElement>) => void;
+  onDragEnd: () => void;
+  onMove: (event: KeyboardEvent<HTMLButtonElement>, offset: number) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const didDrag = useRef(false);
+
+  return (
+    <ActionMenu
+      className={styles.activityBlockMenu}
+      items={items}
+      density='compact'
+      side='left'
+      align='start'
+      open={open}
+      onOpenChange={setOpen}
+      trigger={({ ref, onClick, onKeyDown, ...menuProps }) => (
+        <Tooltip
+          label='드래그해서 옮기기'
+          interactive={false}
+          disabled={open || dragging}
+          aria-describedby={instructionsId}
+          trigger={({ ref: tooltipRef, ...tooltipProps }) => (
+            <button
+              {...menuProps}
+              {...tooltipProps}
+              ref={(element) => {
+                ref(element);
+                tooltipRef(element);
+              }}
+              type='button'
+              draggable
+              className={styles.activityBlockDragHandle}
+              aria-label={label}
+              onPointerDown={() => {
+                didDrag.current = false;
+              }}
+              onClick={(event) => {
+                if (!didDrag.current || event.detail === 0) onClick(event);
+              }}
+              onDragStart={(event) => {
+                didDrag.current = true;
+                setOpen(false);
+                onDragStart(event);
+              }}
+              onDragEnd={onDragEnd}
+              onKeyDown={(event) => {
+                if (
+                  event.altKey &&
+                  (event.key === 'ArrowUp' || event.key === 'ArrowDown')
+                ) {
+                  event.preventDefault();
+                  setOpen(false);
+                  onMove(event, event.key === 'ArrowUp' ? -1 : 1);
+                  return;
+                }
+                onKeyDown(event);
+              }}
+            >
+              <KebabMenuIcon
+                width={2}
+                height={10}
+                aria-hidden='true'
+                focusable={false}
+              />
+            </button>
+          )}
+        />
+      )}
+    />
+  );
+}
 
 function ActivityBlocks({
   heading,
   initialBlocks,
-  showInstructions = false,
   appearance = 'block',
   className,
 }: {
   heading?: string;
   initialBlocks: readonly BlockContent[];
-  showInstructions?: boolean;
-  appearance?: 'block' | 'dropdown';
+  appearance?: 'block' | 'dropdown' | 'sections';
   className?: string;
 }) {
   const isDropdown = appearance === 'dropdown';
-  const [blocks, setBlocks] = useState<ListBlock[]>(() =>
-    initialBlocks.map((content, id) => ({ ...content, id, value: '' })),
-  );
-  const nextId = useRef(initialBlocks.length);
-  const inputs = useRef(new Map<number, HTMLTextAreaElement>());
-  const pendingFocus = useRef<{ id: number; caret: number } | null>(null);
-  const addButton = useRef<HTMLButtonElement>(null);
+  const [initialState] = useState(() => {
+    let id = 0;
+    const blocks = createListBlocks(initialBlocks, () => id++);
+    return { blocks, nextId: id };
+  });
+  const [blocks, setBlocks] = useState(initialState.blocks);
+  const [drag, setDrag] = useState<BlockDrag | null>(null);
+
+  const editor = useRef<HTMLDivElement>(null);
+  const [editRequest, requestEdit] = useState<EditorFocus | null>(null);
+  const dropHint = useRef<ActivityDropHint | null>(null);
+  const touchSource = useRef<BlockSource | null>(null);
+  const baseDepth = appearance === 'sections' ? 0 : 1;
+
+  function focusBeforeDeletedBlock(id: number) {
+    let previous: EditorFocus | null = null;
+    function visit(items: ListBlock[], depth: number): boolean {
+      for (const item of items) {
+        if (item.id === id) return true;
+        previous = depth > 0 ? { id: item.id, caret: item.value.length } : null;
+        if (visit(item.children, depth + 1)) return true;
+      }
+      return false;
+    }
+    if (visit(blocks, baseDepth)) requestEdit(previous);
+  }
+
+  function rememberDropHint(next: ActivityDropHint | null) {
+    if (
+      dropHint.current?.targetId === next?.targetId &&
+      dropHint.current?.kind === next?.kind
+    )
+      return;
+    dropHint.current = next;
+    setDrag((current) => current && { ...current, hint: next });
+  }
+
+  function clearDrag() {
+    touchSource.current = null;
+    dropHint.current = null;
+    setDrag(null);
+  }
+
+  function showDropHint(event: DragEvent<HTMLDivElement>) {
+    if (!drag || !(event.target instanceof Element)) return;
+    const hint = resolveActivityDropHint(
+      blocks,
+      drag.block.id,
+      baseDepth,
+      event.target,
+      event.currentTarget,
+      event.clientY,
+      dropHint.current,
+    );
+    event.preventDefault();
+    if (hint !== undefined) rememberDropHint(hint);
+    event.dataTransfer.dropEffect = dropHint.current ? 'move' : 'none';
+  }
+
+  function leaveEditor(event: DragEvent<HTMLDivElement>) {
+    if (
+      !drag ||
+      (event.relatedTarget instanceof Node &&
+        event.currentTarget.contains(event.relatedTarget))
+    )
+      return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    if (
+      event.clientX >= bounds.left &&
+      event.clientX < bounds.right &&
+      event.clientY >= bounds.top &&
+      event.clientY < bounds.bottom
+    )
+      return;
+    rememberDropHint(null);
+  }
+
+  function dropActivityBlock(event: DragEvent<HTMLDivElement>) {
+    if (!drag) return;
+    event.preventDefault();
+    const target =
+      dropHint.current &&
+      getActivityDropInsertion(
+        blocks,
+        drag.block.id,
+        baseDepth,
+        dropHint.current,
+      );
+    if (target) moveActivityBlock(drag, target);
+    else clearDrag();
+  }
+
+  const moveActivityBlock: MoveActivityBlock = (source, target, edit) => {
+    const sameList = source.parentId === target.parentId;
+    const index =
+      sameList && source.index < target.index ? target.index - 1 : target.index;
+    if (edit) requestEdit({ id: source.block.id, caret: edit.caret });
+    setBlocks((current) => {
+      let moved: ListBlock | undefined;
+      const remaining = updateSiblingList(current, source.parentId, (items) => {
+        moved = items.find(({ id }) => id === source.block.id);
+        return items.filter(({ id }) => id !== source.block.id);
+      });
+      if (!moved) return current;
+      const movedBlock = {
+        ...moved,
+        value: edit?.value ?? moved.value,
+        sectionKind:
+          target.depth === 0 ? (moved.sectionKind ?? 'free') : undefined,
+        bulleted: target.depth > 0,
+      };
+      return updateSiblingList(remaining, target.parentId, (items) => [
+        ...items.slice(0, index),
+        movedBlock,
+        ...items.slice(index),
+      ]);
+    });
+    clearDrag();
+  };
+  function startDrag(source: BlockSource) {
+    dropHint.current = null;
+    setDrag({ ...source, hint: null });
+  }
+
+  function touchHint(source: BlockSource, x: number, y: number) {
+    const target =
+      document
+        .elementFromPoint(x, y)
+        ?.closest<HTMLElement>('[data-activity-section]') ?? null;
+    return resolveSectionTouchDropHint(
+      blocks,
+      source.block.id,
+      editor.current?.contains(target) ? target : null,
+      y,
+      dropHint.current,
+    );
+  }
+
+  const touchEvents = useActivitySectionTouchDrag(editor, {
+    onStart(sectionId) {
+      if (baseDepth !== 0) return;
+      const index = blocks.findIndex((block) => block.id === sectionId);
+      if (index < 0) return;
+      const source = { block: blocks[index], parentId: null, index };
+      touchSource.current = source;
+      startDrag(source);
+    },
+    onMove(x, y) {
+      if (touchSource.current)
+        rememberDropHint(touchHint(touchSource.current, x, y));
+    },
+    onDrop(x, y) {
+      const source = touchSource.current;
+      const hint = source && touchHint(source, x, y);
+      const target =
+        source &&
+        hint &&
+        getActivityDropInsertion(blocks, source.block.id, 0, hint);
+      if (source && target) moveActivityBlock(source, target);
+      else clearDrag();
+    },
+    onCancel: clearDrag,
+  });
+
+  const nextId = useRef(initialState.nextId);
   const instructionsId = useId();
 
+  return (
+    <div
+      ref={editor}
+      {...touchEvents}
+      onDragOver={showDropHint}
+      onDragLeave={leaveEditor}
+      onDrop={dropActivityBlock}
+      className={`flex min-w-0 flex-col gap-2 ${isDropdown ? styles.activityDropdownContent : ''} ${className ?? ''}`}
+    >
+      {heading && (
+        <h6 className={`${text.body.body2.semibold} ${color.text.default}`}>
+          {heading}
+        </h6>
+      )}
+      <p id={instructionsId} className='sr-only'>
+        Enter로 블록을 나누고 Shift+Enter로 줄을 바꿉니다. Tab으로 들여쓰고
+        Escape로 편집을 취소합니다. 빈 하위 블록에서는 Backspace로 내어씁니다.
+      </p>
+      <div
+        className={
+          isDropdown || appearance === 'sections' || !blocks.length
+            ? 'min-w-0'
+            : `min-w-0 border ${color.bg.default} ${radius.lg} ${color.border.placeholder} ${styles.activityBlockPadding}`
+        }
+      >
+        <ActivityBlockList
+          blocks={blocks}
+          updateBlocks={setBlocks}
+          drag={drag}
+          startDrag={startDrag}
+          clearDrag={clearDrag}
+          moveActivityBlock={moveActivityBlock}
+          editRequest={editRequest}
+          requestEdit={requestEdit}
+          focusBeforeDeletedBlock={focusBeforeDeletedBlock}
+          depth={baseDepth}
+          createId={() => nextId.current++}
+          sectionList={appearance === 'sections'}
+          boxedEmpty={appearance === 'block'}
+          instructionsId={instructionsId}
+        />
+      </div>
+    </div>
+  );
+}
+
+function ActivityBlockList({
+  blocks,
+  updateBlocks,
+  createId,
+  instructionsId,
+  drag,
+  startDrag,
+  clearDrag,
+  moveActivityBlock,
+  editRequest,
+  requestEdit,
+  focusBeforeDeletedBlock,
+  depth,
+  parentId = null,
+  parentLocation,
+  sectionList = false,
+  boxedEmpty = false,
+  sectionKind,
+  nested = false,
+}: {
+  blocks: ListBlock[];
+  updateBlocks: UpdateBlocks;
+  createId: () => number;
+  instructionsId: string;
+  drag: BlockDrag | null;
+  startDrag: (source: BlockSource) => void;
+  clearDrag: () => void;
+  moveActivityBlock: MoveActivityBlock;
+  editRequest: EditorFocus | null;
+  requestEdit: Dispatch<SetStateAction<EditorFocus | null>>;
+  focusBeforeDeletedBlock: (id: number) => void;
+  depth: number;
+  parentId?: number | null;
+  parentLocation?: BlockLocation;
+  sectionList?: boolean;
+  boxedEmpty?: boolean;
+  sectionKind?: ActivitySectionKind;
+  nested?: boolean;
+}) {
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const activeId =
+    editRequest && blocks.some(({ id }) => id === editRequest.id)
+      ? editRequest.id
+      : undefined;
+  const caret = editRequest?.caret;
+  const skipBlur = useRef<number | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const [dragAnnouncement, setDragAnnouncement] = useState('');
+  const pendingHandleFocus = useRef<HTMLButtonElement>(null);
+  const dragInstructionsId = useId();
   useLayoutEffect(() => {
-    const focus = pendingFocus.current;
-    if (focus) {
-      pendingFocus.current = null;
-      const input = inputs.current.get(focus.id);
-      input?.focus();
-      input?.setSelectionRange(focus.caret, focus.caret);
-    } else if (!blocks.length) {
-      addButton.current?.focus();
-    }
+    pendingHandleFocus.current?.focus({ preventScroll: true });
+    pendingHandleFocus.current = null;
   }, [blocks]);
+
+  useLayoutEffect(() => {
+    const input = inputRef.current;
+    if (!input || activeId === undefined || caret === undefined) return;
+    skipBlur.current = null;
+    input.focus();
+    input.setSelectionRange(caret, caret);
+  }, [activeId, caret]);
+
+  useLayoutEffect(() => {
+    if (!blocks.length) addButton.current?.focus();
+  }, [blocks.length]);
 
   function splitBlock(
     index: number,
@@ -202,129 +633,399 @@ function ActivityBlocks({
     end: number,
   ) {
     const block = blocks[index];
-    const left = value.slice(0, start);
-    const right = value.slice(end);
+    let left = value.slice(0, start);
+    let right = value.slice(end);
+    if (left.endsWith('\n')) left = left.slice(0, -1);
+    else if (right.startsWith('\n')) right = right.slice(1);
 
-    const next = {
-      id: nextId.current++,
+    const next: ListBlock = {
+      id: createId(),
       value: right,
       placeholder: block.placeholder,
       bulleted: block.bulleted,
+      children: [],
     };
 
-    pendingFocus.current = { id: next.id, caret: 0 };
-    setBlocks([
-      ...blocks.slice(0, index),
+    requestEdit({ id: next.id, caret: 0 });
+    updateBlocks((current) => [
+      ...current.slice(0, index),
       { ...block, value: left },
       next,
-      ...blocks.slice(index + 1),
+      ...current.slice(index + 1),
     ]);
   }
 
-  function removeBlock(index: number) {
-    const previous = blocks[index - 1];
-    const neighbor = previous ?? blocks[index + 1];
-    pendingFocus.current = neighbor
-      ? { id: neighbor.id, caret: previous?.value.length ?? 0 }
-      : null;
-    setBlocks(blocks.filter((_, position) => position !== index));
+  function removeBlock(index: number, fromInput = false) {
+    if (fromInput) focusBeforeDeletedBlock(blocks[index].id);
+    updateBlocks((current) =>
+      current.filter((_, position) => position !== index),
+    );
   }
 
-  return (
-    <div
-      className={`flex min-w-0 flex-col gap-2 ${isDropdown ? styles.activityDropdownContent : ''} ${className ?? ''}`}
-    >
-      {heading && <p className={text.body.body2.semibold}>{heading}</p>}
-      {showInstructions && (
-        <p
-          id={instructionsId}
-          className={`${text.caption.caption1.regular} ${color.text.secondary}`}
-        >
-          Enter로 블록을 나누고 Shift+Enter로 줄을 바꿉니다. 빈 블록은 Backspace
-          또는 Delete로 지웁니다.
-        </p>
-      )}
-      <div
-        className={
-          isDropdown
-            ? 'min-w-0'
-            : `min-w-0 border ${radius.lg} ${color.border.placeholder} ${styles.activityBlockPadding}`
+  function moveBlock(from: number, targetIndex: number | null) {
+    clearDrag();
+    if (from < 0 || targetIndex === null || from === targetIndex) return;
+
+    const next = [...blocks];
+    const [block] = next.splice(from, 1);
+    next.splice(targetIndex, 0, block);
+    updateBlocks(() => next);
+    setDragAnnouncement(`블록을 ${targetIndex + 1}번째로 이동했어요.`);
+  }
+
+  function handleEditKey(
+    event: KeyboardEvent<HTMLTextAreaElement>,
+    block: ListBlock,
+    index: number,
+  ) {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    const input = event.currentTarget;
+    const { value, selectionStart, selectionEnd } = input;
+
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      skipBlur.current = block.id;
+      input.blur();
+      return;
+    }
+
+    if (event.key === 'Tab' && !event.shiftKey) {
+      const previous = blocks[index - 1];
+      if (previous && depth + 1 + blockHeight(block) <= 2) {
+        event.preventDefault();
+        if (!event.repeat) {
+          skipBlur.current = block.id;
+          requestEdit(null);
+          moveActivityBlock(
+            { block, parentId, index },
+            {
+              parentId: previous.id,
+              index: previous.children.length,
+              depth: depth + 1,
+            },
+            { value, caret: selectionStart },
+          );
         }
-      >
-        {blocks.length ? (
-          <ul className={`flex min-w-0 flex-col gap-2 ${text.textfield}`}>
-            {blocks.map((block, index) => (
-              <li
-                key={block.id}
-                className={`flex min-w-0 items-start gap-2 ${styles.activityBlockRow}`}
+        return;
+      }
+    }
+
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      if (event.repeat) return;
+      if (sectionList) input.blur();
+      else {
+        skipBlur.current = block.id;
+        requestEdit(null);
+        splitBlock(index, value, selectionStart, selectionEnd);
+      }
+      return;
+    }
+
+    if (value !== '' || (event.key !== 'Backspace' && event.key !== 'Delete'))
+      return;
+    if (event.key === 'Backspace' && depth === 2 && parentLocation) {
+      event.preventDefault();
+      skipBlur.current = block.id;
+      moveActivityBlock(
+        { block, parentId, index },
+        {
+          parentId: parentLocation.parentId,
+          index: parentLocation.index + 1,
+          depth: depth - 1,
+        },
+        { value, caret: 0 },
+      );
+    } else if (!sectionList && block.children.length === 0) {
+      event.preventDefault();
+      skipBlur.current = block.id;
+      removeBlock(index, true);
+    }
+  }
+
+  const additions = sectionList
+    ? getSectionAdditions(blocks)
+    : getBodyAdditions(sectionKind, nested);
+
+  function insertBlocks(index: number, contents: readonly BlockContent[]) {
+    const added = createListBlocks(contents, createId);
+    updateBlocks((current) => [
+      ...current.slice(0, index),
+      ...added,
+      ...current.slice(index),
+    ]);
+  }
+
+  function templateMenu(index: number): ActionMenuItem[] {
+    return additions.map(({ label, blocks }) => ({
+      value: label,
+      label,
+      onSelect: () => insertBlocks(index, blocks),
+    }));
+  }
+
+  function blockMenu(index: number): ActionMenuItem[] {
+    const insertAt = index + 1;
+    return [
+      {
+        value: 'add',
+        label: '아래에 추가',
+        ...(additions.length === 1
+          ? { onSelect: () => insertBlocks(insertAt, additions[0].blocks) }
+          : { submenuTitle: '템플릿 선택', submenu: templateMenu(insertAt) }),
+      },
+      {
+        value: 'delete',
+        label: '삭제',
+        onSelect: () => removeBlock(index),
+      },
+    ];
+  }
+
+  const emptyButtonClassName = boxedEmpty
+    ? `${styles.activityEmptyAddBox} ${text.textfield}`
+    : sectionList
+      ? `${styles.activityEmptySectionButton} ${text.body.body2.regular}`
+      : `cursor-pointer underline ${text.caption.caption1.regular} ${color.text.link}`;
+  const emptyButtonLabel = (
+    <>
+      {boxedEmpty && <span aria-hidden='true'>+ </span>}
+      새로운 블록 추가
+    </>
+  );
+
+  return (
+    <>
+      <p id={dragInstructionsId} className='sr-only'>
+        Alt와 위아래 방향키로 같은 목록 안에서 블록의 순서를 바꿉니다.
+      </p>
+      <div role='status' className='sr-only'>
+        {dragAnnouncement}
+      </div>
+      {blocks.length ? (
+        <ul
+          className={`flex min-w-0 flex-col ${sectionList ? styles.activitySectionList : styles.activityBlockList} ${text.textfield} ${nested ? styles.activityBlockChildren : ''}`}
+        >
+          {blocks.map((block, index) => (
+            <li
+              key={block.id}
+              className={styles.activityBlockItem}
+              data-activity-block={block.id}
+              data-activity-section={sectionList ? '' : undefined}
+              data-dragged-body={
+                !sectionList && drag?.block.id === block.id ? '' : undefined
+              }
+              data-drop-position={
+                drag?.hint?.targetId === block.id && drag.hint.kind !== 'inside'
+                  ? drag.hint.kind
+                  : undefined
+              }
+            >
+              <div
+                className={`flex min-w-0 items-start ${styles.activityBlockRow} ${sectionList ? styles.activitySectionHeading : ''}`}
+                data-activity-row=''
+                data-section-heading={sectionList ? '' : undefined}
+                data-dragging={
+                  drag?.block.id === block.id
+                    ? 'source'
+                    : drag && isInBlock(drag.block, block.id)
+                      ? 'descendant'
+                      : undefined
+                }
+                data-drop-inside={
+                  !sectionList &&
+                  drag?.hint?.kind === 'inside' &&
+                  drag.hint.targetId === block.id
+                    ? ''
+                    : undefined
+                }
               >
-                {block.bulleted && (
-                  <span aria-hidden='true' className={color.text.placeholder}>
-                    •
-                  </span>
-                )}
-                <TextField.Input
-                  ref={(input) => {
-                    if (input) inputs.current.set(block.id, input);
-                    else inputs.current.delete(block.id);
-                  }}
-                  aria-label={block.label ?? `본문 블록 ${index + 1}`}
-                  aria-describedby={
-                    showInstructions ? instructionsId : undefined
+                <ActivityBlockMenu
+                  label={`${block.label ?? `본문 블록 ${index + 1}`} 메뉴`}
+                  items={blockMenu(index)}
+                  dragging={drag !== null}
+                  instructionsId={
+                    blocks.length > 1 ? dragInstructionsId : undefined
                   }
-                  className='min-w-0 flex-1 [font:inherit]'
-                  placeholder={block.placeholder}
-                  value={block.value}
-                  maxLength={bodyLimit}
-                  onChange={(event) => {
-                    const value = event.currentTarget.value;
-                    setBlocks((current) =>
-                      current.map((item) =>
-                        item.id === block.id ? { ...item, value } : item,
-                      ),
+                  onDragStart={(event) => {
+                    if (document.activeElement instanceof HTMLTextAreaElement)
+                      document.activeElement.blur();
+                    event.dataTransfer.effectAllowed = 'move';
+                    event.dataTransfer.setData(
+                      'application/x-folioo-activity-block',
+                      String(block.id),
                     );
+                    setActivityBlockDragImage(event);
+                    startDrag({ block, parentId, index });
                   }}
-                  onKeyDown={(event) => {
-                    if (event.nativeEvent.isComposing || event.keyCode === 229)
-                      return;
-                    const { value, selectionStart, selectionEnd } =
-                      event.currentTarget;
-                    if (event.key === 'Enter' && !event.shiftKey) {
-                      event.preventDefault();
-                      if (!event.repeat)
-                        splitBlock(index, value, selectionStart, selectionEnd);
-                    } else if (
-                      (event.key === 'Backspace' || event.key === 'Delete') &&
-                      value === ''
-                    ) {
-                      event.preventDefault();
-                      if (!event.repeat) removeBlock(index);
-                    }
+                  onDragEnd={clearDrag}
+                  onMove={(event, offset) => {
+                    const target = index + offset;
+                    if (target < 0 || target >= blocks.length) return;
+                    pendingHandleFocus.current = event.currentTarget;
+                    moveBlock(index, target);
                   }}
                 />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <button
-            ref={addButton}
-            type='button'
-            className={`cursor-pointer underline ${text.caption.caption1.regular} ${color.text.link}`}
-            onClick={() => {
-              const block = {
-                ...initialBlocks[0],
-                id: nextId.current++,
-                value: '',
-              };
-              pendingFocus.current = { id: block.id, caret: 0 };
-              setBlocks([block]);
-            }}
-          >
-            블록 추가
-          </button>
-        )}
-      </div>
-    </div>
+                {block.bulleted && (
+                  <span
+                    aria-hidden='true'
+                    className={styles.activityBlockBullet}
+                  />
+                )}
+                {sectionList && block.sectionKind !== 'free' ? (
+                  <h6
+                    className={`${text.body.body2.semibold} ${color.text.default}`}
+                  >
+                    {block.label}
+                  </h6>
+                ) : editRequest?.id === block.id ? (
+                  <TextField.Input
+                    ref={inputRef}
+                    tabIndex={-1}
+                    aria-label={block.label ?? `본문 블록 ${index + 1}`}
+                    aria-describedby={instructionsId}
+                    className={`min-w-0 flex-1 [font:inherit] ${sectionList ? text.body.body2.semibold : ''}`}
+                    placeholder={block.placeholder}
+                    value={editRequest.value ?? block.value}
+                    maxLength={Math.max(bodyLimit, block.value.length)}
+                    onChange={(event) => {
+                      const value = event.currentTarget.value;
+                      requestEdit((current) =>
+                        current?.id === block.id
+                          ? { ...current, value }
+                          : current,
+                      );
+                    }}
+                    onBlur={(event) => {
+                      const value = event.currentTarget.value;
+                      requestEdit((current) =>
+                        current?.id === block.id ? null : current,
+                      );
+                      if (skipBlur.current === block.id) {
+                        skipBlur.current = null;
+                        return;
+                      }
+                      if (value === block.value) return;
+                      updateBlocks((current) =>
+                        current.map((item) =>
+                          item.id === block.id ? { ...item, value } : item,
+                        ),
+                      );
+                    }}
+                    onKeyDown={(event) => handleEditKey(event, block, index)}
+                  />
+                ) : (
+                  <span
+                    className={styles.activityBlockDisplay}
+                    data-empty={block.value ? undefined : ''}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      requestEdit({
+                        id: block.id,
+                        caret: block.value
+                          ? (caretAtPoint(
+                              event.currentTarget,
+                              event.clientX,
+                              event.clientY,
+                            ) ?? block.value.length)
+                          : 0,
+                      });
+                    }}
+                  >
+                    {block.value || block.placeholder}
+                  </span>
+                )}
+              </div>
+              {(sectionList || block.children.length > 0) && (
+                <div
+                  data-activity-section-body={sectionList ? '' : undefined}
+                  data-section-drop-inside={
+                    sectionList &&
+                    drag?.hint?.kind === 'inside' &&
+                    drag.hint.targetId === block.id
+                      ? ''
+                      : undefined
+                  }
+                  data-empty-section={
+                    sectionList && block.children.length === 0 ? '' : undefined
+                  }
+                  className={
+                    sectionList && block.children.length > 0
+                      ? `min-w-0 border ${color.bg.default} ${radius.lg} ${color.border.placeholder} ${styles.activityBlockPadding}`
+                      : undefined
+                  }
+                >
+                  <ActivityBlockList
+                    blocks={block.children}
+                    createId={createId}
+                    instructionsId={instructionsId}
+                    sectionKind={block.sectionKind ?? sectionKind}
+                    drag={drag}
+                    startDrag={startDrag}
+                    clearDrag={clearDrag}
+                    moveActivityBlock={moveActivityBlock}
+                    editRequest={editRequest}
+                    requestEdit={requestEdit}
+                    focusBeforeDeletedBlock={focusBeforeDeletedBlock}
+                    depth={depth + 1}
+                    parentId={block.id}
+                    parentLocation={{ parentId, index }}
+                    nested={!sectionList}
+                    boxedEmpty={sectionList}
+                    updateBlocks={(update) =>
+                      updateBlocks((current) =>
+                        current.map((item) =>
+                          item.id === block.id
+                            ? { ...item, children: update(item.children) }
+                            : item,
+                        ),
+                      )
+                    }
+                  />
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className={sectionList ? styles.activityEmptySections : undefined}>
+          {sectionList && (
+            <p className={`${text.body.body2.regular} ${color.text.secondary}`}>
+              아직 이 활동 안에 정리된 블록이 없어요.
+            </p>
+          )}
+          {additions.length === 1 ? (
+            <button
+              ref={addButton}
+              type='button'
+              className={emptyButtonClassName}
+              onClick={() => insertBlocks(0, additions[0].blocks)}
+            >
+              {emptyButtonLabel}
+            </button>
+          ) : (
+            <ActionMenu
+              items={templateMenu(0)}
+              title='템플릿 선택'
+              className={boxedEmpty ? styles.activityEmptyMenu : undefined}
+              trigger={({ ref, ...props }) => (
+                <button
+                  {...props}
+                  ref={(element) => {
+                    ref(element);
+                    addButton.current = element;
+                  }}
+                  type='button'
+                  className={emptyButtonClassName}
+                >
+                  {emptyButtonLabel}
+                </button>
+              )}
+            />
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -461,18 +1162,10 @@ export function ExperienceTextExamples() {
       </Grid>
 
       <Grid title='경험 리스트 활동 본문 · Bare'>
-        <Card title='문제해결 템플릿 블록' wide>
+        <Card title='경험 리스트 뷰' wide>
           <ActivityBlocks
-            heading='문제해결'
-            initialBlocks={[
-              { label: '문제해결 요약', placeholder: `1. ${summaryPrompt}` },
-              ...problemPrompts.map((prompt) => ({
-                label: prompt,
-                placeholder: prompt,
-                bulleted: true,
-              })),
-            ]}
-            showInstructions
+            appearance='sections'
+            initialBlocks={activitySections}
           />
         </Card>
         <Card title='빈 블록 안내'>

@@ -115,24 +115,276 @@ globalStyle(`${experienceSidebarActivityName} > textarea`, {
 });
 
 export const activityBlockPadding = style({ padding: vars.spacing.md });
+export const activityBlockList = style({ gap: vars.spacing['3xs'] });
+
+export const activitySectionList = style({ gap: vars.spacing.lg });
+const activityBlockDropLine = {
+  content: '""',
+  display: 'block',
+  position: 'absolute',
+  insetInline: vars.spacing['2xs'],
+  blockSize: vars.spacing['3xs'],
+  backgroundColor: color.border.primary,
+  zIndex: 1,
+  pointerEvents: 'none',
+} as const;
+
+export const activityBlockItem = style({
+  position: 'relative',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.spacing['3xs'],
+  minInlineSize: 0,
+  selectors: {
+    '&[data-dragged-body]': {
+      marginInline: `calc(-1 * ${vars.spacing['2xs']})`,
+      paddingInline: vars.spacing['2xs'],
+      paddingBlock: vars.spacing['3xs'],
+      borderRadius: vars.radius.sm,
+      backgroundColor: color.bg.secondary,
+    },
+    '&[data-drop-position=before]::before': {
+      ...activityBlockDropLine,
+      insetBlockStart: `calc(-1 * ${vars.spacing['3xs']})`,
+    },
+    '&[data-drop-position=after]::after': {
+      ...activityBlockDropLine,
+      insetBlockEnd: `calc(-1 * ${vars.spacing['3xs']})`,
+    },
+  },
+});
+globalStyle(
+  `${activitySectionList} > ${activityBlockItem}[data-drop-position=before]::before`,
+  {
+    insetBlockStart: `calc(-1 * ${vars.spacing.lg} / 2 - 1px)`,
+  },
+);
+globalStyle(
+  `${activitySectionList} > ${activityBlockItem}[data-drop-position=after]::after`,
+  {
+    insetBlockEnd: `calc(-1 * ${vars.spacing.lg} / 2 - 1px)`,
+  },
+);
+globalStyle(
+  `${activitySectionList} > ${activityBlockItem} > [data-section-drop-inside]`,
+  {
+    position: 'relative',
+  },
+);
+globalStyle(
+  `${activitySectionList} > ${activityBlockItem} > [data-section-drop-inside]::after`,
+  {
+    ...activityBlockDropLine,
+    insetInlineStart: `calc(${vars.spacing.md} + ${vars.spacing.xl} + ${vars.spacing['2xs']} + 1px)`,
+    insetInlineEnd: `calc(${vars.spacing.md} + ${vars.spacing['2xs']} + 1px)`,
+    insetBlockEnd: `calc(${vars.spacing.md} - 1px)`,
+  },
+);
+globalStyle(
+  `${activitySectionList} > ${activityBlockItem} > [data-section-drop-inside][data-empty-section]::after`,
+  {
+    insetBlockStart: vars.spacing.md,
+    insetBlockEnd: 'auto',
+  },
+);
+
+export const activityBlockChildren = style({
+  marginInlineStart: vars.spacing.xl,
+});
 
 export const activityBlockRow = style({
+  position: 'relative',
+  marginInline: `calc(-1 * ${vars.spacing['2xs']})`,
   paddingInline: vars.spacing['2xs'],
   borderRadius: vars.radius.sm,
   selectors: {
-    '&:focus-within': { backgroundColor: color.bg.secondary },
+    '&[data-drop-inside]': { backgroundColor: color.bg.secondary },
+    '&[data-drop-inside]::after': {
+      ...activityBlockDropLine,
+      insetInlineStart: `calc(${vars.spacing.xl} + ${vars.spacing['2xs']})`,
+      insetBlockEnd: `calc(-1 * ${vars.spacing['3xs']})`,
+    },
   },
   '@media': {
     '(hover: hover)': {
       selectors: {
-        '&:hover': { backgroundColor: color.bg.secondary },
+        '&:not([data-section-heading], [data-dragging]):hover': {
+          backgroundColor: color.bg.secondary,
+        },
       },
     },
   },
 });
 
-globalStyle(`${activityBlockRow} > textarea:focus-visible`, {
+export const activityBlockBullet = style({
+  display: 'grid',
+  placeItems: 'center',
+  flex: 'none',
+  inlineSize: vars.spacing.xl,
+  blockSize: '1lh',
+  color: color.text.default,
+  selectors: {
+    '&::before': {
+      content: '""',
+      inlineSize: vars.spacing['2xs'],
+      blockSize: vars.spacing['2xs'],
+      borderRadius: vars.radius.full,
+      backgroundColor: 'currentColor',
+    },
+    [`${activityBlockRow}[data-dragging] > &`]: {
+      color: color.text.placeholder,
+    },
+  },
+});
+
+export const activitySectionHeading = style({
+  marginBlockEnd: `calc(${vars.spacing.xs} - ${vars.spacing['3xs']})`,
+  fontSize: typography.body.body2.semibold.size,
+  lineHeight: typography.body.body2.semibold.lineHeight,
+  fontWeight: typography.body.body2.semibold.weight,
+  '@media': {
+    '(hover: none)': {
+      touchAction: 'pan-y',
+      userSelect: 'none',
+      WebkitTouchCallout: 'none',
+    },
+  },
+});
+
+export const activityEmptyMenu = style({ inlineSize: '100%' });
+
+export const activityEmptySections = style({
+  display: 'flex',
+  flexDirection: 'column',
+  alignItems: 'center',
+  gap: vars.spacing.xl,
+  paddingBlock: vars.spacing.xl,
+});
+
+export const activityEmptySectionButton = style({
+  border: `1px solid ${color.border.divider}`,
+  borderRadius: vars.radius.sm,
+  backgroundColor: color.bg.default,
+  padding: `calc(${vars.spacing.xs} - ${vars.spacing['3xs']}) ${vars.spacing.sm}`,
+  color: color.text.default,
+  cursor: 'pointer',
+  selectors: {
+    '&:hover': { backgroundColor: color.bg.hover },
+  },
+});
+
+export const activityEmptyAddBox = style({
+  display: 'flex',
+  alignItems: 'center',
+  columnGap: vars.spacing['2xs'],
+  boxSizing: 'border-box',
+  inlineSize: '100%',
+  blockSize: '3.625rem',
+  border: `1px solid ${color.border.placeholder}`,
+  borderRadius: vars.radius.lg,
+  backgroundColor: color.bg.default,
+  padding: vars.spacing.md,
+  color: color.text.placeholder,
+  textAlign: 'start',
+  cursor: 'pointer',
+  transition: 'background-color 120ms ease-out',
+  '@media': {
+    '(hover: hover)': {
+      selectors: { '&:hover': { backgroundColor: color.bg.hover } },
+    },
+  },
+});
+
+export const activityBlockMenu = style({
+  position: 'absolute',
+  insetBlockStart: `calc((1lh - ${vars.spacing.lg}) / 2)`,
+  insetInlineStart: `calc(-1 * (${vars.spacing.sm} + ${vars.spacing['3xs']}))`,
+  selectors: {
+    [`${activitySectionHeading} > &`]: {
+      insetInlineStart: `calc(-1 * ${vars.spacing.lg})`,
+    },
+  },
+});
+
+export const activityBlockDragHandle = style({
+  inlineSize: vars.spacing.lg,
+  blockSize: vars.spacing.lg,
+  display: 'grid',
+  placeItems: 'center',
+  zIndex: 1,
+  color: color.text.default,
+  borderRadius: vars.radius.xs,
+  cursor: 'grab',
+  opacity: 0,
+  userSelect: 'none',
+  selectors: {
+    '&:focus-visible': {
+      opacity: 1,
+      outline: 'none',
+    },
+    '&[aria-expanded=true]': { opacity: 1 },
+    '&:active': { cursor: 'grabbing' },
+  },
+  '@media': {
+    '(hover: none)': { opacity: 1 },
+    '(hover: hover)': {
+      selectors: {
+        [`${activityBlockRow}:not([data-dragging]):hover > ${activityBlockMenu} > &`]:
+          {
+            opacity: 1,
+          },
+        '&:hover': { backgroundColor: color.bg.unselected },
+      },
+    },
+  },
+});
+
+export const activityBlockDragPreview = style({
+  position: 'fixed',
+  marginInline: 0,
+  backgroundColor: color.bg.secondary,
+  pointerEvents: 'none',
+  zIndex: 300,
+});
+
+export const activityBlockDisplay = style({
+  flex: '1 1 0%',
+  minInlineSize: 0,
+  color: color.text.default,
+  whiteSpace: 'pre-wrap',
+  overflowWrap: 'anywhere',
+  cursor: 'text',
+  selectors: {
+    '&[data-empty]': { color: color.text.placeholder },
+  },
+});
+
+globalStyle(`${activityBlockRow} > textarea:focus`, {
   outline: 'none',
+});
+
+globalStyle(`${activityBlockRow} > textarea:focus::placeholder`, {
+  color: 'color-mix(in oklab, currentColor 50%, transparent)',
+});
+
+globalStyle(
+  `${activityBlockRow}[data-dragging] > :is(textarea, h6, ${activityBlockDisplay})`,
+  {
+    color: color.text.placeholder,
+  },
+);
+
+globalStyle(
+  `${activityBlockRow}[data-dragging] > ${activityBlockMenu} > ${activityBlockDragHandle}`,
+  {
+    opacity: 0,
+    backgroundColor: 'transparent',
+    pointerEvents: 'none',
+  },
+);
+
+globalStyle(`${activityBlockMenu} > [role=tooltip]::before`, {
+  height: `calc(${vars.spacing.xs} - ${vars.spacing['3xs']})`,
 });
 
 export const activityDropdownContent = style({});
