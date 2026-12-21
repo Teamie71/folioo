@@ -9,6 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 칸 판별·구조 검사·지어낸 숫자 차단·변경안 합치기·나누기→쓰기 계획 검증 [FO-252] |
+| 2026.12.21 | 최진혁 | 다시 써도 일부 사실만 빠지면 쓴 작업 유지, anchor_alias에 쓴 새 에피소드 이름 처리 검증 [FO-252] |
 """
 
 import pytest
@@ -585,6 +586,33 @@ async def test_dropped_fact_gets_one_retry_and_messy_alias_is_cleaned():
 
 
 @pytest.mark.asyncio
+async def test_partly_written_plan_is_kept_when_retry_still_drops_a_fact():
+    """다시 써도 일부 사실만 빠지면 제대로 쓴 작업은 버리지 않는다."""
+    sources = await prepared("auto")
+
+    def two_facts(payload):
+        facts = auto_facts(payload)
+        first = facts["facts"][0]
+        return {**facts, "facts": [first, {**first, "fact_id": "f2"}]}
+
+    def write(payload):
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "slot_id": "TASK.BASIC.RESULT",
+                    "anchor_alias": "b_2",
+                    "content": "검수 자동화로 일 2시간 절감",
+                    "fact_ids": ["f1"],
+                }
+            ]
+        }
+
+    result = await run(FakeModel(two_facts, write), sources)
+    assert [item["content"] for item in result.draft.items] == ["검수 자동화로 일 2시간 절감"]
+
+
+@pytest.mark.asyncio
 async def test_detail_slots_without_episode_join_the_only_new_anchor():
     sources = await prepared("auto")
 
@@ -832,3 +860,34 @@ async def test_update_that_erases_existing_text_is_sent_back():
     result = await run(FakeModel(auto_facts, write), sources)
     assert "기존 내용이 사라졌습니다" in seen[1]["problems"][0]
     assert result.draft.items[0]["content"].startswith("결제 API 설계 담당 (2023)")
+
+
+@pytest.mark.asyncio
+async def test_new_episode_name_written_as_anchor_alias_becomes_episode():
+    """모델이 새 에피소드 이름을 anchor_alias 칸에 써도 새 앵커로 묶는다."""
+    sources = await prepared("auto")
+
+    def write(payload):
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "slot_id": "TASK.SUMMARY",
+                    "anchor_alias": "ep1",
+                    "content": "정산 검수 자동화",
+                    "fact_ids": ["f1"],
+                },
+                {
+                    "action": "add",
+                    "slot_id": "TASK.BASIC.RESULT",
+                    "anchor_alias": "ep1",
+                    "content": "검수 자동화로 일 2시간 절감",
+                    "fact_ids": ["f1"],
+                },
+            ]
+        }
+
+    result = await run(FakeModel(auto_facts, write), sources)
+    anchor, note = result.draft.items
+    assert anchor["slot_id"] == "TASK.SUMMARY" and anchor["content"] == "정산 검수 자동화"
+    assert note["parent_item_id"] == anchor["item_id"]

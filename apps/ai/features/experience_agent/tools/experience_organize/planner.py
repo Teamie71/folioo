@@ -12,6 +12,7 @@
 | 2026.12.21 | 최진혁 | 수동 평가 반영: 모델은 칸·문장만 고르고 카테고리·앵커 구조는 코드가 생성, 미사용 사유 자유 문장, 별칭 정규화, 빠진 사실 1회 재작성, 기존 맵 내용 복사 금지 [FO-252] |
 | 2026.12.21 | 최진혁 | 4차 평가 전 보정: 이름 없는 앵커 연결, 같은 경험 새 앵커 우선, 맵에 있는 문장 재추가·변화 없는 수정 제외 [FO-252] |
 | 2026.12.21 | 최진혁 | 빠진 사실·숫자·맵 구조 문제를 모델에 알려 1회 다시 쓰기, 짧은 출처 이름(s1…) 사용, 경험별 에피소드 기본 분리, 기존 앵커에 다른 경험 섞기·기존 내용 삭제 수정 되돌려 보내기 [FO-252] |
+| 2026.12.21 | 최진혁 | 개발 서버 확인 결과 반영: 다시 써도 일부 사실만 빠지면 쓴 작업은 유지, 맵·draft에 없는 anchor_alias는 새 에피소드 이름으로 처리 [FO-252] |
 
 ## 역할
 
@@ -374,6 +375,19 @@ def _alias(value: str) -> str:
     return match.group(0) if match else value.strip()
 
 
+def _episode_names(written: "ChangeWriting", tree: "_Tree", draft_items) -> "ChangeWriting":
+    """모델이 새 에피소드 이름(ep1)을 anchor_alias에 쓰는 일이 잦다.
+    맵·draft 어디에도 없는 별칭이면 episode 이름으로 옮긴다."""
+    known = set(tree.alias_to_id) | {str(item.get("item_id")) for item in draft_items}
+    items = tuple(
+        item.model_copy(update={"anchor_alias": None, "episode": item.episode or item.anchor_alias})
+        if item.anchor_alias is not None and _alias(item.anchor_alias) not in known
+        else item
+        for item in written.items
+    )
+    return written.model_copy(update={"items": items})
+
+
 def _catalog_text(catalog: TemplateCatalog) -> str:
     lines: list[str] = []
     for section in catalog.sections:
@@ -491,10 +505,17 @@ class TwoStepPlanner:
             }
             payload = write_payload
             for attempt in range(MAX_WRITE_REPAIRS + 1):
-                written = await self._model.write(payload)
+                written = _episode_names(await self._model.write(payload), tree, value.draft.items)
                 items, problems = self._review(written, facts, tree, value, view, sources)
-                if not problems:
+                missing = _missing_facts(written, facts)
+                if not problems and (not missing or (items and attempt == MAX_WRITE_REPAIRS)):
+                    # 다시 써도 몇 사실이 빠지면, 제대로 쓴 작업은 버리지 않는다.
                     break
+                if missing:
+                    problems = [
+                        f"쓰지 않은 사실이 있습니다: {', '.join(missing)}. 모든 사실을 작업에 쓰세요.",
+                        *problems,
+                    ]
                 if attempt == MAX_WRITE_REPAIRS:
                     raise _invalid("변경안을 보정하지 못했습니다: " + " / ".join(problems))
                 # 코드가 찾은 문제를 알려 주고 전체 작업을 한 번 다시 쓰게 한다.
@@ -538,12 +559,7 @@ class TwoStepPlanner:
         }
 
     def _review(self, written, facts, tree, value, view, sources) -> tuple[list[dict], list[str]]:
-        """빠진 사실·변환 오류·지어낸 숫자·맵 구조 문제를 모델에 돌려줄 문장으로 모은다."""
-        missing = _missing_facts(written, facts)
-        if missing:
-            return [], [
-                f"쓰지 않은 사실이 있습니다: {', '.join(missing)}. 모든 사실을 작업에 쓰세요."
-            ]
+        """변환 오류·지어낸 숫자·맵 구조 문제를 모델에 돌려줄 문장으로 모은다. 빠진 사실은 호출자가 본다."""
         try:
             items = self._convert(
                 written, facts, tree, value.draft.version + 1, value.draft.items, view.catalog

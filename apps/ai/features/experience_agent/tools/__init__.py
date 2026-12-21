@@ -17,6 +17,7 @@
 | 2026.12.20 | 최진혁 | 경험 정리에 사용할 사용자 발언·파일 출처 참조 안내 [FO-252] |
 | 2026.12.20 | 최진혁 | conversation_lookup 이어 읽기 안내를 cursor 입력 기준으로 수정 [FO-251] |
 | 2026.12.21 | 최진혁 | 도구별 폴더(`<도구>/tool.py`) 경로로 입력 스키마 import 변경 [FO-252] |
+| 2026.12.21 | 최진혁 | experience_organize source_refs에 파일 ID 허용(파일 전체 정리) [FO-252] |
 
 ## 역할
 
@@ -44,7 +45,10 @@ from features.experience_agent.tools.contracts import (
 )
 from features.experience_agent.tools.conversation_lookup.tool import ConversationLookupInput
 from features.experience_agent.tools.experience_lookup.tool import ExperienceLookupInput
-from features.experience_agent.tools.experience_organize.tool import ExperienceOrganizeInput
+from features.experience_agent.tools.experience_organize.tool import (
+    ExperienceOrganizeInput,
+    file_id_ref,
+)
 from features.experience_agent.tools.file_lookup.tool import FileLookupInput
 from features.experience_agent.tools.map_change_lookup.tool import MapChangeLookupInput
 
@@ -99,6 +103,8 @@ TOOL_DEFINITIONS = (
         "확보한 원문 참조와 현재 활동·템플릿으로 저장 전 변경안 작성. 실제 맵 저장은 하지 않습니다. "
         "이번 사용자 발언은 서버 실행 정보의 current_message_source_id, "
         "이전 사용자 발언·파일은 조회 결과의 source_id를 source_refs에 사용합니다. "
+        "첨부파일 전체를 정리하려면 file_id를 source_refs에 넣습니다. 서버가 파일 전체를 읽으므로 "
+        "file_lookup으로 먼저 나눠 읽지 않아도 됩니다. "
         "검색 발췌에 source_id가 없으면 먼저 해당 대화를 read로 읽습니다.",
         ExperienceOrganizeInput,
         True,
@@ -177,7 +183,8 @@ class ToolRegistry:
             ) from None
         if isinstance(arguments, ExperienceOrganizeInput):
             known = {source.source_id for source in context.sources}
-            if not set(arguments.source_refs).issubset(known):
+            # 파일 ID(UUID)는 핸들러가 현재 활동 첨부인지 확인하고 파일 전체를 읽는다.
+            if any(ref not in known and file_id_ref(ref) is None for ref in arguments.source_refs):
                 raise ToolDispatchError(
                     "unknown_source", "먼저 원문을 조회해 유효한 source_refs를 확보해주세요."
                 )

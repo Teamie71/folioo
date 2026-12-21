@@ -11,6 +11,7 @@
 | 2026.12.20 | 최진혁 | 후보와 원문 검증·조각 병합·오류 검증 [FO-252] |
 | 2026.12.21 | 최진혁 | 도구별 폴더 정리에 따른 import 경로 변경 [FO-252] |
 | 2026.12.21 | 최진혁 | 지어낸 요약은 첫 인용으로 교체, 다듬은 요약 허용, 끊긴 인용 문장별 위치 확인 [FO-252] |
+| 2026.12.21 | 최진혁 | 조각 표시 오류에도 인용 맞는 후보 유지·긴 요약 줄임·줄바꿈 차이·말줄임표 인용·일시 오류 묶음 재요청 검증 [FO-252] |
 """
 
 import asyncio
@@ -187,7 +188,6 @@ async def test_multiple_batches_merge_same_experience_without_losing_source_span
     "response,code",
     [
         ({"inspected_segment_ids": [], "candidates": []}, "model_failed"),
-        ({"inspected_segment_ids": ["other"], "candidates": []}, "incomplete_segment_coverage"),
         (
             {
                 "inspected_segment_ids": ["segment-1"],
@@ -207,7 +207,7 @@ async def test_multiple_batches_merge_same_experience_without_losing_source_span
                     {"summary": "허구", "evidence": [{"segment_id": "other", "quote": "원문"}]}
                 ],
             },
-            "unknown_segment",
+            "invalid_or_ambiguous_quote",
         ),
     ],
 )
@@ -342,3 +342,97 @@ async def test_structured_adapter_checks_finish_reason():
 
     with pytest.raises(CandidateExtractionError, match="incomplete_model_output"):
         await StructuredCandidateModel(Model()).extract({"segments": []})
+
+
+@pytest.mark.asyncio
+async def test_wrong_segment_marks_keep_candidates_with_real_quotes(activity):
+    """조각 표시가 틀려도 결과를 버리지 않는다. 인용을 원문에서 찾은 후보만 쓴다."""
+    response = {
+        "inspected_segment_ids": ["segment-9"],
+        "candidates": [
+            {
+                "summary": "실패율 30% 감소",
+                "evidence": [{"segment_id": "segment-1", "quote": "실패율 30% 감소"}],
+            },
+            {"summary": "허구", "evidence": [{"segment_id": "segment-1", "quote": "없는 문장"}]},
+            {"summary": "허구", "evidence": [{"segment_id": "other", "quote": "실패율"}]},
+        ],
+    }
+    model = FakeModel(lambda _: response)
+    result = await extract_experience_candidates(
+        instruction="정리",
+        activity=activity,
+        sources=[source("s", "배포 실패율 30% 감소를 이끌었다")],
+        model=model,
+    )
+    assert len(model.calls) == 1
+    assert [c.summary for c in result.candidates] == ["실패율 30% 감소"]
+
+
+@pytest.mark.asyncio
+async def test_quote_with_spaces_for_pdf_line_breaks_keeps_original_text(activity):
+    """PDF는 문장 중간에 줄이 바뀐다. 모델이 띄어쓰기로 옮겨도 원문 그대로의 구간을 저장한다."""
+    text = "사용자의 CV를 업로드\n받아 분석하고, 피드백을\n제공한다. 연구실 분석도 한다."
+
+    def extract(batch):
+        return {
+            "inspected_segment_ids": ["segment-1"],
+            "candidates": [
+                {
+                    "summary": "CV 분석",
+                    "evidence": [
+                        {
+                            "segment_id": "segment-1",
+                            "quote": "CV를 업로드 받아 분석하고, ... 연구실 분석도 한다.",
+                        }
+                    ],
+                }
+            ],
+        }
+
+    result = await extract_experience_candidates(
+        instruction="정리", activity=activity, sources=[source("s", text)], model=FakeModel(extract)
+    )
+    spans = result.candidates[0].source_spans
+    assert [s.quote for s in spans] == ["CV를 업로드\n받아 분석하고,", "연구실 분석도 한다."]
+    assert all(text[s.start : s.end] == s.quote for s in spans)
+
+
+@pytest.mark.asyncio
+async def test_long_summary_is_clipped_instead_of_rejecting_batch(activity):
+    text = "검수 업무를 자동화했다. " * 20
+
+    def extract(batch):
+        return {
+            "inspected_segment_ids": ["segment-1"],
+            "candidates": [
+                {"summary": text.strip(), "evidence": [{"segment_id": "segment-1", "quote": text}]}
+            ],
+        }
+
+    result = await extract_experience_candidates(
+        instruction="정리", activity=activity, sources=[source("s", text)], model=FakeModel(extract)
+    )
+    (candidate,) = result.candidates
+    assert len(candidate.summary) <= 120 and candidate.summary.endswith("…")
+
+
+@pytest.mark.asyncio
+async def test_failed_batch_is_requested_once_more(activity):
+    """모델의 일시 오류(빈 응답 등)는 그 묶음만 한 번 더 요청한다. 두 번 실패하면 멈춘다."""
+    responses = [{"inspected_segment_ids": [], "candidates": []}]
+    model = FakeModel(lambda batch: responses.pop(0) if responses else one_candidate(batch))
+    result = await extract_experience_candidates(
+        instruction="정리",
+        activity=activity,
+        sources=[source("s", "배포 실패율 30% 감소")],
+        model=model,
+    )
+    assert len(model.calls) == 2 and len(result.candidates) == 1
+
+    broken = FakeModel(lambda _: {"inspected_segment_ids": [], "candidates": []})
+    with pytest.raises(CandidateExtractionError, match="model_failed"):
+        await extract_experience_candidates(
+            instruction="정리", activity=activity, sources=[source("s", "원문")], model=broken
+        )
+    assert len(broken.calls) == 2

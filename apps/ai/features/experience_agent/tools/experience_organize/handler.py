@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 일반 원문은 후보 추출 후 2개 이상이면 선택 대기, 1개면 바로 정리, 선택 원문은 변경안 작성 [FO-252] |
 | 2026.12.21 | 최진혁 | 선택 대기 시간 5분(디자인 기준) [FO-252] |
+| 2026.12.21 | 최진혁 | source_refs의 파일 ID는 파일 전체 원문을 직접 읽어 정리(읽지 못한 파일은 건너뛰고 안내), 후보 추출 실패 사유 로그 [FO-252] |
 
 ## 역할
 
@@ -18,11 +19,15 @@
   - 후보가 하나면 묻지 않고 그 경험의 원문 묶음을 만들어 바로 변경안을 작성한다.
   - 후보가 둘 이상이면 선택 대기 상태를 만들고 사용자 선택을 기다린다.
 - 선택 원문(selection_id·candidate_id가 있는 원문)을 받으면 변경안을 작성한다(planning).
+- source_refs에 파일 ID가 오면 그 파일의 추출 원문 전체를 근거로 불러와 정리한다.
+  사용자는 파일을 주고 정리만 요청하므로, 모델이 쪽을 나눠 읽지 않아도 된다.
 """
 
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 import asyncpg
 
@@ -49,6 +54,10 @@ from features.experience_agent.tools.experience_organize.contracts import Select
 from features.experience_agent.tools.experience_organize.file_context import (
     SelectedFileContextFetcher,
 )
+from features.experience_agent.tools.experience_organize.file_sources import (
+    WholeFileLoader,
+    file_notices,
+)
 from features.experience_agent.tools.experience_organize.map_policy import MapPolicy
 from features.experience_agent.tools.experience_organize.planner import (
     PlanModel,
@@ -65,7 +74,12 @@ from features.experience_agent.tools.experience_organize.selection import (
 from features.experience_agent.tools.experience_organize.selection_public import (
     selection_required_event,
 )
-from features.experience_agent.tools.experience_organize.tool import ExperienceOrganizeInput
+from features.experience_agent.tools.experience_organize.tool import (
+    ExperienceOrganizeInput,
+    file_id_ref,
+)
+
+logger = logging.getLogger(__name__)
 
 # 사용자가 후보를 고를 수 있는 시간.
 SELECTION_TTL = timedelta(minutes=5)  # 화면설계서: 선택 카드는 최대 5분 표시
@@ -84,11 +98,63 @@ def build_organize_handler(
     candidate_model: CandidateModel,
     *,
     expander: SelectedFileContextFetcher | None = None,
+    files: WholeFileLoader | None = None,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> Handler:
     """후보 추출과 선택 원문 정리를 한 도구로 묶는다."""
 
     async def handle(args: ExperienceOrganizeInput, context: ToolExecutionContext) -> ToolResult:
+        known = {source.source_id for source in context.sources}
+        wanted = {
+            ref: file_id
+            for ref in args.source_refs
+            if ref not in known and (file_id := file_id_ref(ref)) is not None
+        }
+        if not wanted or files is None:
+            return await organize(args, context)
+        loaded, unreadable, first_error = [], [], None
+        for file_id in dict.fromkeys(wanted.values()):
+            try:
+                loaded.append(await files.load(UUID(file_id), context))
+            except ToolDispatchError as error:
+                # 여러 파일 중 읽지 못한 파일은 건너뛰고 알린다. 모두 못 읽으면 멈춘다.
+                unreadable.append(file_id)
+                first_error = first_error or error
+        if not loaded:
+            raise first_error  # type: ignore[misc]
+        whole = {item.file_id for item in loaded}
+        added = tuple(source for item in loaded for source in item.sources)
+        by_id = {source.source_id: source for source in context.sources}
+        # 파일 전체를 읽으면 같은 파일의 일부 참조는 겹치므로 뺀다.
+        refs = [
+            ref
+            for ref in args.source_refs
+            if ref not in wanted
+            and not (ref in by_id and by_id[ref].location.get("file_id") in whole)
+        ]
+        refs.extend(source.source_id for source in added)
+        merged = {source.source_id: source for source in (*context.sources, *added)}
+        result = await organize(
+            args.model_copy(update={"source_refs": tuple(dict.fromkeys(refs))}),
+            replace(context, sources=tuple(merged.values())),
+        )
+        # 불러온 원문은 선택 후 이어 정리할 때 쓰도록 상태에만 남긴다.
+        kept = {source.source_id: source for source in (*added, *result.sources)}
+        notices = [notice for item in loaded for notice in file_notices(item)]
+        if unreadable:
+            notices.append(
+                f"읽지 못한 파일({', '.join(unreadable)})은 정리에서 빠졌습니다. 사용자에게 알려주세요."
+            )
+        # 어떤 파일을 정리했는지 모델이 확인·안내할 수 있게 한다.
+        files_read = [{"file_id": item.file_id, "filename": item.filename} for item in loaded]
+        data = {**result.data, "files": files_read}
+        if notices:
+            data = {**data, "notices": [*data.get("notices", []), *notices]}
+        return result.model_copy(
+            update={"sources": tuple(kept.values()), "sources_in_message": False, "data": data}
+        )
+
+    async def organize(args: ExperienceOrganizeInput, context: ToolExecutionContext) -> ToolResult:
         by_id = {source.source_id: source for source in context.sources}
         if any(ref not in by_id for ref in args.source_refs):
             raise ToolDispatchError("unknown_source", "확보하지 않은 원문은 정리할 수 없습니다.")
@@ -108,7 +174,8 @@ def build_organize_handler(
                 sources=chosen,
                 model=candidate_model,
             )
-        except CandidateExtractionError:
+        except CandidateExtractionError as error:
+            logger.warning("경험 후보 추출 실패: %s", error.code)
             raise ToolDispatchError(
                 "candidate_extraction_failed",
                 "원문에서 경험을 구분하지 못했습니다. 정리할 내용을 조금 더 구체적으로 알려주세요.",
@@ -188,6 +255,7 @@ def build_experience_organize(
     model: PlanModel | None = None,
     candidate_model: CandidateModel | None = None,
     expander: SelectedFileContextFetcher | None = None,
+    files: WholeFileLoader | None = None,
 ) -> Handler:
     """실제 맵 조회·카탈로그·후보 추출·계획 모델을 묶은 experience_organize 핸들러."""
     model_name = load_execution_settings().model
@@ -199,7 +267,10 @@ def build_experience_organize(
         existing_contents=policy.existing_contents,
     )
     return build_organize_handler(
-        selected, candidate_model or default_candidate_model(model_name), expander=expander
+        selected,
+        candidate_model or default_candidate_model(model_name),
+        expander=expander,
+        files=files,
     )
 
 
