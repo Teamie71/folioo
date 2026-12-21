@@ -14,10 +14,12 @@
 | 2026-12-21 | 최진혁 | 처리 실패 파일 표시 [FO-252] |
 | 2026-12-21 | 최진혁 | 재시도 버튼 연결(24시간·마지막 요청) [FO-252] |
 | 2026-12-21 | 최진혁 | 바로 작업할 수 있게 체크리스트·화면별 정리로 다시 씀 [FO-252] |
+| 2026-12-21 | 최진혁 | 재시도 여부는 상태 조회로 확인, 자동 선택 중 재조회, 누락 오류 코드 보완 [FO-252] |
 
 > 기존 [경험맵 계약](experience-map-api-spec.md)에서 **바뀐 것만** 적었습니다.
 > 티켓 발급, SSE 형식·헤더, `processing_started`·`commit_result`·`message_complete`, 대화·상태 조회, 취소, 되돌리기는 **그대로**입니다.
 > 화면 번호(10-3, 12-3 등)는 화면설계서 v.3A 기준입니다.
+> AI 서버 경로는 모두 `{AI}/api/v1/experience-map` 아래입니다. 본문에서 `/sessions/...`로 줄여 쓴 경로도 같습니다.
 
 ---
 
@@ -55,7 +57,7 @@
 ② PUT  {① 응답의 upload_url}                       (① 응답의 headers 그대로)
 ③ POST {메인}/attachments/{attachment_id}/complete
 ④ POST {메인}/api/v1/experience-map/ticket        {block_id, attachment_ids: [id1, id2]}
-⑤ POST {AI}/sessions/{sid}/chat/stream            multipart에 request part만
+⑤ POST {AI}/api/v1/experience-map/sessions/{sid}/chat/stream   multipart에 request part만
 ```
 
 ```
@@ -116,7 +118,7 @@ data: {"type": "processing_complete", "request_id": "r1", "status": "running"}
 - `candidates[].summary`를 체크박스로 보여주세요. **1개 이상** 골라야 완료 버튼이 켜집니다.
 - 이때 `status: "running"`은 실패가 아니라 **"사용자 선택을 기다리는 중"** 입니다. 입력창은 계속 잠가 두세요.
 - 카드는 `expires_at`(**5분 뒤**)까지만 유효합니다. 그때까지 안 고르면 서버가 **전부 골라서** 정리를 계속합니다.
-  → 화면은 `expires_at`이 지나면 `GET /sessions/{sid}/state`를 다시 조회해 결과를 받아 주세요.
+  → 화면은 `expires_at`이 지나면 `GET /sessions/{sid}/state`를 다시 조회해 주세요. 자동 선택 뒤 정리·저장이 아직 진행 중이면 `status: "running"`이 오니, 잠시 뒤 다시 조회하면 결과가 나옵니다.
 
 ### 3-2. 제출하기 (새 API)
 
@@ -184,6 +186,8 @@ Content-Type: application/json
 `GET /sessions/{sid}/state`의 `retryable`(또는 `GET /requests/{rid}`의 `error.retryable`)이 **`true`일 때만** 보여 주세요.
 서버는 아래가 모두 맞을 때만 `true`를 줍니다. 프론트가 따로 계산할 필요는 없습니다.
 
+> **주의:** 스트림 중 `error` 이벤트의 `error.retryable`은 항상 `false`입니다. 버튼을 보일지는 스트림이 `failed`로 끝난 뒤 **상태 조회의 `retryable`** 로 정해 주세요.
+
 - 그 활동의 **마지막 요청**이 실패했다
 - AI 오류·시간 초과·서버 오류처럼 **다시 하면 달라질 수 있는** 실패다 (중지·활동 삭제 등은 `false`)
 - 실패하고 **24시간이 안 지났다**
@@ -192,7 +196,7 @@ Content-Type: application/json
 
 ```
 ① POST {메인}/api/v1/experience-map/ticket   {block_id, request_id: 실패한 rid, attachment_ids: 처음과 같은 목록}
-② POST {AI}/sessions/{sid}/retry/stream      본문 없음
+② POST {AI}/api/v1/experience-map/sessions/{sid}/retry/stream   본문 없음
 ```
 
 - ①의 `request_id`는 **실패한 요청의 ID**입니다. 새 요청이 아니라 같은 요청을 다시 실행합니다.
@@ -232,6 +236,7 @@ data: {"type": "processing_complete", "request_id": "r1", "status": "completed",
 ]
 ```
 
+- 이 기능 전에 보낸 옛 메시지의 첨부는 `attachment_id`가 `null`이고 `failed`가 `false`입니다.
 - 카드의 "다시 시도"는 그 `attachment_id`를 **입력창에 다시 넣는 것**입니다. 다음 메시지 티켓의 `attachment_ids`에 넣으면 됩니다.
 - 메인 서버에서 파일이 이미 지워졌으면 티켓 발급이 거절되니, 그때는 파일을 다시 올리도록 안내해 주세요.
 
@@ -262,6 +267,17 @@ data: {"type": "processing_complete", "request_id": "r1", "status": "completed",
 | `selection_unavailable` | `running`/`failed` | 상태 다시 조회 |
 | `commit_check_required` | `running` | 저장 여부 확인 중. 잠시 뒤 다시 조회 |
 | `commit_check_failed` | `failed` | 5번 참고 |
+| `request_in_progress` | `running` | 같은 요청이 이미 처리 중. 잠시 뒤 상태 다시 조회 |
+| `retry_required` | `failed` | 실패한 요청 ID로 채팅을 다시 보냄. 재시도는 `retry/stream`(5번)으로 |
+| `activity_deleted` | `failed` | 활동이 삭제·변경됨. 맵 화면 새로고침 |
+| 그 밖의 코드 | `failed` | `error.message` 그대로 표시. 재시도 버튼은 상태 조회의 `retryable`로 판단 |
+
+**대화 기록에만 남는 실패 코드** (`GET /requests/{rid}`의 `error.code`)
+
+| `code` | 의미 |
+| --- | --- |
+| `selection_abandoned` | 선택 카드가 떠 있던 요청이 새 요청으로 닫힘 |
+| `input_expired` / `execution_interrupted` | 기다리던 답변이 기한을 넘김 / 서버 처리 중단 (`execution_interrupted`는 재시도 가능) |
 
 ---
 
