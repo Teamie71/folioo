@@ -11,6 +11,7 @@
 | 2026.12.21 | 최진혁 | 바로 정리·선택 대기·선택 제출 이벤트 순서, 상태 조회의 선택, 만료 요청 정리, 오류 이벤트, 재전송·도구 실패·알림 실패·동시 정리·새 채팅의 이전 요청 정리 [FO-252] |
 | 2026.12.21 | 최진혁 | 선택 시간 만료 시 모든 경험 자동 선택·백그라운드 정리, 선택 결과 기록, 실행권 만료 뒤 새 채팅의 선택 닫기 [FO-252] |
 | 2026.12.21 | 최진혁 | 다른 요청 실행 중 접수 안 됨(session_busy) [FO-252] |
+| 2026.12.21 | 최진혁 | 선택 대기 중 중지하면 바로 종료 [FO-252] |
 """
 
 import asyncio
@@ -547,6 +548,41 @@ async def test_new_chat_closes_waiting_choice_instead_of_being_blocked(open_save
         old = await repo.requests.get_request(user_id, str(turn.request_id))
         assert old.status == "failed" and old.error["code"] == "selection_abandoned"
         # 닫힌 선택은 더 제출할 수 없다.
+        late = await service.submit_selection(
+            user_id,
+            str(turn.session_id),
+            str(turn.request_id),
+            SelectionSubmission(
+                selection_id=choice.selection_id,
+                candidate_ids=(choice.candidates[0].candidate_id,),
+            ),
+            emit,
+        )
+        assert late.code == "selection_unavailable"
+
+
+@pytest.mark.asyncio
+async def test_stop_while_choosing_closes_request_right_away(open_saver, repo, user_id):
+    turn = await new_turn(repo, user_id, TWO)
+    events = []
+
+    async def emit(event):
+        events.append(event)
+
+    candidates = Candidates("결제 오류를 해결했다.", "검수 업무를 자동화했다.")
+    async with open_saver() as (_, saver):
+        service = service_for(
+            repo, user_id, saver, candidates, Organized(), [organize_call(repo, user_id, turn)]
+        )
+        await service.run_chat(turn, emit)
+        choice = events[-2]
+        assert choice.type == "experience_selection_required"
+        await service.cancel_request(user_id, str(turn.session_id), str(turn.request_id))
+        # 대기 시간을 기다리지 않고 바로 끝나 편집 제한이 풀린다.
+        row = await repo.requests.get_request(user_id, str(turn.request_id))
+        assert row.status == "failed" and row.error["code"] == "cancelled"
+        state = await service.get_session_state(user_id, str(turn.session_id))
+        assert state.selection is None
         late = await service.submit_selection(
             user_id,
             str(turn.session_id),

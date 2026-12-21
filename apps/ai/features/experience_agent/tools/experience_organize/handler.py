@@ -9,6 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 일반 원문은 후보 추출 후 2개 이상이면 선택 대기, 1개면 바로 정리, 선택 원문은 변경안 작성 [FO-252] |
+| 2026.12.21 | 최진혁 | 선택 대기 시간 5분(디자인 기준) [FO-252] |
 
 ## 역할
 
@@ -67,7 +68,7 @@ from features.experience_agent.tools.experience_organize.selection_public import
 from features.experience_agent.tools.experience_organize.tool import ExperienceOrganizeInput
 
 # 사용자가 후보를 고를 수 있는 시간.
-SELECTION_TTL = timedelta(minutes=30)
+SELECTION_TTL = timedelta(minutes=5)  # 화면설계서: 선택 카드는 최대 5분 표시
 
 Handler = Callable[[ExperienceOrganizeInput, ToolExecutionContext], Awaitable[ToolResult]]
 
