@@ -233,3 +233,37 @@ async def test_file_named_by_user_wins_over_wrong_model_file_id():
     assert await files.named_files(wrong, said("포트폴리오.pdf로 정리해줘")) == [str(FILE_ID)]
     # 이름을 말하지 않았으면 모델이 고른 파일을 그대로 쓴다.
     assert await files.named_files(wrong, said("첨부한 파일 정리해줘")) == wrong
+
+
+@pytest.mark.asyncio
+async def test_named_files_excludes_contained_names_but_keeps_equal_and_separate_matches():
+    short, long, duplicate, separate = (uuid4() for _ in range(4))
+
+    class Catalog:
+        async def search_activity_files(self, **kwargs):
+            return SimpleNamespace(
+                files=[
+                    SimpleNamespace(attachment_id=short, filename="a.pdf"),
+                    SimpleNamespace(attachment_id=long, filename="data.pdf"),
+                    SimpleNamespace(attachment_id=duplicate, filename="data.pdf"),
+                    SimpleNamespace(attachment_id=separate, filename="b.pdf"),
+                ]
+            )
+
+    files = WholeFileLoader(catalog=Catalog(), reader=PageReader())
+    assert await files.named_files([], said("data.pdf와 b.pdf")) == [
+        str(long),
+        str(duplicate),
+        str(separate),
+    ]
+    assert await files.named_files([], said("data.pdf와 a.pdf")) == [
+        str(short),
+        str(long),
+        str(duplicate),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_many_repeated_filenames_are_deduplicated():
+    files = WholeFileLoader(catalog=NamedCatalog(), reader=PageReader())
+    assert await files.named_files([], said("포트폴리오.pdf " * 4000)) == [str(FILE_ID)]

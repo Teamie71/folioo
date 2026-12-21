@@ -23,6 +23,7 @@ import asyncio
 import logging
 import time
 from dataclasses import dataclass
+from itertools import groupby
 from uuid import UUID
 
 from features.experience_agent.integrations.files.catalog import (
@@ -100,14 +101,17 @@ class WholeFileLoader:
             while (start := message.find(file.filename, start)) >= 0:
                 matches.append((start, start + len(file.filename), str(file.attachment_id)))
                 start += 1
+        # 같은 구간에 이름이 같은 여러 파일이 있으면 모두 유지한다.
+        indexed = sorted(enumerate(matches), key=lambda item: (item[1][0], -item[1][1]))
+        kept: set[int] = set()
+        furthest_end = -1
+        for (_, end), group in groupby(indexed, key=lambda item: item[1][:2]):
+            group_items = list(group)
+            if end > furthest_end:
+                kept.update(index for index, _ in group_items)
+                furthest_end = end
         named = list(
-            dict.fromkeys(
-                file_id
-                for start, end, file_id in matches
-                if not any(
-                    a <= start and end <= b and (a, b) != (start, end) for a, b, _ in matches
-                )
-            )
+            dict.fromkeys(file_id for i, (_, _, file_id) in enumerate(matches) if i in kept)
         )
         if named and set(named) != set(file_ids):
             logger.warning("사용자가 말한 파일과 모델이 고른 파일이 달라 말한 파일을 사용합니다.")
