@@ -341,6 +341,8 @@ def _spans(item: "_Candidate", segments: dict) -> list[CandidateSourceSpan]:
     """원문에서 찾은 인용 위치만 쓴다. 찾은 인용이 하나도 없으면 그 후보를 거절한다."""
     spans: list[CandidateSourceSpan] = []
     for citation in item.evidence:
+        if not citation.quote.strip():
+            continue
         # 표시한 조각을 먼저 보고, 없거나 틀리면 다른 조각에서 찾는다.
         order = sorted(segments, key=lambda sid: sid != citation.segment_id)
         for segment_id in order:

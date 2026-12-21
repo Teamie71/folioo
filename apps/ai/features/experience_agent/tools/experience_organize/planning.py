@@ -147,7 +147,8 @@ def _frontier(
     source_ref를 주면 그 주변 원문의 위치만 고른다.
     """
     used = {
-        (item.location["extended_from"][0], tuple(item.location["extended_from"][1]))
+        (item.location.get("file_id"), item.location.get("extraction_id"),
+         item.location["extended_from"][0], tuple(item.location["extended_from"][1]))
         for item in context
         if isinstance(item.location.get("extended_from"), list)
     }
@@ -157,8 +158,8 @@ def _frontier(
         for record in source.location.get("extend", ()) or ()
         if isinstance(record, dict)
         and record.get("direction") == direction
-        and (direction, tuple(record["position"])) not in used
-        and (direction, tuple(record["position"])) not in exhausted
+        and (record["file_id"], record["extraction_id"], direction, tuple(record["position"])) not in used
+        and (record["file_id"], record["extraction_id"], direction, tuple(record["position"])) not in exhausted
         and (source_ref is None or source.source_id == source_ref)
     ]
     if not found:
@@ -271,7 +272,7 @@ def build_selected_organize_handler(
         # 묶음을 만들 때 남긴 기록(담지 못한 주변 원문 등)부터 전달한다.
         notes: list[dict[str, JsonValue]] = _bundle_notes(scope)
         # 이번 호출에서 읽었지만 더 읽을 내용이 없던 위치. 같은 위치를 다시 읽지 않는다.
-        exhausted: set[tuple[str, tuple[int, int]]] = set()
+        exhausted: set[tuple] = set()
         for round_no in range(MAX_EXTEND_ROUNDS + 1):
             bundles = _bundles(scope, frozenset(exhausted))
             candidates = _candidates(bundles)
@@ -327,7 +328,7 @@ def build_selected_organize_handler(
                         }
                     )
                 if result.status != "read" or result.source is None:
-                    exhausted.add((direction, position))
+                    exhausted.add((record["file_id"], record["extraction_id"], direction, position))
                     notes.append(
                         {
                             "candidate_id": candidate_id,
@@ -340,13 +341,15 @@ def build_selected_organize_handler(
                 source = context_source(
                     selection_id=origin.location["selection_id"],
                     candidate_id=candidate_id,
-                    index=f"{direction}-{position[0]}-{position[1]}",
+                    index=f"{record['file_id']}-{record['extraction_id']}-{direction}-{position[0]}-{position[1]}",
                     kind=result.source.kind,
                     text=result.source.text,
                     location={
                         **result.source.location,
                         "file_source_id": result.source.source_id,
                         "direction": direction,
+                        "file_id": record["file_id"],
+                        "extraction_id": record["extraction_id"],
                         "extended_from": [direction, [position[0], position[1]]],
                         "extend": (
                             [extend_record(record, direction, result.next_position)]
@@ -371,6 +374,14 @@ def build_selected_organize_handler(
                 allowed = [by_id[ref].text for ref in item.source_refs]
                 if isinstance(item.change, CommitUpdateItem):
                     allowed.append(existing.get(str(item.change.target_id), ""))
+                    for previous in reversed(context.draft.items):
+                        if (
+                            previous.get("action") == "update"
+                            and previous.get("target_id") == item.change.target_id
+                        ):
+                            if isinstance(previous.get("content"), str):
+                                allowed.append(previous["content"])
+                            break
                 if unsupported_tokens(content, allowed):
                     raise ToolDispatchError(
                         "unsupported_text",
