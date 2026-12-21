@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 선택 경험별 인용·주변 원문·이웃 쪽 추가 조회와 이어 읽을 위치·경계 기록, 처음 읽는 양 상한, 경험 사이 공유 구간 표시 [FO-252] |
 | 2026.12.21 | 최진혁 | 인용과 같은 범위뿐인 주변 원문은 제외 [FO-252] |
+| 2026.12.21 | 최진혁 | 읽지 못했거나 담지 못한 범위 기록을 경험별 첫 인용에 남겨 상태와 함께 보존 [FO-252] |
 
 ## 역할
 
@@ -57,6 +58,8 @@ CONTEXT_ROLE = "context"
 # 처음 준비하는 주변 원문 전체 글자 수와 이웃 쪽을 한 방향으로 처음 읽는 글자 수.
 DEFAULT_CONTEXT_CHARS = 30_000
 DEFAULT_FETCH_CHARS = 3_000
+# 인용 출처에 남기는 묶음 기록(읽지 못했거나 담지 못한 범위) 키.
+NOTES_KEY = "bundle_notes"
 # 처음 묶음을 만들 때 이웃 쪽을 읽는 전체 글자 수 상한.
 DEFAULT_FETCH_TOTAL_CHARS = 30_000
 
@@ -279,7 +282,24 @@ async def build_selected_sources(
                     location=location,
                 )
             )
-    return SelectedSources(sources=(*quotes, *_mark_shared(contexts, by_id)), notes=tuple(notes))
+    return SelectedSources(
+        sources=(*_attach_notes(quotes, notes), *_mark_shared(contexts, by_id)), notes=tuple(notes)
+    )
+
+
+def _attach_notes(
+    quotes: tuple[SourceEvidence, ...], notes: list[dict[str, JsonValue]]
+) -> list[SourceEvidence]:
+    """경험별 첫 인용에 그 경험의 묶음 기록을 남긴다. 선택 뒤 다른 단계에서도 계획에 전달된다."""
+    result, seen = [], set()
+    for quote in quotes:
+        candidate_id = quote.location["candidate_id"]
+        mine = [note for note in notes if note["candidate_id"] == candidate_id]
+        if candidate_id not in seen and mine:
+            quote = quote.model_copy(update={"location": {**quote.location, NOTES_KEY: mine}})
+        seen.add(candidate_id)
+        result.append(quote)
+    return result
 
 
 def _span(source: SourceEvidence, originals: dict[str, SourceEvidence]):

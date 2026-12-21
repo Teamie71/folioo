@@ -11,6 +11,7 @@
 | 2026.12.17 | 최진혁 | 실행권·checkpoint·모델/도구·대화 종료·실제 Context 확인 연결·취소·실패 저장 경계와 대기 만료 검증 [FO-247] |
 | 2026.12.18 | 최진혁 | 파일 조회가 켜져 있으면 활동 첨부 목록을 Context에 미리 포함 [FO-248] |
 | 2026.12.21 | 최진혁 | 맵 저장 결과로 요청 완료, 저장 여부 미확인 요청의 복구 확인 [FO-252] |
+| 2026.12.21 | 최진혁 | 경험 선택 제출: 선택 확보 → 경험별 원문 묶음 → 선택 원문 정리로 실행 이어가기, 겹침 거절 사유 [FO-252] |
 """
 
 import asyncio
@@ -43,6 +44,7 @@ from features.experience_agent.context import (
     load_active_work,
     load_recent_turns,
 )
+from features.experience_agent.errors import SessionNotFoundError
 from features.experience_agent.graph import build_agent_graph
 from features.experience_agent.integrations.files.catalog import ActivityFilePage
 from features.experience_agent.integrations.map_reader import ExperienceMapRepository
@@ -52,6 +54,19 @@ from features.experience_agent.storage.models import MessageRow, RequestRow
 from features.experience_agent.storage.requests import ClaimOutcome, LeaseRenewer
 from features.experience_agent.storage.turns import TurnInput
 from features.experience_agent.tools import ToolRegistry
+from features.experience_agent.tools.experience_organize.bundle import build_selected_sources
+from features.experience_agent.tools.experience_organize.contracts import SelectionSubmission
+from features.experience_agent.tools.experience_organize.file_context import (
+    SelectedFileContextFetcher,
+)
+from features.experience_agent.tools.experience_organize.selection_resume import (
+    overlapping_candidates,
+    selection_resume_values,
+    waiting_selection,
+)
+from features.experience_agent.tools.experience_organize.selection_waiting import (
+    claim_waiting_selection,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -77,6 +92,8 @@ class AgentRunResult:
     state: AgentState | None = None
     code: str | None = None
     context: AgentContext | None = None
+    # 거절 사유의 추가 정보. 예: 함께 골라야 하는 후보 ID.
+    detail: dict[str, JsonValue] | None = None
 
 
 class AgentRuntime:
@@ -94,8 +111,10 @@ class AgentRuntime:
         count_tokens: TokenCounter = conservative_token_count,
         file_catalog: ActivityFileCatalog | None = None,
         committer: MapCommitter | None = None,
+        expander: SelectedFileContextFetcher | None = None,
     ) -> None:
         self.repository, self.map_reader = repository, map_reader
+        self._expander = expander
         self._committer = committer
         self._file_catalog = file_catalog
         self.tools = tools or ToolRegistry()
@@ -274,6 +293,89 @@ class AgentRuntime:
             raise
         except Exception as error:
             return await self._fail(turn, owner_token, error)
+
+    async def submit_selection(
+        self,
+        turn: TurnInput,
+        submission: SelectionSubmission,
+        *,
+        verify_sources: Callable[[tuple[SourceEvidence, ...]], Awaitable[bool]],
+    ) -> AgentRunResult:
+        """사용자가 고른 경험으로 대기 중인 요청을 이어 실행한다.
+
+        서버가 인증·현재 원문 접근 확인(verify_sources)을 제공해야 한다. 선택을 확보한 뒤
+        경험별 원문 묶음을 만들고, 선택 원문으로 정리 → 안내 답변 → 저장까지 진행한다.
+        """
+        row = await self.repository.requests.get_request(turn.user_id, str(turn.request_id))
+        message = await self.repository.messages.get_message(
+            turn.user_id, str(turn.session_id), str(turn.request_id)
+        )
+        if (
+            row is None
+            or message is None
+            or row.session_id != str(turn.session_id)
+            or row.request_hash != turn.request_hash()
+        ):
+            return AgentRunResult("blocked", code="request_scope_mismatch")
+        if row.status != "running" or row.cancel_requested:
+            return AgentRunResult("blocked", row, message, code="selection_unavailable")
+        try:
+            activity = await self.map_reader.get_current_activity(turn.user_id, turn.activity_id)
+        except SessionNotFoundError:
+            return AgentRunResult("blocked", row, message, code="activity_deleted")
+        request = create_initial_state(turn, message_id=message.id, activity=activity).request
+        config = checkpoint_config(request)
+        try:
+            waiting = waiting_selection(
+                AgentState.model_validate((await self.graph.aget_state(config)).values)
+            )
+        except ValueError:
+            waiting = None
+        if (
+            waiting is not None
+            and waiting.selection_id == submission.selection_id
+            and (waiting.request_id == request.request_id)
+        ):
+            # 고르지 않은 경험과 같은 문장을 쓰면 경험을 나눌 수 없어 거절한다. 함께 고르게 안내한다.
+            overlap = overlapping_candidates(waiting, submission)
+            if overlap:
+                return AgentRunResult(
+                    "blocked", code="selection_overlap", detail={"candidate_ids": list(overlap)}
+                )
+        claimed = await claim_waiting_selection(
+            self.graph,
+            self.repository,
+            request=request,
+            activity=activity,
+            submission=submission,
+            verify_sources=verify_sources,
+        )
+        if claimed is None:
+            return AgentRunResult("blocked", code="selection_unavailable")
+        owner = UUID(claimed.request.owner_token)
+        try:
+            state = AgentState.model_validate((await self.graph.aget_state(config)).values)
+            selection = waiting_selection(state)
+            if selection is None or selection.selection_id != submission.selection_id:
+                raise ExecutionStoppedError(
+                    "invalid_wait_state", "선택 대기를 확인하지 못했습니다."
+                )
+            prepared = await build_selected_sources(
+                request=request,
+                selection=selection,
+                submission=submission,
+                sources=state.sources,
+                fetcher=self._expander,
+            )
+            await self._guard(state, owner)
+            values = selection_resume_values(state, selection, prepared)
+            await self.graph.aupdate_state(config, values, as_node="agent")
+            state = AgentState.model_validate({**state.checkpoint_values(), **values})
+            return await self._drive(state, owner, initial=False)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            return await self._fail(turn, owner, error)
 
     async def _guard(self, state: AgentState, owner: UUID) -> None:
         """실행권·현재 활동 존재·해당 활동 버전을 확인하고 다른 활동의 변경은 허용한다."""

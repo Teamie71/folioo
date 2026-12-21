@@ -21,6 +21,7 @@
 | 2026-12-21 | 최진혁 | 경험 정리 2단계 계획·맵 구조 검사·숫자 검사·변경안 합치기 반영 [FO-252] |
 | 2026-12-21 | 최진혁 | 변경안 메인 서버 저장·응답 유실 확인·복구 확인 연결 [FO-252] |
 | 2026-12-21 | 최진혁 | experience_organize 핸들러(후보 추출→선택 대기·바로 정리) 기본 도구 등록 [FO-252] |
+| 2026-12-21 | 최진혁 | 경험 선택 제출 뒤 실행 이어가기(`AgentRuntime.submit_selection`) [FO-252] |
 | 2026-12-15 | 최진혁 | 인증·기록 저장소 이관 [FO-246] |
 | 2026-12-15 | 최진혁 | FO-245: 새 폴더 구조와 파일별 역할 준비 |
 
@@ -111,6 +112,7 @@ LLM에 템플릿을 제공해 변경안을 작성하는 기능은 후속 구현�
 | `selection_waiting.py` | 선택 대기 조회·제출 검증·실행권 확보 (`resume_experience_selection`) |
 | `evidence.py`·`context.py`·`file_context.py` | 선택 인용 원문·주변 원문·이웃 쪽 추가 조회 (`resume_experience_selection`) |
 | `bundle.py` | 선택 경험별 인용(확인된 근거)·주변 원문(소속 미확인)·이어 읽을 위치 묶음 (`resume_experience_selection`) |
+| `selection_resume.py` | 선택 제출 뒤 checkpoint 변경: 원문 묶음 추가·선택 대기 종료·선택 원문 정리 호출 기록, 겹침 후보 계산 |
 | `planning.py` | 경험별 원문을 계획 모델에 전달·원문 부족 시 이웃 쪽 추가 조회 후 재계획·변경안 검증 (`plan_experience_changes`) |
 | `planner.py` | 사실 나누기→변경안 쓰기 2단계 모델 호출, 별칭→실제 ID 변환, 확인 범위·미처리 정리 (`assign_experience_facts`·`write_change_items`) |
 | `map_policy.py` | 기존 블록 칸을 작성 가이드 문구로 판별, 카테고리·앵커·하위 템플릿 구조와 활동 버전 검사 (`validate_plan_batch`) |
@@ -156,6 +158,18 @@ API 접수·인증 → 요청 확보·원문 선저장 → Context 구성 → �
 - 활동·맵 버전 충돌(`commit_conflict`)과 저장 조건 거절(`commit_rejected`)은 자동 재구성 없이 다시 요청하도록 안내합니다.
 - `committer`가 없으면(Studio·기본 조립) 변경안을 저장하지 않고 `commit_not_connected`로 멈춥니다.
 - 후속: 실행권이 만료된 `commit_check_required` 요청을 상태 조회 때 저장 여부로 정리하는 경로는 HTTP 연결 때 구현합니다.
+
+### 경험 선택 제출 — FO-252
+
+`AgentRuntime.submit_selection(turn, SelectionSubmission, verify_sources=...)`이 선택 대기 요청을 이어 실행합니다.
+화면에 선택을 보여줄 때 `load_waiting_selection()`이 제시 기록을 남기며, 제출은 그 선택만 받습니다.
+
+1. 고른 경험이 고르지 않은 경험과 같은 문장을 쓰면 확보 전에 `selection_overlap`과 함께 골라야 할 후보(`detail.candidate_ids`)를 돌려줍니다.
+2. `claim_waiting_selection()`으로 실행권을 확보합니다. 만료·중복 제출·바뀐 checkpoint는 `selection_unavailable`입니다.
+3. 경험별 원문 묶음을 만들고 선택 대기를 끝낸 뒤, 고른 경험의 인용으로 `experience_organize` 호출을 checkpoint에 남깁니다(모델 호출 없이 서버가 원문 범위를 정함).
+4. 이어서 도구 실행 → 결과 안내 답변 → 저장까지 기존 그래프로 진행합니다.
+
+원문 묶음 기록(담지 못한 주변 원문·읽지 못한 쪽)은 경험별 첫 인용에 남아 계획 단계로 전달됩니다.
 
 ## Context 구성 — FO-247
 
@@ -272,7 +286,7 @@ AgentRuntime.run(서버가 인증·첨부 연결을 확인한 TurnInput)
 파일 추출의 개별 네트워크 타임아웃·출력 예산·재시도 설정은 FO-248 구현과 실측 시 확정하며,
 메인 모델의 설정을 그대로 적용하지 않습니다.
 
-**저장 경계:** 현재 실제 맵 commit 노드는 없습니다. 도구가 변경안을 만들었다면 `commit_not_connected`로 실패 안내하며 모델이 작성한 반영 완료 문구는 저장하지 않습니다. 맵 쓰기·전체 변경안 검증을 구현할 때 이 경계를 연결합니다. 선택·보완 질문은 `awaiting_input` 상태로 보관하고 실행을 멈춥니다. 사용자 선택 제출 API는 후속 작업입니다.
+**저장 경계:** 현재 실제 맵 commit 노드는 없습니다. 도구가 변경안을 만들었다면 `commit_not_connected`로 실패 안내하며 모델이 작성한 반영 완료 문구는 저장하지 않습니다. 맵 쓰기·전체 변경안 검증을 구현할 때 이 경계를 연결합니다. 선택·보완 질문은 `awaiting_input` 상태로 보관하고 실행을 멈춥니다. 선택 제출은 내부 `submit_selection`으로 이어 실행하며 HTTP 제출 API는 후속 작업입니다.
 
 **복구:** `AgentRuntime.resume(turn, owner_token=기존UUID)`는 소속·해시·실행권을 확인합니다. checkpoint에 완료 결과가 기록된 도구는 재실행하지 않으며, 실행 여부가 불명확한 호출을 재시도하면 횟수만 기록합니다. 외부 효과가 생긴 직후 checkpoint 전에 중단될 수 있으므로 실제 핸들러도 도구 호출 ID/파일 추출 버전 등으로 멱등성을 보장해야 합니다. 만료된 실행권을 인수하거나 서버 시작 시 자동 재실행하지 않습니다. `commit_check_required`는 실행 없이 반환합니다.
 

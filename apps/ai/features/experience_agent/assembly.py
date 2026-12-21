@@ -14,6 +14,7 @@
 | 2026.12.21 | 최진혁 | 도구별 폴더 정리에 따른 import 경로 변경 [FO-252] |
 | 2026.12.21 | 최진혁 | 맵 저장 연결(committer) 전달. 기본은 미연결 [FO-252] |
 | 2026.12.21 | 최진혁 | 기본 도구에 experience_organize 등록(파일 이웃 원문 이어 읽기 포함) [FO-252] |
+| 2026.12.21 | 최진혁 | 선택 제출 뒤 원문 묶음용 파일 이웃 쪽 읽기를 실행기에 연결 [FO-252] |
 
 ## 역할
 
@@ -100,4 +101,6 @@ def build_agent_runtime(
         settings=settings,
         file_catalog=ActivityFileRepository(pool),
         committer=committer,
+        # 선택 제출 뒤 경험별 원문 묶음을 만들 때 파일 이웃 쪽을 읽는다.
+        expander=_file_context_fetcher(pool),
     )

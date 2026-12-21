@@ -12,6 +12,7 @@
 | 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/experience_organize_handler.py`에서 `tools/experience_organize/planning.py`로 이동 [FO-252] |
 | 2026.12.21 | 최진혁 | 경험별 인용·주변 원문 묶음 전달, 원문 부족 시 이웃 쪽 추가 조회 후 재계획(더 읽을 수 없는 위치는 다시 읽지 않음), 상태별 안내 [FO-252] |
 | 2026.12.21 | 최진혁 | 원문 글자 일치 대신 지어낸 숫자·영문 이름 차단, 기존 변경안과 합치기, 맵 구조 검사 결과 전달 [FO-252] |
+| 2026.12.21 | 최진혁 | 원문 묶음을 만들 때 남긴 기록(읽지 못한 범위 등)도 계획에 전달 [FO-252] |
 
 계획 모델과 현재 맵·템플릿 정책 검증은 호출자가 주입한다. 실제 맵 저장은 하지 않는다.
 
@@ -37,6 +38,7 @@ from features.experience_agent.tools.contracts import (
 )
 from features.experience_agent.tools.experience_organize.bundle import (
     CONTEXT_ROLE,
+    NOTES_KEY,
     QUOTE_ROLE,
     context_source,
     extend_record,
@@ -242,6 +244,15 @@ _NOTICES = {
 }
 
 
+def _bundle_notes(scope: list[SourceEvidence]) -> list[dict[str, JsonValue]]:
+    notes: list[dict[str, JsonValue]] = []
+    for source in scope:
+        for note in source.location.get(NOTES_KEY) or ():
+            if isinstance(note, dict) and note not in notes:
+                notes.append(note)
+    return notes
+
+
 def build_selected_organize_handler(
     planner: SelectedPlanner,
     validate_policy: PlanPolicy,
@@ -257,7 +268,8 @@ def build_selected_organize_handler(
     async def handle(args: ExperienceOrganizeInput, context: ToolExecutionContext) -> ToolResult:
         scope = _selection_scope(context.sources, args.source_refs)
         added: list[SourceEvidence] = []
-        notes: list[dict[str, JsonValue]] = []
+        # 묶음을 만들 때 남긴 기록(담지 못한 주변 원문 등)부터 전달한다.
+        notes: list[dict[str, JsonValue]] = _bundle_notes(scope)
         # 이번 호출에서 읽었지만 더 읽을 내용이 없던 위치. 같은 위치를 다시 읽지 않는다.
         exhausted: set[tuple[str, tuple[int, int]]] = set()
         for round_no in range(MAX_EXTEND_ROUNDS + 1):
