@@ -11,6 +11,7 @@
 | 2026.12.20 | 최진혁 | 경험 후보·복수 선택·출처·변경 계획 계약 추가 [FO-252] |
 | 2026.12.20 | 최진혁 | 경험 후보의 원문 구간·정확한 인용 연결 [FO-252] |
 | 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/experience_organize_contracts.py`에서 `tools/experience_organize/contracts.py`로 이동 [FO-252] |
+| 2026.12.21 | 최진혁 | 요약 원문이 없는 템플릿 칸(앵커 등) 추가는 내용 없이 허용 [FO-252] |
 
 선택 제출·재개 API와 맵 저장을 실행하지 않는다. 호출자는 인증된 요청과 현재 활동을 전달한다.
 """
@@ -238,10 +239,11 @@ class PlannedItem(_Contract):
     def unique_refs(self) -> Self:
         _unique(self.candidate_ids, "계획 후보")
         _unique(self.source_refs, "계획 출처")
-        default_category = (
-            isinstance(self.change, CommitAddItem) and self.change.section_kind is not None
+        # 기본 카테고리와 템플릿 칸(예: 요약 원문이 없는 앵커)은 내용 없이 만들 수 있다.
+        structural = isinstance(self.change, CommitAddItem) and (
+            self.change.section_kind is not None or self.change.slot_id is not None
         )
-        if not default_category and (not self.change.content or not self.change.content.strip()):
+        if not structural and (not self.change.content or not self.change.content.strip()):
             raise ValueError("변경 계획에는 내용이 필요합니다.")
         return self
 

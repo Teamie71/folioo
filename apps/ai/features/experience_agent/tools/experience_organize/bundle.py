@@ -9,6 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 선택 경험별 인용·주변 원문·이웃 쪽 추가 조회와 이어 읽을 위치·경계 기록, 처음 읽는 양 상한, 경험 사이 공유 구간 표시 [FO-252] |
+| 2026.12.21 | 최진혁 | 인용과 같은 범위뿐인 주변 원문은 제외 [FO-252] |
 
 ## 역할
 
@@ -243,27 +244,30 @@ async def build_selected_sources(
                 ),
             }
             fetched.append((result.source.kind, result.source.text, location))
-        contexts.append(
-            context_source(
-                selection_id=selection_id,
-                candidate_id=window.candidate_id,
-                index=next_index(window.candidate_id),
-                kind=original.kind,
-                text=window.text,
-                location={
-                    "source_ref": window.source_ref,
-                    "source_location": window.source_location,
-                    "start": window.start,
-                    "end": window.end,
-                    "quote_start": window.quote_start,
-                    "quote_end": window.quote_end,
-                    "extend": [
-                        extend_record(plan, direction, position)  # type: ignore[arg-type]
-                        for direction, position in remaining
-                    ],
-                },
+        # 인용과 같은 범위뿐인 주변 원문은 새 정보가 없어 계획 모델을 헷갈리게 하므로 뺀다.
+        redundant = (window.start, window.end) == (window.quote_start, window.quote_end)
+        if not (redundant and not remaining):
+            contexts.append(
+                context_source(
+                    selection_id=selection_id,
+                    candidate_id=window.candidate_id,
+                    index=next_index(window.candidate_id),
+                    kind=original.kind,
+                    text=window.text,
+                    location={
+                        "source_ref": window.source_ref,
+                        "source_location": window.source_location,
+                        "start": window.start,
+                        "end": window.end,
+                        "quote_start": window.quote_start,
+                        "quote_end": window.quote_end,
+                        "extend": [
+                            extend_record(plan, direction, position)  # type: ignore[arg-type]
+                            for direction, position in remaining
+                        ],
+                    },
+                )
             )
-        )
         for kind, text, location in fetched:
             contexts.append(
                 context_source(

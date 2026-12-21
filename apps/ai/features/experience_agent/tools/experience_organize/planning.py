@@ -11,6 +11,7 @@
 | 2026.12.20 | 최진혁 | 선택 원문 기반 변경안 검증 핸들러 [FO-252] |
 | 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/experience_organize_handler.py`에서 `tools/experience_organize/planning.py`로 이동 [FO-252] |
 | 2026.12.21 | 최진혁 | 경험별 인용·주변 원문 묶음 전달, 원문 부족 시 이웃 쪽 추가 조회 후 재계획(더 읽을 수 없는 위치는 다시 읽지 않음), 상태별 안내 [FO-252] |
+| 2026.12.21 | 최진혁 | 원문 글자 일치 대신 지어낸 숫자·영문 이름 차단, 기존 변경안과 합치기, 맵 구조 검사 결과 전달 [FO-252] |
 
 계획 모델과 현재 맵·템플릿 정책 검증은 호출자가 주입한다. 실제 맵 저장은 하지 않는다.
 
@@ -20,13 +21,14 @@
 - 원문이 부족하거나 확인 질문이 필요하면 변경안을 만들지 않고 이유·질문을 돌려준다.
 """
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from pydantic import JsonValue, ValidationError
 
 from features.experience_agent.context import CurrentActivity
+from features.experience_agent.integrations.contracts import CommitUpdateItem
 from features.experience_agent.state import DraftState, SourceEvidence
 from features.experience_agent.tools.contracts import (
     ToolDispatchError,
@@ -44,8 +46,15 @@ from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceCandidate,
     ExperiencePlan,
 )
+from features.experience_agent.tools.experience_organize.fact_guard import unsupported_tokens
 from features.experience_agent.tools.experience_organize.file_context import (
     SelectedFileContextFetcher,
+)
+from features.experience_agent.tools.experience_organize.map_policy import PolicyIssue
+from features.experience_agent.tools.experience_organize.reconcile import (
+    ReconcileError,
+    plan_additions,
+    staged_items,
 )
 from features.experience_agent.tools.experience_organize.tool import ExperienceOrganizeInput
 
@@ -76,13 +85,19 @@ class SelectedPlanInput:
     sources: tuple[SourceEvidence, ...]
     bundles: tuple[CandidateBundle, ...] = ()
     notes: tuple[dict[str, JsonValue], ...] = ()
+    # 앞선 저장 전 변경안. 계획 모델이 같은 블록을 다시 고칠 때 앞선 내용을 보존하게 한다.
+    draft: DraftState = DraftState()
 
 
 class SelectedPlanner(Protocol):
     async def __call__(self, plan_input: SelectedPlanInput) -> ExperiencePlan: ...
 
 
-PlanPolicy = Callable[[ExperiencePlan, ToolExecutionContext], Awaitable[bool]]
+# 맵 정책은 통과 여부(bool) 또는 문제 목록(비어 있으면 통과)을 돌려준다.
+PlanPolicy = Callable[
+    [ExperiencePlan, ToolExecutionContext], Awaitable[bool | Sequence[PolicyIssue]]
+]
+ExistingContents = Callable[[ToolExecutionContext], Awaitable[Mapping[str, str]]]
 
 
 def _selection_source(source: SourceEvidence) -> bool:
@@ -231,10 +246,12 @@ def build_selected_organize_handler(
     planner: SelectedPlanner,
     validate_policy: PlanPolicy,
     expander: SelectedFileContextFetcher | None = None,
+    existing_contents: ExistingContents | None = None,
 ):
     """계획 모델과 맵 정책을 모두 주입받은 경우에만 핸들러를 만든다.
 
     expander가 있으면 원문이 부족하다는 계획에 같은 파일의 이웃 쪽을 더 읽는다.
+    existing_contents가 있으면 기존 블록 수정에 그 블록의 기존 내용도 근거로 인정한다.
     """
 
     async def handle(args: ExperienceOrganizeInput, context: ToolExecutionContext) -> ToolResult:
@@ -253,10 +270,13 @@ def build_selected_organize_handler(
                 tuple(scope),
                 bundles,
                 tuple(notes),
+                context.draft,
             )
             try:
                 plan = ExperiencePlan.model_validate(await planner(plan_input))
                 plan.validate_evidence(candidates, tuple(scope))
+            except ToolDispatchError:
+                raise
             except (ValidationError, ValueError):
                 raise ToolDispatchError(
                     "invalid_plan", "선택한 경험의 원문과 맞지 않는 정리 결과입니다."
@@ -331,29 +351,36 @@ def build_selected_organize_handler(
         by_id = {source.source_id: source for source in scope}
         draft = None
         if plan.status == "planned":
+            existing = await existing_contents(context) if existing_contents else {}
             for item in plan.items:
                 content = item.change.content
-                if content is not None and not any(
-                    content == by_id[ref].text for ref in item.source_refs
-                ):
+                if content is None:
+                    continue
+                allowed = [by_id[ref].text for ref in item.source_refs]
+                if isinstance(item.change, CommitUpdateItem):
+                    allowed.append(existing.get(str(item.change.target_id), ""))
+                if unsupported_tokens(content, allowed):
                     raise ToolDispatchError(
-                        "unsupported_text", "원문과 일치하지 않는 변경안은 사용할 수 없습니다."
+                        "unsupported_text",
+                        "원문과 일치하지 않는 숫자·이름이 있는 변경안은 사용할 수 없습니다.",
                     )
-            if not await validate_policy(plan, context):
-                raise ToolDispatchError(
-                    "invalid_map_policy", "현재 활동과 템플릿에 맞지 않는 변경안입니다."
+            verdict = await validate_policy(plan, context)
+            if verdict is False or (not isinstance(verdict, bool) and verdict):
+                detail = (
+                    ", ".join(f"{issue.code}({issue.item_id})" for issue in verdict)
+                    if not isinstance(verdict, bool)
+                    else ""
                 )
-            additions = tuple(
-                {
-                    **item.change.model_dump(mode="json"),
-                    "source_refs": list(item.source_refs),
-                    "candidate_ids": list(item.candidate_ids),
-                }
-                for item in plan.items
-            )
-            draft = DraftState(
-                version=context.draft.version + 1, items=(*context.draft.items, *additions)
-            )
+                raise ToolDispatchError(
+                    "invalid_map_policy",
+                    "현재 활동과 템플릿에 맞지 않는 변경안입니다."
+                    + (f" 문제: {detail}" if detail else ""),
+                )
+            try:
+                items = staged_items(context.draft.items, plan_additions(plan))
+            except ReconcileError as error:
+                raise ToolDispatchError("invalid_plan", str(error)) from None
+            draft = DraftState(version=context.draft.version + 1, items=items)
         return ToolResult(
             data={
                 "plan": plan.model_dump(mode="json"),

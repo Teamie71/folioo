@@ -1,0 +1,834 @@
+"""프로그램 설명: 경험 정리 2단계 계획·맵 구조 검사·숫자 검사·변경안 합치기 검증
+
+작성자: 최진혁
+최초 작성일: 2026.12.21
+최근 수정일: 2026.12.21
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.21 | 최진혁 | 칸 판별·구조 검사·지어낸 숫자 차단·변경안 합치기·나누기→쓰기 계획 검증 [FO-252] |
+"""
+
+import pytest
+
+from features.experience_agent.context import CurrentActivity
+from features.experience_agent.integrations.map_context import (
+    CurrentActivitySnapshot,
+    MapBlockRow,
+)
+from features.experience_agent.integrations.templates import TemplateCatalog
+from features.experience_agent.state import DraftState, SourceEvidence
+from features.experience_agent.tools import ToolRegistry
+from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
+from features.experience_agent.tools.experience_organize.bundle import build_selected_sources
+from features.experience_agent.tools.experience_organize.fact_guard import unsupported_tokens
+from features.experience_agent.tools.experience_organize.map_policy import (
+    MapPolicy,
+    check_changes,
+    infer_slots,
+)
+from features.experience_agent.tools.experience_organize.planner import (
+    ChangeWriting,
+    FactAssignment,
+    TwoStepPlanner,
+)
+from features.experience_agent.tools.experience_organize.planning import (
+    build_selected_organize_handler,
+)
+from features.experience_agent.tools.experience_organize.reconcile import (
+    ReconcileError,
+    staged_items,
+)
+from tests.test_features.test_experience_agent.test_selected_file_context import (
+    REQUEST,
+    candidate,
+    setup,
+)
+
+ACTIVITY = CurrentActivity(
+    user_id="98", activity_id="20", name="인턴", activity_version=3, map_version=5
+)
+
+
+def slot(slot_id, level, placeholder, anchor=False):
+    return {
+        "slot_id": slot_id,
+        "level": level,
+        "placeholder": placeholder,
+        "example": "예시",
+        "is_anchor": anchor,
+    }
+
+
+CATALOG = TemplateCatalog.model_validate(
+    {
+        "version": "v1",
+        "sections": [
+            {
+                "section_id": "TASK",
+                "label": "담당업무",
+                "slots": [slot("TASK.SUMMARY", 4, "담당 업무 요약", True)],
+                "templates": [
+                    {
+                        "template_id": "BASIC",
+                        "label": "기본",
+                        "slots": [
+                            slot("TASK.BASIC.PURPOSE", 5, "업무 목적"),
+                            slot("TASK.BASIC.RESULT", 5, "업무 결과"),
+                        ],
+                    },
+                    {
+                        "template_id": "OTHER",
+                        "label": "기타",
+                        "slots": [slot("TASK.OTHER.NOTE", 5, "기타 메모")],
+                    },
+                ],
+            },
+            {
+                "section_id": "ACHIEVEMENT",
+                "label": "주요성과",
+                "slots": [slot("ACHIEVEMENT.QUANTITATIVE", 4, "정량 성과")],
+            },
+        ],
+    }
+)
+
+
+def row(block_id, parent, level, kind="CONTENT", content=None, placeholder=None, position=0):
+    return MapBlockRow(
+        block_id=block_id,
+        parent_id=parent,
+        level=level,
+        kind=kind,
+        position=position,
+        content=content,
+        placeholder=placeholder,
+        is_text_editable=kind in ("CONTENT", "EXPERIENCE"),
+        is_deletable=True,
+    )
+
+
+BLOCKS = (
+    row("20", None, 2, "EXPERIENCE", "인턴"),
+    row("31", "20", 3, "SECTION_TASK"),
+    row("32", "31", 4, content="결제 API 설계 담당 (2023)", placeholder="담당 업무 요약"),
+    row("33", "32", 5, content="결제 실패 감소", placeholder="업무 목적"),
+)
+
+
+def add(item_id, *, parent_id=None, parent_item_id=None, **fields):
+    item = {"item_id": item_id, "action": "add", **fields}
+    if parent_id:
+        item["parent_id"] = parent_id
+    if parent_item_id:
+        item["parent_item_id"] = parent_item_id
+    return item
+
+
+def codes(items):
+    return [issue.code for issue in check_changes(items, BLOCKS, CATALOG)]
+
+
+def test_existing_blocks_get_their_slot_from_the_guide_text():
+    assert infer_slots(BLOCKS, CATALOG) == {"32": "TASK.SUMMARY", "33": "TASK.BASIC.PURPOSE"}
+
+
+def test_valid_new_category_anchor_and_template_slots_pass():
+    items = [
+        add("c", parent_id="20", section_kind="ACHIEVEMENT"),
+        add("q", parent_item_id="c", slot_id="ACHIEVEMENT.QUANTITATIVE", content="일 2시간 단축"),
+        add("r", parent_id="32", slot_id="TASK.BASIC.RESULT", content="실패율 감소"),
+        add("a", parent_id="31", slot_id="TASK.SUMMARY"),
+        add("n", parent_item_id="a", slot_id="TASK.OTHER.NOTE", content="메모"),
+        {"item_id": "u", "action": "update", "target_id": "33", "content": "결제 실패 감소 목적"},
+    ]
+    assert codes(items) == []
+
+
+@pytest.mark.parametrize(
+    ("items", "code"),
+    [
+        ([add("c", parent_id="20", section_kind="TASK")], "duplicate_category"),
+        (
+            [add("x", parent_id="31", slot_id="TASK.BASIC.RESULT", content="x")],
+            "slot_level_mismatch",
+        ),
+        ([add("x", parent_id="32", slot_id="TASK.OTHER.NOTE", content="x")], "mixed_templates"),
+        ([add("x", parent_id="32", slot_id="TASK.BASIC.PURPOSE", content="x")], "duplicate_slot"),
+        (
+            [add("x", parent_id="31", slot_id="ACHIEVEMENT.QUANTITATIVE", content="x")],
+            "slot_section_mismatch",
+        ),
+        ([add("x", parent_id="31", slot_id="TASK.NOPE", content="x")], "unknown_slot"),
+        ([add("x", parent_id="32", content="자유 문장")], "template_slot_required"),
+        ([add("x", parent_id="20", content="내 카테고리")], "category_required"),
+        ([add("x", parent_id="33", content="x")], "too_deep"),
+        (
+            [add("x", parent_id="32", slot_id="TASK.BASIC.RESULT", content="가" * 501)],
+            "content_too_long",
+        ),
+        (
+            [{"item_id": "u", "action": "update", "target_id": "31", "content": "x"}],
+            "category_rename_not_allowed",
+        ),
+        (
+            [{"item_id": "u", "action": "update", "target_id": "20", "content": "x"}],
+            "activity_rename_not_allowed",
+        ),
+        ([add("x", parent_item_id="nope", content="x")], "unknown_parent"),
+    ],
+)
+def test_structure_rules_reject_wrong_places(items, code):
+    assert code in codes(items)
+
+
+def test_invented_numbers_and_english_names_are_found():
+    source = ["검수 업무를 자동화해 하루 1,200건을 GA4로 확인했다"]
+    assert unsupported_tokens("검수 자동화 → 일 1200건 확인(GA4)", source) == ()
+    assert unsupported_tokens("검수 자동화 → 일 3000건, Figma 활용", source) == ("3000", "figma")
+
+
+def test_reconcile_replaces_repeated_update_and_merges_same_add():
+    draft = (
+        {
+            "item_id": "d1",
+            "action": "update",
+            "target_id": "33",
+            "content": "옛",
+            "source_refs": ["s1"],
+        },
+        {
+            "item_id": "d2",
+            "action": "add",
+            "parent_id": "20",
+            "section_kind": "ACHIEVEMENT",
+            "source_refs": ["s1"],
+            "candidate_ids": ["a"],
+        },
+    )
+    new = (
+        {
+            "item_id": "n1",
+            "action": "update",
+            "target_id": "33",
+            "content": "새",
+            "source_refs": ["s2"],
+        },
+        {
+            "item_id": "n2",
+            "action": "add",
+            "parent_id": "20",
+            "section_kind": "ACHIEVEMENT",
+            "source_refs": ["s2"],
+            "candidate_ids": ["b"],
+        },
+        {
+            "item_id": "n3",
+            "action": "add",
+            "parent_item_id": "n2",
+            "slot_id": "ACHIEVEMENT.QUANTITATIVE",
+            "content": "x",
+            "source_refs": ["s2"],
+            "candidate_ids": ["b"],
+        },
+    )
+    result = staged_items(draft, new)
+    assert [item["item_id"] for item in result] == ["d2", "n1", "n3"]
+    assert result[0]["source_refs"] == ["s1", "s2"] and result[0]["candidate_ids"] == ["a", "b"]
+    assert result[2]["parent_item_id"] == "d2"
+    with pytest.raises(ReconcileError):
+        staged_items((), (new[0], {**new[0], "item_id": "n9"}))
+
+
+class FakeReader:
+    def __init__(self, activity=ACTIVITY):
+        self.activity = activity
+        self.calls = 0
+
+    async def get_activity_snapshot(self, user_id, activity_id):
+        self.calls += 1
+        return CurrentActivitySnapshot(activity=self.activity, blocks=BLOCKS)
+
+
+class FakeCatalog:
+    async def get_catalog(self):
+        return CATALOG
+
+
+class FakeModel:
+    def __init__(self, assign, write=None):
+        self._assign, self._write = assign, write
+        self.payloads = []
+
+    async def assign(self, payload):
+        self.payloads.append(payload)
+        return FactAssignment.model_validate(self._assign(payload))
+
+    async def write(self, payload):
+        self.payloads.append(payload)
+        return ChangeWriting.model_validate(self._write(payload))
+
+
+MESSAGE = SourceEvidence(
+    source_id="message:1",
+    kind="message",
+    text="결제 오류를 해결했다. 검수 업무를 자동화해서 하루 2시간을 줄였다.",
+    location={"message_id": 1},
+)
+
+
+async def prepared(*chosen):
+    candidates = [
+        candidate("pay", MESSAGE, 0, 9),
+        candidate("auto", MESSAGE, 12, len(MESSAGE.text)),
+    ]
+    selection, submission = setup(candidates, chosen)
+    result = await build_selected_sources(
+        request=REQUEST, selection=selection, submission=submission, sources=(MESSAGE,)
+    )
+    return result.sources
+
+
+def quote_of(payload, candidate_id):
+    experience = next(e for e in payload["experiences"] if e["candidate_id"] == candidate_id)
+    return experience["quotes"][0]["source_ref"]
+
+
+async def run(model, sources, reader=None, draft=None):
+    policy = MapPolicy(reader or FakeReader(), FakeCatalog())
+    handler = build_selected_organize_handler(
+        TwoStepPlanner(model, policy), policy, existing_contents=policy.existing_contents
+    )
+    context = ToolExecutionContext(
+        request=REQUEST,
+        activity=ACTIVITY,
+        tool_call_id="call",
+        sources=sources,
+        draft=draft or DraftState(),
+    )
+    return await ToolRegistry({"experience_organize": handler}).execute(
+        "experience_organize",
+        {"instruction": "정리", "source_refs": [s.source_id for s in sources]},
+        context,
+    )
+
+
+def auto_facts(payload, statement="검수 업무 자동화로 하루 2시간 절감"):
+    ref = quote_of(payload, "auto")
+    context = next(e for e in payload["experiences"] if e["candidate_id"] == "auto")["context"]
+    return {
+        "status": "ok",
+        "facts": [
+            {"fact_id": "f1", "candidate_id": "auto", "statement": statement, "source_refs": [ref]}
+        ],
+        "unused": [
+            {"candidate_id": "auto", "source_ref": c["source_ref"], "reason": "unrelated"}
+            for c in context
+        ],
+    }
+
+
+@pytest.mark.asyncio
+async def test_two_step_plan_writes_refined_sentence_into_new_category_and_existing_anchor():
+    sources = await prepared("auto")
+
+    def write(payload):
+        assert "[b_2] 〔TASK.SUMMARY · 앵커〕 결제 API 설계 담당 (2023)" in "\n".join(
+            payload["activity_tree"]
+        )
+        assert "TASK.BASIC.RESULT" in payload["catalog"]
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "slot_id": "ACHIEVEMENT.QUANTITATIVE",
+                    "content": "검수 자동화 → 일 2시간 단축",
+                    "fact_ids": ["f1"],
+                },
+                {
+                    "action": "add",
+                    "slot_id": "TASK.BASIC.RESULT",
+                    "anchor_alias": "b_2",
+                    "content": "검수 자동화로 일 2시간 절감",
+                    "fact_ids": ["f1"],
+                },
+            ]
+        }
+
+    result = await run(FakeModel(auto_facts, write), sources)
+    plan = result.data["plan"]
+    assert plan["status"] == "planned"
+    items = result.draft.items
+    assert {
+        "item_id": "o1-1",
+        "action": "add",
+        "parent_id": "20",
+        "section_kind": "ACHIEVEMENT",
+        "candidate_ids": ["auto"],
+    }.items() <= items[0].items()
+    assert items[0]["content"] is None and items[0]["source_refs"] == items[1]["source_refs"]
+    assert (
+        items[1]["parent_item_id"] == "o1-1"
+        and items[1]["content"] == "검수 자동화 → 일 2시간 단축"
+    )
+    assert items[2]["parent_id"] == "32"
+    assert all(entry["status"] == "confirmed" for entry in plan["coverage"])
+
+
+@pytest.mark.asyncio
+async def test_invented_number_wrong_place_and_other_experience_source_are_refused():
+    sources = await prepared("pay", "auto")
+
+    def invented(payload):
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "slot_id": "TASK.BASIC.RESULT",
+                    "anchor_alias": "b_2",
+                    "content": "검수 자동화로 일 5시간 절감",
+                    "fact_ids": ["f1"],
+                }
+            ],
+            "skipped": [{"candidate_id": "pay", "reason": "이미 반영"}],
+        }
+
+    with pytest.raises(ToolDispatchError, match="원문에 없는 값"):
+        await run(FakeModel(auto_facts, invented), sources)
+
+    def misplaced(payload):
+        plan = invented(payload)
+        plan["items"][0] |= {"slot_id": "TASK.OTHER.NOTE", "content": "검수 자동화로 일 2시간 절감"}
+        return plan
+
+    with pytest.raises(ToolDispatchError, match="mixed_templates"):
+        await run(FakeModel(auto_facts, misplaced), sources)
+
+    def stolen(payload):
+        plan = auto_facts(payload)
+        plan["facts"][0]["source_refs"] = [quote_of(payload, "pay")]
+        return plan
+
+    with pytest.raises(ToolDispatchError, match="그 경험의 원문"):
+        await run(FakeModel(stolen), sources)
+
+
+@pytest.mark.asyncio
+async def test_update_may_keep_numbers_from_the_existing_block():
+    sources = await prepared("auto")
+
+    def write(payload):
+        return {
+            "items": [
+                {
+                    "action": "update",
+                    "target_alias": "b_2",
+                    "content": "결제 API 설계 담당 (2023) / 검수 자동화로 일 2시간 절감",
+                    "fact_ids": ["f1"],
+                }
+            ]
+        }
+
+    result = await run(FakeModel(auto_facts, write), sources)
+    assert result.draft.items[0]["target_id"] == "32"
+
+
+@pytest.mark.asyncio
+async def test_status_without_changes_reports_need_question_or_no_change():
+    sources = await prepared("auto")
+
+    def need(payload):
+        return {
+            "status": "needs_source",
+            "reason": "결과가 뒤에 있을 수 있습니다.",
+            "ranges": [{"candidate_id": "auto", "direction": "after"}],
+        }
+
+    result = await run(FakeModel(need), sources)
+    assert (
+        result.draft is None
+        and result.data["plan"]["followup"]["ranges"][0]["direction"] == "after"
+    )
+
+    def ask(payload):
+        return {"status": "needs_clarification", "reason": "기간 불명", "question": "언제인가요?"}
+
+    result = await run(FakeModel(ask), sources)
+    assert result.data["plan"]["followup"]["question"] == "언제인가요?"
+
+    def nothing(payload):
+        plan = auto_facts(payload)
+        plan["unused"] = [
+            *plan["unused"],
+            {
+                "candidate_id": "auto",
+                "source_ref": quote_of(payload, "auto"),
+                "reason": "already_in_map",
+            },
+        ]
+        plan["facts"] = []
+        return plan
+
+    result = await run(FakeModel(nothing), sources)
+    assert result.data["plan"]["status"] == "no_change" and result.draft is None
+    assert result.data["plan"]["skipped"] == [
+        {"candidate_id": "auto", "reason": "새로 반영할 사실이 없습니다."}
+    ]
+
+
+@pytest.mark.asyncio
+async def test_changed_activity_version_stops_before_calling_the_model():
+    sources = await prepared("auto")
+    model = FakeModel(auto_facts)
+    changed = ACTIVITY.model_copy(update={"activity_version": 4})
+    with pytest.raises(ToolDispatchError, match="바뀌었습니다"):
+        await run(model, sources, reader=FakeReader(changed))
+    assert model.payloads == []
+
+
+@pytest.mark.asyncio
+async def test_second_call_sees_draft_and_replaces_same_block_update():
+    sources = await prepared("auto")
+    draft = DraftState(
+        version=1,
+        items=(
+            {
+                "item_id": "o1-1",
+                "action": "update",
+                "target_id": "33",
+                "content": "결제 실패 감소",
+                "source_refs": ["x"],
+                "candidate_ids": ["auto"],
+            },
+        ),
+    )
+
+    def write(payload):
+        assert payload["draft"] == ['- [o1-1] b_3 수정 → "결제 실패 감소"']
+        return {
+            "items": [
+                {
+                    "action": "update",
+                    "target_alias": "b_3",
+                    "content": "결제 실패 감소 / 검수 업무 자동화",
+                    "fact_ids": ["f1"],
+                }
+            ]
+        }
+
+    result = await run(FakeModel(auto_facts, write), sources, draft=draft)
+    assert [item["item_id"] for item in result.draft.items] == ["o2-1"]
+    assert result.draft.version == 2
+
+
+@pytest.mark.asyncio
+async def test_new_episode_gets_anchor_built_by_code_under_existing_category():
+    sources = await prepared("auto")
+
+    def write(payload):
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "slot_id": "TASK.OTHER.NOTE",
+                    "episode": "ep1",
+                    "content": "검수 업무 자동화",
+                    "fact_ids": ["f1"],
+                },
+                {
+                    "action": "add",
+                    "slot_id": "TASK.SUMMARY",
+                    "episode": "ep1",
+                    "content": "정산 검수 자동화",
+                    "fact_ids": ["f1"],
+                },
+            ]
+        }
+
+    result = await run(FakeModel(auto_facts, write), sources)
+    anchor, note = result.draft.items
+    assert anchor["parent_id"] == "31" and anchor["slot_id"] == "TASK.SUMMARY"
+    assert anchor["content"] == "정산 검수 자동화"
+    assert note["parent_item_id"] == anchor["item_id"]
+
+
+@pytest.mark.asyncio
+async def test_dropped_fact_gets_one_retry_and_messy_alias_is_cleaned():
+    sources = await prepared("auto")
+    calls = []
+
+    def write(payload):
+        calls.append(payload)
+        if "problems" not in payload:
+            return {"items": []}
+        assert "f1" in payload["problems"][0] and payload["previous_items"] == []
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "slot_id": "TASK.BASIC.RESULT",
+                    "anchor_alias": "[b_2] 〔TASK.SUMMARY · 앵커〕 결제 API 설계 담당",
+                    "content": "검수 자동화로 일 2시간 절감",
+                    "fact_ids": ["f1"],
+                }
+            ]
+        }
+
+    result = await run(FakeModel(auto_facts, write), sources)
+    assert len(calls) == 2 and result.draft.items[0]["parent_id"] == "32"
+
+    model = FakeModel(auto_facts, lambda payload: {"items": []})
+    with pytest.raises(ToolDispatchError, match="쓰지 않은 사실"):
+        await run(model, sources)
+
+
+@pytest.mark.asyncio
+async def test_detail_slots_without_episode_join_the_only_new_anchor():
+    sources = await prepared("auto")
+
+    def write(payload):
+        return {
+            "items": [
+                {"action": "add", "slot_id": "TASK.SUMMARY", "episode": "x", "fact_ids": ["f1"]},
+                {
+                    "action": "add",
+                    "slot_id": "TASK.OTHER.NOTE",
+                    "content": "검수 업무 자동화",
+                    "fact_ids": ["f1"],
+                },
+            ]
+        }
+
+    result = await run(FakeModel(auto_facts, write), sources)
+    anchor, note = result.draft.items
+    assert note["parent_item_id"] == anchor["item_id"] and anchor["content"] is None
+
+
+def note(**fields):
+    return {"action": "add", "content": "검수 업무 자동화", "fact_ids": ["f1"], **fields}
+
+
+@pytest.mark.asyncio
+async def test_unnamed_summary_joins_named_episode_and_beats_unrelated_old_anchor():
+    sources = await prepared("auto")
+
+    def write(payload):
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "slot_id": "TASK.SUMMARY",
+                    "content": "정산 검수 자동화",
+                    "fact_ids": ["f1"],
+                },
+                note(slot_id="TASK.OTHER.NOTE", episode="ep1"),
+            ]
+        }
+
+    anchor, child = (await run(FakeModel(auto_facts, write), sources)).draft.items
+    assert child["parent_item_id"] == anchor["item_id"]
+
+    def wrong_anchor(payload):
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "slot_id": "TASK.SUMMARY",
+                    "content": "정산 검수 자동화",
+                    "fact_ids": ["f1"],
+                },
+                note(slot_id="TASK.OTHER.NOTE", anchor_alias="b_2"),
+            ]
+        }
+
+    anchor, child = (await run(FakeModel(auto_facts, wrong_anchor), sources)).draft.items
+    assert child["parent_item_id"] == anchor["item_id"] and child["parent_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_copied_map_sentence_and_unchanged_update_become_no_change():
+    sources = await prepared("auto")
+
+    def copy(payload):
+        return {
+            "items": [
+                note(slot_id="TASK.BASIC.RESULT", anchor_alias="b_2", content="결제 실패 감소."),
+                {
+                    "action": "update",
+                    "target_alias": "b_2",
+                    "content": "결제 API 설계 담당 (2023)",
+                    "fact_ids": ["f1"],
+                },
+            ]
+        }
+
+    result = await run(FakeModel(auto_facts, copy), sources)
+    assert result.draft is None and result.data["plan"]["status"] == "no_change"
+    assert result.data["plan"]["skipped"][0]["reason"] == "이미 맵에 있는 내용입니다."
+
+    def copied_anchor(payload):
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "slot_id": "TASK.SUMMARY",
+                    "episode": "e",
+                    "content": "결제 API 설계 담당 (2023)",
+                    "fact_ids": ["f1"],
+                },
+                note(slot_id="TASK.BASIC.RESULT", episode="e"),
+            ]
+        }
+
+    (child,) = (await run(FakeModel(auto_facts, copied_anchor), sources)).draft.items
+    assert child["parent_id"] == "32"
+
+
+@pytest.mark.asyncio
+async def test_structure_problem_is_sent_back_once_and_fixed_output_is_used():
+    sources = await prepared("auto")
+    seen = []
+
+    def write(payload):
+        seen.append(payload)
+        slot_id = "TASK.BASIC.PURPOSE" if "problems" not in payload else "TASK.BASIC.RESULT"
+        return {"items": [note(slot_id=slot_id, anchor_alias="b_2")]}
+
+    result = await run(FakeModel(auto_facts, write), sources)
+    assert "duplicate_slot" in seen[1]["problems"][0] and "update" in seen[1]["problems"][0]
+    assert result.draft.items[0]["slot_id"] == "TASK.BASIC.RESULT"
+
+
+@pytest.mark.asyncio
+async def test_model_sees_short_source_names_and_two_experiences_get_separate_anchors():
+    sources = await prepared("pay", "auto")
+    model = FakeModel(lambda payload: {"status": "ok", "facts": []})
+
+    def facts(payload):
+        refs = [q["source_ref"] for e in payload["experiences"] for q in e["quotes"]]
+        assert all(ref.startswith("s") and len(ref) <= 3 for ref in refs)
+        return {
+            "status": "ok",
+            "facts": [
+                {
+                    "fact_id": "f1",
+                    "candidate_id": "pay",
+                    "statement": "결제 오류 해결",
+                    "source_refs": [quote_of(payload, "pay")],
+                },
+                {
+                    "fact_id": "f2",
+                    "candidate_id": "auto",
+                    "statement": "검수 업무 자동화",
+                    "source_refs": [quote_of(payload, "auto")],
+                },
+            ],
+            "unused": [
+                {
+                    "candidate_id": e["candidate_id"],
+                    "source_ref": c["source_ref"],
+                    "reason": "관계없음",
+                }
+                for e in payload["experiences"]
+                for c in e["context"]
+            ],
+        }
+
+    def write(payload):
+        return {
+            "items": [
+                note(slot_id="TASK.OTHER.NOTE", content="결제 오류 해결"),
+                note(slot_id="TASK.OTHER.NOTE", fact_ids=["f2"]),
+            ]
+        }
+
+    result = await run(FakeModel(facts, write), sources)
+    anchors = [i for i in result.draft.items if i["slot_id"] == "TASK.SUMMARY"]
+    assert len(anchors) == 2
+    assert {tuple(a["candidate_ids"]) for a in anchors} == {("pay",), ("auto",)}
+
+    def typo(payload):
+        plan = facts(payload)
+        plan["facts"][0]["source_refs"] = ["s99"]
+        return plan
+
+    with pytest.raises(ToolDispatchError, match="알 수 없는 원문 이름"):
+        await run(FakeModel(typo, write), sources)
+    del model
+
+
+@pytest.mark.asyncio
+async def test_two_experiences_under_one_old_anchor_are_sent_back():
+    sources = await prepared("pay", "auto")
+    seen = []
+
+    def facts(payload):
+        return {
+            "status": "ok",
+            "facts": [
+                {
+                    "fact_id": "f1",
+                    "candidate_id": "pay",
+                    "statement": "결제 오류 해결",
+                    "source_refs": [quote_of(payload, "pay")],
+                },
+                {
+                    "fact_id": "f2",
+                    "candidate_id": "auto",
+                    "statement": "검수 업무 자동화",
+                    "source_refs": [quote_of(payload, "auto")],
+                },
+            ],
+            "unused": [
+                {
+                    "candidate_id": e["candidate_id"],
+                    "source_ref": c["source_ref"],
+                    "reason": "관계없음",
+                }
+                for e in payload["experiences"]
+                for c in e["context"]
+            ],
+        }
+
+    def write(payload):
+        seen.append(payload)
+        second = {"anchor_alias": "b_2"} if "problems" not in payload else {"episode": "new"}
+        return {
+            "items": [
+                note(slot_id="TASK.BASIC.RESULT", anchor_alias="b_2", content="결제 오류 해결"),
+                note(slot_id="TASK.OTHER.NOTE", fact_ids=["f2"], **second),
+            ]
+        }
+
+    result = await run(FakeModel(facts, write), sources)
+    assert "같은 기존 앵커" in seen[1]["problems"][0]
+    assert [i["slot_id"] for i in result.draft.items] == [
+        "TASK.BASIC.RESULT",
+        "TASK.SUMMARY",
+        "TASK.OTHER.NOTE",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_update_that_erases_existing_text_is_sent_back():
+    sources = await prepared("auto")
+    seen = []
+
+    def write(payload):
+        seen.append(payload)
+        content = (
+            "검수 업무 자동화"
+            if "problems" not in payload
+            else "결제 API 설계 담당 (2023) / 검수 업무 자동화"
+        )
+        return {
+            "items": [
+                {"action": "update", "target_alias": "b_2", "content": content, "fact_ids": ["f1"]}
+            ]
+        }
+
+    result = await run(FakeModel(auto_facts, write), sources)
+    assert "기존 내용이 사라졌습니다" in seen[1]["problems"][0]
+    assert result.draft.items[0]["content"].startswith("결제 API 설계 담당 (2023)")

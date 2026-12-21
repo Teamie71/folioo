@@ -11,6 +11,7 @@
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.17 | 최진혁 | 도구 등록용 입력 계약 정의 [FO-247] |
 | 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/experience_organize.py`에서 `tools/experience_organize/tool.py`로 이동 [FO-252] |
+| 2026.12.21 | 최진혁 | 핸들러 위치와 등록 시점 안내 [FO-252] |
 
 ## 역할
 
@@ -19,7 +20,8 @@ plan_experience_changes()의 상세 계약을 구현 전에 다시 검증하며 
 
 ## 구현 상태
 
-도구 설명·입력 스키마를 정의한다. 실제 기능 핸들러 연결은 후속 작업이다.
+도구 설명·입력 스키마를 정의한다. 핸들러는 planner.build_experience_organize이며, 선택 제출로
+경험별 원문이 상태에 들어오는 연결(5단계) 뒤에 도구 목록에 등록한다.
 """
 
 from pydantic import Field, field_validator

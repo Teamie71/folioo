@@ -9,10 +9,12 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 도구별 폴더 정리로 패키지 생성 [FO-252] |
+| 2026.12.21 | 최진혁 | 경험별 원문 묶음·2단계 계획·맵 구조 검사·숫자 검사·변경안 합치기 파일 추가 [FO-252] |
 
 ## 역할
 
 경험 정리 도구와 내부 단계. tool(입력)·contracts(후보·선택·변경안 형식)·candidates(후보 추출)·
-selection·selection_public(선택 요청)·selection_waiting·evidence·context·file_context(선택 재개·원문 확보)·
-planning(변경안 생성·검증)으로 나눈다.
+selection·selection_public(선택 요청)·selection_waiting·evidence·context·file_context·bundle(선택 재개·원문 확보)·
+planning(변경안 핸들러)·planner(나누기→쓰기 계획 모델)·map_policy(맵 구조 검사)·fact_guard(숫자·영문 이름 검사)·
+reconcile(변경안 합치기)으로 나눈다.
 """

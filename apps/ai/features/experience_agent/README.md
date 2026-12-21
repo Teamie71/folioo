@@ -18,6 +18,7 @@
 | 2026-12-19 | 최진혁 | 대화 조회(conversation_lookup) 기본 도구 연결·대화 조회 저장소 반영 [FO-251] |
 | 2026-12-21 | 최진혁 | tools를 도구별 폴더로 정리, 경험 정리 내부 단계 파일 구성 반영 [FO-252] |
 | 2026-12-21 | 최진혁 | 선택 경험별 원문 묶음·원문 부족 시 추가 조회 후 재계획 반영 [FO-252] |
+| 2026-12-21 | 최진혁 | 경험 정리 2단계 계획·맵 구조 검사·숫자 검사·변경안 합치기 반영 [FO-252] |
 | 2026-12-15 | 최진혁 | 인증·기록 저장소 이관 [FO-246] |
 | 2026-12-15 | 최진혁 | FO-245: 새 폴더 구조와 파일별 역할 준비 |
 
@@ -106,7 +107,11 @@ LLM에 템플릿을 제공해 변경안을 작성하는 기능은 후속 구현�
 | `selection_waiting.py` | 선택 대기 조회·제출 검증·실행권 확보 (`resume_experience_selection`) |
 | `evidence.py`·`context.py`·`file_context.py` | 선택 인용 원문·주변 원문·이웃 쪽 추가 조회 (`resume_experience_selection`) |
 | `bundle.py` | 선택 경험별 인용(확인된 근거)·주변 원문(소속 미확인)·이어 읽을 위치 묶음 (`resume_experience_selection`) |
-| `planning.py` | 경험별 원문을 계획 모델에 전달·원문 부족 시 이웃 쪽 추가 조회 후 재계획·변경안 검증 (`plan_experience_changes`, 계획 모델은 후속) |
+| `planning.py` | 경험별 원문을 계획 모델에 전달·원문 부족 시 이웃 쪽 추가 조회 후 재계획·변경안 검증 (`plan_experience_changes`) |
+| `planner.py` | 사실 나누기→변경안 쓰기 2단계 모델 호출, 별칭→실제 ID 변환, 확인 범위·미처리 정리 (`assign_experience_facts`·`write_change_items`) |
+| `map_policy.py` | 기존 블록 칸을 작성 가이드 문구로 판별, 카테고리·앵커·하위 템플릿 구조와 활동 버전 검사 (`validate_plan_batch`) |
+| `fact_guard.py` | 다듬은 문장에 원문에 없는 숫자·영문 이름이 있으면 거절 (`validate_plan_batch`) |
+| `reconcile.py` | 같은 블록 수정은 최신 작업으로 교체, 같은 추가는 근거만 합침 (`reconcile_experience_plan`) |
 
 ## 기록 저장소
 
