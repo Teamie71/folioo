@@ -152,6 +152,7 @@ async def test_single_experience_is_organized_without_asking():
                 }
                 for c in experience["context"]
             ],
+            "same_episodes": [{"candidate_id": experience["candidate_id"], "anchor_alias": "b_2"}],
         }
 
     model = FakeModel(facts, write)

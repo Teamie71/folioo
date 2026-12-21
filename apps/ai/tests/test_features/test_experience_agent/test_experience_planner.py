@@ -9,7 +9,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.21 | 최진혁 | 칸 판별·구조 검사·지어낸 숫자 차단·변경안 합치기·나누기→쓰기 계획 검증 [FO-252] |
-| 2026.12.21 | 최진혁 | 다시 써도 일부 사실만 빠지면 쓴 작업 유지, anchor_alias에 쓴 새 에피소드 이름 처리 검증 [FO-252] |
+| 2026.12.21 | 최진혁 | 다시 써도 일부 사실만 빠지면 쓴 작업 유지, anchor_alias에 쓴 새 에피소드 이름 처리, 빈 템플릿 묶음·빈 칸 채우기, 같은 칸 문장 합치기, 지어낸 사실만 제외, 같은 업무라고 한 경험만 기존 앵커에 붙이기, 고친 작업만 다시 쓴 답 바꿔 끼우기 검증 [FO-252] |
 """
 
 import pytest
@@ -191,6 +191,13 @@ def test_invented_numbers_and_english_names_are_found():
     assert unsupported_tokens("검수 자동화 → 일 3000건, Figma 활용", source) == ("3000", "figma")
 
 
+def test_number_with_unit_must_keep_its_unit():
+    """원문에 '3명'만 있으면 계산해 붙인 '(3개월)'은 지어낸 값이다."""
+    source = ["캡스톤 디자인 | 2024.09 ~ 2024.12 | 3명, 하루 2시간을 줄였다"]
+    assert unsupported_tokens("2024.09 ~ 2024.12 (3개월)", source) == ("3개월",)
+    assert unsupported_tokens("3명 팀, 일 2 시간 단축", source) == ()
+
+
 def test_reconcile_replaces_repeated_update_and_merges_same_add():
     draft = (
         {
@@ -328,6 +335,8 @@ def auto_facts(payload, statement="검수 업무 자동화로 하루 2시간 절
             {"candidate_id": "auto", "source_ref": c["source_ref"], "reason": "unrelated"}
             for c in context
         ],
+        # 검수 자동화는 기존 결제 API 업무(b_2)를 이어 쓰는 경험이라고 판단한 경우
+        "same_episodes": [{"candidate_id": "auto", "anchor_alias": "b_2"}],
     }
 
 
@@ -412,8 +421,37 @@ async def test_invented_number_wrong_place_and_other_experience_source_are_refus
         plan["facts"][0]["source_refs"] = [quote_of(payload, "pay")]
         return plan
 
-    with pytest.raises(ToolDispatchError, match="그 경험의 원문"):
+    # 다른 경험 원문을 근거로 든 사실은 빠지고, 남는 사실이 없으면 거절한다.
+    with pytest.raises(ToolDispatchError, match="원문으로 확인되는 사실이 없습니다"):
         await run(FakeModel(stolen), sources)
+
+
+@pytest.mark.asyncio
+async def test_fact_with_invented_number_is_dropped_and_others_are_kept():
+    sources = await prepared("auto")
+
+    def facts(payload):
+        plan = auto_facts(payload)
+        good = plan["facts"][0]
+        plan["facts"].append({**good, "fact_id": "f2", "statement": "매출 100억 달성"})
+        return plan
+
+    def write(payload):
+        assert [f["fact_id"] for f in payload["facts"]] == ["f1"]
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "slot_id": "TASK.BASIC.RESULT",
+                    "anchor_alias": "b_2",
+                    "content": "검수 자동화로 일 2시간 절감",
+                    "fact_ids": ["f1"],
+                }
+            ]
+        }
+
+    result = await run(FakeModel(facts, write), sources)
+    assert [item["content"] for item in result.draft.items] == ["검수 자동화로 일 2시간 절감"]
 
 
 @pytest.mark.asyncio
@@ -818,6 +856,10 @@ async def test_two_experiences_under_one_old_anchor_are_sent_back():
                 for e in payload["experiences"]
                 for c in e["context"]
             ],
+            "same_episodes": [
+                {"candidate_id": "pay", "anchor_alias": "b_2"},
+                {"candidate_id": "auto", "anchor_alias": "b_2"},
+            ],
         }
 
     def write(payload):
@@ -891,3 +933,247 @@ async def test_new_episode_name_written_as_anchor_alias_becomes_episode():
     anchor, note = result.draft.items
     assert anchor["slot_id"] == "TASK.SUMMARY" and anchor["content"] == "정산 검수 자동화"
     assert note["parent_item_id"] == anchor["item_id"]
+
+
+class TemplateReader(FakeReader):
+    """담당업무에 사용자가 쓴 묶음 하나와 통째로 빈 템플릿 묶음 하나가 있는 맵."""
+
+    def __init__(self, filled_empty=False):
+        super().__init__()
+        self.blocks = (
+            *BLOCKS,
+            row("40", "31", 4, placeholder="담당 업무 요약", position=1),
+            row("41", "40", 5, placeholder="업무 목적"),
+            row(
+                "42",
+                "40",
+                5,
+                placeholder="업무 결과",
+                position=1,
+                content="이미 쓴 결과" if filled_empty else None,
+            ),
+        )
+
+    async def get_activity_snapshot(self, user_id, activity_id):
+        return CurrentActivitySnapshot(activity=self.activity, blocks=self.blocks)
+
+
+def episode(*slot_contents):
+    return lambda payload: {
+        "items": [
+            {
+                "action": "add",
+                "slot_id": slot_id,
+                "episode": "ep1",
+                "content": content,
+                "fact_ids": ["f1"],
+            }
+            for slot_id, content in slot_contents
+        ]
+    }
+
+
+new_episode = episode(
+    ("TASK.SUMMARY", "정산 검수 자동화"), ("TASK.BASIC.RESULT", "검수 자동화로 일 2시간 절감")
+)
+
+
+@pytest.mark.asyncio
+async def test_new_episode_fills_fully_empty_template_instead_of_adding_another():
+    """새 활동의 빈 템플릿 옆에 새 묶음을 만들지 않고 빈 칸을 채운다."""
+    sources = await prepared("auto")
+    result = await run(FakeModel(auto_facts, new_episode), sources, reader=TemplateReader())
+    anchor, filled = result.draft.items
+    assert anchor["action"] == "update" and anchor["target_id"] == "40"
+    assert anchor["content"] == "정산 검수 자동화"
+    assert filled["action"] == "update" and filled["target_id"] == "42"
+    assert filled["content"] == "검수 자동화로 일 2시간 절감"
+
+
+@pytest.mark.asyncio
+async def test_empty_template_of_other_kind_is_not_reused():
+    """빈 묶음과 다른 템플릿의 칸을 쓰면 섞지 않고 새 묶음을 만든다."""
+    sources = await prepared("auto")
+    other = episode(("TASK.SUMMARY", "정산 검수 자동화"), ("TASK.OTHER.NOTE", "검수 업무 자동화"))
+    result = await run(FakeModel(auto_facts, other), sources, reader=TemplateReader())
+    anchor, note = result.draft.items
+    assert anchor["action"] == "add" and anchor["parent_id"] == "31"
+    assert note["parent_item_id"] == anchor["item_id"]
+
+
+@pytest.mark.asyncio
+async def test_partly_written_template_is_left_alone():
+    sources = await prepared("auto")
+    result = await run(
+        FakeModel(auto_facts, new_episode), sources, reader=TemplateReader(filled_empty=True)
+    )
+    anchor = result.draft.items[0]
+    assert anchor["action"] == "add" and anchor["parent_id"] == "31"
+
+
+@pytest.mark.asyncio
+async def test_add_to_slot_with_existing_empty_block_fills_it():
+    """새 활동의 빈 칸(예: 기간)에 같은 칸을 또 추가하지 않고 그 빈 칸을 채운다."""
+    sources = await prepared("auto")
+    write = episode(("TASK.BASIC.RESULT", "검수 자동화로 일 2시간 절감"))
+
+    def under_empty_anchor(payload):
+        plan = write(payload)
+        plan["items"][0] |= {"episode": None, "anchor_alias": "b_4"}
+        return plan
+
+    result = await run(FakeModel(auto_facts, under_empty_anchor), sources, reader=TemplateReader())
+    (filled,) = result.draft.items
+    assert filled["action"] == "update" and filled["target_id"] == "42"
+
+
+@pytest.mark.asyncio
+async def test_new_anchor_without_text_reuses_empty_template():
+    """대표 문장 없이 새 묶음을 만들려 해도 빈 템플릿 묶음이 있으면 그 칸을 채운다."""
+    sources = await prepared("auto")
+    write = episode(("TASK.SUMMARY", ""), ("TASK.BASIC.RESULT", "검수 자동화로 일 2시간 절감"))
+
+    def no_anchor_text(payload):
+        plan = write(payload)
+        plan["items"][0].pop("content")
+        return plan
+
+    result = await run(FakeModel(auto_facts, no_anchor_text), sources, reader=TemplateReader())
+    (filled,) = result.draft.items
+    assert filled["action"] == "update" and filled["target_id"] == "42"
+
+
+@pytest.mark.asyncio
+async def test_two_sentences_for_one_slot_are_merged_into_one_block():
+    """같은 칸에 문장을 나눠 써도 중복 칸으로 실패하지 않고 한 칸에 합친다."""
+    sources = await prepared("auto")
+
+    def write(payload):
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "slot_id": "TASK.BASIC.RESULT",
+                    "anchor_alias": "b_2",
+                    "content": "검수 자동화로 일 2시간 절감",
+                    "fact_ids": ["f1"],
+                },
+                {
+                    "action": "add",
+                    "slot_id": "TASK.BASIC.RESULT",
+                    "anchor_alias": "b_2",
+                    "content": "검수 업무 자동화.",
+                    "fact_ids": ["f1"],
+                },
+            ]
+        }
+
+    result = await run(FakeModel(auto_facts, write), sources)
+    (merged,) = result.draft.items
+    assert merged["content"] == "검수 자동화로 일 2시간 절감, 검수 업무 자동화."
+
+
+@pytest.mark.asyncio
+async def test_other_project_is_not_attached_to_filled_old_anchor():
+    """1단계가 같은 업무라고 하지 않은 경험은 모델이 기존 앵커를 가리켜도 새 묶음으로 만든다."""
+    sources = await prepared("auto")
+
+    def facts(payload):
+        plan = auto_facts(payload)
+        plan.pop("same_episodes")
+        return plan
+
+    def write(payload):
+        assert payload["facts"][0]["same_episode"] is None
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "slot_id": "TASK.BASIC.RESULT",
+                    "anchor_alias": "b_2",
+                    "content": "검수 자동화로 일 2시간 절감",
+                    "fact_ids": ["f1"],
+                }
+            ]
+        }
+
+    result = await run(FakeModel(facts, write), sources)
+    anchor, child = result.draft.items
+    assert anchor["action"] == "add" and anchor["parent_id"] == "31"
+    assert child["parent_item_id"] == anchor["item_id"]
+
+
+@pytest.mark.asyncio
+async def test_retry_that_writes_only_missing_fact_is_added_to_first_answer():
+    """다시 쓰라고 했을 때 빠진 사실 하나만 돌려줘도 앞에서 쓴 칸을 버리지 않는다."""
+    sources = await prepared("auto")
+
+    def facts(payload):
+        plan = auto_facts(payload)
+        good = plan["facts"][0]
+        plan["facts"].append({**good, "fact_id": "f2", "statement": "검수 업무 자동화"})
+        return plan
+
+    def write(payload):
+        if "problems" not in payload:
+            return {
+                "items": [
+                    {
+                        "action": "add",
+                        "slot_id": "TASK.BASIC.RESULT",
+                        "anchor_alias": "b_2",
+                        "content": "검수 자동화로 일 2시간 절감",
+                        "fact_ids": ["f1"],
+                    }
+                ]
+            }
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "slot_id": "TASK.OTHER.NOTE",
+                    "episode": "ep9",
+                    "content": "검수 업무 자동화",
+                    "fact_ids": ["f2"],
+                }
+            ]
+        }
+
+    result = await run(FakeModel(facts, write), sources)
+    contents = [item.get("content") for item in result.draft.items]
+    assert "검수 자동화로 일 2시간 절감" in contents and "검수 업무 자동화" in contents
+
+
+@pytest.mark.asyncio
+async def test_retry_that_rewrites_only_the_flagged_item_keeps_the_rest():
+    """지어낸 값을 고치라고 했을 때 그 칸만 다시 써도 나머지 칸은 앞 답안대로 남긴다."""
+    sources = await prepared("auto")
+
+    def facts(payload):
+        plan = auto_facts(payload)
+        good = plan["facts"][0]
+        plan["facts"].append({**good, "fact_id": "f2", "statement": "검수 업무 자동화"})
+        return plan
+
+    def write(payload):
+        result = {
+            "action": "add",
+            "slot_id": "TASK.BASIC.RESULT",
+            "anchor_alias": "b_2",
+            "content": "검수 자동화로 일 2시간(4개월) 절감",
+            "fact_ids": ["f1"],
+        }
+        if "problems" in payload:
+            return {"items": [result | {"content": "검수 자동화로 일 2시간 절감"}]}
+        note = {
+            "action": "add",
+            "slot_id": "TASK.OTHER.NOTE",
+            "episode": "ep9",
+            "content": "검수 업무 자동화",
+            "fact_ids": ["f2"],
+        }
+        return {"items": [result, note]}
+
+    result = await run(FakeModel(facts, write), sources)
+    contents = [item.get("content") for item in result.draft.items]
+    assert "검수 자동화로 일 2시간 절감" in contents and "검수 업무 자동화" in contents

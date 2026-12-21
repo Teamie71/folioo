@@ -12,7 +12,7 @@
 | 2026.12.21 | 최진혁 | 수동 평가 반영: 모델은 칸·문장만 고르고 카테고리·앵커 구조는 코드가 생성, 미사용 사유 자유 문장, 별칭 정규화, 빠진 사실 1회 재작성, 기존 맵 내용 복사 금지 [FO-252] |
 | 2026.12.21 | 최진혁 | 4차 평가 전 보정: 이름 없는 앵커 연결, 같은 경험 새 앵커 우선, 맵에 있는 문장 재추가·변화 없는 수정 제외 [FO-252] |
 | 2026.12.21 | 최진혁 | 빠진 사실·숫자·맵 구조 문제를 모델에 알려 1회 다시 쓰기, 짧은 출처 이름(s1…) 사용, 경험별 에피소드 기본 분리, 기존 앵커에 다른 경험 섞기·기존 내용 삭제 수정 되돌려 보내기 [FO-252] |
-| 2026.12.21 | 최진혁 | 개발 서버 확인 결과 반영: 다시 써도 일부 사실만 빠지면 쓴 작업은 유지, 맵·draft에 없는 anchor_alias는 새 에피소드 이름으로 처리 [FO-252] |
+| 2026.12.21 | 최진혁 | 개발 서버 확인 결과 반영: 다시 써도 일부 사실만 빠지면 쓴 작업은 유지, 맵·draft에 없는 anchor_alias는 새 에피소드 이름으로 처리, 통째로 빈 템플릿 묶음이 있으면 새 앵커 대신 그 칸을 채움, 원문에 없는 숫자·이름·다른 경험 근거의 사실은 그것만 제외, 같은 칸의 빈 블록이 있으면 추가 대신 채움, 같은 칸에 나눠 쓴 문장은 한 칸으로 합침, 내용 있는 기존 앵커는 1단계가 같은 업무라고 한 경험만 붙임, 고친 작업만 다시 쓴 답은 앞 답안에 바꿔 끼움 [FO-252] |
 
 ## 역할
 
@@ -96,6 +96,8 @@ ASSIGN_PROMPT = """당신은 취업 준비생이 고른 경험의 원문에서 �
 - 같은 사실이 여러 원문에 반복되면 사실 하나로 합치고 source_refs를 모두 적습니다.
 - 뒤쪽 원문이 앞의 내용을 정정하면(예: "2시간이 아니라 1.5시간") 정정된 내용만 사실로 씁니다.
 - 이미 activity_tree에 같은 내용이 있으면 사실의 existing_alias에 그 블록 별칭만(예: "b_2") 적습니다.
+- 고른 경험이 activity_tree의 기존 앵커(〔… · 앵커〕)와 같은 프로젝트·업무를 이어 쓰는 것이면
+  same_episodes에 candidate_id와 그 앵커 별칭을 적습니다. 이름·내용이 다른 프로젝트·업무면 적지 않습니다.
   보완할 새 내용이 없으면 그 원문은 unused(already_in_map)로 표시합니다.
 - 모든 context 원문은 사실의 근거 또는 unused 중 하나로 반드시 표시합니다.
 
@@ -125,8 +127,8 @@ WRITE_PROMPT = """당신은 나눠 둔 사실을 경험맵에 넣을 문장으�
   - level 4 칸(DETAIL.*, ACHIEVEMENT.*, LEARNING.GROWTH)은 그대로 씁니다. 같은 칸이 activity_tree에
     이미 있으면 add 대신 그 블록을 update합니다.
   - TASK·PROBLEM_SOLVING의 세부 칸(level 5, 예: TASK.BASIC.RESULT, PROBLEM_SOLVING.TROUBLESHOOTING.CAUSE)은
-    업무·에피소드 단위로 묶입니다. 사실이 기존 앵커(〔… · 앵커〕 표시)와 **같은 업무**를 보강할 때만
-    anchor_alias에 그 별칭을 씁니다. 다른 업무라면 기존 앵커에 붙이지 말고 새 에피소드로 씁니다.
+    업무·에피소드 단위로 묶입니다. 내용이 있는 기존 앵커(〔… · 앵커〕 표시)에는 사실의 same_episode가
+    그 앵커일 때만 anchor_alias로 붙입니다. 아니면 새 에피소드로 씁니다. 빈 앵커는 채워도 됩니다.
     새 업무·에피소드는 그 에피소드의 모든 작업(앵커 요약 포함)에 같은 episode 이름(예: "ep1")을 씁니다.
     한 에피소드에는 템플릿 하나의 칸만 씁니다.
   - 새 에피소드의 요약 문장이 있으면 앵커 칸(TASK.SUMMARY·PROBLEM_SOLVING.SUMMARY)으로 같은 episode에 add합니다.
@@ -183,9 +185,15 @@ class MoreSource(_Output):
     source_ref: Text | None = None
 
 
+class SameEpisode(_Output):
+    candidate_id: Text
+    anchor_alias: Text = Field(description="같은 프로젝트·업무인 기존 앵커 블록 별칭")
+
+
 class FactAssignment(_Output):
     status: Literal["ok", "needs_source", "needs_clarification", "failed"]
     facts: tuple[AssignedFact, ...] = ()
+    same_episodes: tuple[SameEpisode, ...] = ()
     unused: tuple[UnusedSource, ...] = ()
     reason: Text | None = None
     question: Text | None = None
@@ -332,6 +340,11 @@ class _Tree:
         }
         self.slots = inferred
         self.contents = {block.block_id: block.content for block in blocks if block.content}
+        self.children = {
+            parent: [row.block_id for row in rows]
+            for parent, rows in children.items()
+            if parent is not None
+        }
 
         def walk(row: MapBlockRow, depth: int) -> None:
             alias = "act" if row.level == 2 else f"b_{len(self.alias_to_id)}"
@@ -373,6 +386,153 @@ def _alias(value: str) -> str:
     """모델이 "[b_2] 〔…〕 내용"처럼 줄 전체를 적어도 앞의 별칭만 쓴다."""
     match = _ALIAS.search(value)
     return match.group(0) if match else value.strip()
+
+
+def _empty_subtree(tree: "_Tree", block_id: str) -> bool:
+    if (tree.contents.get(block_id) or "").strip():
+        return False
+    return all(_empty_subtree(tree, child) for child in tree.children.get(block_id, []))
+
+
+def _fill_empty_templates(out: list[dict | None], tree: "_Tree", slots, draft_items) -> None:
+    """새 앵커를 만들 카테고리에 통째로 빈 템플릿 묶음이 있으면 새로 추가하지 않고 그 칸들을 채운다.
+
+    사용자가 일부라도 쓴 묶음, 이번 요청의 변경안이 이미 쓰는 묶음은 건드리지 않는다.
+    새 앵커에 내용이 없으면 그 추가 작업은 None으로 지우고 아래 칸만 빈 묶음으로 옮긴다.
+    """
+    touched = {str(item.get(key)) for item in draft_items for key in ("target_id", "parent_id")}
+    free: dict[str, list[str]] = {}
+    for section_id in tree.sections.values():
+        for child in tree.children.get(section_id, []):
+            slot = tree.slots.get(child)
+            if (
+                slot in slots
+                and slots[slot].is_anchor
+                and _empty_subtree(tree, child)
+                and not ({child, *tree.children.get(child, [])} & touched)
+            ):
+                free.setdefault(section_id, []).append(child)
+    for index, change in enumerate(out):
+        if change is None:
+            continue
+        slot = slots.get(change.get("slot_id") or "")
+        if (
+            change.get("action") != "add"
+            or slot is None
+            or not slot.is_anchor
+            or not free.get(str(change.get("parent_id")))
+        ):
+            continue
+        item_id = change["item_id"]
+        # 빈 묶음의 템플릿과 새로 쓸 칸의 템플릿이 같을 때만 채운다(한 앵커에 한 템플릿).
+        new_templates = {
+            slots[c["slot_id"]].template_id
+            for c in out
+            if c is not None and c.get("parent_item_id") == item_id and c.get("slot_id") in slots
+        }
+        candidates = free[str(change["parent_id"])]
+        anchor = next(
+            (
+                a
+                for a in candidates
+                if new_templates
+                <= {
+                    slots[tree.slots[c]].template_id
+                    for c in tree.children.get(a, [])
+                    if tree.slots.get(c) in slots
+                }
+            ),
+            None,
+        )
+        if anchor is None:
+            continue
+        candidates.remove(anchor)
+        content = (change.get("content") or "").strip()
+        out[index] = (
+            {"action": "update", "target_id": anchor, "content": content, "item_id": item_id}
+            if content
+            else None
+        )
+        empty_children = list(tree.children.get(anchor, []))
+        for child_index, child in enumerate(out):
+            if child is None or child.get("parent_item_id") != item_id:
+                continue
+            same_slot = next(
+                (b for b in empty_children if tree.slots.get(b) == child.get("slot_id")), None
+            )
+            if same_slot is not None and (child.get("content") or "").strip():
+                empty_children.remove(same_slot)
+                out[child_index] = {
+                    "action": "update",
+                    "target_id": same_slot,
+                    "content": child["content"],
+                    "item_id": child["item_id"],
+                }
+            else:
+                rest = {k: v for k, v in child.items() if k != "parent_item_id"}
+                out[child_index] = rest | {"parent_id": anchor}
+
+
+def _fill_empty_slots(out: list[dict | None], tree: "_Tree", slots, draft_items) -> None:
+    """기존 블록 아래에 칸을 추가할 때 같은 칸의 빈 블록이 있으면 추가 대신 그 블록을 채운다.
+
+    새 활동은 기간·역할 같은 빈 템플릿 칸을 미리 갖고 있어 같은 칸을 또 추가하면 중복이 된다.
+    앵커(묶음 대표 칸)는 템플릿 종류를 보는 _fill_empty_templates가 맡는다.
+    """
+    taken = {str(item.get("target_id")) for item in draft_items if item.get("target_id")}
+    taken |= {str(c.get("target_id")) for c in out if c is not None and c.get("target_id")}
+    for index, change in enumerate(out):
+        if change is None:
+            continue
+        parent = change.get("parent_id")
+        slot = slots.get(change.get("slot_id") or "")
+        if change.get("action") != "add" or parent is None or slot is None or slot.is_anchor:
+            continue
+        if not (change.get("content") or "").strip():
+            continue
+        empty = next(
+            (
+                child
+                for child in tree.children.get(str(parent), [])
+                if tree.slots.get(child) == change["slot_id"]
+                and _empty_subtree(tree, child)
+                and child not in taken
+            ),
+            None,
+        )
+        if empty is None:
+            continue
+        taken.add(empty)
+        out[index] = {
+            "action": "update",
+            "target_id": empty,
+            "content": change["content"],
+            "item_id": change["item_id"],
+        }
+        # 이 칸 아래에 추가하던 작업은 채운 기존 블록 아래로 옮긴다.
+        for child_index, child in enumerate(out):
+            if child is not None and child.get("parent_item_id") == change["item_id"]:
+                rest = {k: v for k, v in child.items() if k != "parent_item_id"}
+                out[child_index] = rest | {"parent_id": empty}
+
+
+def _patch(previous: ChangeWriting, retry: ChangeWriting) -> ChangeWriting:
+    """앞 답안에서 다시 쓴 사실을 다룬 작업은 새 작업으로 바꾸고, 나머지 작업은 남긴다."""
+    rewritten = {fid for item in retry.items for fid in item.fact_ids}
+    kept = tuple(item for item in previous.items if not set(item.fact_ids) <= rewritten)
+    return previous.model_copy(
+        update={"items": (*kept, *retry.items), "skipped": retry.skipped or previous.skipped}
+    )
+
+
+def _same_episodes(assigned: "FactAssignment", tree: "_Tree") -> dict[str, set[str]]:
+    """1단계가 '같은 프로젝트·업무'라고 한 경험 → 기존 앵커 블록 ID. 트리에 없는 별칭은 버린다."""
+    same: dict[str, set[str]] = {}
+    for entry in assigned.same_episodes:
+        block_id = tree.alias_to_id.get(_alias(entry.anchor_alias))
+        if block_id is not None:
+            same.setdefault(entry.candidate_id, set()).add(block_id)
+    return same
 
 
 def _episode_names(written: "ChangeWriting", tree: "_Tree", draft_items) -> "ChangeWriting":
@@ -482,6 +642,7 @@ class TwoStepPlanner:
         if assigned.status != "ok":
             return self._followup(selected, assigned, value.bundles)
         facts = self._check_facts(assigned, owner, sources, tree)
+        same = _same_episodes(assigned, tree)
         coverage = self._coverage(value.bundles, facts, assigned)
         written = ChangeWriting()
         if facts:
@@ -498,16 +659,32 @@ class TwoStepPlanner:
                         "existing_alias": (
                             _alias(fact.existing_alias) if fact.existing_alias else None
                         ),
+                        "same_episode": sorted(
+                            tree.id_to_alias[b] for b in same.get(fact.candidate_id, ())
+                        )
+                        or None,
                         "evidence": [sources[ref].text for ref in fact.source_refs],
                     }
                     for fact in facts
                 ],
             }
             payload = write_payload
+            previous: ChangeWriting | None = None
             for attempt in range(MAX_WRITE_REPAIRS + 1):
                 written = _episode_names(await self._model.write(payload), tree, value.draft.items)
-                items, problems = self._review(written, facts, tree, value, view, sources)
+                if previous is not None and _missing_facts(written, facts):
+                    # 고쳐 달라고 하면 고친 작업만 다시 쓰는 일이 잦다. 앞 답안에서 그 작업만 바꿔 끼운다.
+                    merged = _patch(previous, written)
+                    _, merged_problems = self._review(
+                        merged, facts, tree, value, view, sources, same
+                    )
+                    if not merged_problems and len(_missing_facts(merged, facts)) < len(
+                        _missing_facts(written, facts)
+                    ):
+                        written = merged
+                items, problems = self._review(written, facts, tree, value, view, sources, same)
                 missing = _missing_facts(written, facts)
+                previous = written
                 if not problems and (not missing or (items and attempt == MAX_WRITE_REPAIRS)):
                     # 다시 써도 몇 사실이 빠지면, 제대로 쓴 작업은 버리지 않는다.
                     break
@@ -558,11 +735,19 @@ class TwoStepPlanner:
             "coverage": coverage,
         }
 
-    def _review(self, written, facts, tree, value, view, sources) -> tuple[list[dict], list[str]]:
+    def _review(
+        self, written, facts, tree, value, view, sources, same=None
+    ) -> tuple[list[dict], list[str]]:
         """변환 오류·지어낸 숫자·맵 구조 문제를 모델에 돌려줄 문장으로 모은다. 빠진 사실은 호출자가 본다."""
         try:
             items = self._convert(
-                written, facts, tree, value.draft.version + 1, value.draft.items, view.catalog
+                written,
+                facts,
+                tree,
+                value.draft.version + 1,
+                value.draft.items,
+                view.catalog,
+                same or {},
             )
         except ToolDispatchError as error:
             return [], [str(error)]
@@ -659,17 +844,22 @@ class TwoStepPlanner:
         ids = [fact.fact_id for fact in assigned.facts]
         if len(ids) != len(set(ids)):
             raise _invalid("사실 ID가 중복됐습니다.")
+        kept = []
         for fact in assigned.facts:
+            # 근거가 다른 경험 원문이거나 원문에 없는 숫자·이름이 있는 사실은 그것만 뺀다.
             if any(owner.get(ref) != fact.candidate_id for ref in fact.source_refs):
-                raise _invalid("사실의 근거가 그 경험의 원문이 아닙니다.")
+                continue
             if unsupported_tokens(fact.statement, [sources[ref].text for ref in fact.source_refs]):
-                raise _invalid("원문에 없는 숫자·이름이 있는 사실입니다.")
+                continue
             if fact.existing_alias is not None:
                 tree.resolve(fact.existing_alias)
+            kept.append(fact)
+        if assigned.facts and not kept:
+            raise _invalid("원문으로 확인되는 사실이 없습니다.")
         for unused in assigned.unused:
             if owner.get(unused.source_ref) != unused.candidate_id:
                 raise _invalid("판단 표시가 그 경험의 원문이 아닙니다.")
-        return assigned.facts
+        return tuple(kept)
 
     @staticmethod
     def _coverage(bundles, facts, assigned) -> list[dict]:
@@ -696,7 +886,7 @@ class TwoStepPlanner:
         return coverage
 
     @staticmethod
-    def _convert(written, facts, tree, version, draft_items, catalog) -> list[dict]:
+    def _convert(written, facts, tree, version, draft_items, catalog, declared=None) -> list[dict]:
         """칸·문장 선택을 카테고리→앵커→세부 칸 순서의 추가·수정 작업으로 만든다."""
         slots = catalog_slots(catalog)
         by_fact = {fact.fact_id: fact for fact in facts}
@@ -708,7 +898,7 @@ class TwoStepPlanner:
             for item in draft_items
             if item.get("section_kind") and item.get("parent_id") == tree.activity_id
         }
-        out: list[dict] = []
+        out: list[dict | None] = []
         fact_sets: list[list[str]] = []
         parent_of: list[int | None] = []
 
@@ -752,6 +942,34 @@ class TwoStepPlanner:
 
         def candidates_of(fact_ids) -> set[str]:
             return {by_fact[fid].candidate_id for fid in fact_ids}
+
+        def merge_same_slot(applies, key_of) -> None:
+            """한 블록(같은 부모의 같은 칸, 같은 수정 대상)에 쓴 문장은 한 작업으로 합친다.
+
+            칸 하나는 블록 하나라 따로 쓰면 중복 칸이 된다. 앵커는 에피소드마다 따로 둔다.
+            """
+            seen: dict = {}
+            for index, change in enumerate(out):
+                if change is None or not applies(change):
+                    continue
+                slot = slots.get(change.get("slot_id") or "")
+                if (slot is not None and slot.is_anchor) or not (
+                    change.get("content") or ""
+                ).strip():
+                    continue
+                key = key_of(change)
+                if key not in seen:
+                    seen[key] = index
+                    continue
+                kept = out[seen[key]]
+                if not same_text(kept["content"], change["content"]):
+                    kept["content"] = (
+                        f"{kept['content'].rstrip(' .,')}, {change['content'].strip()}"
+                    )
+                fact_sets[seen[key]].extend(
+                    f for f in fact_sets[index] if f not in fact_sets[seen[key]]
+                )
+                out[index] = None
 
         # 에피소드 → (자식이 쓸 부모 지정, 새로 만든 앵커 작업 번호 또는 기존 앵커면 None)
         episodes: dict[tuple[str, str], tuple[dict, int | None, set[str]]] = {}
@@ -823,13 +1041,20 @@ class TwoStepPlanner:
             if item.anchor_alias is not None and _alias(item.anchor_alias) in draft_by_id:
                 emit(change | {"parent_item_id": _alias(item.anchor_alias)}, item.fact_ids, None)
                 continue
-            if item.anchor_alias is not None:
-                anchor_id = tree.resolve(item.anchor_alias)
+            anchor_id = tree.resolve(item.anchor_alias) if item.anchor_alias else None
+            mine = candidates_of(item.fact_ids)
+            if (
+                anchor_id is not None
+                and (tree.contents.get(anchor_id) or "").strip()
+                and not any(anchor_id in (declared or {}).get(cid, ()) for cid in mine)
+            ):
+                # 내용이 있는 기존 앵커는 1단계에서 같은 프로젝트·업무라고 한 경험만 붙인다.
+                anchor_id = None
+            if anchor_id is not None:
                 found = tree.slots.get(anchor_id)
                 if found is None or not slots[found].is_anchor:
                     raise _invalid("anchor_alias는 앵커 블록이어야 합니다.")
                 # 같은 경험으로 이번에 새 앵커를 만들었다면 기존(다른 업무) 앵커가 아니라 그 앵커다.
-                mine = candidates_of(item.fact_ids)
                 fresh = [
                     value
                     for (section_id, _), value in episodes.items()
@@ -863,6 +1088,13 @@ class TwoStepPlanner:
                 episodes[key] = ({"parent_item_id": out[index]["item_id"]}, index, set())
             parent_spec, anchor_index, _ = episodes[key]
             emit(change | parent_spec, item.fact_ids, anchor_index)
+        merge_same_slot(
+            lambda c: c.get("action") == "add" and c.get("slot_id"),
+            lambda c: (c.get("parent_id"), c.get("parent_item_id"), c["slot_id"]),
+        )
+        _fill_empty_templates(out, tree, slots, draft_items)
+        _fill_empty_slots(out, tree, slots, draft_items)
+        merge_same_slot(lambda c: c.get("action") == "update", lambda c: c["target_id"])
         # 근거가 없는 카테고리·앵커는 그 아래 작업의 근거를 물려받는다.
         for index in range(len(out) - 1, -1, -1):
             parent = parent_of[index]
@@ -870,6 +1102,8 @@ class TwoStepPlanner:
                 fact_sets[parent].extend(f for f in fact_sets[index] if f not in fact_sets[parent])
         items = []
         for change, fact_ids in zip(out, fact_sets, strict=True):
+            if change is None:
+                continue  # 빈 묶음을 채우면서 지운 새 앵커 추가
             if not fact_ids:
                 raise _invalid("근거 사실이 없는 변경 작업입니다.")
             candidates: list[str] = []
