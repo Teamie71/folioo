@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -12,6 +12,7 @@
 | 2026.12.15 | 최진혁 | 대화 조회 저장소 이관 [FO-246] |
 | 2026.12.16 | 최진혁 | 직전 1턴 조회·원문 선저장·답변 갱신 추가 [FO-247] |
 | 2026.12.17 | 최진혁 | 요청별 단일 메시지 조회·저장으로 단순화 [FO-247] |
+| 2026.12.21 | 최진혁 | 대화 기록 조회에 요청의 선택 결과 포함 [FO-252] |
 
 ## 역할
 
@@ -175,12 +176,15 @@ class MessageRepository:
             raise ValueError("limit은 1 이상이어야 합니다.")
         records = await self._pool.fetch(
             """
-            SELECT id, request_id, user_message, ai_responses,
-                   attachments, status, can_revert, channel, created_at
-              FROM ai_experience_message
-             WHERE user_id = $1 AND session_id = $2
-               AND ($3::bigint IS NULL OR id > $3)
-             ORDER BY id ASC
+            SELECT m.id, m.request_id, m.user_message, m.ai_responses,
+                   m.attachments, m.status, m.can_revert, m.channel, m.created_at,
+                   r.input_meta->'selection_result' AS selection_result
+              FROM ai_experience_message m
+              LEFT JOIN ai_experience_request r
+                ON r.user_id = m.user_id AND r.request_id = m.request_id
+             WHERE m.user_id = $1 AND m.session_id = $2
+               AND ($3::bigint IS NULL OR m.id > $3)
+             ORDER BY m.id ASC
              LIMIT $4
             """,
             int(user_id),

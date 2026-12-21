@@ -22,6 +22,8 @@
 | 2026-12-21 | 최진혁 | 변경안 메인 서버 저장·응답 유실 확인·복구 확인 연결 [FO-252] |
 | 2026-12-21 | 최진혁 | experience_organize 핸들러(후보 추출→선택 대기·바로 정리) 기본 도구 등록 [FO-252] |
 | 2026-12-21 | 최진혁 | 경험 선택 제출 뒤 실행 이어가기(`AgentRuntime.submit_selection`) [FO-252] |
+| 2026-12-21 | 최진혁 | 채팅·선택 제출 이벤트 변환, 단계 진행 알림, 상태 조회 전 만료 요청 정리·대기 중 선택, 메인 서버 저장 연결 [FO-252] |
+| 2026-12-21 | 최진혁 | 선택 시간 만료 시 모든 경험 자동 선택·백그라운드 정리, 선택 결과 기록·조회, 안내 문구 표기 [FO-252] |
 | 2026-12-15 | 최진혁 | 인증·기록 저장소 이관 [FO-246] |
 | 2026-12-15 | 최진혁 | FO-245: 새 폴더 구조와 파일별 역할 준비 |
 
@@ -157,7 +159,7 @@ API 접수·인증 → 요청 확보·원문 선저장 → Context 구성 → �
   조회도 실패하면 요청을 `running`으로 두고(`commit_check_required`), 복구 시 저장을 다시 보내지 않고 결과만 확인합니다.
 - 활동·맵 버전 충돌(`commit_conflict`)과 저장 조건 거절(`commit_rejected`)은 자동 재구성 없이 다시 요청하도록 안내합니다.
 - `committer`가 없으면(Studio·기본 조립) 변경안을 저장하지 않고 `commit_not_connected`로 멈춥니다.
-- 후속: 실행권이 만료된 `commit_check_required` 요청을 상태 조회 때 저장 여부로 정리하는 경로는 HTTP 연결 때 구현합니다.
+- 실행권이 만료된 요청은 상태 조회(`GET /state`·`GET /requests/{rid}`) 전에 `AgentRuntime.settle_expired`로 정리합니다(아래 참고).
 
 ### 경험 선택 제출 — FO-252
 
@@ -170,6 +172,38 @@ API 접수·인증 → 요청 확보·원문 선저장 → Context 구성 → �
 4. 이어서 도구 실행 → 결과 안내 답변 → 저장까지 기존 그래프로 진행합니다.
 
 원문 묶음 기록(담지 못한 주변 원문·읽지 못한 쪽)은 경험별 첫 인용에 남아 계획 단계로 전달됩니다.
+
+### 화면 이벤트·상태 조회 — FO-252
+
+`ExperienceMapService.run_chat`·`submit_selection`이 실행하며 이벤트를 순서대로 넘깁니다(SSE 연결은 HTTP 계층).
+
+| 상황 | 이벤트 |
+| --- | --- |
+| 정리·저장 | `processing_started` → `node_status`* → `commit_result` → `message_complete` → `processing_complete(completed)` |
+| 저장 없는 답변 | `processing_started` → `node_status`* → `message_complete` → `processing_complete(completed)` |
+| 선택 대기 | … → `experience_selection_required` → `processing_complete(running)` |
+| 실패 | … → `error` → `processing_complete(failed)` |
+| 거절(겹침·중복 제출 등) | … → `error`(`details`에 추가 정보) → `processing_complete(running)` |
+
+`node_status.node`는 새 단계 이름입니다: `agent`(요청 판단)·`conversation_lookup`·`experience_lookup`·`file_lookup`·`experience_organize`·`commit`. 문구는 `progress.py`에 있습니다.
+
+상태 조회는 진행 중 요청의 실행권이 만료됐으면 먼저 정리합니다.
+
+- 선택·질문 대기 중이고 기한이 남음 → 그대로 두고 응답의 `selection`으로 선택을 다시 보여줌(제시 기록도 남김)
+- 저장 요청을 보냈을 수 있음 → 메인 서버에 저장 여부 확인 후 완료·실패. 확인 실패·취소 표시면 열어 둠
+- 선택 시간(30분) 지남 → 모든 경험을 고른 것으로 보고 정리·저장까지 이어 실행(디자인: "대기 시간이 만료되어 파일 내의 모든 경험이 선택되었어요.")
+- 질문 답변 기한 지남 → `input_expired` 실패, 그 밖의 중단 → `execution_interrupted` 실패
+
+정리는 최대 3초 기다립니다. 시간 만료 정리처럼 길면 응답은 `running`으로 돌려주고 백그라운드에서 계속합니다(화면은 상태를 다시 조회).
+
+선택이 끝나면(직접 고름·시간 만료) 요청 행 `input_meta.selection_result`에 후보 전체(ID·한 줄 요약)·고른 ID·`auto_selected`를 남깁니다. 원문은 넣지 않습니다. 요청 상태 조회의 `selection_result`와 대화 기록 `messages[].selection`으로 돌려주며, 화면의 "선택된 경험 ⌄" 목록(고름 ⊙·안 고름 −)과 시간 만료 안내에 씁니다.
+
+세션에는 진행 중 요청이 하나뿐이므로 새 채팅은 시작 전에 선택 대기 중이던 요청을 `selection_abandoned`로 닫고(시간이 지났어도 닫음, 대기 중 실행권 만료 시 먼저 확보), 그 밖의 멈춘 요청은 같은 규칙으로 정리합니다. 그사이 선택이 제출됐거나 시간 만료 정리가 시작됐으면 닫지 않습니다(실행권 비교).
+
+서버 안내 문구는 디자인 표기("~해 주세요")를 따릅니다. 화면 고정 문구(선택 카드 제목, 실패·중지 안내, 토스트)는 프론트가 `code`로 정합니다.
+
+기본 실행기는 메인 서버 저장(`ExperienceMapMainClient`)까지 연결합니다. Studio 조립은 저장 없이 그대로입니다.
+선택 원문 접근 재확인은 하지 않습니다(서버가 이 요청 범위에서 모은 checkpoint 원문). 첨부 삭제 뒤 제출을 막으려면 `service._checkpoint_sources_available`에서 확인합니다.
 
 ## Context 구성 — FO-247
 

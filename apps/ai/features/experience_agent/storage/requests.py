@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
@@ -13,6 +13,7 @@
 | 2026.12.16 | 최진혁 | 대화와의 원자적 저장·활동 버전 기록 지원 [FO-247] |
 | 2026.12.17 | 최진혁 | 유효 실행권의 원자적 교체로 중복 복구 차단·동일 소유자 취소 정리와 갱신기 취소 전파 [FO-247] |
 | 2026.12.20 | 최진혁 | 확인된 선택 제출 기록과 실행권 원자적 확보 [FO-252] |
+| 2026.12.21 | 최진혁 | 실행권 만료 요청 정리용 확보(claim_expired), 선택 결과 기록 [FO-252] |
 
 ## 역할
 
@@ -196,6 +197,48 @@ class RequestRepository:
             uuid.uuid4(),
         )
         return RequestRow.from_record(record) if record else None
+
+    async def claim_expired(self, user_id: str, request_id: str) -> RequestRow | None:
+        """실행권이 만료된 진행 중 요청을 정리하려고 새 키로 확보한다. 한 호출만 성공한다.
+
+        정리(저장 여부 확인·중단 실패 처리) 전용이며 실행을 다시 시작하는 데 쓰지 않는다.
+        """
+        record = await self._pool.fetchrow(
+            f"""
+            UPDATE ai_experience_request
+               SET owner_token=$3, lease_expires_at=clock_timestamp()+make_interval(secs => $4),
+                   updated_at=now()
+             WHERE user_id=$1 AND request_id=$2 AND status='running'
+               AND lease_expires_at <= clock_timestamp()
+            RETURNING {REQUEST_COLUMNS}
+            """,
+            int(user_id),
+            uuid.UUID(request_id),
+            uuid.uuid4(),
+            self._lease_seconds,
+        )
+        return RequestRow.from_record(record) if record else None
+
+    async def record_selection_result(
+        self, user_id: str, request_id: str, *, owner_token: str, result: dict[str, Any]
+    ) -> bool:
+        """실행권을 가진 쪽만 선택 결과(화면 기록용)를 요청 행에 남긴다."""
+        recorded = await self._pool.fetchval(
+            """
+            UPDATE ai_experience_request
+               SET input_meta=jsonb_set(COALESCE(input_meta, '{}'::jsonb),
+                                        '{selection_result}', $3::jsonb, true),
+                   updated_at=now()
+             WHERE user_id=$1 AND request_id=$2 AND status='running'
+               AND owner_token=$4::uuid AND lease_expires_at > clock_timestamp()
+            RETURNING 1
+            """,
+            int(user_id),
+            uuid.UUID(request_id),
+            json.dumps(result, ensure_ascii=False),
+            _require_token(owner_token),
+        )
+        return recorded is not None
 
     async def record_selection_offer(
         self,

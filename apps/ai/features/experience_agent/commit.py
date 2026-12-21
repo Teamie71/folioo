@@ -120,14 +120,14 @@ async def send_commit(committer: MapCommitter, request: CommitRequest) -> Commit
     except (ActivityVersionConflictError, MapVersionConflictError):
         raise ExecutionStoppedError(
             "commit_conflict",
-            "저장하는 사이 맵 내용이 바뀌어 반영하지 않았습니다. 다시 요청해주세요.",
+            "저장하는 사이 맵 내용이 바뀌어 반영하지 않았습니다. 다시 요청해 주세요.",
         ) from None
     except BackendCommitError as error:
         if error.details is None:
             # 형식 없는 서버 오류는 실제 반영 여부를 알 수 없으므로 확인한다.
             return await confirm_commit(committer, request)
         raise ExecutionStoppedError(
-            "commit_rejected", "맵 저장 조건에 맞지 않아 반영하지 않았습니다. 다시 요청해주세요."
+            "commit_rejected", "맵 저장 조건에 맞지 않아 반영하지 않았습니다. 다시 요청해 주세요."
         ) from None
     except asyncio.CancelledError:
         raise
@@ -144,12 +144,12 @@ async def confirm_commit(committer: MapCommitter, request: CommitRequest) -> Com
         raise
     except Exception:
         raise CommitUnknownError(
-            "commit_check_required", "저장 결과를 확인하지 못했습니다. 잠시 후 다시 확인해주세요."
+            "commit_check_required", "저장 결과를 확인하지 못했습니다. 잠시 후 다시 확인해 주세요."
         ) from None
     if found.committed and found.result is not None:
         return found.result
     raise ExecutionStoppedError(
-        "commit_not_applied", "맵에 반영되지 않았습니다. 다시 요청해주세요."
+        "commit_not_applied", "맵에 반영되지 않았습니다. 다시 요청해 주세요."
     )
 
 

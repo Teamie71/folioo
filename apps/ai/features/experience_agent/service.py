@@ -2,22 +2,33 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.16
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.21 | 최진혁 | 채팅·선택 제출 실행과 이벤트 전달, 상태 조회 전 실행권 만료 요청 정리·대기 중 선택 포함, 메인 서버 저장 연결 [FO-252] |
+| 2026.12.21 | 최진혁 | 만료 정리를 짧게 기다린 뒤 백그라운드로 계속, 새 채팅은 선택 대기를 먼저 닫음, 상태·대화 기록에 선택 결과 포함 [FO-252] |
 | 2026.12.16 | 최진혁 | 기록 조회·취소 표시·실행 차단 이관 [FO-246] |
 | 2026.12.15 | 최진혁 | 인증·역할별 저장소 연결 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진 제거 및 조회·테스트 기반 분리 |
 
 이관 출처: experience_map/service.py. 원본 작성자·최초 작성일은 미확인이다.
-현재는 세션 생성·기록 조회·기존 취소 표시와 실행 차단만 담당한다.
-새 엔진 연결 전까지 실행·복구 작업을 시작하지 않는다. 기존 기록 조회는 상태를 변경하지 않는다.
-Context 구성·도구 실행·변경안 검증·백엔드 저장·독립 중단 통지 연결은 후속 구현이다.
+세션 생성·기록 조회·취소 표시와 채팅·선택 제출 실행을 담당한다. 실행은 AgentRuntime이 하고,
+여기서는 단계 진행과 결과를 화면 이벤트로 넘긴다(SSE 연결은 HTTP 계층).
+상태 조회는 실행권이 만료된 진행 중 요청을 먼저 정리한다(저장 여부 확인, 선택 시간 만료 시
+모든 경험으로 정리 이어가기, 또는 중단 실패). 정리가 길면 응답은 running으로 돌려주고
+정리는 백그라운드에서 계속한다. 새 채팅은 이전 선택 대기를 먼저 닫고 남은 요청을 정리한다.
+선택을 기다리는 요청은 정리하지 않고 화면에 다시 보여줄 선택을 함께 돌려준다. 재시도 실행은 아직 막혀 있다.
 """
+
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable
+
+from pydantic import BaseModel
 
 from app.schemas.experience_map import (
     MessageItem,
@@ -33,15 +44,76 @@ from features.experience_agent.errors import (
     RequestNotFoundError,
     SessionNotFoundError,
 )
+from features.experience_agent.events import finished_events, started_event, step_event
+from features.experience_agent.runtime import AgentRunResult, AgentRuntime
+from features.experience_agent.state import SourceEvidence
 from features.experience_agent.storage import ExperienceRepository, get_repository
 from features.experience_agent.storage.models import RequestRow
+from features.experience_agent.storage.turns import TurnInput, stored_turn
+from features.experience_agent.tools.experience_organize.contracts import SelectionSubmission
+from features.experience_agent.tools.experience_organize.selection_public import (
+    SelectionRequiredEvent,
+    SelectionResult,
+)
+
+logger = logging.getLogger(__name__)
+
+# 화면 이벤트 하나를 받는 함수. HTTP 계층이 SSE로 내보낸다.
+Emit = Callable[[BaseModel], Awaitable[None]]
+
+# 상태 조회가 만료 정리를 기다리는 최대 시간. 넘으면 running으로 답하고 정리는 계속한다.
+SETTLE_WAIT_SECONDS = 3.0
+
+
+def _selection_result(input_meta: dict | None) -> SelectionResult | None:
+    """요청 행에 남긴 선택 결과. 없거나 형식이 다르면 None."""
+    value = (input_meta or {}).get("selection_result")
+    if value is None:
+        return None
+    try:
+        return SelectionResult.model_validate(value)
+    except ValueError:
+        logger.warning("저장된 선택 결과 형식을 읽지 못했습니다.")
+        return None
+
+
+async def _checkpoint_sources_available(sources: tuple[SourceEvidence, ...]) -> bool:
+    """선택 원문은 서버가 이 요청 범위에서 모은 checkpoint 값이므로 다시 확인하지 않는다.
+
+    첨부 삭제 뒤 선택 제출을 막아야 하면 여기서 메인 서버 첨부 상태를 확인한다.
+    """
+    return True
+
+
+def _default_runtime() -> AgentRuntime:
+    from common.checkpointer.factory import get_checkpointer
+    from common.db.connection import get_pool
+    from features.experience_agent.assembly import build_agent_runtime
+    from features.experience_agent.integrations.backend import ExperienceMapMainClient
+
+    return build_agent_runtime(get_pool(), get_checkpointer(), committer=ExperienceMapMainClient())
 
 
 class ExperienceMapService:
     """저장된 기록 조회와 사용자 취소 표시만 담당한다."""
 
-    def __init__(self, repository: ExperienceRepository | None = None) -> None:
+    def __init__(
+        self,
+        repository: ExperienceRepository | None = None,
+        runtime: AgentRuntime | None = None,
+        settle_wait_seconds: float = SETTLE_WAIT_SECONDS,
+    ) -> None:
         self._repository = repository
+        self._runtime = runtime
+        self._settle_wait = settle_wait_seconds
+        self._background: set[asyncio.Task] = set()
+
+    @property
+    def runtime(self) -> AgentRuntime:
+        """실제 DB·checkpoint·메인 서버 저장으로 조립한 실행기. 처음 쓸 때 만든다."""
+        if self._runtime is None:
+            self._runtime = _default_runtime()
+        return self._runtime
 
     @property
     def repository(self) -> ExperienceRepository:
@@ -64,18 +136,57 @@ class ExperienceMapService:
         return session.session_id, status
 
     async def get_session_state(self, user_id: str, session_id: str) -> SessionStateResponse:
-        """과거 실행 상태를 읽는다. 만료 요청 자동 복구나 재실행은 하지 않는다."""
+        """마지막 요청 상태. 실행권이 만료된 요청은 먼저 정리하고, 재실행은 하지 않는다."""
         await self.require_session(user_id, session_id)
         latest = await self.repository.requests.get_latest_request(user_id, session_id)
         if latest is None:
             return SessionStateResponse(session_id=session_id, status="ready")
+        latest, selection = await self._settled(user_id, latest)
         return SessionStateResponse(
             session_id=session_id,
             status=latest.status if latest.status != "completed" else "ready",
             active_request_id=latest.request_id,
             retryable=False,
             failed_node=latest.failed_node,
+            selection=selection,
         )
+
+    async def _settled(
+        self, user_id: str, row: RequestRow
+    ) -> tuple[RequestRow, SelectionRequiredEvent | None]:
+        """진행 중 요청이면 만료 정리 후 최신 행과 대기 중 선택을 돌려준다.
+
+        정리·선택 조회가 실패해도 상태 조회 자체는 실패시키지 않는다.
+        """
+        if row.status != "running":
+            return row, None
+        try:
+            await self._settle_briefly(user_id, row.request_id)
+            row = await self.repository.requests.get_request(user_id, row.request_id) or row
+            if row.status != "running":
+                return row, None
+            selection = await self.runtime.selection_event(
+                user_id, row.request_id, verify_sources=_checkpoint_sources_available
+            )
+        except Exception:
+            logger.exception("진행 중 요청을 정리하거나 선택을 읽지 못했습니다.")
+            return row, None
+        return row, selection
+
+    async def _settle_briefly(self, user_id: str, request_id: str) -> None:
+        """만료 정리를 시작해 잠시 기다린다. 시간 만료 정리처럼 길면 백그라운드로 계속한다.
+
+        조회 요청이 끊겨도 정리는 멈추지 않는다. 실패는 로그로만 남긴다.
+        """
+        task = asyncio.create_task(self.runtime.settle_expired(user_id, request_id))
+        self._background.add(task)
+        task.add_done_callback(self._settle_done)
+        await asyncio.wait({task}, timeout=self._settle_wait)
+
+    def _settle_done(self, task: asyncio.Task) -> None:
+        self._background.discard(task)
+        if not task.cancelled() and task.exception() is not None:
+            logger.error("만료 요청을 정리하지 못했습니다.", exc_info=task.exception())
 
     async def _request_in_session(
         self, user_id: str, session_id: str, request_id: str
@@ -89,7 +200,86 @@ class ExperienceMapService:
     async def get_request_state(
         self, user_id: str, session_id: str, request_id: str
     ) -> RequestStateResponse:
-        return _to_request_state(await self._request_in_session(user_id, session_id, request_id))
+        row = await self._request_in_session(user_id, session_id, request_id)
+        row, selection = await self._settled(user_id, row)
+        return _to_request_state(row).model_copy(
+            update={"selection": selection, "selection_result": _selection_result(row.input_meta)}
+        )
+
+    async def run_chat(self, turn: TurnInput, emit: Emit) -> AgentRunResult:
+        """새 채팅 요청을 실행하며 시작·단계·결과 이벤트를 순서대로 보낸다."""
+        await self.require_session(turn.user_id, str(turn.session_id))
+        request_id = str(turn.request_id)
+        await self._close_previous(turn.user_id, str(turn.session_id), request_id)
+        await emit(started_event(request_id))
+        result = await self.runtime.run(turn, progress=self._progress(emit))
+        await self._emit_finished(turn.user_id, request_id, str(turn.session_id), result, emit)
+        return result
+
+    async def _close_previous(self, user_id: str, session_id: str, request_id: str) -> None:
+        """세션에는 진행 중 요청이 하나뿐이라, 새 채팅 전에 멈춘 요청과 선택 대기를 닫는다.
+
+        선택 대기는 시간이 지났어도 새 요청으로 닫는다(사용자가 다른 요청으로 넘어감).
+        그 밖의 멈춘 요청은 만료 정리 규칙을 따른다.
+        실패해도 새 채팅은 그대로 시도한다(막히면 request_in_progress로 안내).
+        """
+        latest = await self.repository.requests.get_latest_request(user_id, session_id)
+        if latest is None or latest.status != "running" or latest.request_id == request_id:
+            return
+        try:
+            if not await self.runtime.abandon_waiting(user_id, latest.request_id):
+                await self.runtime.settle_expired(user_id, latest.request_id)
+        except Exception:
+            logger.exception("이전 요청을 정리하지 못했습니다.")
+
+    async def submit_selection(
+        self,
+        user_id: str,
+        session_id: str,
+        request_id: str,
+        submission: SelectionSubmission,
+        emit: Emit,
+    ) -> AgentRunResult:
+        """선택을 기다리는 요청에 고른 경험을 넘겨 정리·저장까지 이어 실행한다."""
+        row = await self._request_in_session(user_id, session_id, request_id)
+        message = await self.repository.messages.get_message(user_id, session_id, request_id)
+        turn = stored_turn(row, message) if message is not None else None
+        await emit(started_event(request_id))
+        if turn is None:
+            result = AgentRunResult("blocked", row, message, code="request_scope_mismatch")
+        else:
+            result = await self.runtime.submit_selection(
+                turn,
+                submission,
+                verify_sources=_checkpoint_sources_available,
+                progress=self._progress(emit),
+            )
+        await self._emit_finished(user_id, request_id, session_id, result, emit)
+        return result
+
+    @staticmethod
+    def _progress(emit: Emit):
+        async def progress(name, status) -> None:
+            await emit(step_event(name, status))
+
+        return progress
+
+    async def _emit_finished(
+        self, user_id: str, request_id: str, session_id: str, result: AgentRunResult, emit: Emit
+    ) -> None:
+        selection = None
+        if result.status in ("awaiting_input", "running"):
+            # 화면에 보여준 선택만 제출할 수 있도록 제시 기록을 남기며 읽는다.
+            # 같은 요청을 다시 보냈는데 선택 대기 중이면 선택을 다시 보여준다.
+            selection = await self.runtime.selection_event(
+                user_id, request_id, verify_sources=_checkpoint_sources_available
+            )
+            if selection is not None:
+                result = AgentRunResult("awaiting_input", result.request, result.message)
+        for event in finished_events(
+            result, request_id=request_id, session_id=session_id, selection=selection
+        ):
+            await emit(event)
 
     async def cancel_request(self, user_id: str, session_id: str, request_id: str) -> None:
         """기존 취소 플래그만 기록한다. 실행 종료를 보장하는 API가 아니다."""
@@ -128,6 +318,7 @@ class ExperienceMapService:
                     can_revert=row.can_revert,
                     channel=row.channel,
                     created_at=row.created_at.isoformat(),
+                    selection=_selection_result({"selection_result": row.selection_result}),
                 )
                 for row in rows
             ],

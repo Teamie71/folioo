@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.20 | 최진혁 | 선택 요청 이벤트와 제출 데이터 계약 [FO-252] |
 | 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/experience_selection_public.py`에서 `tools/experience_organize/selection_public.py`로 이동 [FO-252] |
+| 2026.12.21 | 최진혁 | 선택 결과(후보 전체·고른 경험·시간 만료 자동 선택) 공개 형식 [FO-252] |
 
 SSE 전송과 HTTP 엔드포인트를 활성화하지 않는다.
 """
@@ -21,7 +22,10 @@ from uuid import UUID
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from features.experience_agent.context import ActiveWork, ContextRequest, CurrentActivity, DecimalId
-from features.experience_agent.tools.experience_organize.contracts import SelectionSubmission
+from features.experience_agent.tools.experience_organize.contracts import (
+    ExperienceSelection,
+    SelectionSubmission,
+)
 from features.experience_agent.tools.experience_organize.selection import selection_options
 
 NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -53,6 +57,33 @@ class SelectionRequiredEvent(BaseModel):
         if len(ids) != len(set(ids)):
             raise ValueError("선택 후보 ID는 유일해야 합니다.")
         return self
+
+
+class SelectionResult(BaseModel):
+    """선택이 끝난 뒤 대화 기록에 보여줄 후보 전체와 고른 경험."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    selection_id: UUID
+    candidates: tuple[SelectionOption, ...] = Field(min_length=1)
+    selected_candidate_ids: tuple[NonBlank, ...] = Field(min_length=1)
+    auto_selected: bool = Field(
+        False, description="선택 시간이 지나 모든 경험을 자동으로 고른 경우 true"
+    )
+
+
+def selection_result(
+    selection: ExperienceSelection, submission: SelectionSubmission, *, auto: bool
+) -> SelectionResult:
+    """원문을 빼고 후보 요약과 고른 ID만 남긴다."""
+    return SelectionResult(
+        selection_id=selection.selection_id,
+        candidates=tuple(
+            SelectionOption(candidate_id=c.candidate_id, summary=c.summary)
+            for c in selection.candidates
+        ),
+        selected_candidate_ids=submission.candidate_ids,
+        auto_selected=auto,
+    )
 
 
 def selection_required_event(

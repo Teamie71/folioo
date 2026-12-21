@@ -11,6 +11,7 @@
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.17 | 최진혁 | 메인 모델 호출·도구 교환 복원·직접 답변 처리 [FO-247] |
 | 2026.12.21 | 최진혁 | 실행 문맥에 맵 저장 연결(committer) 추가 [FO-252] |
+| 2026.12.21 | 최진혁 | 실행 문맥에 단계 진행 알림(progress) 추가 [FO-252] |
 
 ## 역할
 
@@ -42,6 +43,7 @@ from features.experience_agent.tools import ToolRegistry
 
 if TYPE_CHECKING:
     from features.experience_agent.commit import MapCommitter
+    from features.experience_agent.progress import Progress
 
 
 class ExecutionStoppedError(RuntimeError):
@@ -64,6 +66,8 @@ class AgentExecutionContext:
     guard: Callable[[], Awaitable[None]]
     # 없으면 변경안을 저장하지 않고 중단한다(Studio·테스트 기본값).
     committer: "MapCommitter | None" = None
+    # 단계 진행 알림(SSE node_status). 없으면 알리지 않는다.
+    progress: "Progress | None" = None
 
     @property
     def budget(self) -> ContextBudget:
@@ -96,12 +100,12 @@ async def invoke_agent(state: AgentState, execution: AgentExecutionContext) -> d
         raise
     except Exception:
         raise ExecutionStoppedError(
-            "model_failed", "AI 응답을 받지 못했습니다. 다시 요청해주세요."
+            "model_failed", "AI 응답을 받지 못했습니다. 다시 요청해 주세요."
         ) from None
     await execution.guard()
     if not isinstance(response, AIMessage) or response.invalid_tool_calls:
         raise ExecutionStoppedError(
-            "invalid_model_response", "AI 응답 형식을 확인하지 못했습니다. 다시 요청해주세요."
+            "invalid_model_response", "AI 응답 형식을 확인하지 못했습니다. 다시 요청해 주세요."
         )
     if response.tool_calls:
         values = [*state.tool_messages, *messages_to_dict([response])]
@@ -113,6 +117,6 @@ async def invoke_agent(state: AgentState, execution: AgentExecutionContext) -> d
     text = str(response.text).strip()
     if not text:
         raise ExecutionStoppedError(
-            "empty_model_response", "답변을 생성하지 못했습니다. 다시 요청해주세요."
+            "empty_model_response", "답변을 생성하지 못했습니다. 다시 요청해 주세요."
         )
     return {"final_responses": [text]}
