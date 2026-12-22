@@ -154,8 +154,9 @@ function PdfBullets({
     input?.setSelectionRange(focus.caret, focus.caret);
   }, [bullets]);
 
-  function replaceBullet(
+  function replaceBullets(
     index: number,
+    count: number,
     replacement: string[],
     focus: { index: number; caret: number },
   ) {
@@ -163,7 +164,7 @@ function PdfBullets({
     setBullets((current) => [
       ...current.slice(0, index),
       ...replacement,
-      ...current.slice(index + 1),
+      ...current.slice(index + count),
     ]);
   }
 
@@ -196,11 +197,13 @@ function PdfBullets({
                   if (event.nativeEvent.isComposing || event.keyCode === 229)
                     return;
                   const { selectionStart, selectionEnd } = event.currentTarget;
+                  const next = bullets[index + 1];
                   if (event.key === 'Enter') {
                     event.preventDefault();
                     if (event.repeat) return;
-                    replaceBullet(
+                    replaceBullets(
                       index,
+                      1,
                       [
                         bullet.slice(0, selectionStart),
                         bullet.slice(selectionEnd),
@@ -215,10 +218,32 @@ function PdfBullets({
                     event.preventDefault();
                     if (event.repeat) return;
                     const previous = Math.max(0, index - 1);
-                    replaceBullet(index, [], {
+                    replaceBullets(index, 1, [], {
                       index: previous,
                       caret: index > 0 ? bullets[previous].length : 0,
                     });
+                  } else if (
+                    event.key === 'Delete' &&
+                    selectionStart === bullet.length &&
+                    selectionEnd === bullet.length &&
+                    next !== undefined
+                  ) {
+                    if (event.repeat) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    replaceBullets(index, 2, [bullet + next], {
+                      index,
+                      caret: bullet.length,
+                    });
+                  } else if (
+                    event.key === 'ArrowUp' ||
+                    event.key === 'ArrowDown'
+                  ) {
+                    if (event.repeat) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const offset = event.key === 'ArrowUp' ? -1 : 1;
+                    inputs.current[index + offset]?.focus();
                   }
                 }}
                 onPaste={(event) => {
@@ -230,12 +255,11 @@ function PdfBullets({
 
                   const { selectionStart, selectionEnd } = event.currentTarget;
                   const lastIndex = lines.length - 1;
-                  const caret = lines[lastIndex].length;
                   lines[0] = bullet.slice(0, selectionStart) + lines[0];
                   lines[lastIndex] += bullet.slice(selectionEnd);
-                  replaceBullet(index, lines, {
+                  replaceBullets(index, 1, lines, {
                     index: index + lastIndex,
-                    caret,
+                    caret: lines[lastIndex].length,
                   });
                 }}
                 className='[font:inherit]'
