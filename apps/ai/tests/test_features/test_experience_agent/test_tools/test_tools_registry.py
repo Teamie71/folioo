@@ -145,6 +145,11 @@ async def test_unknown_sources_and_lookup_draft_changes_are_rejected(tool_contex
         await registry.execute(
             "experience_organize", {"instruction": "정리", "source_refs": ["unknown"]}, tool_context
         )
+    # 맵 블록 ID를 넣으면 같은 조회를 되풀이하지 않도록 쓸 수 있는 출처를 알려 준다.
+    with pytest.raises(ToolDispatchError, match="activity_files의 file_id"):
+        await registry.execute(
+            "experience_organize", {"instruction": "정리", "source_refs": ["3271"]}, tool_context
+        )
     with pytest.raises(ValueError, match="조회 도구"):
         await registry.execute(
             "experience_lookup", {"action": "search", "query": "성과"}, tool_context

@@ -9,6 +9,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.21
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 경험을 찾을 때 사용자가 쓴 요청도 함께 전달 [FO-256] |
 """
 
 import logging
@@ -72,6 +79,8 @@ logger = logging.getLogger(__name__)
 
 # 사용자가 후보를 고를 수 있는 시간.
 SELECTION_TTL = timedelta(minutes=5)  # 화면설계서: 선택 카드는 최대 5분 표시
+# 후보 추출에 함께 보내는 사용자 요청의 최대 글자 수.
+USER_MESSAGE_CHARS = 500
 
 Handler = Callable[[ExperienceOrganizeInput, ToolExecutionContext], Awaitable[ToolResult]]
 
@@ -185,6 +194,8 @@ def build_organize_handler(
                 activity=context.activity,
                 sources=chosen,
                 model=candidate_model,
+                # 긴 글을 붙여 넣은 요청은 그 글이 원문으로 따로 전달된다.
+                user_message=(context.request.user_message or "")[:USER_MESSAGE_CHARS],
             )
         except CandidateExtractionError as error:
             logger.warning("경험 후보 추출 실패: %s", error.code)

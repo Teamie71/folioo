@@ -2308,3 +2308,78 @@ async def test_unconfirmed_source_is_announced_only_when_it_remains():
         await prepared("auto"),
     )
     assert not any("확인하지 못한 원문" in notice for notice in complete.data["notices"])
+
+
+class FilledReader(FakeReader):
+    """주요성과 칸까지 다른 경험의 내용이 채워진 활동."""
+
+    async def get_activity_snapshot(self, user_id, activity_id):
+        blocks = (
+            *BLOCKS,
+            row("40", "20", 3, "SECTION_ACHIEVEMENT"),
+            row("41", "40", 4, content="결제 실패율 감소", placeholder="정량 성과"),
+        )
+        return CurrentActivitySnapshot(activity=self.activity, blocks=blocks)
+
+
+def other_facts(payload):
+    """기존 내용과 다른 경험이라고 판단한 경우."""
+    return {**auto_facts(payload), "same_episodes": []}
+
+
+@pytest.mark.asyncio
+async def test_other_experience_is_added_beside_filled_category_slot():
+    sources = await prepared("auto")
+
+    def write(payload):
+        return {"items": [note(slot_id="ACHIEVEMENT.QUANTITATIVE", content="하루 2시간 절감")]}
+
+    result = await run(FakeModel(other_facts, write), sources, reader=FilledReader())
+    (item,) = result.draft.items
+    assert (item["action"], item["parent_id"], item["content"]) == ("add", "40", "하루 2시간 절감")
+    assert item.get("slot_id") is None
+
+
+@pytest.mark.asyncio
+async def test_repeated_overwrite_by_other_experience_becomes_new_blocks():
+    sources = await prepared("auto")
+    seen = []
+
+    def write(payload):
+        seen.append(payload)
+        updates = {"b_2": "검수 업무 자동화", "b_3": "검수 시간 절감", "b_5": "하루 2시간 절감"}
+        return {
+            "items": [
+                {"action": "update", "target_alias": alias, "content": text, "fact_ids": ["f1"]}
+                for alias, text in updates.items()
+            ]
+        }
+
+    result = await run(FakeModel(other_facts, write), sources, reader=FilledReader())
+    assert "기존 내용이 사라졌습니다" in seen[1]["problems"][0]
+    items = {item["content"]: item for item in result.draft.items}
+    assert {item["action"] for item in items.values()} == {"add"}
+    anchor = items["검수 업무 자동화"]
+    assert anchor["parent_id"] == "31" and anchor["slot_id"] == "TASK.SUMMARY"
+    assert items["검수 시간 절감"]["parent_item_id"] == anchor["item_id"]
+    assert items["하루 2시간 절감"]["parent_id"] == "40"
+
+
+@pytest.mark.asyncio
+async def test_repeated_overwrite_of_same_experience_is_still_refused():
+    sources = await prepared("auto")
+
+    def write(payload):
+        return {
+            "items": [
+                {
+                    "action": "update",
+                    "target_alias": "b_2",
+                    "content": "검수 업무 자동화",
+                    "fact_ids": ["f1"],
+                }
+            ]
+        }
+
+    with pytest.raises(ToolDispatchError, match="기존 내용이 사라졌습니다"):
+        await run(FakeModel(auto_facts, write), sources)

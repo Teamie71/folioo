@@ -12,7 +12,7 @@ ToolRegistry()는 비어 있고, 실제 도구 등록은 assembly.build_tool_reg
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.22 | 최진혁 | 정리 도구는 저장을 요청했을 때만 부르도록 설명 수정 [FO-256] |
+| 2026.12.22 | 최진혁 | 정리 도구는 저장을 요청했을 때만 부르도록 설명 수정, 잘못된 출처 오류에 고칠 방법 안내 [FO-256] |
 """
 
 from collections.abc import Awaitable, Callable, Mapping
@@ -226,7 +226,10 @@ class ToolRegistry:
             # 파일 ID(UUID)는 핸들러가 현재 활동 첨부인지 확인하고 파일 전체를 읽는다.
             if any(ref not in known and file_id_ref(ref) is None for ref in arguments.source_refs):
                 raise ToolDispatchError(
-                    "unknown_source", "먼저 원문을 조회해 유효한 source_refs를 확보해주세요."
+                    "unknown_source",
+                    "source_refs에 쓸 수 없는 값이 있습니다. 맵 블록 ID는 원문이 아니며 다시 조회해도 쓸 수 "
+                    "없습니다. 첨부파일의 경험이면 activity_files의 file_id를, 대화의 경험이면 "
+                    "conversation_lookup read 결과의 source_id를 넣어 다시 호출하세요.",
                 )
         if isinstance(arguments, BlockEditInput):
             proof = arguments.explicit_request

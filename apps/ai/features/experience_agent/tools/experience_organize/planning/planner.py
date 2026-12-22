@@ -20,7 +20,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.22 | 최진혁 | 다시 물을 때 첫 답의 사실을 지키고, 사실이 모두 탈락해도 한 번 더 묻도록 수정 [FO-256] |
+| 2026.12.22 | 최진혁 | 다시 물을 때 첫 답의 사실을 지키고, 이미 채워진 칸에는 다른 경험을 새 블록으로 추가하도록 수정 [FO-256] |
 """
 
 import json
@@ -69,6 +69,8 @@ MAX_WRITE_REPAIRS = 1
 # 다시 물은 답이 앞의 사실을 되풀이한 것인지 보는 문장 유사도. 낮추면 '화면 개발'과 '화면 설계'처럼
 # 다른 사실을 하나로 보고 잃을 수 있다.
 SAME_FACT_RATIO = 0.9
+# 기존 문장이 새 문장에 이만큼도 남지 않으면 정정·보완이 아니라 다른 내용으로 본다.
+KEPT_TEXT_RATIO = 0.5
 _HINTS = {
     "duplicate_slot": (
         "같은 칸에 두 번 쓸 수 없습니다. 그 칸 주제가 아닌 사실이면 맞는 다른 카테고리 칸을 고르세요"
@@ -132,8 +134,8 @@ WRITE_PROMPT = """당신은 나눠 둔 사실을 경험맵에 넣을 문장으�
 
 # 작업 종류
 - 새 내용: action="add", slot_id에 catalog의 칸 ID를 씁니다.
-  - level 4 칸(DETAIL.*, ACHIEVEMENT.*, LEARNING.GROWTH)은 그대로 씁니다. 같은 칸이 activity_tree에
-    이미 있으면 add 대신 그 블록을 update합니다.
+  - level 4 칸(DETAIL.*, ACHIEVEMENT.*, LEARNING.GROWTH)은 그대로 씁니다. 같은 칸에 다른 경험의
+    내용이 이미 있어도 그대로 add합니다. 코드가 기존 블록을 두고 새 블록으로 추가합니다.
   - TASK·PROBLEM_SOLVING의 세부 칸(level 5, 예: TASK.BASIC.RESULT, PROBLEM_SOLVING.TROUBLESHOOTING.CAUSE)은
     업무·에피소드 단위로 묶입니다. 내용이 있는 기존 앵커(〔… · 앵커〕 표시)에는 사실의 same_episode가
     그 앵커일 때만 anchor_alias로 붙입니다. 아니면 새 에피소드로 씁니다. 빈 앵커는 채워도 됩니다.
@@ -141,7 +143,8 @@ WRITE_PROMPT = """당신은 나눠 둔 사실을 경험맵에 넣을 문장으�
     한 에피소드에는 템플릿 하나의 칸만 씁니다.
   - 새 에피소드의 요약 문장이 있으면 앵커 칸(TASK.SUMMARY·PROBLEM_SOLVING.SUMMARY)으로 같은 episode에 add합니다.
 - 기존 블록 보완: action="update", target_alias에 activity_tree의 별칭을 씁니다. content는 기존 문장을
-  글자 그대로 남기고 새 사실을 덧붙인 최종 문장입니다. 다른 주제면 update하지 말고 맞는 칸에 add합니다. 활동명·카테고리 블록은 수정하지 않습니다.
+  글자 그대로 남기고 새 사실을 덧붙인 최종 문장입니다. 같은 경험을 보완할 때만
+  씁니다. 다른 경험·주제면 update하지 말고 맞는 칸에 add합니다. 활동명·카테고리 블록은 수정하지 않습니다.
 - draft에 앞서 만든 변경안이 있으면 같은 내용을 다시 만들지 않습니다. draft의 앵커 아래에 붙이려면
   anchor_alias에 draft의 작업 ID를 씁니다.
 
@@ -359,6 +362,7 @@ class _Tree:
         }
         self.slots = inferred
         self.contents = {block.block_id: block.content for block in blocks if block.content}
+        self.parents = {block.block_id: block.parent_id for block in blocks}
         self.children = {
             parent: [row.block_id for row in rows]
             for parent, rows in children.items()
@@ -532,6 +536,77 @@ def _fill_empty_slots(out: list[dict | None], tree: "_Tree", slots, draft_items)
             if child is not None and child.get("parent_item_id") == change["item_id"]:
                 rest = {k: v for k, v in child.items() if k != "parent_item_id"}
                 out[child_index] = rest | {"parent_id": empty}
+
+
+def _free_filled_slots(out: list[dict | None], tree: "_Tree", slots, draft_items) -> None:
+    """카테고리 바로 아래 칸이 이미 채워져 있으면 칸 지정 없는 새 블록으로 추가한다."""
+    removed = {
+        str(i.get("target_id")) for i in draft_items if i.get("action") in ("delete", "move")
+    }
+    for change in out:
+        if change is None or change.get("action") != "add":
+            continue
+        slot = slots.get(change.get("slot_id") or "")
+        parent = change.get("parent_id")
+        if slot is None or slot.is_anchor or slot.template_id is not None or parent is None:
+            continue
+        in_map = any(
+            tree.slots.get(child) == slot.slot_id and child not in removed
+            for child in tree.children.get(str(parent), [])
+        )
+        # 같은 문장의 추가는 staged_items가 앞선 변경안과 합치도록 칸을 남긴다.
+        in_draft = any(
+            item.get("action") == "add"
+            and item.get("parent_id") == parent
+            and item.get("slot_id") == slot.slot_id
+            and item.get("content") != change.get("content")
+            for item in draft_items
+        )
+        if in_map or in_draft:
+            del change["slot_id"]
+
+
+def _kept_ratio(before: str, after: str) -> float:
+    """기존 문장의 글자 중 새 문장에 이어진 채 남은 비율."""
+    old = _norm(before)
+    blocks = SequenceMatcher(None, old, _norm(after), autojunk=False).get_matching_blocks()
+    return sum(block.size for block in blocks if block.size > 1) / max(len(old), 1)
+
+
+def _add_instead_of_overwrite(
+    written: "ChangeWriting", facts, tree: "_Tree", same: dict[str, set[str]], draft_items
+) -> "ChangeWriting":
+    """다른 경험으로 기존 문장을 덮어쓰는 수정은 같은 칸의 새 추가로 바꾼다.
+
+    기존 문장이 상당 부분 남은 정정이나 같은 프로젝트의 보완은 바꾸지 않고 검사에 맡긴다.
+    """
+    owner = {fact.fact_id: fact.candidate_id for fact in facts}
+    items = []
+    for item in written.items:
+        target = (
+            tree.alias_to_id.get(_alias(item.target_alias))
+            if item.action == "update" and item.target_alias
+            else None
+        )
+        slot_id = tree.slots.get(target or "")
+        if target is None or slot_id is None or not (item.content or "").strip():
+            items.append(item)
+            continue
+        staged = latest_update(draft_items, target)
+        before = str((staged or {}).get("content") or tree.contents.get(target) or "")
+        related = {block for fid in item.fact_ids for block in same.get(owner.get(fid, ""), ())}
+        if (
+            not before
+            or preserves_content(before, item.content)
+            or _kept_ratio(before, item.content) >= KEPT_TEXT_RATIO
+            or related & {target, tree.parents.get(target)}
+        ):
+            items.append(item)
+            continue
+        items.append(
+            WrittenItem(action="add", slot_id=slot_id, content=item.content, fact_ids=item.fact_ids)
+        )
+    return written.model_copy(update={"items": tuple(items)})
 
 
 def _restates(new: AssignedFact, old: AssignedFact) -> bool:
@@ -874,9 +949,16 @@ class TwoStepPlanner:
             previous: ChangeWriting | None = None
             for attempt in range(MAX_WRITE_REPAIRS + 1):
                 written = _episode_names(await self._model.write(payload), tree, value.draft.items)
+                if attempt == MAX_WRITE_REPAIRS:
+                    # 알려 줘도 다른 경험으로 기존 문장을 덮어쓰면 코드가 새 블록 추가로 바꾼다.
+                    written = _add_instead_of_overwrite(
+                        written, facts, tree, same, value.draft.items
+                    )
                 if previous is not None and _missing_facts(written, facts, require_all=require_all):
                     # 고쳐 달라고 하면 고친 작업만 다시 쓰는 일이 잦다. 앞 답안에서 그 작업만 바꿔 끼운다.
-                    merged = _patch(previous, written)
+                    merged = _add_instead_of_overwrite(
+                        _patch(previous, written), facts, tree, same, value.draft.items
+                    )
                     _, merged_problems = self._review(
                         merged, facts, tree, value, view, sources, same
                     )
@@ -1411,6 +1493,7 @@ class TwoStepPlanner:
         )
         _fill_empty_templates(out, tree, slots, draft_items)
         _fill_empty_slots(out, tree, slots, draft_items)
+        _free_filled_slots(out, tree, slots, draft_items)
         merge_same_slot(lambda c: c.get("action") == "update", lambda c: c["target_id"])
         # 근거가 없는 카테고리·앵커는 그 아래 작업의 근거를 물려받는다.
         for index in range(len(out) - 1, -1, -1):

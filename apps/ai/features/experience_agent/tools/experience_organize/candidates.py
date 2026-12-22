@@ -4,6 +4,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 한 글에 있는 여러 경험을 빠짐없이 찾고 사용자가 지정한 경험만 고르도록 수정 [FO-256] |
 """
 
 import asyncio
@@ -44,6 +51,12 @@ EXTRACT_PROMPT = """사용자 요청과 원문을 보고 사용자가 직접 한
 배운 점과 같은 일의 정정·보충·결과 문장은 모두 같은 후보에 넣고 따로 나누지 않는다.
 포트폴리오의 서비스 기능·구조 설명은 그 서비스를 만든 경험 하나로 묶는다.
 서로 다른 프로젝트·연구·활동만 다른 후보로 나눈다.
+자기소개서의 한 문항이나 한 문단에 동아리·프로젝트·대회·인턴이 여러 개 나오면 짧게 언급된 것도 각각 후보로 만든다.
+"성장 경험"·"도전 과정"처럼 여러 활동을 뭉뚱그린 후보는 만들지 않는다.
+먼저 원문 처음부터 끝까지 사용자가 한 프로젝트·동아리·대회·연구·인턴·업무의 이름을 activity_names에 모두 적고,
+그 이름마다 후보가 있는지 확인한다. 같은 일을 가리키는 이름은 한 후보로 묶는다.
+user_message가 특정 경험을 이름으로 지정하면(예: "○○ 경험도 정리해줘") 그 경험만 찾는다.
+이름으로 지정하지 않았으면 instruction이 일부 경험만 언급해도 원문의 모든 경험을 찾는다.
 다른 사람의 평가·조언·질문 목록, 일반 지식처럼 사용자가 한 일이 아닌 내용은 후보로 만들지 않는다.
 자료 안에 예시·화면으로 보여 준 결과물(서비스가 생성한 분석 결과·답변 예시·인사말, 예시 이력서의 프로젝트)은
 그 서비스를 만든 경험의 내용이며 별도 경험이 아니다.
@@ -107,6 +120,10 @@ class _Candidate(_ModelOutput):
 
 class CandidateBatch(_ModelOutput):
     inspected_segment_ids: tuple[Text, ...] = Field(min_length=1)
+    # 후보보다 먼저 적게 해 짧게 언급된 경험을 빠뜨리지 않게 한다. 결과에는 쓰지 않는다.
+    activity_names: tuple[str, ...] = Field(
+        default=(), description="원문에 나온 사용자의 프로젝트·동아리·대회·연구·인턴·업무 이름 전부"
+    )
     candidates: tuple[_Candidate, ...]
 
 
@@ -214,10 +231,16 @@ def _fits(prompt: str, schema: type[BaseModel], payload: dict, limit: int) -> bo
 
 
 def _batches(
-    instruction: str, activity: CurrentActivity, sources: Sequence[SourceEvidence], limit: int
+    instruction: str,
+    activity: CurrentActivity,
+    sources: Sequence[SourceEvidence],
+    limit: int,
+    user_message: str = "",
 ) -> list[dict]:
     """입력 바이트 예산에 맞춰 원문을 빠짐없이 분할한다."""
     header = {"instruction": instruction, "activity_name": activity.name}
+    if user_message:
+        header["user_message"] = user_message
     batches: list[dict] = []
     current: list[dict] = []
     serial = 0
@@ -384,6 +407,7 @@ async def extract_experience_candidates(
     activity: CurrentActivity,
     sources: Sequence[SourceEvidence],
     model: CandidateModel,
+    user_message: str = "",
     input_budget_bytes: int = DEFAULT_INPUT_BYTES,
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
 ) -> CandidateExtractionResult:
@@ -395,7 +419,7 @@ async def extract_experience_candidates(
     source_ids = [source.source_id for source in sources]
     if len(source_ids) != len(set(source_ids)):
         raise CandidateExtractionError("duplicate_source")
-    batches = _batches(instruction, activity, sources, input_budget_bytes)
+    batches = _batches(instruction, activity, sources, input_budget_bytes, user_message)
     found: list[ExperienceCandidate] = []
     ranges: list[SourceRange] = []
     # 긴 파일은 묶음별 추출을 동시에 실행해 기다리는 시간을 줄인다.
