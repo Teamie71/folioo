@@ -539,10 +539,10 @@ async def test_quote_skipping_injected_sentence_with_first_occurrence_is_split(a
 
 
 @pytest.mark.asyncio
-async def test_user_message_is_sent_and_listed_activity_names_are_accepted(activity):
+async def test_user_message_is_sent_to_the_model(activity):
     def extract(payload):
         assert payload["user_message"] == "결제 경험도 정리해줘"
-        return {**one_candidate(payload), "activity_names": ["결제 개선"]}
+        return one_candidate(payload)
 
     result = await extract_experience_candidates(
         instruction="정리",
@@ -552,3 +552,24 @@ async def test_user_message_is_sent_and_listed_activity_names_are_accepted(activ
         user_message="결제 경험도 정리해줘",
     )
     assert len(result.candidates) == 1
+
+
+@pytest.mark.asyncio
+async def test_opinion_is_not_offered_as_an_experience(activity):
+    def extract(payload):
+        batch = one_candidate(payload)
+        segment = payload["segments"][0]["segment_id"]
+        opinion = {
+            "kind": "opinion",
+            "summary": "AI 검증에 대한 견해",
+            "evidence": [{"segment_id": segment, "quote": "AI는 검증이 중요하다."}],
+        }
+        return {**batch, "candidates": [*batch["candidates"], opinion]}
+
+    result = await extract_experience_candidates(
+        instruction="정리",
+        activity=activity,
+        sources=[source("file:1", "결제 오류 실패율 30% 감소. AI는 검증이 중요하다.")],
+        model=FakeModel(extract),
+    )
+    assert [candidate.summary for candidate in result.candidates] == ["실패율 30% 감소"]

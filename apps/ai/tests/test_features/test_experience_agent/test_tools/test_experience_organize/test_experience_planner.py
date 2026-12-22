@@ -33,6 +33,8 @@ from features.experience_agent.tools.block_edit.stage_update import (
 from features.experience_agent.tools.block_edit.tool import BlockEditInput
 from features.experience_agent.tools.block_edit.validation import record_edit_call, validate_edit
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
+from features.experience_agent.tools.experience_organize.candidates import CandidateBatch
+from features.experience_agent.tools.experience_organize.handler import build_organize_handler
 from features.experience_agent.tools.experience_organize.planning.fact_guard import (
     unsupported_tokens,
 )
@@ -2383,3 +2385,85 @@ async def test_repeated_overwrite_of_same_experience_is_still_refused():
 
     with pytest.raises(ToolDispatchError, match="기존 내용이 사라졌습니다"):
         await run(FakeModel(auto_facts, write), sources)
+
+
+@pytest.mark.asyncio
+async def test_aspiration_is_not_saved_as_a_fact():
+    sources = await prepared("auto")
+
+    def assign(payload):
+        answer = auto_facts(payload)
+        wish = {**answer["facts"][0], "fact_id": "f2", "statement": "검수 업무에 기여하고 싶다."}
+        return {**answer, "facts": [*answer["facts"], wish]}
+
+    def write(payload):
+        assert [fact["fact_id"] for fact in payload["facts"]] == ["f1"]
+        return {"items": [note(slot_id="TASK.BASIC.RESULT", anchor_alias="b_2")]}
+
+    result = await run(FakeModel(assign, write), sources)
+    assert len(result.draft.items) == 1
+
+
+@pytest.mark.asyncio
+async def test_scholarship_told_with_new_category_is_saved_without_invented_praise():
+    message = "‘수상·장학’  카테고리 만들고 성적 우수 장학금 5회 받은 거 정리해줘"
+    request = REQUEST.model_copy(update={"user_message": message})
+    spoken = SourceEvidence(
+        source_id=f"message:{request.message_id}",
+        kind="message",
+        text=message,
+        location={"message_id": request.message_id},
+    )
+    context = ToolExecutionContext(request, ACTIVITY, "category", (spoken,), DraftState())
+    staged = stage_category_create(
+        BlockEditInput(
+            action="create_category",
+            parent_id="20",
+            content="수상·장학",
+            explicit_request={"message_id": str(request.message_id), "quote": message},
+        ),
+        context,
+        CurrentActivitySnapshot(ACTIVITY, BLOCKS),
+    )
+    target = staged.data["item_id"]
+    assert target in staged.data["note"] and spoken.source_id in staged.data["note"]
+
+    class NoCandidates:
+        async def extract(self, payload):
+            return CandidateBatch(inspected_segment_ids=("segment-1",), candidates=())
+
+    def assign(payload):
+        (experience,) = payload["experiences"]
+        fact = {
+            "fact_id": "f1",
+            "candidate_id": experience["candidate_id"],
+            "statement": "성적 우수 장학금을 5회 받았다.",
+            "source_refs": [experience["quotes"][0]["source_ref"]],
+        }
+        return {"status": "ok", "facts": [fact]}
+
+    def write(payload):
+        texts = ("성적 우수 장학금 5회 수상", "학업에 대한 높은 집중력과 성실함을 바탕으로 수상")
+        return {"items": [{"action": "add", "content": text, "fact_ids": ["f1"]} for text in texts]}
+
+    policy = MapPolicy(FakeReader(), FakeCatalog())
+    handler = build_organize_handler(
+        build_selected_organize_handler(
+            TwoStepPlanner(FakeModel(assign, write), policy),
+            policy,
+            existing_contents=policy.existing_contents,
+        ),
+        NoCandidates(),
+    )
+    result = await ToolRegistry({"experience_organize": handler}).execute(
+        "experience_organize",
+        {
+            "instruction": "장학금 정리",
+            "source_refs": [spoken.source_id],
+            "target_category_item_id": target,
+        },
+        replace(context, draft=staged.draft),
+    )
+    category, child = result.draft.items
+    assert category["content"] == "수상·장학"
+    assert (child["parent_item_id"], child["content"]) == (target, "성적 우수 장학금 5회 수상")

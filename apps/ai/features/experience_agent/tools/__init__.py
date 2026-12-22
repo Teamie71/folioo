@@ -12,7 +12,7 @@ ToolRegistry()는 비어 있고, 실제 도구 등록은 assembly.build_tool_reg
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.22 | 최진혁 | 정리 도구는 저장을 요청했을 때만 부르도록 설명 수정, 잘못된 출처 오류에 고칠 방법 안내 [FO-256] |
+| 2026.12.22 | 최진혁 | 정리 도구는 저장을 요청했을 때만 부르도록 설명 수정, 잘못된 출처·카테고리 이름을 고칠 방법 안내 [FO-256] |
 """
 
 from collections.abc import Awaitable, Callable, Mapping
@@ -108,6 +108,7 @@ TOOL_DEFINITIONS = (
         "대상이 모호하면 먼저 사용자에게 묻고, 수정 문장은 직접 완성하세요. "
         "삭제·이동·활동명 변경·카테고리 생성의 explicit_request에는 서버의 current_message_id와 "
         "사용자 원문에서 그대로 인용한 quote를 넣습니다. 이동은 first·last·after와 after_id를 사용합니다. "
+        "create_category의 content에는 설명이 아니라 사용자가 말한 카테고리 이름만 그대로 넣습니다. "
         "블록 내용은 update, 활동 이름은 rename_activity. staged는 답변 뒤 자동 저장됩니다. "
         "사용자가 같은 메시지에서 취소한 요청은 넣지 않고, 이미 넣었으면 revise_draft로 뺍니다. "
         "revise_draft는 이번 요청 변경안 작업을 빼거나 고칠 때만: expected_draft_version=직전 결과의 "

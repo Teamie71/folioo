@@ -349,3 +349,23 @@ async def test_category_shared_commit_waits_for_server_result(open_saver, repo, 
         assert result.message.ai_responses != ["카테고리를 준비했어요."]
     else:
         assert result.status == "completed" and result.request.committed_version == 43
+
+
+def test_category_description_is_refused_and_exact_name_is_accepted(scope):
+    context, snapshot = scope
+    message = "‘수상·장학’  카테고리 만들고 성적 우수 장학금 5회 받은 거 정리해줘"
+    ctx = replace(context, request=context.request.model_copy(update={"user_message": message}))
+    request = {"message_id": str(ctx.request.message_id), "quote": message}
+    with pytest.raises(ToolDispatchError) as error:
+        stage_category_create(
+            create(
+                content="수상·장학 관련 경험을 정리하는 카테고리입니다.", explicit_request=request
+            ),
+            ctx,
+            snapshot,
+        )
+    assert error.value.code == "category_name_mismatch"
+    result = stage_category_create(
+        create(content="수상·장학", explicit_request=request), ctx, snapshot
+    )
+    assert result.draft.items[0]["content"] == "수상·장학"

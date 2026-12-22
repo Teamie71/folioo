@@ -15,7 +15,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.22 | 최진혁 | 경험을 찾을 때 사용자가 쓴 요청도 함께 전달 [FO-256] |
+| 2026.12.22 | 최진혁 | 경험을 찾을 때 사용자가 쓴 요청도 전달하고, 카테고리와 함께 말한 내용은 그대로 정리 [FO-256] |
 """
 
 import logging
@@ -41,7 +41,11 @@ from features.experience_agent.tools.experience_organize.candidates import (
     default_candidate_model,
     extract_experience_candidates,
 )
-from features.experience_agent.tools.experience_organize.contracts import SelectionSubmission
+from features.experience_agent.tools.experience_organize.contracts import (
+    CandidateSourceSpan,
+    ExperienceCandidate,
+    SelectionSubmission,
+)
 from features.experience_agent.tools.experience_organize.planning.map_policy import MapPolicy
 from features.experience_agent.tools.experience_organize.planning.planner import (
     PlanModel,
@@ -88,6 +92,26 @@ Handler = Callable[[ExperienceOrganizeInput, ToolExecutionContext], Awaitable[To
 def _is_selected(source: SourceEvidence) -> bool:
     return isinstance(source.location.get("selection_id"), str) and isinstance(
         source.location.get("candidate_id"), str
+    )
+
+
+def _spoken_candidate(
+    sources: list[SourceEvidence], context: ToolExecutionContext
+) -> tuple[ExperienceCandidate, ...]:
+    """이번 사용자 발언 하나만 원문일 때 그 발언 전체를 정리할 내용으로 본다."""
+    if len(sources) != 1 or sources[0].source_id != f"message:{context.request.message_id}":
+        return ()
+    source = sources[0]
+    span = CandidateSourceSpan(
+        source_ref=source.source_id, start=0, end=len(source.text), quote=source.text
+    )
+    return (
+        ExperienceCandidate(
+            candidate_id="candidate-1",
+            summary=" ".join(source.text.split())[:120],
+            source_refs=(source.source_id,),
+            source_spans=(span,),
+        ),
     )
 
 
@@ -203,7 +227,11 @@ def build_organize_handler(
                 "candidate_extraction_failed",
                 "원문에서 경험을 구분하지 못했습니다. 정리할 내용을 조금 더 구체적으로 알려주세요.",
             ) from None
-        if not found.candidates:
+        candidates = found.candidates
+        if not candidates and (args.target_category_item_id or args.target_category_id):
+            # 장학금처럼 프로젝트가 아닌 내용도 사용자가 카테고리와 함께 직접 말했으면 그대로 정리한다.
+            candidates = _spoken_candidate(chosen, context)
+        if not candidates:
             return ToolResult(
                 data={
                     "status": "no_candidates",
@@ -216,12 +244,12 @@ def build_organize_handler(
         work = prepare_selection(
             request=context.request,
             activity=context.activity,
-            candidates=found.candidates,
+            candidates=candidates,
             sources=tuple(chosen),
             now=current,
             expires_at=current + SELECTION_TTL,
         )
-        if len(found.candidates) > 1:
+        if len(candidates) > 1:
             event = selection_required_event(
                 work, request=context.request, activity=context.activity, now=current
             )
@@ -236,7 +264,7 @@ def build_organize_handler(
             )
         # 후보가 하나면 묻지 않고 그 경험의 원문 묶음으로 바로 정리한다.
         selection = _selection_from_work(work)
-        candidate = found.candidates[0]
+        candidate = candidates[0]
         prepared = await build_selected_sources(
             request=context.request,
             selection=selection,
