@@ -1,21 +1,13 @@
-"""프로그램 설명: 실행 결과를 화면용 SSE 이벤트로 변환
+"""프로그램 설명: 실행 결과를 화면에 보낼 SSE 이벤트로 바꾸기
+
+정상 저장 순서: processing_started → node_status* → commit_result
+→ message_complete(result) → processing_complete.
+선택 대기는 experience_selection_required 뒤 processing_complete(status=running)로 스트림을 닫고,
+제출 스트림이 이어서 같은 순서로 보낸다.
+내부 실행권·원문·checkpoint 값은 이벤트에 넣지 않는다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.21
-최근 수정일: 2026.12.21
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.21 | 최진혁 | 단계 진행·저장 결과·답변·선택 요청·오류·종료 이벤트 변환 [FO-252] |
-| 2026.12.21 | 최진혁 | 같은 세션의 다른 요청이 실행 중이면 접수 안 됨(session_busy)으로 종료 [FO-252] |
-| 2026.12.21 | 최진혁 | 재시도 동시 요청 거절 안내 [FO-252] |
-
-이벤트 순서(정상 저장): processing_started → node_status* → commit_result
-→ message_complete(result) → processing_complete. 선택 대기는 experience_selection_required 뒤
-processing_complete(status=running)로 스트림을 닫고, 제출 스트림이 이어서 같은 순서로 보낸다.
-내부 실행권·원문·checkpoint 값은 이벤트에 넣지 않는다.
 """
 
 from pydantic import BaseModel

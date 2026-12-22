@@ -2,7 +2,6 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
-최근 수정일: 2026.12.22
 """
 
 from dataclasses import replace

@@ -2,14 +2,6 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.15 | 최진혁 | 분당 요청 보호 테스트 이관 [FO-246] |
-
 """
 
 from features.experience_agent.api.auth import SlidingWindowRateLimiter
