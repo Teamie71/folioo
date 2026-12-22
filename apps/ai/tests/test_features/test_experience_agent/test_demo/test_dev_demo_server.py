@@ -13,8 +13,8 @@ import pytest
 
 from features.experience_agent.errors import SessionNotFoundError
 from features.experience_agent.studio import StudioSettings
-from scripts.experience_map.demo.runtime_bridge import DemoConfig, DemoRuntimeBridge
-from scripts.experience_map.demo.server import create_app
+from scripts.experience_agent.demo.runtime_bridge import DemoConfig, DemoRuntimeBridge
+from scripts.experience_agent.demo.server import create_app
 
 
 class FakeDemoBridge:
@@ -285,7 +285,7 @@ async def test_bundle_loads_all_message_pages_and_latest_pending_selection(monke
     """50건을 넘는 대화에서도 마지막 메시지와 선택 대기를 확인한다."""
     from types import SimpleNamespace
 
-    from scripts.experience_map.demo import runtime_bridge as module
+    from scripts.experience_agent.demo import runtime_bridge as module
 
     session_id = "00000000-0000-0000-0000-000000000001"
     rows = [
@@ -361,7 +361,7 @@ async def test_disconnected_stream_requests_cooperative_stop(
     from types import SimpleNamespace
     from uuid import uuid4
 
-    from scripts.experience_map.demo import runtime_bridge as module
+    from scripts.experience_agent.demo import runtime_bridge as module
 
     started, stopped, stop_requested = asyncio.Event(), asyncio.Event(), asyncio.Event()
     session_id, request_id = str(uuid4()), str(uuid4())
@@ -594,7 +594,7 @@ async def test_selection_disconnect_immediately_after_started_closes_waiting(mon
     from types import SimpleNamespace
     from uuid import uuid4
 
-    from scripts.experience_map.demo import runtime_bridge as module
+    from scripts.experience_agent.demo import runtime_bridge as module
 
     request_id, session_id = str(uuid4()), str(uuid4())
     row = SimpleNamespace(session_id=session_id, status="running", cancelled=False)
@@ -658,7 +658,7 @@ async def test_duplicate_selection_disconnect_does_not_cancel_original(
     from types import SimpleNamespace
     from uuid import uuid4
 
-    from scripts.experience_map.demo import runtime_bridge as module
+    from scripts.experience_agent.demo import runtime_bridge as module
 
     request_id, session_id = str(uuid4()), str(uuid4())
     running, release = asyncio.Event(), asyncio.Event()
@@ -823,7 +823,7 @@ async def test_create_activity_uses_authenticated_owner_and_version(monkeypatch,
     """선택 사용자의 미분류 그룹과 인증 맵이 일치할 때만 메인 서버가 생성한다."""
     import httpx
 
-    from scripts.experience_map.demo import runtime_bridge as module
+    from scripts.experience_agent.demo import runtime_bridge as module
 
     calls = []
 
@@ -888,7 +888,7 @@ async def test_dry_run_reads_only_matching_checkpoint(monkeypatch, same_scope) -
     from features.experience_agent.agent.runtime import AgentRunResult
     from features.experience_agent.agent.state import DraftState, create_initial_state
     from features.experience_agent.storage.turns import TurnInput
-    from scripts.experience_map.demo import runtime_bridge as module
+    from scripts.experience_agent.demo import runtime_bridge as module
 
     turn = TurnInput(
         user_id="98", activity_id="20", session_id=uuid4(), request_id=uuid4(), user_message="정리"
@@ -945,7 +945,7 @@ async def test_dry_run_reads_only_matching_checkpoint(monkeypatch, same_scope) -
 @pytest.mark.asyncio
 async def test_activity_creation_conflict_is_not_retried(monkeypatch) -> None:
     """활동 생성 충돌은 자동 재전송하지 않는다."""
-    from scripts.experience_map.demo import runtime_bridge as module
+    from scripts.experience_agent.demo import runtime_bridge as module
 
     calls = []
 

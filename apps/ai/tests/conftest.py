@@ -57,7 +57,7 @@ os.environ["LANGCHAIN_TRACING_V2"] = "false"
 # langsmith는 TRACING_V2를 TRACING보다 먼저, LANGSMITH_ 접두어를 먼저 읽는다.
 os.environ["LANGSMITH_TRACING_V2"] = "false"
 
-SCHEMA_SQL = pathlib.Path(__file__).resolve().parents[1] / "scripts/experience_map/schema.sql"
+SCHEMA_SQL = pathlib.Path(__file__).resolve().parents[1] / "scripts/experience_agent/schema.sql"
 
 # 테스트 데이터 정리 기준: 사용자 ID 900만 이상
 TEST_USER_ID_BASE = 9_000_000
@@ -169,7 +169,7 @@ async def _ensure_schema(pool: asyncpg.Pool) -> str | None:
     if missing:
         _schema_state = (
             f"경험정리 테이블이 없습니다: {', '.join(missing)}. "
-            "apps/ai/README.md의 테스트 DB 안내와 scripts/experience_map/schema.sql을 확인하세요."
+            "apps/ai/README.md의 테스트 DB 안내와 scripts/experience_agent/schema.sql을 확인하세요."
         )
         return _schema_state
 

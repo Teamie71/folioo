@@ -4,18 +4,6 @@
 
 최초 작성일: 2026-12-22
 
-최근 수정일: 2026-12-22
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026-12-22 | 최진혁 | 로그인 토큰을 이용한 활동 생성 안내 [FO-253] |
-| 2026-12-22 | 최진혁 | 파일 업로드와 요청별 첨부 연결 안내 [FO-253] |
-| 2026-12-22 | 최진혁 | 로컬 경험정리 에이전트 2단 데모 UI·실행 안내 추가 [FO-253] |
-| 2026-12-22 | 최진혁 | 저장 토글 키 이름(`MAIN_BACKEND_API_KEY`)과 드라이런 기록·사용량 안내 정정 [FO-253] |
-| 2026-12-22 | 최진혁 | 중단 시 저장 결과 확인과 선택 요청 정리 안내 [FO-253] |
-
 서비스 코드(`features/experience_agent/`)나 배포 이미지(`Dockerfile`)와 분리된 로컬 전용 검증 화면입니다.
 별도 엔진을 복제하지 않고 `assembly.build_agent_runtime()`의 동일한 `AgentRuntime`을 호출합니다.
 
@@ -51,7 +39,7 @@ OPENROUTER_API_KEY=...
 
 ```bash
 cd apps/ai
-uv run python -m scripts.experience_map.demo.server
+uv run python -m scripts.experience_agent.demo.server
 ```
 
 실행 후 브라우저에서 `http://127.0.0.1:8090`을 엽니다. (포트 변경 시 `DEMO_PORT=8091`)

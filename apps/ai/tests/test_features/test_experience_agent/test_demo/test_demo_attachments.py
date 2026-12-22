@@ -14,8 +14,8 @@ import pytest
 from fastapi import UploadFile
 
 from features.experience_agent.studio import StudioSettings
-from scripts.experience_map.demo.attachments import issue_attachment_ticket, upload_attachment
-from scripts.experience_map.demo.runtime_bridge import DemoRuntimeBridge
+from scripts.experience_agent.demo.attachments import issue_attachment_ticket, upload_attachment
+from scripts.experience_agent.demo.runtime_bridge import DemoRuntimeBridge
 
 
 def wrap(result):
@@ -142,7 +142,7 @@ async def test_ticket_binds_order_and_rejects_mismatched_session():
 async def test_stream_chat_uses_ticket_bound_files_and_preserves_order(monkeypatch):
     """메인 서버가 연결한 첨부만 원래 순서대로 실제 턴 입력에 전달한다."""
     from features.experience_agent.storage.turns import TurnAttachment
-    from scripts.experience_map.demo import runtime_bridge as module
+    from scripts.experience_agent.demo import runtime_bridge as module
 
     ids, sid = [str(uuid4()), str(uuid4())], str(uuid4())
     seen = []
@@ -208,7 +208,7 @@ async def test_stream_chat_uses_ticket_bound_files_and_preserves_order(monkeypat
 @pytest.mark.parametrize("same_owner", [True, False])
 async def test_upload_checks_login_owner_before_creating_file(monkeypatch, same_owner):
     """로그인 계정과 선택한 사용자가 다르면 업로드 API를 호출하지 않는다."""
-    from scripts.experience_map.demo import runtime_bridge as module
+    from scripts.experience_agent.demo import runtime_bridge as module
 
     calls = []
     attachment_id = str(uuid4())
@@ -303,7 +303,7 @@ def test_signed_url_never_appears_in_httpx_log():
     """서명값이 포함된 URL은 httpx 요청 로그에서 제거한다."""
     import logging
 
-    from scripts.experience_map.demo.attachments import _SignedUrlFilter
+    from scripts.experience_agent.demo.attachments import _SignedUrlFilter
 
     record = logging.LogRecord(
         "httpx",

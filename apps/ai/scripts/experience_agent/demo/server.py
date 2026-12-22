@@ -30,7 +30,7 @@ from features.experience_agent.errors import (  # noqa: E402
     MapNotInitializedError,
     SessionNotFoundError,
 )
-from scripts.experience_map.demo.runtime_bridge import (  # noqa: E402
+from scripts.experience_agent.demo.runtime_bridge import (  # noqa: E402
     DemoConfig,
     DemoRuntimeBridge,
 )

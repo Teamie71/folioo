@@ -39,7 +39,7 @@ from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.turns import TurnInput, stored_turn
 from features.experience_agent.studio import StudioSettings, _developer_name
 from features.experience_agent.tools.experience_organize.contracts import SelectionSubmission
-from scripts.experience_map.demo.attachments import issue_attachment_ticket, upload_attachment
+from scripts.experience_agent.demo.attachments import issue_attachment_ticket, upload_attachment
 
 logger = logging.getLogger(__name__)
 

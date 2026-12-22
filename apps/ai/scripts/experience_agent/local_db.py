@@ -8,11 +8,11 @@ sudo 도 Docker 도 필요 없다.
 LangGraph checkpoint 테이블이 경험 맵 DB 에 생성된다 (태스크 3.01).
 
 사용법:
-    uv run --group local-db python scripts/experience_map/local_db.py init
-    uv run --group local-db python scripts/experience_map/local_db.py status
-    uv run --group local-db python scripts/experience_map/local_db.py stop
-    uv run --group local-db python scripts/experience_map/local_db.py psql expmap
-    uv run --group local-db python scripts/experience_map/local_db.py reset
+    uv run --group local-db python scripts/experience_agent/local_db.py init
+    uv run --group local-db python scripts/experience_agent/local_db.py status
+    uv run --group local-db python scripts/experience_agent/local_db.py stop
+    uv run --group local-db python scripts/experience_agent/local_db.py psql expmap
+    uv run --group local-db python scripts/experience_agent/local_db.py reset
 """
 
 import argparse

@@ -5,15 +5,15 @@
 서버가 없으므로 같은 키로 직접 서명해 API 를 호출할 수 있게 한다.
 
 사용법:
-    uv run python scripts/experience_map/make_ticket.py --user-id 1 --block-id 200
-    uv run python scripts/experience_map/make_ticket.py --user-id 1 --block-id 200 --curl
+    uv run python scripts/experience_agent/make_ticket.py --user-id 1 --block-id 200
+    uv run python scripts/experience_agent/make_ticket.py --user-id 1 --block-id 200 --curl
 
     # 조회 전용 티켓 (턴 실행 엔드포인트에선 403)
-    uv run python scripts/experience_map/make_ticket.py --user-id 1 --block-id 200 --scope read
+    uv run python scripts/experience_agent/make_ticket.py --user-id 1 --block-id 200 --scope read
 
     # 만료·위조 테스트
-    uv run python scripts/experience_map/make_ticket.py --user-id 1 --block-id 200 --expires-in -1
-    uv run python scripts/experience_map/make_ticket.py --user-id 1 --block-id 200 --secret wrong-secret
+    uv run python scripts/experience_agent/make_ticket.py --user-id 1 --block-id 200 --expires-in -1
+    uv run python scripts/experience_agent/make_ticket.py --user-id 1 --block-id 200 --secret wrong-secret
 """
 
 import argparse
