@@ -13,34 +13,42 @@ locals {
   }
 }
 
+# VM마다 전용 서비스 계정을 쓴다. 서버가 이 계정으로 첨부 버킷에 접근하므로 환경끼리 공유하지 않는다.
+# test VM은 Terraform 밖에서 만들지만 계정은 여기서 관리한다.
+# Secret Manager 권한은 주지 않는다. 설정은 배포 워크플로가 github-actions 계정으로 읽어 VM에 전달한다.
+locals {
+  runtime_service_accounts = {
+    dev  = "${var.name_prefix}-dev-vm-runtime-sa"
+    prod = "${var.name_prefix}-prod-vm-runtime-sa"
+    test = "${var.name_prefix}-vm-runtime-sa"
+  }
+
+  runtime_roles = [
+    "roles/logging.logWriter",
+    "roles/monitoring.metricWriter",
+    "roles/artifactregistry.reader",
+  ]
+
+  runtime_role_bindings = {
+    for pair in setproduct(keys(local.runtime_service_accounts), local.runtime_roles) :
+    "${pair[0]}/${pair[1]}" => { env = pair[0], role = pair[1] }
+  }
+}
+
 resource "google_service_account" "vm_runtime" {
-  account_id   = "${var.name_prefix}-vm-runtime-sa"
+  for_each = local.runtime_service_accounts
+
+  account_id   = each.value
   project      = var.project_id
-  display_name = "${title(var.name_prefix)} VM runtime service account"
+  display_name = "${title(var.name_prefix)} ${each.key} VM runtime service account"
 }
 
-resource "google_project_iam_member" "vm_runtime_log_writer" {
-  project = var.project_id
-  role    = "roles/logging.logWriter"
-  member  = "serviceAccount:${google_service_account.vm_runtime.email}"
-}
+resource "google_project_iam_member" "vm_runtime" {
+  for_each = local.runtime_role_bindings
 
-resource "google_project_iam_member" "vm_runtime_metric_writer" {
   project = var.project_id
-  role    = "roles/monitoring.metricWriter"
-  member  = "serviceAccount:${google_service_account.vm_runtime.email}"
-}
-
-resource "google_project_iam_member" "vm_runtime_secret_accessor" {
-  project = var.project_id
-  role    = "roles/secretmanager.secretAccessor"
-  member  = "serviceAccount:${google_service_account.vm_runtime.email}"
-}
-
-resource "google_project_iam_member" "vm_runtime_ar_reader" {
-  project = var.project_id
-  role    = "roles/artifactregistry.reader"
-  member  = "serviceAccount:${google_service_account.vm_runtime.email}"
+  role    = each.value.role
+  member  = "serviceAccount:${google_service_account.vm_runtime[each.value.env].email}"
 }
 
 resource "google_compute_instance" "server" {
@@ -84,7 +92,7 @@ resource "google_compute_instance" "server" {
   }
 
   service_account {
-    email  = google_service_account.vm_runtime.email
+    email  = google_service_account.vm_runtime[each.key].email
     scopes = ["https://www.googleapis.com/auth/cloud-platform"]
   }
 
@@ -127,9 +135,6 @@ resource "google_compute_instance" "server" {
   }
 
   depends_on = [
-    google_project_iam_member.vm_runtime_log_writer,
-    google_project_iam_member.vm_runtime_metric_writer,
-    google_project_iam_member.vm_runtime_secret_accessor,
-    google_project_iam_member.vm_runtime_ar_reader,
+    google_project_iam_member.vm_runtime,
   ]
 }

@@ -73,6 +73,25 @@ variable "allowed_email_domains" {
   default     = []
 }
 
+# 버킷 이름은 GCP 전체에서 하나뿐이다. 프로젝트를 이관할 때는 tfvars에서 새 이름을 준다.
+variable "attachment_dev_bucket_name" {
+  description = "Dev attachment bucket name (globally unique)"
+  type        = string
+  default     = "folioo-dev-attachments"
+}
+
+variable "attachment_prod_bucket_name" {
+  description = "Prod attachment bucket name (globally unique)"
+  type        = string
+  default     = "folioo-prod-attachments"
+}
+
+variable "attachment_prod_cors_origins" {
+  description = "Frontend origins allowed to PUT attachments to the prod bucket"
+  type        = list(string)
+  default     = ["https://folioo.ai.kr"]
+}
+
 variable "attachment_dev_cors_origins" {
   description = "Frontend origins allowed to PUT attachments to the dev bucket"
   type        = list(string)
