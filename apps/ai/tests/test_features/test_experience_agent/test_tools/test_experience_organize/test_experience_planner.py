@@ -2178,3 +2178,133 @@ async def test_assign_retries_with_drop_reason_when_candidate_facts_are_all_drop
     assert plan["status"] == "planned"
     assert plan["skipped"] == []
     assert {cid for item in result.draft.items for cid in item["candidate_ids"]} == {"pay", "auto"}
+
+
+GOOD_FACT = "검수 업무 자동화로 하루 2시간 절감"
+
+
+def two_answers(first, second):
+    """1단계의 첫 답과 재시도 답을 정한다. 각 함수는 auto 경험의 입력을 받는다."""
+    calls = []
+
+    def assign(payload):
+        calls.append(payload)
+        experience = next(e for e in payload["experiences"] if e["candidate_id"] == "auto")
+        return (first if len(calls) == 1 else second)(experience)
+
+    return assign, calls
+
+
+def answer(experience, *statements, judged=False, source="quotes", **fields):
+    ref = experience[source][0]["source_ref"]
+    return {
+        "status": "ok",
+        "facts": [
+            {"fact_id": f"f{n}", "candidate_id": "auto", "statement": text, "source_refs": [ref]}
+            for n, text in enumerate(statements, 1)
+        ],
+        "unused": [
+            {"candidate_id": "auto", "source_ref": c["source_ref"], "reason": "unrelated"}
+            for c in (experience["context"] if judged else ())
+        ],
+        **fields,
+    }
+
+
+def write_each_fact(payload):
+    slots = ("ACHIEVEMENT.QUANTITATIVE", "TASK.SUMMARY", "TASK.BASIC.RESULT")
+    return {
+        "items": [
+            {
+                "action": "add",
+                "slot_id": slot_id,
+                "content": fact["statement"],
+                "fact_ids": [fact["fact_id"]],
+                **({} if slot_id.startswith("ACHIEVEMENT") else {"episode": "ep1"}),
+            }
+            for slot_id, fact in zip(slots, payload["facts"], strict=False)
+        ]
+    }
+
+
+def written_facts(model):
+    return [fact["statement"] for fact in model.payloads[-1]["facts"]]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "second",
+    [
+        lambda e: answer(e, judged=True),
+        lambda e: {"status": "failed", "reason": "정리할 수 없습니다."},
+        lambda e: {"status": "needs_clarification", "reason": "불명", "question": "언제인가요?"},
+        lambda e: answer(
+            e, unused=[{"candidate_id": "auto", "source_ref": "없는이름", "reason": "x"}]
+        ),
+        lambda e: answer(e, "매출 100억 달성"),
+    ],
+    ids=["context_only", "failed", "question", "unknown_source", "invented_number"],
+)
+async def test_assign_retry_never_loses_facts_of_first_answer(second):
+    assign, calls = two_answers(lambda e: answer(e, GOOD_FACT), second)
+    model = FakeModel(assign, write_each_fact)
+    result = await run(model, await prepared("auto"))
+    assert len(calls) == 2
+    assert written_facts(model) == [GOOD_FACT]
+    assert result.data["plan"]["status"] == "planned"
+
+
+@pytest.mark.asyncio
+async def test_assign_retry_adds_new_fact_and_does_not_repeat_the_same_one():
+    """재시도 답이 같은 사실을 다시 쓰면 하나로 두고, 새 사실은 더한다."""
+    assign, _ = two_answers(
+        lambda e: answer(e, GOOD_FACT, "검수 화면 개발"),
+        lambda e: answer(e, "검수 업무를 자동화해 하루 2시간 절감", "검수 화면 설계", judged=True),
+    )
+    model = FakeModel(assign, write_each_fact)
+    await run(model, await prepared("auto"))
+    assert sorted(written_facts(model)) == sorted(
+        ["검수 업무를 자동화해 하루 2시간 절감", "검수 화면 개발", "검수 화면 설계"]
+    )
+    ids = [fact["fact_id"] for fact in model.payloads[-1]["facts"]]
+    assert len(ids) == len(set(ids))
+
+
+@pytest.mark.asyncio
+async def test_assign_retries_when_every_fact_is_dropped():
+    assign, calls = two_answers(
+        lambda e: answer(e, "검수 자동화로 하루 5시간 절감", judged=True),
+        lambda e: answer(e, GOOD_FACT, judged=True),
+    )
+    result = await run(FakeModel(assign, write_each_fact), await prepared("auto"))
+    assert len(calls) == 2 and "5시간" in " ".join(calls[1]["problems"])
+    assert result.data["plan"]["status"] == "planned"
+
+
+@pytest.mark.asyncio
+async def test_every_fact_dropped_twice_is_refused_instead_of_no_change():
+    invented = "검수 자동화로 하루 5시간 절감"
+    for second in (
+        lambda e: answer(e, invented, judged=True),
+        lambda e: answer(e, judged=True),
+    ):
+        assign, calls = two_answers(lambda e: answer(e, invented, judged=True), second)
+        with pytest.raises(ToolDispatchError, match="원문으로 확인되는 사실이 없습니다"):
+            await run(FakeModel(assign), await prepared("auto"))
+        assert len(calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_unconfirmed_source_is_announced_only_when_it_remains():
+    """일부 원문을 확인하지 못한 채 변경안을 만들면 에이전트가 사용자에게 알릴 수 있게 한다."""
+    partial = await run(
+        FakeModel(lambda p: answer(p["experiences"][0], GOOD_FACT), write_each_fact),
+        await prepared("auto"),
+    )
+    assert partial.data["plan"]["status"] == "planned" and partial.draft is not None
+    assert any("확인하지 못한 원문" in notice for notice in partial.data["notices"])
+    complete = await run(
+        FakeModel(lambda p: answer(p["experiences"][0], GOOD_FACT, judged=True), write_each_fact),
+        await prepared("auto"),
+    )
+    assert not any("확인하지 못한 원문" in notice for notice in complete.data["notices"])

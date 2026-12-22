@@ -3,7 +3,8 @@
 1. 나누기(assign): 경험별 원문에서 맵에 넣을 사실을 뽑고 근거 원문을 단다. 관련 없거나 이미 맵에
    있는 원문은 이유와 함께 표시한다.
 2. 코드 검사: 근거가 그 경험의 원문인지, 원문에 없는 숫자·영문 이름이 있는지 확인한다.
-   빠진 경험이나 판단하지 않은 원문이 있으면 한 번 더 나누게 한다.
+   빠진 경험이나 판단하지 않은 원문이 있으면 한 번 더 묻는다. 두 번째 답은 첫 답을 보충하는 데만
+   쓰고, 두 번째 답을 쓸 수 없으면 첫 답으로 계속한다.
 3. 쓰기(write): 모델은 칸(slot_id)·문장·보강할 앵커 또는 새 에피소드 이름만 고른다. 카테고리·앵커
    생성과 부모 연결은 코드가 만든다. 실제 블록 ID 대신 별칭(b_1 등)만 보여 준다.
 
@@ -13,11 +14,19 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.21
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 다시 물을 때 첫 답의 사실을 지키고, 사실이 모두 탈락해도 한 번 더 묻도록 수정 [FO-256] |
 """
 
 import json
 import re
 from collections.abc import Sequence
+from difflib import SequenceMatcher
 from typing import Annotated, Literal, Protocol
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -57,6 +66,9 @@ PLAN_OUTPUT_TOKENS = 8_192
 # 코드가 찾은 문제를 알려 주고 다시 나누기·쓰기하게 하는 최대 횟수.
 MAX_ASSIGN_REPAIRS = 1
 MAX_WRITE_REPAIRS = 1
+# 다시 물은 답이 앞의 사실을 되풀이한 것인지 보는 문장 유사도. 낮추면 '화면 개발'과 '화면 설계'처럼
+# 다른 사실을 하나로 보고 잃을 수 있다.
+SAME_FACT_RATIO = 0.9
 _HINTS = {
     "duplicate_slot": (
         "같은 칸에 두 번 쓸 수 없습니다. 그 칸 주제가 아닌 사실이면 맞는 다른 카테고리 칸을 고르세요"
@@ -522,33 +534,50 @@ def _fill_empty_slots(out: list[dict | None], tree: "_Tree", slots, draft_items)
                 out[child_index] = rest | {"parent_id": empty}
 
 
-def _patch_assigned(previous: "FactAssignment", retry: "FactAssignment") -> "FactAssignment":
-    """1단계 재시도가 빠진 경험만 돌려주면 앞 답안의 다른 경험 결과를 합친다."""
-    retried = (
-        {fact.candidate_id for fact in retry.facts}
-        | {item.candidate_id for item in retry.unused}
-        | {item.candidate_id for item in retry.same_episodes}
+def _restates(new: AssignedFact, old: AssignedFact) -> bool:
+    """같은 경험의 사실을 다시 쓴 문장인지 본다. 앞 사실의 숫자·영문 이름이 빠졌으면 다른 사실이다."""
+    return (
+        new.candidate_id == old.candidate_id
+        and not unsupported_tokens(old.statement, [new.statement])
+        and SequenceMatcher(None, _norm(old.statement), _norm(new.statement)).ratio()
+        >= SAME_FACT_RATIO
     )
-    kept_facts = [fact for fact in previous.facts if fact.candidate_id not in retried]
-    used_ids = {fact.fact_id for fact in kept_facts}
-    merged_facts = list(kept_facts)
+
+
+def _merge_assigned(first: FactAssignment, retry: FactAssignment) -> FactAssignment:
+    """첫 답의 사실은 모두 지키고, 다시 물은 답에서 새 사실과 원문 판단만 더한다."""
+    facts = list(first.facts)
+    pending = set(range(len(facts)))
+    used_ids = {fact.fact_id for fact in facts}
     next_index = 1
     for fact in retry.facts:
+        same = next((i for i in sorted(pending) if _restates(fact, facts[i])), None)
+        if same is not None:
+            pending.remove(same)
+            old = facts[same]
+            facts[same] = fact.model_copy(
+                update={
+                    "fact_id": old.fact_id,
+                    "source_refs": tuple(dict.fromkeys((*old.source_refs, *fact.source_refs))),
+                    "existing_alias": fact.existing_alias or old.existing_alias,
+                }
+            )
+            continue
         fact_id = fact.fact_id
         while fact_id in used_ids:
             fact_id = f"f{next_index}"
             next_index += 1
         used_ids.add(fact_id)
-        merged_facts.append(
-            fact if fact_id == fact.fact_id else fact.model_copy(update={"fact_id": fact_id})
-        )
-    kept_unused = [item for item in previous.unused if item.candidate_id not in retried]
-    kept_same = [item for item in previous.same_episodes if item.candidate_id not in retried]
-    return retry.model_copy(
+        facts.append(fact.model_copy(update={"fact_id": fact_id}))
+    judged_again = {item.candidate_id for item in retry.same_episodes}
+    return first.model_copy(
         update={
-            "facts": tuple(merged_facts),
-            "unused": (*kept_unused, *retry.unused),
-            "same_episodes": (*kept_same, *retry.same_episodes),
+            "facts": tuple(facts),
+            "unused": (*first.unused, *retry.unused),
+            "same_episodes": (
+                *(item for item in first.same_episodes if item.candidate_id not in judged_again),
+                *retry.same_episodes,
+            ),
         }
     )
 
@@ -717,20 +746,31 @@ class TwoStepPlanner:
             value.target_category_item_id is not None or value.target_category_id is not None
         )
         assign_input = assign_payload
-        previous_assigned: FactAssignment | None = None
         assigned = FactAssignment(status="ok")
         facts: tuple[AssignedFact, ...] = ()
         coverage: list[dict] = []
+        rejected: set[str] = set()
         max_assign_attempts = 1 if require_all else MAX_ASSIGN_REPAIRS + 1
         for attempt in range(max_assign_attempts):
-            assigned = _restore_refs(await self._model.assign(assign_input), short)
-            if assigned.status != "ok":
-                return self._followup(selected, assigned, value.bundles)
-            if previous_assigned is not None:
-                assigned = _patch_assigned(previous_assigned, assigned)
-            facts, dropped = self._check_facts(
-                assigned, owner, sources, tree, require_all=require_all
-            )
+            try:
+                answer = _restore_refs(await self._model.assign(assign_input), short)
+                checked, dropped = (
+                    self._check_facts(answer, owner, sources, tree, require_all=require_all)
+                    if answer.status == "ok"
+                    else ((), [])
+                )
+            except ToolDispatchError:
+                if not facts:
+                    raise
+                break  # 다시 물은 답을 쓸 수 없으면 첫 답으로 계속한다.
+            if answer.status != "ok":
+                if not facts:
+                    return self._followup(selected, answer, value.bundles)
+                break
+            answer = answer.model_copy(update={"facts": checked})
+            assigned = answer if attempt == 0 else _merge_assigned(assigned, answer)
+            facts = assigned.facts
+            rejected.update(cid for cid, _ in dropped)
             if require_all and set(selected) - {fact.candidate_id for fact in facts}:
                 raise _invalid(
                     "선택한 경험에 원문으로 확인되는 사실이 빠졌습니다. 다시 확인해 주세요."
@@ -762,7 +802,6 @@ class TwoStepPlanner:
                     f"판단하지 않은 context 원문이 있습니다: {', '.join(unconfirmed)}. "
                     "모든 context 원문을 facts의 source_refs 또는 unused로 표시하세요."
                 )
-            previous_assigned = assigned.model_copy(update={"facts": facts})
             assign_input = {
                 **assign_payload,
                 "previous_facts": [
@@ -788,8 +827,19 @@ class TwoStepPlanner:
                     for item in assigned.unused
                 ],
                 "problems": assign_problems,
-                "retry_reason": "빠진 경험과 미확인 context 원문을 포함해 전체 사실을 다시 나눕니다.",
+                "retry_reason": (
+                    "previous_facts와 previous_unused는 그대로 유지됩니다. 다시 쓰지 말고 "
+                    "problems에 적힌 빠진 경험·원문만 판단해 답하세요."
+                ),
             }
+        # 뽑은 사실이 모두 탈락했고 '넣을 것 없음'이라는 판단도 없는 경험.
+        unsupported = (
+            rejected
+            - {fact.candidate_id for fact in facts}
+            - {item.candidate_id for item in assigned.unused if item.source_ref in quote_refs}
+        )
+        if not facts and unsupported:
+            raise _invalid("원문으로 확인되는 사실이 없습니다.")
         same = _same_episodes(assigned, tree)
         written = ChangeWriting()
         if facts:
@@ -871,7 +921,9 @@ class TwoStepPlanner:
                     "이미 맵에 있는 내용입니다."
                     if any(f.candidate_id == cid for f in facts)
                     else (
-                        "일부 원문이 이 경험의 내용인지 판단하지 못했습니다."
+                        "뽑은 내용을 원문에서 확인하지 못했습니다."
+                        if cid in unsupported
+                        else "일부 원문이 이 경험의 내용인지 판단하지 못했습니다."
                         if cid in unconfirmed_candidates
                         else "새로 반영할 사실이 없습니다."
                     )
@@ -1054,8 +1106,6 @@ class TwoStepPlanner:
             if fact.existing_alias is not None:
                 tree.resolve(fact.existing_alias)
             kept.append(fact)
-        if assigned.facts and not kept:
-            raise _invalid("원문으로 확인되는 사실이 없습니다.")
         for unused in assigned.unused:
             if owner.get(unused.source_ref) != unused.candidate_id:
                 raise _invalid("판단 표시가 그 경험의 원문이 아닙니다.")
