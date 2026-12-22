@@ -392,28 +392,28 @@ body {
 }
 
 .diff-tag-add {
-  background: var(--add-border);
+  background: #15803d;
   color: #fff;
 }
 
 .diff-tag-update {
-  background: var(--upd-border);
+  background: #b45309;
   color: #fff;
 }
 
 .diff-tag-delete {
-  background: var(--del-border);
+  background: #b91c1c;
   color: #fff;
 }
 
 .diff-tag-move {
-  background: var(--mov-border);
+  background: #1d4ed8;
   color: #fff;
 }
 
 .diff-old {
   text-decoration: line-through;
-  color: #9ca3af;
+  color: #4b5563;
   display: block;
   margin-bottom: 4px;
 }
@@ -538,6 +538,8 @@ body {
   border-top: 1px solid #fde68a;
   background: #fffbeb;
   font-size: 13px;
+  max-height: 40vh;
+  overflow-y: auto;
 }
 
 .selection-box h3 {

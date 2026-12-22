@@ -19,7 +19,7 @@ function environment() {
   };
   const filename = path.join(__dirname, '../../../scripts/experience_map/demo/static/app.js');
   const source = fs.readFileSync(filename, 'utf8').split('el.btnLoadActivities.addEventListener')[0];
-  const ctx = vm.createContext({document, console});
+  const ctx = vm.createContext({document, console, AbortController});
   vm.runInContext(source + '\nappendMessage=()=>{}; appendSystemMessage=()=>{}; renderSelectionBox=()=>{};', ctx);
   return {ctx, elements};
 }
@@ -43,6 +43,14 @@ test('저장 성공 후 저장된 내용에 기존 변경안을 중복 표시하
   assert.equal(vm.runInContext('state.latestDraft', ctx), null);
 });
 
+function assertOrder(html, first, second) {
+  const firstIndex = html.indexOf(first);
+  const secondIndex = html.indexOf(second);
+  assert.ok(firstIndex >= 0, `'${first}'가 렌더링되지 않았습니다.`);
+  assert.ok(secondIndex >= 0, `'${second}'가 렌더링되지 않았습니다.`);
+  assert.ok(firstIndex < secondIndex, `'${first}'가 '${second}'보다 앞에 있어야 합니다.`);
+}
+
 test('드라이런은 카테고리와 블록 이동을 요청한 위치에 표시한다', () => {
   const {ctx, elements} = environment();
   ctx.payload = {status: 'failed', code: 'commit_not_connected', bundle, draft: {version: 1, items: [
@@ -52,9 +60,9 @@ test('드라이런은 카테고리와 블록 이동을 요청한 위치에 표�
   ]}};
   vm.runInContext('handleTurnResult(payload)', ctx);
   const html = elements['map-tree'].innerHTML;
-  assert.ok(html.indexOf('카테고리 B') < html.indexOf('카테고리 A'));
-  assert.ok(html.indexOf('새 블록') < html.indexOf('둘째 블록'));
-  assert.ok(html.indexOf('둘째 블록') < html.indexOf('카테고리 A'));
+  assertOrder(html, '카테고리 B', '카테고리 A');
+  assertOrder(html, '새 블록', '둘째 블록');
+  assertOrder(html, '둘째 블록', '카테고리 A');
   assert.match(html, /diff-tag-move/);
 });
 
@@ -67,9 +75,9 @@ test('임시 카테고리와 그 아래 이동한 블록도 미리보기 순서�
   ]}};
   vm.runInContext('handleTurnResult(payload)', ctx);
   const html = elements['map-tree'].innerHTML;
-  assert.ok(html.indexOf('새 카테고리') < html.indexOf('새 자식'));
-  assert.ok(html.indexOf('새 자식') < html.indexOf('첫 블록'));
-  assert.ok(html.indexOf('첫 블록') < html.indexOf('카테고리 A'));
+  assertOrder(html, '새 카테고리', '새 자식');
+  assertOrder(html, '새 자식', '첫 블록');
+  assertOrder(html, '첫 블록', '카테고리 A');
 });
 
 test('기준 블록 바로 뒤로 이동하면 형제 순서가 바뀐다', () => {
@@ -77,7 +85,7 @@ test('기준 블록 바로 뒤로 이동하면 형제 순서가 바뀐다', () =
   ctx.payload = {status: 'failed', bundle, draft: {items: [{item_id: 'm1', action: 'move', target_id: '20', parent_id: '10', placement: 'after', after_id: '21'}]}};
   vm.runInContext('handleTurnResult(payload)', ctx);
   const html = elements['map-tree'].innerHTML;
-  assert.ok(html.indexOf('둘째 블록') < html.indexOf('첫 블록'));
+  assertOrder(html, '둘째 블록', '첫 블록');
 });
 
 test('파일 선택은 지원 형식과 다섯 개 제한을 적용한다', () => {

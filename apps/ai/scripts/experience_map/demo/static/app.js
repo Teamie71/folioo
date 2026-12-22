@@ -29,6 +29,7 @@ const state = {
   bundle: null,
   latestDraft: null,
   showDiff: true,
+  activityLoadSeq: 0,
   running: false,
   activeRequestId: null,
   pendingSelection: null,
@@ -191,18 +192,22 @@ async function loadActivity() {
     appendSystemMessage("User ID와 Activity ID를 모두 입력해주세요.");
     return;
   }
+  const loadSeq = ++state.activityLoadSeq;
   el.activityId.value = aid;
   setStatus("불러오는 중...", "warn");
   const res = await fetch(
     `/api/activity?user_id=${encodeURIComponent(uid)}&activity_id=${encodeURIComponent(aid)}`
   );
+  if (loadSeq !== state.activityLoadSeq) return;
   if (!res.ok) {
     const err = await res.json().catch(() => ({ detail: res.statusText }));
+    if (loadSeq !== state.activityLoadSeq) return;
     setStatus("오류", "err");
     appendSystemMessage(`활동 조회 실패: ${err.detail}`);
     return;
   }
   const bundle = await res.json();
+  if (loadSeq !== state.activityLoadSeq) return;
   if (state.userId !== uid || state.activityId !== aid) {
     state.selectedFiles = [];
     renderSelectedFiles();
@@ -551,16 +556,28 @@ function renderSelectionBox() {
     ${optionsHtml}
     <div class="selection-actions">
       <button id="btn-submit-selection" type="button" class="btn btn-primary">선택 제출</button>
+      <button id="btn-toggle-selection" type="button" class="btn btn-secondary">전체 해제</button>
       <button id="btn-cancel-selection" type="button" class="btn btn-secondary">선택 취소</button>
     </div>
   `;
   el.selectionBox.classList.remove("hidden");
   document.getElementById("btn-submit-selection").onclick = submitSelection;
+  const toggleBtn = document.getElementById("btn-toggle-selection");
+  if (toggleBtn) {
+    toggleBtn.onclick = () => {
+      const boxes = Array.from(el.selectionBox.querySelectorAll('input[name="sel-candidate"]'));
+      const allChecked = boxes.length > 0 && boxes.every((box) => box.checked);
+      boxes.forEach((box) => {
+        box.checked = !allChecked;
+      });
+      toggleBtn.textContent = allChecked ? "전체 선택" : "전체 해제";
+    };
+  }
   document.getElementById("btn-cancel-selection").onclick = () => cancelActive(ev.request_id);
 }
 
-async function consumeSSE(url, body) {
-  state.abortController = new AbortController();
+async function consumeSSE(url, body, controller = null) {
+  state.abortController = controller || new AbortController();
   const steps = new Map();
   let accepted = false;
   el.progressBar.innerHTML = "";
@@ -654,13 +671,17 @@ function selectFiles() {
   renderSelectedFiles();
 }
 
-async function uploadSelectedFiles() {
+async function uploadSelectedFiles(signal = undefined) {
   for (const item of state.selectedFiles) {
     if (item.uploaded) continue;
     const form = new FormData();
     form.append("user_id", state.userId);
     form.append("file", item.file);
-    const response = await fetch("/api/attachments", {method: "POST", body: form});
+    const response = await fetch("/api/attachments", {
+      method: "POST",
+      body: form,
+      ...(signal ? { signal } : {}),
+    });
     const data = await response.json();
     if (!response.ok) throw new Error(data.detail || "파일 업로드에 실패했습니다.");
     item.uploaded = data;
@@ -677,7 +698,7 @@ function handleTurnResult(payload) {
   if (payload.commit_result && !payload.bundle) {
     appendSystemMessage("저장 결과는 확인했지만 최신 맵을 불러오지 못했습니다. 새로고침해 주세요.");
   }
-  state.pendingSelection = payload.selection_event || null;
+  state.pendingSelection = payload.selection_event ?? payload.bundle?.pending_selection ?? null;
 
   const responses = payload.final_responses || [];
   let text = responses.join("\n\n");
@@ -724,29 +745,44 @@ async function sendChat(evt) {
   const text = el.chatInput.value.trim();
   if (!text && !state.selectedFiles.length) return;
 
+  const controller = new AbortController();
+  state.abortController = controller;
   setRunning(true);
   try {
     setStatus(state.selectedFiles.length ? "파일 업로드 중..." : "실행 중...", "warn");
-    const attachmentIds = await uploadSelectedFiles();
+    const attachmentIds = await uploadSelectedFiles(controller.signal);
+    if (controller.signal.aborted) return;
     const label = state.selectedFiles.map((item) => item.file.name).join(", ");
     appendMessage("user", [text, label ? `[첨부: ${label}]` : ""].filter(Boolean).join("\n"));
     setStatus("실행 중...", "warn");
-    const accepted = await consumeSSE("/api/chat", {
-      user_id: state.userId,
-      activity_id: state.activityId,
-      user_message: text || null,
-      attachment_ids: attachmentIds,
-      allow_commit: el.allowCommit.checked,
-    });
+    const accepted = await consumeSSE(
+      "/api/chat",
+      {
+        user_id: state.userId,
+        activity_id: state.activityId,
+        user_message: text || null,
+        attachment_ids: attachmentIds,
+        allow_commit: el.allowCommit.checked,
+      },
+      controller
+    );
     if (accepted) {
       el.chatInput.value = "";
       state.selectedFiles = [];
       renderSelectedFiles();
     }
   } catch (err) {
+    if (err?.name === "AbortError" || controller.signal.aborted) {
+      setStatus("중단됨", "muted");
+      appendSystemMessage("전송을 중단했습니다.");
+      return;
+    }
     setStatus("첨부 실패", "err");
     appendSystemMessage(`파일을 보내지 못했습니다: ${err.message}`);
   } finally {
+    if (state.abortController === controller) {
+      state.abortController = null;
+    }
     setRunning(false);
   }
 }
@@ -775,10 +811,16 @@ async function submitSelection() {
 }
 
 async function cancelActive(explicitRequestId = null) {
+  if (!state.userId) return;
   const reqId = explicitRequestId || state.activeRequestId || state.pendingSelection?.request_id;
-  if (!reqId || !state.userId) return;
   if (state.abortController) {
     state.abortController.abort();
+  }
+  if (!reqId) {
+    setRunning(false);
+    setStatus("중단됨", "muted");
+    appendSystemMessage("전송을 중단했습니다.");
+    return;
   }
   const response = await fetch("/api/cancel", {
     method: "POST",

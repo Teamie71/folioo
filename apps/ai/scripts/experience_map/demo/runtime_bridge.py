@@ -39,7 +39,7 @@ from psycopg_pool import AsyncConnectionPool
 from common.checkpointer.factory import _validate_schema
 from features.experience_agent.assembly import build_agent_runtime
 from features.experience_agent.checkpoint import checkpoint_config
-from features.experience_agent.errors import MapNotInitializedError, SessionNotFoundError
+from features.experience_agent.errors import SessionNotFoundError
 from features.experience_agent.integrations.backend import ExperienceMapMainClient
 from features.experience_agent.integrations.files.catalog import ActivityFileRepository
 from features.experience_agent.integrations.map_reader import ExperienceMapRepository
@@ -534,6 +534,20 @@ class DemoRuntimeBridge:
 
         async def runner() -> AgentRunResult:
             try:
+                requests_repo = getattr(runtime.repository, "requests", None)
+                get_latest = getattr(requests_repo, "get_latest_request", None)
+                if get_latest is not None:
+                    try:
+                        latest = await get_latest(uid, session.session_id)
+                        if (
+                            latest is not None
+                            and latest.status == "running"
+                            and latest.request_id != str(request_id)
+                        ):
+                            if not await runtime.abandon_waiting(uid, latest.request_id):
+                                await runtime.settle_expired(uid, latest.request_id)
+                    except Exception:
+                        logger.warning("이전 요청을 정리하지 못했습니다.", exc_info=True)
                 return await runtime.run(
                     turn,
                     progress=on_progress,
@@ -747,7 +761,8 @@ class DemoRuntimeBridge:
         bundle: dict[str, Any] | None = None
         try:
             bundle = await self.get_activity_bundle(user_id, activity_id)
-        except (SessionNotFoundError, MapNotInitializedError):
+        except Exception:
+            logger.warning("완료 후 최신 활동 조회에 실패했습니다.", exc_info=True)
             bundle = None
 
         return {

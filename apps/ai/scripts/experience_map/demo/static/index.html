@@ -88,10 +88,10 @@
           <h2>경험정리 채팅</h2>
           <div id="session-meta" class="meta-row"></div>
         </div>
-        <span id="run-status" class="chip chip-muted">대기</span>
+        <span id="run-status" class="chip chip-muted" role="status" aria-live="polite">대기</span>
       </div>
 
-      <div id="chat-log" class="chat-log">
+      <div id="chat-log" class="chat-log" role="log" aria-live="polite" aria-relevant="additions">
         <div class="empty-state">활동을 불러온 뒤 메시지를 입력하면 실제 AgentRuntime이 실행됩니다.</div>
       </div>
 
