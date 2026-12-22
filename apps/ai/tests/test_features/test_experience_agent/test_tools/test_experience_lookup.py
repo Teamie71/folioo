@@ -24,6 +24,7 @@ from features.experience_agent.integrations.map.map_lookup import (
 )
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
+from features.experience_agent.tools.experience_lookup import tool as lookup_tool
 from features.experience_agent.tools.experience_lookup.tool import (
     ExperienceLookupInput,
     ExperienceLookupTool,
@@ -104,7 +105,9 @@ async def _call(tool, **arguments):
 
 
 @pytest.mark.asyncio
-async def test_search_returns_snippet_path_and_activity_versions(map_pool):
+async def test_search_returns_snippet_path_and_activity_versions(map_pool, monkeypatch):
+    # 결과가 길 때처럼 조각으로 받는다.
+    monkeypatch.setattr(lookup_tool, "FULL_TEXT_CHARS", -1)
     tool = ExperienceLookupTool(MapLookupRepository(map_pool))
     data = await _call(tool, action="search", query="결제  오류")
 
@@ -122,7 +125,16 @@ async def test_search_returns_snippet_path_and_activity_versions(map_pool):
     assert [r["block_id"] for r in content["records"]] == ["3701", "3801", "310"]
     assert content["records"][0]["content"] == "결제 오류 대응: 결제 오류 원인 분석"
     assert content["activity_versions"] == {"200": 7, "201": 2}
-    assert any("여러 활동" in notice for notice in content["notices"])
+    assert any("커머스 리뉴얼, " in notice for notice in content["notices"])
+
+
+@pytest.mark.asyncio
+async def test_short_search_result_returns_whole_sentence(map_pool):
+    text = "앞부분 " * 20 + "정확도 99.4% 달성" + " 뒷부분" * 20
+    await map_pool.execute("UPDATE block SET content=$1 WHERE id=3701", text)
+    tool = ExperienceLookupTool(MapLookupRepository(map_pool))
+    (record,) = (await _call(tool, action="search", query="99.4%"))["records"]
+    assert record["content"] == text and "snippet" not in record
 
 
 @pytest.mark.asyncio
@@ -322,7 +334,7 @@ async def test_invalid_inputs_are_rejected_before_lookup(arguments, message):
 
 
 @pytest.mark.asyncio
-async def test_fixed_category_names_are_shown_and_searchable(map_pool):
+async def test_fixed_category_names_are_shown_and_searchable(map_pool, monkeypatch):
     """내용이 비어 있는 기본 카테고리는 화면 이름으로 경로에 보이고 검색된다. 원문은 바꾸지 않는다."""
     tool = ExperienceLookupTool(MapLookupRepository(map_pool))
     found = await _call(tool, action="search", query="결제 오류")
@@ -337,6 +349,7 @@ async def test_fixed_category_names_are_shown_and_searchable(map_pool):
     record = category["records"][0]
     assert record["block_id"] == "301" and record["content"] is None
     assert record["name"] == "주요성과"
+    monkeypatch.setattr(lookup_tool, "FULL_TEXT_CHARS", -1)
     snippet = await _call(tool, action="search", query="성과")
     assert snippet["records"][0]["snippet"] == "주요성과"
 
@@ -413,8 +426,9 @@ async def test_wrong_id_hint_gives_ids_to_use_next(map_pool):
 
 
 @pytest.mark.asyncio
-async def test_search_ignores_spacing_differences(map_pool):
+async def test_search_ignores_spacing_differences(map_pool, monkeypatch):
     """'결제오류'·'재 시도'처럼 띄어쓰기만 달라도 찾고, 발췌는 원문 그대로 준다."""
+    monkeypatch.setattr(lookup_tool, "FULL_TEXT_CHARS", -1)
     tool = ExperienceLookupTool(MapLookupRepository(map_pool))
     data = await _call(tool, action="search", query="재 시 도")
     assert [record["block_id"] for record in data["records"]] == ["3802"]

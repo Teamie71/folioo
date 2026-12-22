@@ -15,7 +15,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.22 | 최진혁 | 검색 결과가 없을 때 전체 범위와 첨부파일을 확인하도록 안내 추가 [FO-256] |
+| 2026.12.22 | 최진혁 | 검색 결과가 없을 때 전체 범위와 첨부파일을 확인하고, 여러 활동에서 찾으면 활동 이름별로 답하도록 안내 추가, 검색 결과가 짧으면 문장 전체 제공 [FO-256] |
 """
 
 import asyncio
@@ -56,6 +56,8 @@ MAX_NAME_CHARS = 100
 MIN_READ_DEPTH = 3
 # 검색 결과 일치 구절의 앞뒤 글자 수.
 SNIPPET_CONTEXT_CHARS = 60
+# 한 번에 돌려줄 검색 결과의 글자 수가 이 이하면 조각 대신 문장 전체를 준다.
+FULL_TEXT_CHARS = 6000
 # 입력 한도를 확인할 때 이후 도구 호출·답변을 위해 비워 둘 비율.
 KEEP_INPUT_RATIO = 0.3
 RETRY_DELAY_SECONDS = 0.3
@@ -460,9 +462,12 @@ class ExperienceLookupTool:
                     "지정한 범위에서만 찾았습니다. 사용자가 범위를 말하지 않았으면 "
                     "activity_id·group_id 없이 전체에서 다시 찾으세요."
                 )
-        elif len({view.activity_of(block) for block in items}) > 1:
+        found = [key for key in dict.fromkeys(map(view.activity_of, items)) if key is not None]
+        if len(found) > 1:
+            names = [view.blocks[key].label or "이름 없음" for key in found]
             notices.append(
-                "여러 활동에서 찾았습니다. 요청한 대상이 분명하지 않으면 후보를 비교하거나 사용자에게 확인하세요."
+                f"여러 활동에서 찾았습니다({', '.join(names)}). "
+                "찾은 내용은 활동 이름별로 나눠 답하세요. 요청한 대상이 분명하지 않으면 후보를 비교하거나 사용자에게 확인하세요."
             )
         return items, scope, notices
 
@@ -528,6 +533,18 @@ class ExperienceLookupTool:
         page = items[offset : offset + count]
         end = offset + len(page)
         has_more = end < len(items)
+        # 잘린 조각을 전체 문장으로 보고 인용·수정하면 내용이 빠지므로 짧으면 전체를 준다.
+        cut = (
+            arguments.action == "search"
+            and arguments.detail == "snippet"
+            and sum(len(block.content or "") for block in page) > FULL_TEXT_CHARS
+        )
+        if cut:
+            notices = [
+                *notices,
+                "snippet은 앞뒤가 잘린 조각입니다. 문장을 인용하거나 수정하려면 "
+                "먼저 그 block_id를 read_block으로 읽으세요.",
+            ]
         records: list[JsonValue] = []
         for block in page:
             record: dict[str, JsonValue] = {
@@ -541,7 +558,7 @@ class ExperienceLookupTool:
                 "editable": block.is_text_editable,
                 "deletable": block.is_deletable,
             }
-            if arguments.action == "search" and arguments.detail == "snippet":
+            if cut:
                 record["snippet"] = _snippet(block.label or "", _normalize(arguments.query or ""))
             else:
                 # 비어 있는 블록은 내용을 지어내지 않고 null로 둔다.

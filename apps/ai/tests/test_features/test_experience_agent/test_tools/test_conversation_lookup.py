@@ -227,6 +227,8 @@ async def test_empty_result_is_ok_and_failed_turns_are_flagged(chat_pool):
     empty = await _call(tool, action="search", query="존재하지 않는 표현")
     assert empty["status"] == "ok" and empty["records"] == [] and empty["has_more"] is False
     assert any("검색 결과가 없습니다" in notice for notice in empty["notices"])
+    # 저장된 문장을 찾는 질문이면 맵으로 넘어가게 안내한다.
+    assert any("experience_lookup search" in notice for notice in empty["notices"])
     # 다른 말로 물어도 뜻으로 고를 수 있게 같은 활동의 최근 발언만 최신순으로 보여 준다.
     recent = empty["recent_messages"]
     everything = await _call(tool, action="search", query="존재하지 않는 표현", scope="all")
