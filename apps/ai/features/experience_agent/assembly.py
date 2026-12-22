@@ -32,6 +32,7 @@ from features.experience_agent.tools.experience_organize.sources.file_context im
 )
 from features.experience_agent.tools.experience_organize.sources.file_sources import WholeFileLoader
 from features.experience_agent.tools.file_lookup.tool import build_file_lookup
+from features.experience_agent.tools.map_change_lookup.changes import DeletedTextReader
 from features.experience_agent.tools.map_change_lookup.handler import build_map_change_lookup
 
 
@@ -62,7 +63,7 @@ def build_tool_registry(pool: asyncpg.Pool) -> ToolRegistry:
             "experience_lookup": build_experience_lookup(pool),
             "experience_organize": build_experience_organize(pool, expander=expander, files=files),
             "file_lookup": build_file_lookup(pool),
-            "block_edit": build_block_edit(ExperienceMapRepository(pool)),
+            "block_edit": build_block_edit(ExperienceMapRepository(pool), DeletedTextReader(pool)),
             "map_change_lookup": build_map_change_lookup(pool),
         }
     )

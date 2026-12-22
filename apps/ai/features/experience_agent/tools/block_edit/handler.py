@@ -8,10 +8,11 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.22 | 최진혁 | 대상·도착 위치 ID가 틀리면 바로잡을 방법 안내, 말한 카테고리와 다른 곳으로 옮기는 것 차단 [FO-256] |
+| 2026.12.22 | 최진혁 | 대상·도착 위치 ID가 틀리면 바로잡을 방법 안내, 말한 카테고리와 다른 곳으로 옮기는 것 차단, 삭제한 문장 되살리기 연결, 말한 문장과 비슷한 다른 문장을 지우는 것 차단 [FO-256] |
 """
 
 import re
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Protocol
 
 from features.experience_agent.errors import SessionNotFoundError
@@ -20,6 +21,7 @@ from features.experience_agent.integrations.map.map_lookup import FIXED_LABELS
 from features.experience_agent.tools.block_edit.stage_category import stage_category_create
 from features.experience_agent.tools.block_edit.stage_delete import stage_block_delete
 from features.experience_agent.tools.block_edit.stage_move import stage_block_move
+from features.experience_agent.tools.block_edit.stage_restore import stage_block_restore
 from features.experience_agent.tools.block_edit.stage_revise import stage_draft_revise
 from features.experience_agent.tools.block_edit.stage_update import (
     stage_activity_rename,
@@ -31,6 +33,8 @@ from features.experience_agent.tools.contracts import (
     ToolExecutionContext,
     ToolResult,
 )
+from features.experience_agent.tools.map_change_lookup.changes import DeletedText
+from features.experience_agent.tools.spoken_change import compact
 
 
 class ActivityReader(Protocol):
@@ -39,6 +43,9 @@ class ActivityReader(Protocol):
     async def get_activity_snapshot(
         self, user_id: str, activity_id: str
     ) -> CurrentActivitySnapshot: ...
+
+
+DeletedReader = Callable[[str, str], Awaitable[Sequence[DeletedText]]]
 
 
 def _next_step(error: ToolDispatchError, snapshot: CurrentActivitySnapshot) -> str:
@@ -88,7 +95,29 @@ def _check_named_destination(args: BlockEditInput, snapshot: CurrentActivitySnap
         )
 
 
-def build_block_edit(reader: ActivityReader):
+def _check_named_sentence(
+    args: BlockEditInput, snapshot: CurrentActivitySnapshot, message: str | None
+) -> None:
+    """사용자가 문장 전체를 말했는데 그 일부와 같은 다른 문장을 지우거나 옮기는 것을 막는다."""
+    if args.action not in ("delete", "move"):
+        return
+    said = compact(message or "")
+    texts = {block.block_id: compact(block.content) for block in snapshot.blocks if block.content}
+    target = texts.get(args.target_id or "")
+    spoken = [(len(text), block_id) for block_id, text in texts.items() if text and text in said]
+    if not target or not spoken:
+        return
+    named_id = max(spoken)[1]
+    named = texts[named_id]
+    # 더 긴 문장을 빼고도 대상이 따로 언급됐으면 사용자가 대상을 직접 말한 것이다.
+    if target != named and target in named and target not in said.replace(named, " "):
+        raise ToolDispatchError(
+            "wrong_target",
+            f"사용자가 말한 문장은 이 블록이 아니라 {named_id}입니다. target_id={named_id}로 다시 호출하세요.",
+        )
+
+
+def build_block_edit(reader: ActivityReader, deleted_reader: DeletedReader | None = None):
     """서버가 확인한 현재 활동에 대해서만 구현된 편집 함수를 실행한다."""
 
     async def handle(args: BlockEditInput, context: ToolExecutionContext) -> ToolResult:
@@ -109,7 +138,15 @@ def build_block_edit(reader: ActivityReader):
             "revise_draft": stage_draft_revise,
         }
         try:
+            if args.action == "restore":
+                if deleted_reader is None:
+                    raise ToolDispatchError(
+                        "restore_unavailable", "삭제 기록을 조회할 수 없어 되살릴 수 없습니다."
+                    )
+                deleted = await deleted_reader(context.request.user_id, context.request.activity_id)
+                return stage_block_restore(args, context, snapshot, deleted)
             _check_named_destination(args, snapshot)
+            _check_named_sentence(args, snapshot, context.request.user_message)
             return handlers[args.action](args, context, snapshot)
         except ToolDispatchError as error:
             raise ToolDispatchError(

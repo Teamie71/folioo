@@ -10,7 +10,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.22 | 최진혁 | 문장 일부만 바꾸는 old_text 입력 추가 [FO-256] |
+| 2026.12.22 | 최진혁 | 문장 일부만 바꾸는 old_text 입력과 삭제한 문장을 되살리는 restore 추가 [FO-256] |
 """
 
 from typing import Literal, Self
@@ -30,7 +30,7 @@ class BlockEditInput(ToolInput):
     """현재 활동의 편집·변경안 보정 입력. 실제 맵 쓰기는 수행하지 않는다."""
 
     action: Literal[
-        "update", "delete", "move", "rename_activity", "create_category", "revise_draft"
+        "update", "delete", "move", "rename_activity", "create_category", "restore", "revise_draft"
     ]
     target_id: BigintId | None = None
     content: str | None = None
@@ -60,7 +60,7 @@ class BlockEditInput(ToolInput):
             if len(self.content.encode("utf-16-le")) // 2 > limit:
                 raise ValueError(f"새 내용은 {limit}자 이내여야 합니다.")
         if (
-            self.action in ("update", "delete", "move", "rename_activity")
+            self.action in ("update", "delete", "move", "rename_activity", "restore")
             and self.target_id is None
         ):
             raise ValueError(
@@ -80,7 +80,7 @@ class BlockEditInput(ToolInput):
         elif self.section_kind is not None:
             raise ValueError("section_kind는 카테고리 생성에만 사용할 수 있습니다.")
         if (
-            self.action in ("delete", "move", "rename_activity", "create_category")
+            self.action in ("delete", "move", "rename_activity", "create_category", "restore")
             and self.explicit_request is None
         ):
             raise ValueError("명시적 사용자 요청 근거가 필요합니다.")

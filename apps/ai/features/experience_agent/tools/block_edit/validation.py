@@ -11,7 +11,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.22 | 최진혁 | old_text가 없는 호출은 이전과 같은 호출로 알아보게 처리 [FO-256] |
+| 2026.12.22 | 최진혁 | old_text가 없는 호출은 이전과 같은 호출로 알아보게 처리, 삭제한 문장을 되살리는 요청 허용 [FO-256] |
 """
 
 import hashlib
@@ -36,6 +36,9 @@ _REQUEST_VERBS = {
     "delete": re.compile(r"(?:삭제해|삭제하|지워|지우|없애|제거해|제거하)"),
     "move": re.compile(r"(?:옮겨|옮기|이동해|이동하|배치해|배치하)"),
     "create_category": re.compile(r"(?:만들어|만들|생성해|생성하|추가해|추가하)"),
+    "restore": re.compile(
+        r"(?:돌려|되돌|복구|복원|되살|살려|원래대로|다시\s*(?:넣|추가)|(?:삭제|지운)\S*\s*취소)"
+    ),
 }
 _AMBIGUOUS = re.compile(
     r"(?:하지\s*마|지\s*마|지\s*말|지\s*않|안\s*(?:바꾸|고치|삭제|지우|옮기|이동|만들|생성|추가)|"
@@ -46,6 +49,19 @@ _REPORTED_SPEECH = re.compile(r"(?:줘|주세요|달라)?(?:라고|라는|라며
 _AMBIGUOUS_MOVE = re.compile(
     r"(?:첫|두|세|네|다섯|여섯|일곱|여덟|아홉|열|\d+)\s*번째\s*블록(?:으로|로)\s*(?:옮|이동)"
 )
+
+
+_DELETE_COMMAND = re.compile(
+    r"(?:삭제해|지워|없애|제거해)\s*(?:줘|줘요|주세요|줄래|주라|라)?\s*[.!~]*\s*$"
+)
+
+
+def asks_to_delete(message: str | None) -> bool:
+    """지금 삭제해 달라는 말로 끝나는 요청인지 본다. 묻거나 되살리는 말은 제외한다."""
+    text = QUOTED.sub(" ", message or "")
+    return bool(_DELETE_COMMAND.search(text)) and not (
+        _REQUEST_VERBS["restore"].search(text) or _AMBIGUOUS.search(text)
+    )
 
 
 def _explicit_verb(verb: re.Pattern, message: str, quote: str) -> bool:
@@ -159,11 +175,21 @@ def validate_edit(
             "invalid_request_evidence", "현재 사용자 원문과 일치하는 근거가 필요합니다."
         )
     verb = _REQUEST_VERBS.get(arguments.action)
+    message = QUOTED.sub(" ", request.user_message or "")
+    if arguments.action == "restore":
+        if proof is None or not _explicit_verb(verb, request.user_message or "", proof.quote):
+            raise ToolDispatchError(
+                "restore_not_requested",
+                "사용자가 되살려 달라고 하지 않았습니다. 삭제해 달라는 말이면 experience_lookup으로 지금 맵에 있는 "
+                "문장을 찾아 action=delete로 호출하세요.",
+            )
+        # "삭제 취소해줘"는 되살려 달라는 뜻이라 모호한 말로 보지 않는다.
+        message = message.replace("취소", " ")
     if verb is not None and (
         proof is None
         or not _explicit_verb(verb, request.user_message or "", proof.quote)
         # 따옴표로 감싼 대상 이름("취소 사유" 등)은 지시가 아니므로 빼고 모호성을 본다.
-        or _AMBIGUOUS.search(QUOTED.sub(" ", request.user_message or ""))
+        or _AMBIGUOUS.search(message)
     ):
         raise ToolDispatchError(
             "request_intent_unclear", "요청한 편집이 명확하지 않습니다. 사용자에게 확인해 주세요."
@@ -210,6 +236,9 @@ def validate_edit(
             "activity_scope_mismatch", "카테고리는 현재 활동 아래에 생성합니다."
         )
     for block_id in (arguments.target_id, arguments.parent_id, arguments.after_id):
+        # restore의 대상은 이미 삭제돼 맵에 없고, 저장 기록에서 따로 확인한다.
+        if arguments.action == "restore" and block_id == arguments.target_id:
+            continue
         if block_id is not None and block_id not in blocks:
             raise ToolDispatchError("unknown_block", "현재 활동에 없는 블록입니다.")
 
