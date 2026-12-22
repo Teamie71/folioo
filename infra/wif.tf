@@ -102,9 +102,11 @@ resource "google_project_iam_member" "github_actions_iam_admin" {
   member  = "serviceAccount:${google_service_account.github_actions.email}"
 }
 
-# IAM: Act as the VM runtime SA (required for OS Login SSH into VMs that run as a service account)
+# IAM: Act as the VM runtime SAs (required for OS Login SSH into VMs that run as a service account)
 resource "google_service_account_iam_member" "github_actions_vm_runtime_user" {
-  service_account_id = "projects/${var.project_id}/serviceAccounts/${module.compute.vm_service_account_email}"
+  for_each = module.compute.vm_service_account_emails
+
+  service_account_id = "projects/${var.project_id}/serviceAccounts/${each.value}"
   role               = "roles/iam.serviceAccountUser"
   member             = "serviceAccount:${google_service_account.github_actions.email}"
 }

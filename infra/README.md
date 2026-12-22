@@ -4,10 +4,9 @@ This directory is the Terraform skeleton for Folioo's GCP migration.
 
 ## Scope
 
-- Implemented: WIF, Artifact Registry, CI identity, GCE compute (dev/prod), networking (Cloud NAT), Cloudflare tunnel, dev attachment bucket.
+- Implemented: WIF, Artifact Registry, CI identity, GCE compute (dev/prod), networking (Cloud NAT), Cloudflare tunnel, dev/prod attachment buckets, per-environment VM service accounts.
 - Excluded:
   - Cloud SQL: Folioo uses Supabase as fixed external DB.
-  - Prod attachment bucket: added after dev/prod VM service accounts are separated.
 
 ## Layout
 
@@ -21,7 +20,7 @@ infra/
   outputs.tf
   wif.tf              # WIF pool/provider + GitHub Actions SA + IAM bindings
   artifact-registry.tf # Docker image repository
-  attachment-storage.tf # Attachment bucket (dev) + VM SA bucket/sign IAM
+  attachment-storage.tf # Attachment buckets (dev/prod) + VM SA bucket/sign IAM
   environments/
     dev.tfvars.example
     prod.tfvars.example
@@ -86,6 +85,7 @@ Required GitHub Secrets: `GCP_PROJECT_ID`, `WIF_PROVIDER`, `WIF_SERVICE_ACCOUNT`
 | `artifact_registry_url`   | Docker image URL prefix                                      |
 | `deploy_config`           | JSON with GCE names/zones — exported to GCS for CD workflows |
 | `dev_attachment_bucket`   | Dev attachment bucket (`ATTACHMENT_BUCKET`)                  |
+| `prod_attachment_bucket`  | Prod attachment bucket (`ATTACHMENT_BUCKET`)                 |
 | `nat_static_egress_ip`    | Static egress IP for Cloud NAT                               |
 | `dev_tunnel_token`        | Cloudflare tunnel token for dev cloudflared                  |
 | `prod_tunnel_token`       | Cloudflare tunnel token for prod cloudflared                 |
