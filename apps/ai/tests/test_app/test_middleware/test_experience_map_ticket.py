@@ -29,7 +29,7 @@ from app.middleware.experience_map_ticket import (
     extract_session_id,
     requires_ticket,
 )
-from features.experience_agent.auth import SlidingWindowRateLimiter
+from features.experience_agent.api.auth import SlidingWindowRateLimiter
 
 SECRET = "ticket-signing-secret-with-32plus-bytes"
 SESSION_ID = "d9428888-122b-11e1-b85c-61cd3cbb3210"

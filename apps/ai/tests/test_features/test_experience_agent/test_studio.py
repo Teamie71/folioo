@@ -2,13 +2,6 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.17
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.17 | 최진혁 | 일회용 DB에서 최근 1턴·저장·소속·재전송·실행 관측·중단 정리·개발자 태그·입력 사용자/활동 선택 검증·실행권 만료·실패 저장 중 취소 및 ID 정규화 검증 [FO-247] |
 """
 
 import asyncio
@@ -26,10 +19,10 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import ValidationError
 
+from features.experience_agent.agent.graph import build_agent_graph
+from features.experience_agent.agent.runtime import AgentRuntime
 from features.experience_agent.errors import SessionNotFoundError
-from features.experience_agent.graph import build_agent_graph
-from features.experience_agent.integrations.map_reader import ExperienceMapRepository
-from features.experience_agent.runtime import AgentRuntime
+from features.experience_agent.integrations.map.map_reader import ExperienceMapRepository
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.studio import (
     StudioInput,
@@ -38,7 +31,7 @@ from features.experience_agent.studio import (
     build_studio_graph,
     open_studio_runtime,
 )
-from tests.test_features.test_experience_agent.test_agent_runtime import ScriptedModel
+from tests.test_features.test_experience_agent.test_agent.test_agent_runtime import ScriptedModel
 
 
 @pytest_asyncio.fixture

@@ -1,17 +1,10 @@
-"""프로그램 설명: 요청과 사용자 원문·최종 답변의 원자적 저장
+"""프로그램 설명: 요청 상태와 대화를 한 번에 저장
+
+사용자 원문을 먼저 저장하고, 끝나면 같은 행에 답변을 채운다.
+요청과 대화가 따로 저장돼 어긋나지 않도록 한 트랜잭션으로 묶는다. 모델이나 외부 호출은 그 밖에서 한다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.16
-최근 수정일: 2026.12.21
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.16 | 최진혁 | 원문 선저장·중복 방지·요청과 대화의 종료 연결 [FO-247] |
-| 2026.12.17 | 최진혁 | 같은 소유자의 만료된 취소 요청 원자적 정리 [FO-247] |
-| 2026.12.21 | 최진혁 | 저장된 요청·원문으로 접수 입력 복원(stored_turn) [FO-252] |
-| 2026.12.21 | 최진혁 | 실패 원인별 재시도 허용 기록, 실패 요청 재시도 확보(reopen_turn) [FO-252] |
 """
 
 import hashlib
@@ -23,9 +16,9 @@ from uuid import UUID
 import asyncpg
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from features.experience_agent.agent.retry_policy import is_retryable
 from features.experience_agent.errors import IdempotencyKeyReusedError, SessionNotFoundError
 from features.experience_agent.integrations.contracts import CommitResult
-from features.experience_agent.retry_policy import is_retryable
 from features.experience_agent.storage.messages import MessageRepository
 from features.experience_agent.storage.models import MessageRow, RequestRow
 from features.experience_agent.storage.requests import (

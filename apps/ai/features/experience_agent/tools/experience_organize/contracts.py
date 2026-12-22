@@ -1,19 +1,9 @@
-"""프로그램 설명: 경험 후보·복수 선택·변경 계획의 내부 계약
+"""프로그램 설명: 경험 후보·선택·변경 계획을 주고받는 형식
+
+형식과 기본 검사만 정의한다. 인증된 요청과 현재 활동은 호출한 쪽이 전달한다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
-최근 수정일: 2026.12.21
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.20 | 최진혁 | 경험 후보·복수 선택·출처·변경 계획 계약 추가 [FO-252] |
-| 2026.12.20 | 최진혁 | 경험 후보의 원문 구간·정확한 인용 연결 [FO-252] |
-| 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/experience_organize_contracts.py`에서 `tools/experience_organize/contracts.py`로 이동 [FO-252] |
-| 2026.12.21 | 최진혁 | 요약 원문이 없는 템플릿 칸(앵커 등) 추가는 내용 없이 허용 [FO-252] |
-
-선택 제출·재개 API와 맵 저장을 실행하지 않는다. 호출자는 인증된 요청과 현재 활동을 전달한다.
 """
 
 from datetime import datetime
@@ -31,13 +21,13 @@ from pydantic import (
     model_validator,
 )
 
-from features.experience_agent.context import ContextRequest, CurrentActivity, DecimalId
+from features.experience_agent.agent.context import ContextRequest, CurrentActivity, DecimalId
+from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.integrations.contracts import (
     CommitAddItem,
     CommitUpdateItem,
     ExplicitRequest,
 )
-from features.experience_agent.state import SourceEvidence
 
 NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 

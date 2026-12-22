@@ -1,19 +1,14 @@
-"""프로그램 설명: 현재 활동의 카테고리 생성 변경안 작성
+"""프로그램 설명: 새 카테고리를 만드는 변경안 작성
+
+사용자가 분명히 요청했을 때만 현재 활동 아래에 만든다. 실제 맵에는 저장하지 않는다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
-최근 수정일: 2026.12.22
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.22 | 최진혁 | 사용자·기본 카테고리 생성과 임시 참조 검사 [FO-254] |
 """
 
+from features.experience_agent.agent.state import DraftState
 from features.experience_agent.integrations.contracts import SECTION_LABELS, CommitAddItem
-from features.experience_agent.integrations.map_context import CurrentActivitySnapshot
-from features.experience_agent.state import DraftState
+from features.experience_agent.integrations.map.map_context import CurrentActivitySnapshot
 from features.experience_agent.tools.block_edit.stage_move import _Tree
 from features.experience_agent.tools.block_edit.tool import BlockEditInput
 from features.experience_agent.tools.block_edit.validation import record_edit_call, validate_edit

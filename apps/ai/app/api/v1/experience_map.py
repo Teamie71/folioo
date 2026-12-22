@@ -47,14 +47,14 @@ from app.schemas.experience_map import (
     RequestStateResponse,
     SessionStateResponse,
 )
+from features.experience_agent.api.service import get_service
 from features.experience_agent.errors import (
     ExperienceMapError,
     InvalidRequestError,
     SessionForbiddenError,
     TicketInvalidError,
 )
-from features.experience_agent.service import get_service
-from features.experience_agent.tools.experience_organize.selection_public import (
+from features.experience_agent.tools.experience_organize.selection.selection_public import (
     parse_selection_submission,
 )
 

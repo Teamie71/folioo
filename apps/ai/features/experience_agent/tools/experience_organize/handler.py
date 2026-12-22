@@ -1,28 +1,14 @@
-"""프로그램 설명: experience_organize 도구 핸들러(후보 추출→선택 대기 또는 바로 정리)
+"""프로그램 설명: 경험 정리 도구의 전체 진행
+
+- 일반 원문(메시지·파일)을 받으면 서로 다른 경험을 찾는다.
+  - 없으면 변경안 없이 이유를 돌려준다.
+  - 하나면 묻지 않고 바로 변경안을 만든다.
+  - 둘 이상이면 사용자의 선택을 기다린다.
+- 선택한 원문(selection_id·candidate_id가 있는 원문)을 받으면 변경안을 만든다(planning).
+- source_refs에 파일 ID가 오면 파일 전체 원문을 불러온다. 모델이 쪽을 나눠 읽지 않아도 된다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.21
-최근 수정일: 2026.12.22
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.22 | 최진혁 | 현재 활동의 기존 사용자 카테고리 이름·ID 검증 [FO-253] |
-| 2026.12.21 | 최진혁 | 일반 원문은 후보 추출 후 2개 이상이면 선택 대기, 1개면 바로 정리, 선택 원문은 변경안 작성 [FO-252] |
-| 2026.12.21 | 최진혁 | 선택 대기 시간 5분(디자인 기준) [FO-252] |
-| 2026.12.21 | 최진혁 | source_refs의 파일 ID는 파일 전체 원문을 직접 읽어 정리(읽지 못한 파일은 건너뛰고 안내, 사용자가 말한 파일 이름 우선), 후보 추출 실패 사유 로그 [FO-252] |
-| 2026.12.22 | 최진혁 | 후보 선택 전 사용자 카테고리 대상 검사 [FO-254] |
-
-## 역할
-
-- 일반 원문(메시지·파일)을 받으면 서로 다른 경험 후보를 추출한다.
-  - 후보가 없으면 변경안 없이 이유를 돌려준다.
-  - 후보가 하나면 묻지 않고 그 경험의 원문 묶음을 만들어 바로 변경안을 작성한다.
-  - 후보가 둘 이상이면 선택 대기 상태를 만들고 사용자 선택을 기다린다.
-- 선택 원문(selection_id·candidate_id가 있는 원문)을 받으면 변경안을 작성한다(planning).
-- source_refs에 파일 ID가 오면 그 파일의 추출 원문 전체를 근거로 불러와 정리한다.
-  사용자는 파일을 주고 정리만 요청하므로, 모델이 쪽을 나눠 읽지 않아도 된다.
 """
 
 import logging
@@ -33,18 +19,14 @@ from uuid import UUID
 
 import asyncpg
 
+from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.config import load_execution_settings
-from features.experience_agent.integrations.map_reader import ExperienceMapRepository
-from features.experience_agent.integrations.templates import get_template_catalog_client
-from features.experience_agent.state import SourceEvidence
+from features.experience_agent.integrations.map.map_reader import ExperienceMapRepository
+from features.experience_agent.integrations.map.templates import get_template_catalog_client
 from features.experience_agent.tools.contracts import (
     ToolDispatchError,
     ToolExecutionContext,
     ToolResult,
-)
-from features.experience_agent.tools.experience_organize.bundle import (
-    QUOTE_ROLE,
-    build_selected_sources,
 )
 from features.experience_agent.tools.experience_organize.candidates import (
     CandidateExtractionError,
@@ -53,29 +35,33 @@ from features.experience_agent.tools.experience_organize.candidates import (
     extract_experience_candidates,
 )
 from features.experience_agent.tools.experience_organize.contracts import SelectionSubmission
-from features.experience_agent.tools.experience_organize.file_context import (
-    SelectedFileContextFetcher,
-)
-from features.experience_agent.tools.experience_organize.file_sources import (
-    WholeFileLoader,
-    file_notices,
-)
-from features.experience_agent.tools.experience_organize.map_policy import MapPolicy
-from features.experience_agent.tools.experience_organize.planner import (
+from features.experience_agent.tools.experience_organize.planning.map_policy import MapPolicy
+from features.experience_agent.tools.experience_organize.planning.planner import (
     PlanModel,
     TwoStepPlanner,
     default_plan_model,
 )
-from features.experience_agent.tools.experience_organize.planning import (
+from features.experience_agent.tools.experience_organize.planning.planning import (
     build_selected_organize_handler,
     validate_target_category,
 )
-from features.experience_agent.tools.experience_organize.selection import (
+from features.experience_agent.tools.experience_organize.selection.selection import (
     _selection_from_work,
     prepare_selection,
 )
-from features.experience_agent.tools.experience_organize.selection_public import (
+from features.experience_agent.tools.experience_organize.selection.selection_public import (
     selection_required_event,
+)
+from features.experience_agent.tools.experience_organize.sources.bundle import (
+    QUOTE_ROLE,
+    build_selected_sources,
+)
+from features.experience_agent.tools.experience_organize.sources.file_context import (
+    SelectedFileContextFetcher,
+)
+from features.experience_agent.tools.experience_organize.sources.file_sources import (
+    WholeFileLoader,
+    file_notices,
 )
 from features.experience_agent.tools.experience_organize.tool import (
     ExperienceOrganizeInput,

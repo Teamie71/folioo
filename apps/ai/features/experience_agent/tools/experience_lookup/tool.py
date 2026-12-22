@@ -1,31 +1,14 @@
-"""프로그램 설명: 경험정리 조회 도구
+"""프로그램 설명: 저장된 경험맵에서 활동과 블록 찾아 읽기
+
+1. 입력 형식·소유권·입력 간 관계를 검사한다.
+2. 사용자 맵 전체를 같은 시점에 읽는다(map_lookup).
+3. 검색하거나 범위를 골라 트리 순서대로 돌려준다.
+4. 결과가 많으면 cursor로 이어 읽게 한다.
+
+맵을 바꾸거나 모델을 부르지 않는다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.21
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
-| 2026.12.17 | 최진혁 | 도구 등록용 입력 계약 정의 [FO-247] |
-| 2026.12.18 | 최진혁 | 명세 기준 입력 정리, 경험 검색·활동 읽기·블록 읽기 핸들러, 맵 버전 연결 cursor·입력 한도 맞춤·일시 장애 재시도, 기본 카테고리 이름 검색·표시, 잘못 넣은 ID의 실제 종류·맞는 입력 안내, 남은 결과 수 안내, 하위 블록 수·내용 있는 하위 블록 안내 [FO-250] |
-| 2026.12.19 | 최진혁 | 읽기 기본 개수 확대(검색 30·읽기 100), 띄어쓰기 무시 검색, 잘못 넣은 ID 안내에 소속 그룹·그룹 안 활동 ID 제공, 그룹·활동 이름 입력(group_name·activity_name)과 ID 변환, max_depth로 빠진 하위 내용 안내, 구조 읽기는 최소 카테고리까지, 결과에 내부 kind 대신 읽기 쉬운 블록 종류, 그룹을 함께 말하면 그 그룹 안에서 활동 이름 찾기 [FO-250] |
-| 2026.12.19 | 최진혁 | 검색 결과 없음 안내에 채팅 발언은 conversation_lookup 사용 안내 [FO-251] |
-| 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/experience_lookup.py`에서 `tools/experience_lookup/tool.py`로 이동 [FO-252] |
-
-## 역할
-
-현재 저장된 경험 맵에서 활동·블록을 찾아 읽고 내용·위치·버전을 반환한다.
-변경안을 만들거나 맵을 저장하지 않으며 내부에서 LLM을 호출하지 않는다.
-
-## 처리 흐름
-
-1. 입력 형식·소유권·입력 간 관계를 검사한다.
-2. 사용자 맵 전체를 한 읽기 시점에서 가져온다(map_lookup).
-3. 검색하거나 활동·블록 범위를 골라 트리 순서대로 반환한다.
-4. 결과가 많거나 입력 한도에 들어가지 않으면 cursor로 이어 읽게 한다.
 """
 
 import asyncio
@@ -40,7 +23,7 @@ from pydantic import Field, JsonValue, model_validator
 
 from features.experience_agent.errors import MapNotInitializedError
 from features.experience_agent.integrations.contracts import BigintId
-from features.experience_agent.integrations.map_lookup import (
+from features.experience_agent.integrations.map.map_lookup import (
     ACTIVITY_KIND,
     LookupBlock,
     MapLookupRepository,

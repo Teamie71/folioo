@@ -1,24 +1,22 @@
-"""프로그램 설명: 현재 활동 블록과 하위 트리의 이동 변경안 작성
+"""프로그램 설명: 블록과 그 하위 내용을 옮기는 변경안 작성
+
+앞선 변경안까지 적용한 임시 트리에서 옮길 자리를 확인한다. 실제 맵에는 저장하지 않는다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
-최근 수정일: 2026.12.22
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.22 | 최진혁 | 기존 변경안을 반영한 이동 위치·깊이 검사 [FO-254] |
 """
 
 from dataclasses import dataclass
 
 from pydantic import JsonValue
 
+from features.experience_agent.agent.state import DraftState
 from features.experience_agent.config import MAX_BLOCK_LEVEL
 from features.experience_agent.integrations.contracts import CommitMoveItem
-from features.experience_agent.integrations.map_context import CurrentActivitySnapshot, MapBlockRow
-from features.experience_agent.state import DraftState
+from features.experience_agent.integrations.map.map_context import (
+    CurrentActivitySnapshot,
+    MapBlockRow,
+)
 from features.experience_agent.tools.block_edit.tool import BlockEditInput
 from features.experience_agent.tools.block_edit.validation import record_edit_call, validate_edit
 from features.experience_agent.tools.contracts import (

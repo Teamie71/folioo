@@ -1,20 +1,10 @@
-"""프로그램 설명: 블록 편집의 공통 범위·버전·요청 근거와 중복 호출 검사
+"""프로그램 설명: 블록 편집의 공통 검사(범위·버전·사용자 요청 근거·중복 호출)
+
+사용자가 정말 그렇게 요청했는지 원문 인용으로 확인하고, 애매한 표현은 막는다.
+별도 모델 없이 표현 규칙만 쓰므로 모든 의도를 가려내지는 못한다. 최종 판단은 메인 에이전트가 한다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
-최근 수정일: 2026.12.22
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.22 | 최진혁 | 현재 활동·요청 근거·버전·호출 지문과 모호한 이동 요청 검사 [FO-254] |
-| 2026.12.22 | 최진혁 | 변경안 버전 충돌·활동명 대상 오류 안내, 활동명 변경 근거에 '활동' 또는 현재 활동 이름 요구 [FO-254] |
-| 2026.12.22 | 최진혁 | '지우지 마' 부정 차단, 따옴표 속 대상 이름은 모호성 검사에서 제외 [FO-254] |
-| 2026.12.22 | 최진혁 | 변경안 보정으로 고친 작업도 블록 편집 기록으로 인정 [FO-254] |
-
-사용자 요청의 실제 의도와 모호성은 메인 에이전트가 확인한다. 여기서는 별도 LLM 호출 없이
-명확하지 않은 표현을 보수적으로 차단한다. 표현 규칙만으로 모든 의도를 증명하지는 못한다.
 """
 
 import hashlib
@@ -26,8 +16,11 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from uuid import NAMESPACE_URL, uuid5
 
-from features.experience_agent.integrations.map_context import CurrentActivitySnapshot, MapBlockRow
-from features.experience_agent.state import DraftState, EditCallReceipt
+from features.experience_agent.agent.state import DraftState, EditCallReceipt
+from features.experience_agent.integrations.map.map_context import (
+    CurrentActivitySnapshot,
+    MapBlockRow,
+)
 from features.experience_agent.tools.block_edit.tool import BlockEditInput
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
 

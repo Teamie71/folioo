@@ -1,67 +1,23 @@
 # Folioo AI
 
-수정자: 최진혁
-
-최근 수정일: 2026-12-21
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-|---|---|---|
-| 2026-12-16 | 최진혁 | 신규 에이전트 이관·저장 계약 반영 [FO-246] |
-| 2026-12-16 | 최진혁 | 요청·대화 선저장과 DB 적용 순서 안내 [FO-247] |
-| 2026-12-17 | 최진혁 | LangGraph 실행·도구 등록·Studio 연결·수동 DB 준비, 테스트 DB 보호 규칙 안내·checkpoint 초기화 대상 확인 안내 [FO-247] |
-| 2026-12-21 | 최진혁 | 웹 채팅·경험 선택 제출 스트림 연결 반영 [FO-252] |
-| 2026-12-15 | 최진혁 | 인증·기록 저장소 이관 [FO-246] |
-| 2026-12-15 | 최진혁 | FO-245: 옛 코드 정리 및 신규 에이전트 폴더 구조 준비 |
-| 2026-10-30 | 최진혁 | AI 이관 후 문서 정리·현행 안내 반영 |
-
-> 기준일: 2026-12-21
+> 기준일: 2026-12-22
 
 Folioo AI는 대화와 파일 입력으로 경험맵을 정리하고, 포트폴리오 첨삭·RAG·PDF 추출을 제공하는 AI 백엔드입니다. FastAPI와 LangGraph를 사용하며 메인 NestJS 백엔드와 연동됩니다.
 
 ## 주요 기능
 
-- 경험맵 세션 생성·기존 메시지·요청 상태 조회·취소 플래그 기록
-- 기존 카카오 턴 상태 조회
+- 대화와 첨부파일로 경험맵을 정리·편집하는 경험정리 에이전트(웹 채팅 SSE)
+- 경험맵 세션·대화·요청 상태 조회와 실행 취소
+- 카카오 턴 상태 조회(새 요청은 아직 `503`)
 - 포트폴리오 첨삭·RAG·PDF 추출
 - PostgreSQL checkpointer 기반 LangGraph 상태 저장
 
-**FO-245 정리 완료 / FO-246 기반 이관 중:** 기존 경험정리 그래프·노드·프롬프트·파일 추출 엔진을 제거했습니다.
-웹 경험맵 채팅·경험 선택 제출은 새 에이전트로 실행합니다(SSE, FO-252). 첨부는 턴 티켓의 `aids`로만 받습니다.
-웹 재시도도 조건 검사 후 SSE로 실행합니다. 카카오 턴 접수는 아직 `503 experience_agent_unavailable`을 반환합니다.
-첨삭과 첨삭용 PDF 추출, 공통 클라이언트·DB·checkpointer, 기존 DB·GCS 데이터는 유지합니다.
-경험맵의 AI 직접 업로드·추출 후 원본 삭제·임시 파일 정리 코드와 옛 1개·5MB 제한도 제거했습니다.
-새 파일 처리는 메인 서버·GCS 원본 조회와 추출 저장·재사용을 연결했습니다.
-일일 요청 횟수 차감과 관련한 옛 실패 사용량 복구 호출·조건도 제거했습니다.
-보완 질문(gap) 저장과 다음 답변 연결을 위한 기반, 요청 실행권 관리는 유지하며 새 에이전트 명세에 맞춰 연결합니다.
+경험정리 에이전트는 [`features/experience_agent/`](features/experience_agent/README.md)에 있습니다.
+여섯 도구(파일·경험·대화 조회, 경험 정리, 블록 편집, 변경 이력 조회)를 쓰며, 실제 맵 저장은 메인 서버가 합니다.
+웹 채팅·경험 선택 제출·재시도는 SSE로 실행하고, 카카오 턴 접수는 아직 `503 experience_agent_unavailable`을 반환합니다.
+첨부는 턴 티켓의 `aids`로만 받으며, 원본은 메인 서버·GCS에서 조회하고 추출 결과를 저장해 재사용합니다.
 
-새 구현 위치는 [`features/experience_agent/`](features/experience_agent/README.md)입니다.
-티켓 인증·분당 요청 보호·설정·오류와 세션·대화 조회·요청 저장소를 새 위치로 이관했습니다.
-DB 테이블·기존 기록은 유지하며 API는 역할별 저장소를 사용합니다.
-옛 자동 재시도·일괄 만료 실패·완료 후 대화 저장 함수는 가져오지 않았습니다.
-원문 선저장과 답변 갱신은 `storage/turns.py`에서 요청 상태와 함께 원자적으로 처리합니다.
-`runtime.py`·`graph.py`는 내부 모델/도구 반복 실행과 답변 저장을 연결합니다.
-웹 HTTP 접수·독립 취소·실제 맵 commit·결과 확인 후 복구를 연결했습니다.
-요청별 상태와 최신 checkpoint 복구 조건 검사는 `state.py`·`checkpoint.py`로 구현했습니다.
-기존 실행권으로 명시적 checkpoint 재개를 지원하며 자동 실행 인수는 하지 않습니다.
-맵 조회·트리 변환은 새 `integrations/map_reader.py`·`map_context.py`로 이관했습니다.
-기존 전체 맵 조회 형식은 유지하고, 신규 현재 활동 조회는 내용·두 버전을 같은 시점에 읽습니다.
-템플릿 자료형·조회·캐시는 새 `integrations/templates.py`로 이관했으며 기존 조회·캐시 정책을 유지합니다.
-기존 commit·결과 조회와 요청·결과 호환 자료형도 새 `integrations/backend.py`·`contracts.py`로 이관했습니다.
-활동 버전·이동·배치·요청 근거의 전송과 구조화 오류 해석도 반영했습니다.
-기존 API 결과에는 선택적 활동 버전 필드·move 결과가 추가되며 과거 기록의 누락값은 만들지 않습니다.
-현재 메시지의 원문 인용 대조와 DB 기준 활동 버전 기록은 연결했습니다.
-경험 정리의 맵 정책 검증·실제 commit·HTTP 실행을 연결했습니다. 나머지 도구의 후속 범위는 신규 에이전트 README에 기록했습니다.
-세션 생성·대화/요청 상태 조회·기존 취소 표시와 실행 차단은 새 `service.py`로 이관했고 기존 API가 사용합니다.
-기존 주소·응답·권한 검사·대화 페이지 조회를 유지합니다.
-카카오는 새 `channels/kakao/`·`storage/kakao.py`·`integrations/kakao_notify.py`로 이관했고 API·초기화도 새 경로를 사용합니다.
-카카오는 기존 상태 조회·503 접수 차단을 유지하며 실행·복구 루프를 시작하지 않습니다. 옛 미사용 48시간 기록 삭제 함수는 제거했습니다.
-Folioo dev 채널 생성·Test URL·인증값·개발/운영 실제 연결 설정은 추후 진행합니다.
-메모리 대역은 `tests/test_features/test_experience_agent/memory_runtime.py`로 옮겼고 옛 기능 패키지는 제거했습니다.
-Docker 이미지는 신규 패키지를 복사합니다. 여섯 도구의 SDK 입력·등록 구조는 구현했으며 실제 기능 핸들러는 후속 연결입니다.
-
-원문 선저장의 DB 적용 순서와 사용법은 [신규 에이전트 안내](features/experience_agent/README.md#요청대화-저장--fo-247)를 참고하세요.
+원문 선저장의 DB 적용 순서와 사용법은 [에이전트 안내](features/experience_agent/README.md#요청대화-저장--fo-247)를 참고하세요.
 실제 DB는 조회만 하며 변경 SQL은 사용자가 직접 적용합니다.
 
 ## 기술 스택
@@ -98,7 +54,7 @@ Bash에서는 활성화 명령을 `eval "$(mise activate bash)"`로 바꿉니다
 로컬 PostgreSQL은 다음 명령으로 초기화합니다. 개발용 경험맵 DB와 checkpoint DB가 생성됩니다.
 
 ```bash
-uv run --locked --project apps/ai --group local-db python apps/ai/scripts/experience_map/local_db.py init
+uv run --locked --project apps/ai --group local-db python apps/ai/scripts/experience_agent/local_db.py init
 ```
 
 출력된 `DATABASE_URL`·`CHECKPOINT_DATABASE_URL`을 `.env`에 설정하고 두 DB는 분리합니다.
@@ -182,7 +138,7 @@ AI 서버는 `ai:dev`로 따로 실행합니다. 공통 `pnpm dev`에는 포함�
 로컬 도구의 `psql postgres`로 접속한 뒤 `CREATE DATABASE folioo_ai_test;`를 실행하고
 `\q`로 나옵니다. 이미 DB가 있다면 생성은 생략합니다.
 테스트 fixture는 스키마를 준비하고 사용자 ID 900만 이상인 테스트 행을 정리합니다.
-테스트 스키마(`scripts/experience_map/schema.sql`)는 메인 서버·AI migration을 적용한 실제 구조와 같게 유지합니다.
+테스트 스키마(`scripts/experience_agent/schema.sql`)는 메인 서버·AI migration을 적용한 실제 구조와 같게 유지합니다.
 
 ```bash
 EXPMAP_TEST_DATABASE_URL=postgresql://postgres@127.0.0.1:55432/folioo_ai_test OPENROUTER_API_KEY=ci-dummy-key pnpm run ai:check
@@ -244,11 +200,10 @@ LangSmith 기록은 팀 공용 `folioo-dev`(Local 환경)에 `developer:이름` 
 
 ## 경험맵 개발 확인
 
-옛 브라우저 테스트 화면과 고정 데모 API·실행 스크립트는 FO-245에서 제거했습니다.
-이전 데모·테스트 UI 환경변수로 화면을 다시 노출하거나 서버를 메모리 실행기로 바꿀 수 없습니다.
-기존 경험맵 API의 조회·인증과 `tests/test_features/test_experience_agent/memory_runtime.py`의 메모리 맵·템플릿·객체 저장소 대역은 유지합니다.
-옛 LangGraph 실행기와 AI 직접 업로드 경로는 제거했으며 새 엔진은 아직 연결하지 않았습니다.
-메모리 실행 결과는 실제 백엔드·GCS 저장 연동 검증을 대신하지 않습니다.
+브라우저에서 에이전트를 직접 써 보려면 [로컬 데모 화면](scripts/experience_agent/demo/README.md)을 사용합니다.
+단계별 실행 상태는 위의 LangGraph Studio로 확인합니다. 둘 다 서비스와 같은 `AgentRuntime`을 실행합니다.
+자동 테스트는 `tests/test_features/test_experience_agent/memory_runtime.py`의 메모리 맵·템플릿·객체 저장소 대역을 쓰며,
+이 결과는 실제 백엔드·GCS 저장 연동 검증을 대신하지 않습니다.
 
 카카오의 `KAKAO_WEB_EXPERIENCE_URL`은 사용자가 이동할 실제 프론트 경험맵의 HTTPS 주소입니다.
 

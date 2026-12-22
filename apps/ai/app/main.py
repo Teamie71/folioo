@@ -32,7 +32,7 @@ from app.middleware.experience_map_ticket import ExperienceMapTicketMiddleware
 from common.checkpointer.factory import get_checkpointer, setup_checkpointer
 from common.db.connection import get_pool_status
 from common.logging import setup_logging
-from features.experience_agent.auth import SlidingWindowRateLimiter
+from features.experience_agent.api.auth import SlidingWindowRateLimiter
 from features.experience_agent.config import get_settings as get_experience_map_settings
 
 # ===== 로깅 초기화 (uvicorn보다 먼저 설정) =====

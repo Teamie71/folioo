@@ -1,21 +1,13 @@
-"""프로그램 설명: 현재 활동 스냅샷을 읽어 블록 편집 함수를 연결
+"""프로그램 설명: 현재 활동을 새로 읽고 요청한 편집 동작으로 연결
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
-최근 수정일: 2026.12.22
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.22 | 최진혁 | 활동 범위 조회와 블록 편집 작업 연결 [FO-254] |
-| 2026.12.22 | 최진혁 | 변경안 보정(revise_draft) 연결 [FO-254] |
 """
 
 from typing import Protocol
 
 from features.experience_agent.errors import SessionNotFoundError
-from features.experience_agent.integrations.map_context import CurrentActivitySnapshot
+from features.experience_agent.integrations.map.map_context import CurrentActivitySnapshot
 from features.experience_agent.tools.block_edit.stage_category import stage_category_create
 from features.experience_agent.tools.block_edit.stage_delete import stage_block_delete
 from features.experience_agent.tools.block_edit.stage_move import stage_block_move

@@ -26,8 +26,8 @@ import pytest_asyncio
 from fastapi import FastAPI
 
 from app.middleware.experience_map_ticket import ExperienceMapTicketMiddleware
-from features.experience_agent import service as service_module
-from features.experience_agent.service import ExperienceMapService
+from features.experience_agent.api import service as service_module
+from features.experience_agent.api.service import ExperienceMapService
 from features.experience_agent.storage import ExperienceRepository
 
 SECRET = "experience-map-api-test-secret-32bytes"

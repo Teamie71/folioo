@@ -1,36 +1,26 @@
-"""프로그램 설명: 저장 전 변경안의 작업 제외·교체(revise_draft)
+"""프로그램 설명: 저장 전 변경안에서 작업을 빼거나 고치기(revise_draft)
+
+예: "두 번째 건 빼줘", "결과 문장은 이렇게 바꿔줘".
+
+- 빼기: 그 작업을 부모로 쓰는(parent_item_id) 작업이 남으면 거절하고, 함께 빼야 할 ID를 알려 준다.
+- 고치기: 같은 작업 ID를 유지하고 문장(content)·위치(placement·after_id)만 바꾼다.
+  대상·부모·칸·요청 근거는 바꿀 수 없다. 삭제 작업은 고치지 않고 뺀다.
+- 새 문장의 숫자·영문 이름은 원래 문장·현재 사용자 원문·기존 블록 내용에 있어야 한다.
+- 바꾼 뒤 변경안 전체를 현재 활동 트리에 차례로 적용해 구조를 다시 검사한다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
-최근 수정일: 2026.12.22
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.22 | 최진혁 | 변경안 버전·의존성·바꿀 수 있는 필드·원문 숫자 확인 뒤 제외·교체하고 전체 변경안 재검증 [FO-254] |
-| 2026.12.22 | 최진혁 | 앞선 호출 기록 보존, placement 생략 시 after_id 유지 [FO-254] |
-| 2026.12.22 | 최진혁 | 고친 작업의 새 지문을 보정 호출 기록에 남겨 이후 정리 대상 확인에 사용 [FO-254] |
-
-## 역할
-
-사용자가 저장 전 변경안을 손볼 때 쓴다. 예: "두 번째 건 빼줘", "결과 문장은 이렇게 바꿔줘".
-- 제외: 그 작업을 부모로 쓰는(parent_item_id) 작업이 남으면 거절한다. 함께 빼야 할 ID를 알려 준다.
-- 교체: 같은 작업 ID를 유지하고 문장(content)·위치(placement·after_id)만 바꾼다.
-  대상·부모·칸·요청 근거는 바꿀 수 없다. 삭제 작업은 교체하지 않고 제외한다.
-- 새 문장의 숫자·영문 이름은 원래 문장·현재 사용자 원문·기존 블록 내용에 있어야 한다.
-- 바꾼 뒤 변경안 전체를 현재 활동 트리에 차례로 적용해 구조를 다시 검사한다.
 """
 
 from pydantic import ValidationError
 
+from features.experience_agent.agent.state import DraftState
 from features.experience_agent.integrations.contracts import (
     CommitAddItem,
     CommitMoveItem,
     CommitUpdateItem,
 )
-from features.experience_agent.integrations.map_context import CurrentActivitySnapshot
-from features.experience_agent.state import DraftState
+from features.experience_agent.integrations.map.map_context import CurrentActivitySnapshot
 from features.experience_agent.tools.block_edit.stage_move import _Tree
 from features.experience_agent.tools.block_edit.tool import BlockEditInput
 from features.experience_agent.tools.block_edit.validation import (
@@ -43,7 +33,9 @@ from features.experience_agent.tools.contracts import (
     ToolExecutionContext,
     ToolResult,
 )
-from features.experience_agent.tools.experience_organize.fact_guard import unsupported_tokens
+from features.experience_agent.tools.experience_organize.planning.fact_guard import (
+    unsupported_tokens,
+)
 
 # 작업별로 교체에서 바꿀 수 있는 필드. 나머지(대상·부모·칸·근거)는 원래 값과 같아야 한다.
 _MUTABLE = {

@@ -1,16 +1,9 @@
-"""프로그램 설명: 도구 입력·실행 범위·변경 결과의 공통 계약
+"""프로그램 설명: 모든 도구가 함께 쓰는 입력·실행 정보·결과의 형식
+
+사용자·활동 같은 값은 서버가 확인한 것만 전달하고, 모델이 직접 넣지 못하게 한다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.21
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.17 | 최진혁 | 인증 범위 주입과 도구 결과·상태 변경 형식 정의 [FO-247] |
-| 2026.12.18 | 최진혁 | 이번 요청의 도구별 실행 횟수·결과의 입력 한도 확인 함수 전달 [FO-248] |
-| 2026.12.21 | 최진혁 | 원문을 상태에만 남기고 모델 입력에는 출처 이름만 보내는 선택(sources_in_message) [FO-252] |
 """
 
 from collections.abc import Callable, Mapping
@@ -18,8 +11,8 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from features.experience_agent.context import ActiveWork, ContextRequest, CurrentActivity
-from features.experience_agent.state import DraftState, SourceEvidence
+from features.experience_agent.agent.context import ActiveWork, ContextRequest, CurrentActivity
+from features.experience_agent.agent.state import DraftState, SourceEvidence
 
 
 class ToolInput(BaseModel):

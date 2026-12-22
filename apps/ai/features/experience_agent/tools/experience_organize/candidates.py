@@ -1,20 +1,9 @@
-"""프로그램 설명: 원문에서 경험 후보와 정확한 출처 구간 찾기
+"""프로그램 설명: 원문에서 서로 다른 경험과 그 위치 찾기
+
+찾기만 한다. 사용자에게 선택을 묻거나 변경안을 만들지 않는다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
-최근 수정일: 2026.12.21
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.20 | 최진혁 | 원문 예산 분할·후보 추출·구간 검증·후보 병합 [FO-252] |
-| 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/experience_candidates.py`에서 `tools/experience_organize/candidates.py`로 이동 [FO-252] |
-| 2026.12.21 | 최진혁 | 실제 모델 확인 결과 반영: 정정 문장은 같은 경험, 끊긴 인용은 문장별 위치로, 다듬은 요약은 숫자·영문 검사 후 허용·아니면 첫 인용 사용, 후보 자리에 잘못 적은 occurrence 무시 [FO-252] |
-| 2026.12.21 | 최진혁 | 개발 서버 확인 결과 반영: 조각 표시 오류로 거절하지 않고 인용을 찾지 못한 후보만 제외, 120자 넘는 요약은 줄임, 인용의 줄바꿈·띄어쓰기 차이와 말줄임표 허용, 묶음 동시 추출, 시간 초과·형식 오류 묶음 재요청(최대 2회)과 어긴 규칙·해석 실패 로그 [FO-252] |
-| 2026.12.21 | 최진혁 | 후보 단위를 프로젝트·연구·활동으로(기능·성과·배운 점 묶기, 남의 평가·질문 제외), 후보 이름은 짧은 경험 이름, 틀린 인용만 빼고 후보 유지, 문자열 인용·조각 표시 없는 인용은 묶음 전체에서 찾기, 예시 결과물은 별도 경험 아님, 후보 이름 검사는 인용이 나온 원문 조각 기준, occurrence 1인 끊긴 인용도 문장별로 찾기 [FO-252] |
-
-후보 생성만 담당한다. 선택 요청·변경안 생성·맵 저장은 실행하지 않는다.
 """
 
 import asyncio
@@ -37,13 +26,15 @@ from pydantic import (
     model_validator,
 )
 
-from features.experience_agent.context import CurrentActivity
-from features.experience_agent.state import SourceEvidence
+from features.experience_agent.agent.context import CurrentActivity
+from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.tools.experience_organize.contracts import (
     CandidateSourceSpan,
     ExperienceCandidate,
 )
-from features.experience_agent.tools.experience_organize.fact_guard import unsupported_tokens
+from features.experience_agent.tools.experience_organize.planning.fact_guard import (
+    unsupported_tokens,
+)
 
 logger = logging.getLogger(__name__)
 

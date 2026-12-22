@@ -21,13 +21,13 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, RootModel, field_validator
 
+from features.experience_agent.agent.progress import StepName
 from features.experience_agent.integrations.contracts import (
     CommitResult,
     GapType,
     NodeName,
 )
-from features.experience_agent.progress import StepName
-from features.experience_agent.tools.experience_organize.selection_public import (
+from features.experience_agent.tools.experience_organize.selection.selection_public import (
     SelectionRequiredEvent,
     SelectionResult,
 )

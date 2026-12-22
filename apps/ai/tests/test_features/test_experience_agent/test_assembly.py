@@ -2,17 +2,6 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.18
-최근 수정일: 2026.12.21
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.18 | 최진혁 | 기본 도구(file_lookup) 등록·같은 DB 연결 사용·도구 주입 검증 [FO-248] |
-| 2026.12.18 | 최진혁 | 기본 도구 experience_lookup 등록·같은 DB 연결 검증 [FO-250] |
-| 2026.12.19 | 최진혁 | 기본 도구 conversation_lookup 등록·같은 DB 연결 검증 [FO-251] |
-| 2026.12.21 | 최진혁 | 도구별 폴더 정리에 따른 import 경로 변경 [FO-252] |
-| 2026.12.21 | 최진혁 | 기본 도구에 experience_organize 추가 [FO-252] |
 """
 
 from langgraph.checkpoint.memory import InMemorySaver
