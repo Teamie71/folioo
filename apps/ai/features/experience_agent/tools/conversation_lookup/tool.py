@@ -33,8 +33,8 @@ from uuid import UUID
 import asyncpg
 from pydantic import AwareDatetime, Field, JsonValue, model_validator
 
+from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.integrations.contracts import BigintId
-from features.experience_agent.state import SourceEvidence
 from features.experience_agent.storage.conversations import (
     ConversationRepository,
     ConversationSession,

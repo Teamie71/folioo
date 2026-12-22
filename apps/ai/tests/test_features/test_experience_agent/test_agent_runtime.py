@@ -23,10 +23,10 @@ import pytest
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.runnables import Runnable
 
-from features.experience_agent.context import ActiveWork, CurrentActivity
+from features.experience_agent.agent.context import ActiveWork, CurrentActivity
+from features.experience_agent.agent.runtime import AgentRuntime
+from features.experience_agent.agent.state import DraftState, EditCallReceipt, SourceEvidence
 from features.experience_agent.integrations.map_context import CurrentActivitySnapshot
-from features.experience_agent.runtime import AgentRuntime
-from features.experience_agent.state import DraftState, EditCallReceipt, SourceEvidence
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.turns import TurnInput
 from features.experience_agent.tools import ToolRegistry
@@ -505,7 +505,7 @@ async def test_selection_wait_preserves_state_and_skips_remaining_batch(open_sav
 def test_graph_exposes_visualizable_flow():
     from langgraph.checkpoint.memory import InMemorySaver
 
-    from features.experience_agent.graph import build_agent_graph
+    from features.experience_agent.agent.graph import build_agent_graph
 
     mermaid = build_agent_graph(InMemorySaver()).get_graph().draw_mermaid()
     assert "agent" in mermaid and "tools" in mermaid and "finalize" in mermaid
@@ -766,9 +766,9 @@ async def test_activity_deletion_during_model_does_not_recreate_records(
 
 @pytest.mark.asyncio
 async def test_resume_commit_boundary_returns_without_repeating_action(open_saver, repo, user_id):
-    from features.experience_agent.checkpoint import checkpoint_config
+    from features.experience_agent.agent.checkpoint import checkpoint_config
+    from features.experience_agent.agent.state import create_initial_state
     from features.experience_agent.integrations.contracts import CommitRequest
-    from features.experience_agent.state import create_initial_state
 
     turn = await new_turn(repo, user_id)
     started = await repo.turns.begin_turn(turn)
@@ -948,7 +948,7 @@ async def test_renewer_parent_cancellation_is_not_swallowed():
 @pytest.mark.asyncio
 async def test_waiting_selection_expires_before_return(open_saver, repo, user_id, monkeypatch):
     """대기 반환 전 만료된 선택을 활성 대기로 반환하지 않는다."""
-    import features.experience_agent.runtime as runtime_module
+    import features.experience_agent.agent.runtime as runtime_module
 
     turn = await new_turn(repo, user_id)
     current_time = datetime.now(UTC)

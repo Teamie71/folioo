@@ -42,7 +42,7 @@ from pydantic import (
     model_validator,
 )
 
-from features.experience_agent.prompts import MAIN_AGENT_SYSTEM_PROMPT
+from features.experience_agent.agent.prompts import MAIN_AGENT_SYSTEM_PROMPT
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.models import MessageRow
 

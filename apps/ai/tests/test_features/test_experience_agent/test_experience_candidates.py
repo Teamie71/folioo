@@ -20,8 +20,8 @@ from uuid import uuid4
 import pytest
 from langchain_core.messages import AIMessage
 
-from features.experience_agent.context import ContextRequest, CurrentActivity
-from features.experience_agent.state import SourceEvidence
+from features.experience_agent.agent.context import ContextRequest, CurrentActivity
+from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.tools.experience_organize.candidates import (
     EXTRACT_PROMPT,
     CandidateBatch,

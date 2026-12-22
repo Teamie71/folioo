@@ -748,8 +748,8 @@ async def test_real_recovery_keeps_unknown_commit_open(monkeypatch, confirmed) -
     from types import SimpleNamespace
     from uuid import uuid4
 
-    from features.experience_agent import runtime as module
-    from features.experience_agent.commit import CommitUnknownError
+    from features.experience_agent.agent import runtime as module
+    from features.experience_agent.agent.commit import CommitUnknownError
 
     owner, request_id, session_id = uuid4(), uuid4(), uuid4()
     row = SimpleNamespace(
@@ -893,9 +893,9 @@ async def test_dry_run_reads_only_matching_checkpoint(monkeypatch, same_scope) -
     from types import SimpleNamespace
     from uuid import uuid4
 
-    from features.experience_agent.context import CurrentActivity
-    from features.experience_agent.runtime import AgentRunResult
-    from features.experience_agent.state import DraftState, create_initial_state
+    from features.experience_agent.agent.context import CurrentActivity
+    from features.experience_agent.agent.runtime import AgentRunResult
+    from features.experience_agent.agent.state import DraftState, create_initial_state
     from features.experience_agent.storage.turns import TurnInput
     from scripts.experience_map.demo import runtime_bridge as module
 

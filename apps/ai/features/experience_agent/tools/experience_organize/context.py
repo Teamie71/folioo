@@ -22,7 +22,7 @@ from typing import Literal
 
 from pydantic import JsonValue
 
-from features.experience_agent.state import SourceEvidence
+from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.tools.experience_organize.contracts import (
     CandidateSourceSpan,
     ExperienceSelection,

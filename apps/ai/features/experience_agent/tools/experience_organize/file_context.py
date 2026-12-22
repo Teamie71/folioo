@@ -28,13 +28,13 @@ from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
 
-from features.experience_agent.context import ContextRequest
+from features.experience_agent.agent.context import ContextRequest
+from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.integrations.files.catalog import (
     ActivityFileRepository,
     FileAccessError,
 )
 from features.experience_agent.integrations.files.reader import FileReader, ReadResult
-from features.experience_agent.state import SourceEvidence
 from features.experience_agent.tools.experience_organize.context import _bounds, _origin, _prepare
 from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceSelection,

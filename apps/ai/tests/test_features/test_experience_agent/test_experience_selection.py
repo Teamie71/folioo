@@ -17,8 +17,8 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from features.experience_agent.context import ActiveWork, ContextRequest, CurrentActivity
-from features.experience_agent.state import SourceEvidence
+from features.experience_agent.agent.context import ActiveWork, ContextRequest, CurrentActivity
+from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.tools.experience_organize.contracts import (
     CandidateSourceSpan,
     ExperienceCandidate,

@@ -35,8 +35,8 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator
 
 from common.checkpointer.factory import _validate_schema
+from features.experience_agent.agent.runtime import AgentRuntime
 from features.experience_agent.assembly import build_agent_runtime
-from features.experience_agent.runtime import AgentRuntime
 from features.experience_agent.storage.turns import TurnInput
 
 logger = logging.getLogger(__name__)

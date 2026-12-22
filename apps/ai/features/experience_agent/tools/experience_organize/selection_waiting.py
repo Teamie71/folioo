@@ -23,9 +23,13 @@ from datetime import UTC, datetime
 
 from pydantic import ValidationError
 
-from features.experience_agent.checkpoint import CheckpointGraph, checkpoint_config
-from features.experience_agent.context import AttachmentReference, ContextRequest, CurrentActivity
-from features.experience_agent.state import AgentState, SourceEvidence
+from features.experience_agent.agent.checkpoint import CheckpointGraph, checkpoint_config
+from features.experience_agent.agent.context import (
+    AttachmentReference,
+    ContextRequest,
+    CurrentActivity,
+)
+from features.experience_agent.agent.state import AgentState, SourceEvidence
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.models import RequestRow
 from features.experience_agent.tools.experience_organize.context import (

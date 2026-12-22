@@ -19,14 +19,14 @@ import httpx
 import pytest
 from langchain_core.messages import AIMessage
 
+from features.experience_agent.agent.runtime import AgentRuntime
+from features.experience_agent.agent.state import DraftState
 from features.experience_agent.integrations.backend import (
     ActivityVersionConflictError,
     BackendCommitError,
     CommitRecoveryResult,
 )
 from features.experience_agent.integrations.contracts import CommitResult
-from features.experience_agent.runtime import AgentRuntime
-from features.experience_agent.state import DraftState
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolResult
 from tests.test_features.test_experience_agent.test_agent_runtime import (
@@ -340,9 +340,9 @@ async def test_resume_after_saved_result_completes_without_calling_server(
     open_saver, repo, user_id
 ):
     """저장 결과까지 기록한 뒤 꺼졌다면 서버에 묻지 않고 그 결과로 완료한다."""
-    from features.experience_agent.checkpoint import checkpoint_config
-    from features.experience_agent.commit import build_commit_request
-    from features.experience_agent.state import create_initial_state
+    from features.experience_agent.agent.checkpoint import checkpoint_config
+    from features.experience_agent.agent.commit import build_commit_request
+    from features.experience_agent.agent.state import create_initial_state
 
     turn = await new_turn(repo, user_id)
     started = await repo.turns.begin_turn(turn)

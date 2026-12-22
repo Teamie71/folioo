@@ -12,7 +12,7 @@
 
 """
 
-from features.experience_agent.auth import SlidingWindowRateLimiter
+from features.experience_agent.api.auth import SlidingWindowRateLimiter
 
 
 def test_allows_requests_within_limit():

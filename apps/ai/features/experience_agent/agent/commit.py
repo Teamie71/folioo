@@ -23,7 +23,8 @@ from typing import Protocol
 import httpx
 from pydantic import ValidationError
 
-from features.experience_agent.agent import ExecutionStoppedError
+from features.experience_agent.agent.agent import ExecutionStoppedError
+from features.experience_agent.agent.state import AgentState
 from features.experience_agent.errors import MapVersionConflictError
 from features.experience_agent.integrations.backend import (
     ActivityVersionConflictError,
@@ -39,7 +40,6 @@ from features.experience_agent.integrations.contracts import (
     CommitResult,
     CommitUpdateItem,
 )
-from features.experience_agent.state import AgentState
 
 _ITEM_MODELS = {
     "add": CommitAddItem,

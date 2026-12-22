@@ -42,7 +42,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # 한도 기본값의 출처는 auth의 limiter 하나로 둔다. auth는 이 모듈을 import 하지
 # 않으므로 순환하지 않는다.
-from features.experience_agent.auth import DEFAULT_MAX_REQUESTS
+from features.experience_agent.api.auth import DEFAULT_MAX_REQUESTS
 
 logger = logging.getLogger(__name__)
 

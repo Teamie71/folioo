@@ -23,9 +23,9 @@ from uuid import UUID
 import asyncpg
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from features.experience_agent.agent.retry_policy import is_retryable
 from features.experience_agent.errors import IdempotencyKeyReusedError, SessionNotFoundError
 from features.experience_agent.integrations.contracts import CommitResult
-from features.experience_agent.retry_policy import is_retryable
 from features.experience_agent.storage.messages import MessageRepository
 from features.experience_agent.storage.models import MessageRow, RequestRow
 from features.experience_agent.storage.requests import (

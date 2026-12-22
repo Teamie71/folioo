@@ -31,14 +31,14 @@ from typing import Protocol
 
 from pydantic import JsonValue
 
+from features.experience_agent.agent.context import CurrentActivity
+from features.experience_agent.agent.state import DraftState
 from features.experience_agent.config import MAX_BLOCK_LEVEL, MAX_CONTENT_LENGTH
-from features.experience_agent.context import CurrentActivity
 from features.experience_agent.integrations.map_context import (
     CurrentActivitySnapshot,
     MapBlockRow,
 )
 from features.experience_agent.integrations.templates import TemplateCatalog
-from features.experience_agent.state import DraftState
 from features.experience_agent.tools.block_edit.validation import is_recorded_edit
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
 from features.experience_agent.tools.experience_organize.contracts import ExperiencePlan

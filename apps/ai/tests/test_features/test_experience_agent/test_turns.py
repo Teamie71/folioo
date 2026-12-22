@@ -22,10 +22,10 @@ import pytest
 from pydantic import ValidationError
 
 from app.schemas.experience_map import MessageItem
-from features.experience_agent.context import ContextRequest, load_recent_turns
+from features.experience_agent.agent.context import ContextRequest, load_recent_turns
+from features.experience_agent.api.service import ExperienceMapService
 from features.experience_agent.errors import IdempotencyKeyReusedError, SessionNotFoundError
 from features.experience_agent.integrations.contracts import CommitResult
-from features.experience_agent.service import ExperienceMapService
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.messages import MessageRepository
 from features.experience_agent.storage.requests import ClaimOutcome

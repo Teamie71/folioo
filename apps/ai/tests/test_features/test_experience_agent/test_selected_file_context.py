@@ -16,7 +16,8 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from features.experience_agent.context import ContextRequest
+from features.experience_agent.agent.context import ContextRequest
+from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.integrations.files.catalog import FileAccessError
 from features.experience_agent.integrations.files.reader import (
     FileInfo,
@@ -25,7 +26,6 @@ from features.experience_agent.integrations.files.reader import (
     ReadResult,
     _cut,
 )
-from features.experience_agent.state import SourceEvidence
 from features.experience_agent.storage.file_extraction import FailedUnit
 from features.experience_agent.tools.experience_organize.contracts import (
     CandidateSourceSpan,

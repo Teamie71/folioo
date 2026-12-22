@@ -18,8 +18,8 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from features.experience_agent.context import ActiveWork, ContextRequest, CurrentActivity
-from features.experience_agent.state import DraftState, SourceEvidence
+from features.experience_agent.agent.context import ActiveWork, ContextRequest, CurrentActivity
+from features.experience_agent.agent.state import DraftState, SourceEvidence
 
 
 class ToolInput(BaseModel):

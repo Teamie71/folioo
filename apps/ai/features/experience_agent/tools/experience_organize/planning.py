@@ -30,9 +30,9 @@ from typing import Literal, Protocol
 
 from pydantic import JsonValue, ValidationError
 
-from features.experience_agent.context import CurrentActivity
+from features.experience_agent.agent.context import CurrentActivity
+from features.experience_agent.agent.state import DraftState, SourceEvidence
 from features.experience_agent.integrations.contracts import CommitAddItem, CommitUpdateItem
-from features.experience_agent.state import DraftState, SourceEvidence
 from features.experience_agent.tools.block_edit.validation import is_recorded_edit
 from features.experience_agent.tools.contracts import (
     ToolDispatchError,

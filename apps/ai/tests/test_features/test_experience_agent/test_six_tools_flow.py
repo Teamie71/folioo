@@ -29,10 +29,10 @@ import features.experience_agent.assembly as assembly
 import features.experience_agent.tools.experience_organize.handler as organize_module
 from app.api.v1.experience_map import router
 from app.middleware.experience_map_ticket import ExperienceMapTicketMiddleware
-from features.experience_agent import service as service_module
-from features.experience_agent.events import step_event
+from features.experience_agent.api import service as service_module
+from features.experience_agent.api.events import step_event
+from features.experience_agent.api.service import ExperienceMapService
 from features.experience_agent.integrations.backend import ExperienceMapMainClient
-from features.experience_agent.service import ExperienceMapService
 from features.experience_agent.tools.experience_organize.handler import build_experience_organize
 from tests.test_features.test_experience_agent.test_agent_runtime import ScriptedModel, new_turn
 from tests.test_features.test_experience_agent.test_experience_organize_entry import Candidates

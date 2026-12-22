@@ -21,10 +21,10 @@ import httpx
 import pytest
 from langchain_core.messages import AIMessage
 
-from features.experience_agent.events import finished_events
+from features.experience_agent.agent.runtime import AgentRunResult, AgentRuntime
+from features.experience_agent.api.events import finished_events
+from features.experience_agent.api.service import ExperienceMapService
 from features.experience_agent.integrations.files.failures import record_file_result
-from features.experience_agent.runtime import AgentRunResult, AgentRuntime
-from features.experience_agent.service import ExperienceMapService
 from features.experience_agent.storage.turns import TurnAttachment
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolResult
@@ -345,8 +345,8 @@ async def test_expired_choice_selects_every_experience_and_finishes_in_backgroun
 ):
     from datetime import datetime, timedelta
 
-    from features.experience_agent import context as context_module
-    from features.experience_agent import runtime as runtime_module
+    from features.experience_agent.agent import context as context_module
+    from features.experience_agent.agent import runtime as runtime_module
     from features.experience_agent.tools.experience_organize import (
         selection_waiting as waiting_module,
     )

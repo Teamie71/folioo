@@ -31,19 +31,19 @@ from typing import TYPE_CHECKING
 from langchain_core.messages import AIMessage, messages_to_dict
 from langchain_core.runnables import Runnable
 
-from features.experience_agent.config import AgentExecutionSettings
-from features.experience_agent.context import (
+from features.experience_agent.agent.context import (
     AgentContext,
     ContextBudget,
     TokenCounter,
     restore_tool_context,
 )
-from features.experience_agent.state import AgentState
+from features.experience_agent.agent.state import AgentState
+from features.experience_agent.config import AgentExecutionSettings
 from features.experience_agent.tools import ToolRegistry
 
 if TYPE_CHECKING:
-    from features.experience_agent.commit import MapCommitter
-    from features.experience_agent.progress import Progress
+    from features.experience_agent.agent.commit import MapCommitter
+    from features.experience_agent.agent.progress import Progress
 
 
 class ExecutionStoppedError(RuntimeError):

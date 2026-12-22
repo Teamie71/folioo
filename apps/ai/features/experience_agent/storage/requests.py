@@ -42,9 +42,9 @@ from typing import Any
 
 import asyncpg
 
+from features.experience_agent.agent.retry_policy import RETRY_WINDOW
 from features.experience_agent.config import LEASE_RENEW_INTERVAL_SECONDS, get_settings
 from features.experience_agent.errors import SessionNotFoundError
-from features.experience_agent.retry_policy import RETRY_WINDOW
 from features.experience_agent.storage.models import RequestRow
 
 logger = logging.getLogger(__name__)

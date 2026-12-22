@@ -29,7 +29,8 @@ import asyncpg
 from langchain_core.runnables import Runnable
 from langgraph.checkpoint.base import BaseCheckpointSaver
 
-from features.experience_agent.commit import MapCommitter
+from features.experience_agent.agent.commit import MapCommitter
+from features.experience_agent.agent.runtime import AgentRuntime
 from features.experience_agent.config import AgentExecutionSettings
 from features.experience_agent.integrations.files.attachments import AttachmentResolveClient
 from features.experience_agent.integrations.files.catalog import ActivityFileRepository
@@ -37,7 +38,6 @@ from features.experience_agent.integrations.files.download import AttachmentDown
 from features.experience_agent.integrations.files.flow import FileExtractionFlow
 from features.experience_agent.integrations.files.reader import FileReader
 from features.experience_agent.integrations.map_reader import ExperienceMapRepository
-from features.experience_agent.runtime import AgentRuntime
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.file_extraction import FileExtractionRepository
 from features.experience_agent.tools import ToolRegistry

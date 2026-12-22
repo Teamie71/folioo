@@ -18,7 +18,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from features.experience_agent.context import (
+from features.experience_agent.agent.context import (
     ContextBudget,
     ContextRequest,
     CurrentActivity,

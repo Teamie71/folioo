@@ -31,11 +31,11 @@ from app.api.v1 import experience_map_stream
 from app.middleware.experience_map_ticket import ExperienceMapTicketMiddleware
 from app.schemas.experience_map import ProcessingStartedEvent
 from common.http_client import MainServerError
-from features.experience_agent import service as service_module
+from features.experience_agent.agent.runtime import AgentRuntime
+from features.experience_agent.api import service as service_module
+from features.experience_agent.api.service import ExperienceMapService
 from features.experience_agent.errors import SessionBusyError
 from features.experience_agent.integrations.files.attachments import ResolveAttachmentsResult
-from features.experience_agent.runtime import AgentRuntime
-from features.experience_agent.service import ExperienceMapService
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.experience_organize.handler import build_organize_handler
 from tests.test_features.test_experience_agent.test_agent_commit import FakeCommitter

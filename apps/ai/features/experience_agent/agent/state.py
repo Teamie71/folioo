@@ -27,7 +27,7 @@ from typing import Annotated, Literal, Self
 from langchain_core.messages import AIMessage, ToolMessage, messages_from_dict
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
-from features.experience_agent.context import ActiveWork, ContextRequest, CurrentActivity
+from features.experience_agent.agent.context import ActiveWork, ContextRequest, CurrentActivity
 from features.experience_agent.integrations.contracts import CommitRequest, CommitResult
 from features.experience_agent.storage.turns import TurnInput
 

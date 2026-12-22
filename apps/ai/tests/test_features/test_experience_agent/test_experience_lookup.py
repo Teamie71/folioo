@@ -23,14 +23,14 @@ import pytest
 import pytest_asyncio
 from pydantic import ValidationError
 
-from features.experience_agent.context import ContextRequest, CurrentActivity
+from features.experience_agent.agent.context import ContextRequest, CurrentActivity
+from features.experience_agent.agent.state import DraftState
 from features.experience_agent.errors import MapNotInitializedError
 from features.experience_agent.integrations.map_lookup import (
     LookupBlock,
     MapLookupRepository,
     MapView,
 )
-from features.experience_agent.state import DraftState
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
 from features.experience_agent.tools.experience_lookup.tool import (

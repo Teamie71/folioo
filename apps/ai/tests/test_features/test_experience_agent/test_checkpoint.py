@@ -24,11 +24,11 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import ValidationError
 
 from common.checkpointer.factory import _validate_schema
-from features.experience_agent import checkpoint as checkpoint_module
-from features.experience_agent.checkpoint import checkpoint_config, load_turn_checkpoint
-from features.experience_agent.context import ActiveWork, CurrentActivity, load_active_work
+from features.experience_agent.agent import checkpoint as checkpoint_module
+from features.experience_agent.agent.checkpoint import checkpoint_config, load_turn_checkpoint
+from features.experience_agent.agent.context import ActiveWork, CurrentActivity, load_active_work
+from features.experience_agent.agent.state import AgentState, create_initial_state
 from features.experience_agent.integrations.contracts import CommitRequest, CommitResult
-from features.experience_agent.state import AgentState, create_initial_state
 from features.experience_agent.storage.turns import TurnAttachment, TurnInput
 
 
@@ -582,7 +582,7 @@ async def test_expired_question_with_valid_draft_does_not_resume_wait(open_saver
 async def test_read_waiting_selection_after_lease_expiry_and_hide_after_submission(
     open_saver, started, repo, clean_db, monkeypatch
 ):
-    from features.experience_agent.state import SourceEvidence
+    from features.experience_agent.agent.state import SourceEvidence
     from features.experience_agent.tools.experience_organize.contracts import (
         CandidateSourceSpan,
         ExperienceCandidate,
@@ -679,7 +679,7 @@ async def test_read_waiting_selection_after_lease_expiry_and_hide_after_submissi
         monkeypatch.setattr(waiting_module, "datetime", Clock)
         recovered = await claim_waiting_selection(graph, repo, **params, submission=submission)
         assert recovered is not None
-        from features.experience_agent.state import DraftState
+        from features.experience_agent.agent.state import DraftState
         from features.experience_agent.tools import ToolRegistry
         from features.experience_agent.tools.contracts import ToolExecutionContext
         from features.experience_agent.tools.experience_organize.planning import (
@@ -747,7 +747,7 @@ async def test_read_waiting_selection_after_lease_expiry_and_hide_after_submissi
 @pytest.mark.asyncio
 @pytest.mark.parametrize("change_call", [2, 3])
 async def test_selection_claim_refuses_changed_checkpoint(open_saver, started, repo, change_call):
-    from features.experience_agent.state import SourceEvidence
+    from features.experience_agent.agent.state import SourceEvidence
     from features.experience_agent.tools.experience_organize.contracts import (
         CandidateSourceSpan,
         ExperienceCandidate,
@@ -841,7 +841,7 @@ async def test_selection_claim_refuses_changed_checkpoint(open_saver, started, r
 
 @pytest.mark.asyncio
 async def test_submission_checks_only_selected_sources(open_saver, started, repo):
-    from features.experience_agent.state import SourceEvidence
+    from features.experience_agent.agent.state import SourceEvidence
     from features.experience_agent.tools.experience_organize.contracts import (
         CandidateSourceSpan,
         ExperienceCandidate,
@@ -923,7 +923,7 @@ async def test_submission_checks_only_selected_sources(open_saver, started, repo
 async def test_retry_rejects_changed_checkpoint_with_same_selection_ids(
     open_saver, started, repo, clean_db
 ):
-    from features.experience_agent.state import SourceEvidence
+    from features.experience_agent.agent.state import SourceEvidence
     from features.experience_agent.tools.experience_organize.contracts import (
         CandidateSourceSpan,
         ExperienceCandidate,
@@ -1016,7 +1016,7 @@ async def test_retry_rejects_changed_checkpoint_with_same_selection_ids(
 async def test_old_displayed_selection_is_rejected_after_checkpoint_changes(
     open_saver, started, repo
 ):
-    from features.experience_agent.state import SourceEvidence
+    from features.experience_agent.agent.state import SourceEvidence
     from features.experience_agent.tools.experience_organize.contracts import (
         CandidateSourceSpan,
         ExperienceCandidate,
@@ -1133,7 +1133,7 @@ async def test_old_displayed_selection_is_rejected_after_checkpoint_changes(
 
 @pytest.mark.asyncio
 async def test_overlapping_unselected_candidate_does_not_claim_request(open_saver, started, repo):
-    from features.experience_agent.state import SourceEvidence
+    from features.experience_agent.agent.state import SourceEvidence
     from features.experience_agent.tools.experience_organize.contracts import (
         CandidateSourceSpan,
         ExperienceCandidate,

@@ -37,16 +37,16 @@ from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from psycopg_pool import AsyncConnectionPool
 
 from common.checkpointer.factory import _validate_schema
+from features.experience_agent.agent.checkpoint import checkpoint_config
+from features.experience_agent.agent.progress import STEP_PHRASES, StepName, StepStatus
+from features.experience_agent.agent.runtime import AgentRunResult, AgentRuntime
+from features.experience_agent.agent.state import AgentState, SourceEvidence
+from features.experience_agent.api.service import ExperienceMapService
 from features.experience_agent.assembly import build_agent_runtime
-from features.experience_agent.checkpoint import checkpoint_config
 from features.experience_agent.errors import SessionNotFoundError
 from features.experience_agent.integrations.backend import ExperienceMapMainClient
 from features.experience_agent.integrations.files.catalog import ActivityFileRepository
 from features.experience_agent.integrations.map_reader import ExperienceMapRepository
-from features.experience_agent.progress import STEP_PHRASES, StepName, StepStatus
-from features.experience_agent.runtime import AgentRunResult, AgentRuntime
-from features.experience_agent.service import ExperienceMapService
-from features.experience_agent.state import AgentState, SourceEvidence
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.turns import TurnInput, stored_turn
 from features.experience_agent.studio import StudioSettings, _developer_name

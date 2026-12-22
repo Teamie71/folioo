@@ -26,7 +26,7 @@ import logging
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from features.experience_agent.auth import (
+from features.experience_agent.api.auth import (
     SlidingWindowRateLimiter,
     extract_bearer_token,
     verify_ticket,

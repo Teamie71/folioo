@@ -17,8 +17,8 @@
 from datetime import datetime
 from uuid import uuid4
 
-from features.experience_agent.context import ActiveWork, ContextRequest, CurrentActivity
-from features.experience_agent.state import SourceEvidence
+from features.experience_agent.agent.context import ActiveWork, ContextRequest, CurrentActivity
+from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceCandidate,
     ExperienceSelection,

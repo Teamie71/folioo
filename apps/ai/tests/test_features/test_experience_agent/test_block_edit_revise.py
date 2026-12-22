@@ -19,10 +19,10 @@ import pytest
 from langchain_core.messages import AIMessage
 from pydantic import ValidationError
 
+from features.experience_agent.agent.runtime import AgentRuntime
+from features.experience_agent.agent.state import DraftState
 from features.experience_agent.integrations.contracts import CommitRequest
 from features.experience_agent.integrations.map_context import CurrentActivitySnapshot
-from features.experience_agent.runtime import AgentRuntime
-from features.experience_agent.state import DraftState
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.block_edit.handler import build_block_edit
 from features.experience_agent.tools.block_edit.stage_revise import stage_draft_revise

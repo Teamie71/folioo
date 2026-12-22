@@ -14,9 +14,9 @@
 현재 활동 스냅샷을 받아 변경안만 반환한다.
 """
 
+from features.experience_agent.agent.state import DraftState
 from features.experience_agent.integrations.contracts import CommitUpdateItem
 from features.experience_agent.integrations.map_context import CurrentActivitySnapshot
-from features.experience_agent.state import DraftState
 from features.experience_agent.tools.block_edit.tool import BlockEditInput
 from features.experience_agent.tools.block_edit.validation import record_edit_call, validate_edit
 from features.experience_agent.tools.contracts import (

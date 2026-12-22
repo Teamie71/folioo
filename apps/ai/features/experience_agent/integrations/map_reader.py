@@ -21,7 +21,7 @@
 
 import asyncpg
 
-from features.experience_agent.context import CurrentActivity
+from features.experience_agent.agent.context import CurrentActivity
 from features.experience_agent.errors import SessionNotFoundError
 from features.experience_agent.integrations.map_context import (
     CurrentActivitySnapshot,

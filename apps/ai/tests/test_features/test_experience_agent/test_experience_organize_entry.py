@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from features.experience_agent.state import DraftState
+from features.experience_agent.agent.state import DraftState
 from features.experience_agent.tools.contracts import (
     ToolDispatchError,
     ToolExecutionContext,
@@ -204,7 +204,7 @@ async def run_runtime(repo, user_id, open_saver, text, candidates, selected, com
     """실제 실행기·그래프·checkpoint로 도구 호출부터 대기·저장까지 확인한다."""
     from langchain_core.messages import AIMessage
 
-    from features.experience_agent.runtime import AgentRuntime
+    from features.experience_agent.agent.runtime import AgentRuntime
     from features.experience_agent.tools import ToolRegistry
     from tests.test_features.test_experience_agent.test_agent_runtime import (
         MemoryMapReader,

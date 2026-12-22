@@ -22,7 +22,7 @@ import json
 from langchain_core.messages import AIMessage, ToolMessage, messages_from_dict, messages_to_dict
 from pydantic import JsonValue
 
-from features.experience_agent.state import AgentState, SourceEvidence
+from features.experience_agent.agent.state import AgentState, SourceEvidence
 from features.experience_agent.tools.experience_organize.bundle import (
     QUOTE_ROLE,
     SelectedSources,

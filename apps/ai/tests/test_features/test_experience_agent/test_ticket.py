@@ -17,7 +17,7 @@ import time
 import jwt
 import pytest
 
-from features.experience_agent.auth import (
+from features.experience_agent.api.auth import (
     TicketPayload,
     extract_bearer_token,
     verify_ticket,

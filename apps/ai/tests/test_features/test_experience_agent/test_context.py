@@ -21,7 +21,7 @@ import pytest
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from pydantic import ValidationError
 
-from features.experience_agent.context import (
+from features.experience_agent.agent.context import (
     ActiveWork,
     AgentContext,
     ContextBudget,
@@ -33,7 +33,7 @@ from features.experience_agent.context import (
     load_active_work,
     update_agent_context,
 )
-from features.experience_agent.prompts import MAIN_AGENT_SYSTEM_PROMPT
+from features.experience_agent.agent.prompts import MAIN_AGENT_SYSTEM_PROMPT
 from features.experience_agent.storage.models import MessageRow
 
 NOW = datetime(2026, 12, 16, tzinfo=UTC)

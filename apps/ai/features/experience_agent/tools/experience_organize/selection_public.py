@@ -21,7 +21,12 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from features.experience_agent.context import ActiveWork, ContextRequest, CurrentActivity, DecimalId
+from features.experience_agent.agent.context import (
+    ActiveWork,
+    ContextRequest,
+    CurrentActivity,
+    DecimalId,
+)
 from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceSelection,
     SelectionSubmission,

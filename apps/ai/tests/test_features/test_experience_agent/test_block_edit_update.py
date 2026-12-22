@@ -12,12 +12,12 @@ import pytest
 from langchain_core.messages import AIMessage
 from pydantic import ValidationError
 
-from features.experience_agent.context import ContextRequest, CurrentActivity
+from features.experience_agent.agent.context import ContextRequest, CurrentActivity
+from features.experience_agent.agent.runtime import AgentRuntime
+from features.experience_agent.agent.state import DraftState
 from features.experience_agent.integrations.backend import BackendCommitError
 from features.experience_agent.integrations.contracts import CommitRequest, CommitResult
 from features.experience_agent.integrations.map_context import CurrentActivitySnapshot, MapBlockRow
-from features.experience_agent.runtime import AgentRuntime
-from features.experience_agent.state import DraftState
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.block_edit.stage_update import (
     stage_activity_rename,

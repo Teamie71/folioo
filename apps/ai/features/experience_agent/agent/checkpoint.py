@@ -20,14 +20,14 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.types import StateSnapshot
 from pydantic import ValidationError
 
-from features.experience_agent.context import (
+from features.experience_agent.agent.context import (
     ActiveWork,
     AttachmentReference,
     ContextRequest,
     CurrentActivity,
     load_active_work,
 )
-from features.experience_agent.state import AgentState
+from features.experience_agent.agent.state import AgentState
 from features.experience_agent.storage import ExperienceRepository
 
 RecoveryStatus = Literal[

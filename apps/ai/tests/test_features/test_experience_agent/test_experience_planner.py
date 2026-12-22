@@ -19,19 +19,19 @@ from dataclasses import replace
 
 import pytest
 
-from features.experience_agent.commit import build_commit_request
-from features.experience_agent.context import CurrentActivity
-from features.experience_agent.integrations.map_context import (
-    CurrentActivitySnapshot,
-    MapBlockRow,
-)
-from features.experience_agent.integrations.templates import TemplateCatalog
-from features.experience_agent.state import (
+from features.experience_agent.agent.commit import build_commit_request
+from features.experience_agent.agent.context import CurrentActivity
+from features.experience_agent.agent.state import (
     DraftState,
     EditCallReceipt,
     SourceEvidence,
     create_initial_state,
 )
+from features.experience_agent.integrations.map_context import (
+    CurrentActivitySnapshot,
+    MapBlockRow,
+)
+from features.experience_agent.integrations.templates import TemplateCatalog
 from features.experience_agent.storage.turns import TurnInput
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.block_edit.stage_category import stage_category_create

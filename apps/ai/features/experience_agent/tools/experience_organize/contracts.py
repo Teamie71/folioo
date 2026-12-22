@@ -31,13 +31,13 @@ from pydantic import (
     model_validator,
 )
 
-from features.experience_agent.context import ContextRequest, CurrentActivity, DecimalId
+from features.experience_agent.agent.context import ContextRequest, CurrentActivity, DecimalId
+from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.integrations.contracts import (
     CommitAddItem,
     CommitUpdateItem,
     ExplicitRequest,
 )
-from features.experience_agent.state import SourceEvidence
 
 NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 

@@ -13,9 +13,9 @@
 
 import pytest
 
-from features.experience_agent.context import CurrentActivity
+from features.experience_agent.agent.context import CurrentActivity
+from features.experience_agent.agent.state import DraftState, SourceEvidence
 from features.experience_agent.integrations.files.reader import FileInfo
-from features.experience_agent.state import DraftState, SourceEvidence
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
 from features.experience_agent.tools.experience_organize.bundle import build_selected_sources

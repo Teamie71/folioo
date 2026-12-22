@@ -19,13 +19,13 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from features.experience_agent.agent.state import DraftState
 from features.experience_agent.integrations.files.reader import (
     FileInfo,
     Passage,
     Position,
     ReadResult,
 )
-from features.experience_agent.state import DraftState
 from features.experience_agent.storage.file_extraction import FailedUnit
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext

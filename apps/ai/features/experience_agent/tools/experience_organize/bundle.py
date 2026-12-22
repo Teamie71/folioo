@@ -34,8 +34,8 @@ from typing import Literal
 
 from pydantic import JsonValue
 
-from features.experience_agent.context import ContextRequest
-from features.experience_agent.state import SourceEvidence
+from features.experience_agent.agent.context import ContextRequest
+from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.tools.experience_organize.context import (
     _origin,
     _prepare,

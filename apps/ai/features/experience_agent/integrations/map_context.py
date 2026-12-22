@@ -22,7 +22,7 @@ DB 조회는 같은 패키지의 map_reader가 담당한다. 이 모듈은 조�
 from dataclasses import dataclass, field
 from typing import TypedDict
 
-from features.experience_agent.context import CurrentActivity
+from features.experience_agent.agent.context import CurrentActivity
 
 
 class AliasBlockMetadata(TypedDict):

@@ -22,17 +22,17 @@ from uuid import uuid4
 import pytest
 from langchain_core.messages import AIMessage
 
-from features.experience_agent.config import AgentExecutionSettings
-from features.experience_agent.context import (
+from features.experience_agent.agent.context import (
     AttachmentReference,
     ContextRequest,
     CurrentActivity,
 )
+from features.experience_agent.agent.runtime import AgentRuntime
+from features.experience_agent.agent.state import DraftState
+from features.experience_agent.config import AgentExecutionSettings
 from features.experience_agent.integrations.files.catalog import ActivityFilePage, FileAccessError
 from features.experience_agent.integrations.files.download import AttachmentDownloadError
 from features.experience_agent.integrations.files.reader import FileReader
-from features.experience_agent.runtime import AgentRuntime
-from features.experience_agent.state import DraftState
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
 from features.experience_agent.tools.file_lookup.tool import (
@@ -865,7 +865,7 @@ async def test_graph_enforces_final_tool_message_budget_before_checkpoint(
     setup, open_saver, repo, user_id
 ):
     """도구 결과가 실제 입력 한도를 넘기면 체크포인트에 저장하기 전에 예산 오류로 차단한다."""
-    from features.experience_agent.checkpoint import checkpoint_config
+    from features.experience_agent.agent.checkpoint import checkpoint_config
     from features.experience_agent.tools.contracts import ToolResult
 
     async def huge_tool(arguments, ctx):

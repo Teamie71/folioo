@@ -26,15 +26,15 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 
-from features.experience_agent.agent import (
+from features.experience_agent.agent.agent import (
     AgentExecutionContext,
     ExecutionStoppedError,
     invoke_agent,
 )
-from features.experience_agent.commit import build_commit_request, send_commit
-from features.experience_agent.context import ContextBudgetExceededError, load_active_work
-from features.experience_agent.progress import step
-from features.experience_agent.state import AgentState
+from features.experience_agent.agent.commit import build_commit_request, send_commit
+from features.experience_agent.agent.context import ContextBudgetExceededError, load_active_work
+from features.experience_agent.agent.progress import step
+from features.experience_agent.agent.state import AgentState
 from features.experience_agent.tools.contracts import (
     ToolDispatchError,
     ToolExecutionContext,

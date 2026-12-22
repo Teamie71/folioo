@@ -14,7 +14,7 @@
 인증·파일 현재 접근 권한 검사와 실제 에이전트 재개는 호출자가 담당한다.
 """
 
-from features.experience_agent.state import SourceEvidence
+from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceSelection,
     SelectionSubmission,

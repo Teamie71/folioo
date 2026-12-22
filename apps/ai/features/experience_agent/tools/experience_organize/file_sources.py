@@ -26,12 +26,12 @@ from dataclasses import dataclass
 from itertools import groupby
 from uuid import UUID
 
+from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.integrations.files.catalog import (
     ActivityFileRepository,
     FileAccessError,
 )
 from features.experience_agent.integrations.files.reader import FileReader, Position, ReadResult
-from features.experience_agent.state import SourceEvidence
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
 from features.experience_agent.tools.file_lookup.tool import _source
 

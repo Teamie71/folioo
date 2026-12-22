@@ -32,6 +32,7 @@ from uuid import UUID
 import asyncpg
 from pydantic import Field, JsonValue, model_validator
 
+from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.config import load_execution_settings
 from features.experience_agent.integrations.contracts import BigintId
 from features.experience_agent.integrations.files.attachments import AttachmentResolveClient
@@ -61,7 +62,6 @@ from features.experience_agent.integrations.files.summary import (
     chunk_text,
     model_summarizer,
 )
-from features.experience_agent.state import SourceEvidence
 from features.experience_agent.storage.file_extraction import FileExtractionRepository
 from features.experience_agent.tools.contracts import (
     ToolDispatchError,

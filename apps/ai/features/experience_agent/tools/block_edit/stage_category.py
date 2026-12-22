@@ -11,9 +11,9 @@
 | 2026.12.22 | 최진혁 | 사용자·기본 카테고리 생성과 임시 참조 검사 [FO-254] |
 """
 
+from features.experience_agent.agent.state import DraftState
 from features.experience_agent.integrations.contracts import SECTION_LABELS, CommitAddItem
 from features.experience_agent.integrations.map_context import CurrentActivitySnapshot
-from features.experience_agent.state import DraftState
 from features.experience_agent.tools.block_edit.stage_move import _Tree
 from features.experience_agent.tools.block_edit.tool import BlockEditInput
 from features.experience_agent.tools.block_edit.validation import record_edit_call, validate_edit

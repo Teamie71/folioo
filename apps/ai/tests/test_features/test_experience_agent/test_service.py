@@ -18,13 +18,13 @@ import uuid
 
 import pytest
 
+from features.experience_agent.api.service import ExperienceMapService
 from features.experience_agent.errors import (
     InvalidRequestError,
     RequestNotFoundError,
     RetryNotAllowedError,
     SessionNotFoundError,
 )
-from features.experience_agent.service import ExperienceMapService
 from features.experience_agent.storage import ExperienceRepository
 
 pytestmark = pytest.mark.asyncio

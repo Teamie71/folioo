@@ -31,15 +31,14 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from pydantic import JsonValue
 
 from common.llm.client import get_experience_map_llm
-from features.experience_agent.agent import (
+from features.experience_agent.agent.agent import (
     AgentExecutionContext,
     ExecutionStoppedError,
     build_context_budget,
 )
-from features.experience_agent.checkpoint import checkpoint_config, load_turn_checkpoint
-from features.experience_agent.commit import CommitUnknownError, MapCommitter, confirm_commit
-from features.experience_agent.config import AgentExecutionSettings, load_execution_settings
-from features.experience_agent.context import (
+from features.experience_agent.agent.checkpoint import checkpoint_config, load_turn_checkpoint
+from features.experience_agent.agent.commit import CommitUnknownError, MapCommitter, confirm_commit
+from features.experience_agent.agent.context import (
     AgentContext,
     ContextBudgetExceededError,
     TokenCounter,
@@ -48,12 +47,13 @@ from features.experience_agent.context import (
     load_active_work,
     load_recent_turns,
 )
+from features.experience_agent.agent.graph import build_agent_graph
+from features.experience_agent.agent.progress import Progress
+from features.experience_agent.agent.state import AgentState, SourceEvidence, create_initial_state
+from features.experience_agent.config import AgentExecutionSettings, load_execution_settings
 from features.experience_agent.errors import SessionNotFoundError
-from features.experience_agent.graph import build_agent_graph
 from features.experience_agent.integrations.files.catalog import ActivityFilePage
 from features.experience_agent.integrations.map_reader import ExperienceMapRepository
-from features.experience_agent.progress import Progress
-from features.experience_agent.state import AgentState, SourceEvidence, create_initial_state
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.models import MessageRow, RequestRow
 from features.experience_agent.storage.requests import ClaimOutcome, LeaseRenewer

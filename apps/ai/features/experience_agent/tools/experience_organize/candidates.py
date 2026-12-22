@@ -37,8 +37,8 @@ from pydantic import (
     model_validator,
 )
 
-from features.experience_agent.context import CurrentActivity
-from features.experience_agent.state import SourceEvidence
+from features.experience_agent.agent.context import CurrentActivity
+from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.tools.experience_organize.contracts import (
     CandidateSourceSpan,
     ExperienceCandidate,

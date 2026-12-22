@@ -17,8 +17,8 @@ from uuid import uuid4
 
 import pytest
 
-from features.experience_agent.context import ContextRequest, CurrentActivity
-from features.experience_agent.state import DraftState, SourceEvidence
+from features.experience_agent.agent.context import ContextRequest, CurrentActivity
+from features.experience_agent.agent.state import DraftState, SourceEvidence
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
 from features.experience_agent.tools.experience_organize.planning import (
