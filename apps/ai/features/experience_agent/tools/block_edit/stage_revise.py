@@ -43,7 +43,9 @@ from features.experience_agent.tools.contracts import (
     ToolExecutionContext,
     ToolResult,
 )
-from features.experience_agent.tools.experience_organize.fact_guard import unsupported_tokens
+from features.experience_agent.tools.experience_organize.planning.fact_guard import (
+    unsupported_tokens,
+)
 
 # 작업별로 교체에서 바꿀 수 있는 필드. 나머지(대상·부모·칸·근거)는 원래 값과 같아야 한다.
 _MUTABLE = {

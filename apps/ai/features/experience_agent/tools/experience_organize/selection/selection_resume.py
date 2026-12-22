@@ -23,16 +23,18 @@ from langchain_core.messages import AIMessage, ToolMessage, messages_from_dict, 
 from pydantic import JsonValue
 
 from features.experience_agent.agent.state import AgentState, SourceEvidence
-from features.experience_agent.tools.experience_organize.bundle import (
-    QUOTE_ROLE,
-    SelectedSources,
-)
-from features.experience_agent.tools.experience_organize.context import _origin
 from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceSelection,
     SelectionSubmission,
 )
-from features.experience_agent.tools.experience_organize.selection import _selection_from_work
+from features.experience_agent.tools.experience_organize.selection.selection import (
+    _selection_from_work,
+)
+from features.experience_agent.tools.experience_organize.sources.bundle import (
+    QUOTE_ROLE,
+    SelectedSources,
+)
+from features.experience_agent.tools.experience_organize.sources.context import _origin
 
 TOOL_NAME = "experience_organize"
 

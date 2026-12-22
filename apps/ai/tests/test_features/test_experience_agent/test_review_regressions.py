@@ -7,9 +7,11 @@
 
 import pytest
 
-from features.experience_agent.tools.experience_organize.fact_guard import unsupported_tokens
-from features.experience_agent.tools.experience_organize.planner import _norm
-from features.experience_agent.tools.experience_organize.reconcile import preserves_content
+from features.experience_agent.tools.experience_organize.planning.fact_guard import (
+    unsupported_tokens,
+)
+from features.experience_agent.tools.experience_organize.planning.planner import _norm
+from features.experience_agent.tools.experience_organize.planning.reconcile import preserves_content
 
 
 def test_signed_values_and_decimals_remain_distinct():

@@ -24,7 +24,7 @@ from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceCandidate,
     SelectionSubmission,
 )
-from features.experience_agent.tools.experience_organize.selection import (
+from features.experience_agent.tools.experience_organize.selection.selection import (
     prepare_selection,
     resolve_selection,
     selection_options,

@@ -49,25 +49,27 @@ from features.experience_agent.integrations.map.templates import (
 )
 from features.experience_agent.tools.block_edit.validation import is_recorded_edit
 from features.experience_agent.tools.contracts import ToolDispatchError
-from features.experience_agent.tools.experience_organize.bundle import CONTEXT_ROLE
-from features.experience_agent.tools.experience_organize.fact_guard import unsupported_tokens
-from features.experience_agent.tools.experience_organize.map_policy import (
+from features.experience_agent.tools.experience_organize.planning.fact_guard import (
+    unsupported_tokens,
+)
+from features.experience_agent.tools.experience_organize.planning.map_policy import (
     MapPolicy,
     catalog_slots,
     check_changes,
     infer_slots,
 )
-from features.experience_agent.tools.experience_organize.planning import (
+from features.experience_agent.tools.experience_organize.planning.planning import (
     CandidateBundle,
     SelectedPlanInput,
 )
-from features.experience_agent.tools.experience_organize.reconcile import (
+from features.experience_agent.tools.experience_organize.planning.reconcile import (
     ReconcileError,
     _norm,
     latest_update,
     preserves_content,
     staged_items,
 )
+from features.experience_agent.tools.experience_organize.sources.bundle import CONTEXT_ROLE
 
 PLAN_OUTPUT_TOKENS = 8_192
 # 코드가 찾은 문제를 알려 주고 다시 나누기·쓰기하게 하는 최대 횟수.

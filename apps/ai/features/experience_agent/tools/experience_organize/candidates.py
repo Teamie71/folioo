@@ -43,7 +43,9 @@ from features.experience_agent.tools.experience_organize.contracts import (
     CandidateSourceSpan,
     ExperienceCandidate,
 )
-from features.experience_agent.tools.experience_organize.fact_guard import unsupported_tokens
+from features.experience_agent.tools.experience_organize.planning.fact_guard import (
+    unsupported_tokens,
+)
 
 logger = logging.getLogger(__name__)
 

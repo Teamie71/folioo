@@ -18,12 +18,14 @@ from features.experience_agent.agent.state import DraftState, SourceEvidence
 from features.experience_agent.integrations.files.reader import FileInfo
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
-from features.experience_agent.tools.experience_organize.bundle import build_selected_sources
-from features.experience_agent.tools.experience_organize.file_context import (
-    SelectedFileContextFetcher,
-)
-from features.experience_agent.tools.experience_organize.planning import (
+from features.experience_agent.tools.experience_organize.planning.planning import (
     build_selected_organize_handler,
+)
+from features.experience_agent.tools.experience_organize.sources.bundle import (
+    build_selected_sources,
+)
+from features.experience_agent.tools.experience_organize.sources.file_context import (
+    SelectedFileContextFetcher,
 )
 from features.experience_agent.tools.file_lookup.tool import _source
 from tests.test_features.test_experience_agent.test_selected_file_context import (

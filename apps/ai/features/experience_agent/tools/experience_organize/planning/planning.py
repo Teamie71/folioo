@@ -39,29 +39,31 @@ from features.experience_agent.tools.contracts import (
     ToolExecutionContext,
     ToolResult,
 )
-from features.experience_agent.tools.experience_organize.bundle import (
+from features.experience_agent.tools.experience_organize.contracts import (
+    CandidateSourceSpan,
+    ExperienceCandidate,
+    ExperiencePlan,
+)
+from features.experience_agent.tools.experience_organize.planning.fact_guard import (
+    unsupported_tokens,
+)
+from features.experience_agent.tools.experience_organize.planning.map_policy import PolicyIssue
+from features.experience_agent.tools.experience_organize.planning.reconcile import (
+    ReconcileError,
+    latest_update,
+    plan_additions,
+    preserves_content,
+    staged_items,
+)
+from features.experience_agent.tools.experience_organize.sources.bundle import (
     CONTEXT_ROLE,
     NOTES_KEY,
     QUOTE_ROLE,
     context_source,
     extend_record,
 )
-from features.experience_agent.tools.experience_organize.contracts import (
-    CandidateSourceSpan,
-    ExperienceCandidate,
-    ExperiencePlan,
-)
-from features.experience_agent.tools.experience_organize.fact_guard import unsupported_tokens
-from features.experience_agent.tools.experience_organize.file_context import (
+from features.experience_agent.tools.experience_organize.sources.file_context import (
     SelectedFileContextFetcher,
-)
-from features.experience_agent.tools.experience_organize.map_policy import PolicyIssue
-from features.experience_agent.tools.experience_organize.reconcile import (
-    ReconcileError,
-    latest_update,
-    plan_additions,
-    preserves_content,
-    staged_items,
 )
 from features.experience_agent.tools.experience_organize.tool import ExperienceOrganizeInput
 

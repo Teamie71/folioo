@@ -44,11 +44,11 @@ from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.block_edit.handler import build_block_edit
 from features.experience_agent.tools.conversation_lookup.tool import build_conversation_lookup
 from features.experience_agent.tools.experience_lookup.tool import build_experience_lookup
-from features.experience_agent.tools.experience_organize.file_context import (
+from features.experience_agent.tools.experience_organize.handler import build_experience_organize
+from features.experience_agent.tools.experience_organize.sources.file_context import (
     SelectedFileContextFetcher,
 )
-from features.experience_agent.tools.experience_organize.file_sources import WholeFileLoader
-from features.experience_agent.tools.experience_organize.handler import build_experience_organize
+from features.experience_agent.tools.experience_organize.sources.file_sources import WholeFileLoader
 from features.experience_agent.tools.file_lookup.tool import build_file_lookup
 from features.experience_agent.tools.map_change_lookup.handler import build_map_change_lookup
 

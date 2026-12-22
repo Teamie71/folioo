@@ -24,8 +24,10 @@ from features.experience_agent.tools.experience_organize.contracts import (
     CandidateSourceSpan,
     ExperienceCandidate,
 )
-from features.experience_agent.tools.experience_organize.selection import prepare_selection
-from features.experience_agent.tools.experience_organize.selection_public import (
+from features.experience_agent.tools.experience_organize.selection.selection import (
+    prepare_selection,
+)
+from features.experience_agent.tools.experience_organize.selection.selection_public import (
     SelectionRequiredEvent,
     parse_selection_submission,
     selection_required_event,

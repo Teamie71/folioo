@@ -31,7 +31,7 @@ from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceSelection,
     SelectionSubmission,
 )
-from features.experience_agent.tools.experience_organize.selection import (
+from features.experience_agent.tools.experience_organize.selection.selection import (
     _selection_from_work,
     selection_options,
 )

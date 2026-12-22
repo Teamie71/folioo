@@ -35,10 +35,14 @@ from features.experience_agent.integrations.files.catalog import (
     FileAccessError,
 )
 from features.experience_agent.integrations.files.reader import FileReader, ReadResult
-from features.experience_agent.tools.experience_organize.context import _bounds, _origin, _prepare
 from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceSelection,
     SelectionSubmission,
+)
+from features.experience_agent.tools.experience_organize.sources.context import (
+    _bounds,
+    _origin,
+    _prepare,
 )
 from features.experience_agent.tools.file_lookup.tool import _source
 

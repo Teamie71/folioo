@@ -18,16 +18,16 @@ from uuid import uuid4
 import pytest
 
 from features.experience_agent.agent.state import SourceEvidence
-from features.experience_agent.tools.experience_organize.context import (
-    extend_selected_context,
-    selected_context,
-    selection_boundary_issues,
-)
 from features.experience_agent.tools.experience_organize.contracts import (
     CandidateSourceSpan,
     ExperienceCandidate,
     ExperienceSelection,
     SelectionSubmission,
+)
+from features.experience_agent.tools.experience_organize.sources.context import (
+    extend_selected_context,
+    selected_context,
+    selection_boundary_issues,
 )
 
 

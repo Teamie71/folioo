@@ -54,7 +54,7 @@ from features.experience_agent.errors import (
     SessionForbiddenError,
     TicketInvalidError,
 )
-from features.experience_agent.tools.experience_organize.selection_public import (
+from features.experience_agent.tools.experience_organize.selection.selection_public import (
     parse_selection_submission,
 )
 

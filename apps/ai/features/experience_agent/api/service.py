@@ -74,7 +74,7 @@ from features.experience_agent.storage import ExperienceRepository, get_reposito
 from features.experience_agent.storage.models import RequestRow
 from features.experience_agent.storage.turns import TurnAttachment, TurnInput, stored_turn
 from features.experience_agent.tools.experience_organize.contracts import SelectionSubmission
-from features.experience_agent.tools.experience_organize.selection_public import (
+from features.experience_agent.tools.experience_organize.selection.selection_public import (
     SelectionRequiredEvent,
     SelectionResult,
 )

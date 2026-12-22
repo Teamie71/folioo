@@ -29,8 +29,8 @@ from features.experience_agent.integrations.files.reader import (
 from features.experience_agent.storage.file_extraction import FailedUnit
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
-from features.experience_agent.tools.experience_organize.file_sources import WholeFileLoader
 from features.experience_agent.tools.experience_organize.handler import build_organize_handler
+from features.experience_agent.tools.experience_organize.sources.file_sources import WholeFileLoader
 from features.experience_agent.tools.experience_organize.tool import ExperienceOrganizeInput
 from tests.test_features.test_experience_agent.test_experience_organize_entry import (
     Candidates,

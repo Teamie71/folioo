@@ -32,21 +32,23 @@ from features.experience_agent.agent.context import (
 from features.experience_agent.agent.state import AgentState, SourceEvidence
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.models import RequestRow
-from features.experience_agent.tools.experience_organize.context import (
-    SelectedContext,
-    selected_context,
-    selection_boundary_issues,
-)
 from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceSelection,
     SelectionSubmission,
 )
-from features.experience_agent.tools.experience_organize.evidence import selected_evidence
-from features.experience_agent.tools.experience_organize.selection import _selection_from_work
-from features.experience_agent.tools.experience_organize.selection_public import (
+from features.experience_agent.tools.experience_organize.selection.selection import (
+    _selection_from_work,
+)
+from features.experience_agent.tools.experience_organize.selection.selection_public import (
     SelectionRequiredEvent,
     selection_required_event,
 )
+from features.experience_agent.tools.experience_organize.sources.context import (
+    SelectedContext,
+    selected_context,
+    selection_boundary_issues,
+)
+from features.experience_agent.tools.experience_organize.sources.evidence import selected_evidence
 
 
 @dataclass(frozen=True)

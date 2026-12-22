@@ -24,20 +24,20 @@ from features.experience_agent.integrations.map.map_context import CurrentActivi
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.block_edit.stage_category import stage_category_create
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolResult
-from features.experience_agent.tools.experience_organize.bundle import (
-    NOTES_KEY,
-    _attach_notes,
-)
 from features.experience_agent.tools.experience_organize.contracts import SelectionSubmission
 from features.experience_agent.tools.experience_organize.handler import build_organize_handler
-from features.experience_agent.tools.experience_organize.map_policy import MapPolicy
-from features.experience_agent.tools.experience_organize.planner import TwoStepPlanner
-from features.experience_agent.tools.experience_organize.planning import (
+from features.experience_agent.tools.experience_organize.planning.map_policy import MapPolicy
+from features.experience_agent.tools.experience_organize.planning.planner import TwoStepPlanner
+from features.experience_agent.tools.experience_organize.planning.planning import (
     _bundle_notes,
     build_selected_organize_handler,
 )
-from features.experience_agent.tools.experience_organize.selection_waiting import (
+from features.experience_agent.tools.experience_organize.selection.selection_waiting import (
     load_waiting_selection,
+)
+from features.experience_agent.tools.experience_organize.sources.bundle import (
+    NOTES_KEY,
+    _attach_notes,
 )
 from tests.test_features.test_experience_agent.test_agent_commit import DRAFT, FakeCommitter
 from tests.test_features.test_experience_agent.test_agent_runtime import (
@@ -306,7 +306,7 @@ async def test_lost_source_access_or_expired_choice_is_not_claimed(
 ):
     from datetime import datetime, timedelta
 
-    from features.experience_agent.tools.experience_organize import selection_waiting
+    from features.experience_agent.tools.experience_organize.selection import selection_waiting
 
     async def deny(sources):
         return False

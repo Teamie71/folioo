@@ -347,7 +347,7 @@ async def test_expired_choice_selects_every_experience_and_finishes_in_backgroun
 
     from features.experience_agent.agent import context as context_module
     from features.experience_agent.agent import runtime as runtime_module
-    from features.experience_agent.tools.experience_organize import (
+    from features.experience_agent.tools.experience_organize.selection import (
         selection_waiting as waiting_module,
     )
 

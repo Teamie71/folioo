@@ -42,7 +42,7 @@ from features.experience_agent.integrations.map.templates import TemplateCatalog
 from features.experience_agent.tools.block_edit.validation import is_recorded_edit
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
 from features.experience_agent.tools.experience_organize.contracts import ExperiencePlan
-from features.experience_agent.tools.experience_organize.reconcile import (
+from features.experience_agent.tools.experience_organize.planning.reconcile import (
     ReconcileError,
     plan_additions,
     staged_items,

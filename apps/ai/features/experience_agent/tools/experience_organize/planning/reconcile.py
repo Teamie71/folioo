@@ -29,7 +29,7 @@ from collections.abc import Sequence
 from pydantic import JsonValue
 
 from features.experience_agent.tools.experience_organize.contracts import ExperiencePlan
-from features.experience_agent.tools.experience_organize.fact_guard import number_spans
+from features.experience_agent.tools.experience_organize.planning.fact_guard import number_spans
 
 Item = dict[str, JsonValue]
 

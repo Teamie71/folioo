@@ -23,7 +23,7 @@ from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceSelection,
     SelectionSubmission,
 )
-from features.experience_agent.tools.experience_organize.evidence import selected_evidence
+from features.experience_agent.tools.experience_organize.sources.evidence import selected_evidence
 
 
 def test_only_selected_candidate_spans_are_returned_with_original_location():

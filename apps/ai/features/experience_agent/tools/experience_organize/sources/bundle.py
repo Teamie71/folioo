@@ -36,18 +36,18 @@ from pydantic import JsonValue
 
 from features.experience_agent.agent.context import ContextRequest
 from features.experience_agent.agent.state import SourceEvidence
-from features.experience_agent.tools.experience_organize.context import (
+from features.experience_agent.tools.experience_organize.contracts import (
+    ExperienceSelection,
+    SelectionSubmission,
+)
+from features.experience_agent.tools.experience_organize.sources.context import (
     _origin,
     _prepare,
     selected_context,
     selection_boundary_issues,
 )
-from features.experience_agent.tools.experience_organize.contracts import (
-    ExperienceSelection,
-    SelectionSubmission,
-)
-from features.experience_agent.tools.experience_organize.evidence import selected_evidence
-from features.experience_agent.tools.experience_organize.file_context import (
+from features.experience_agent.tools.experience_organize.sources.evidence import selected_evidence
+from features.experience_agent.tools.experience_organize.sources.file_context import (
     FileReadingPlan,
     SelectedFileContextFetcher,
     file_reading_plan,

@@ -44,24 +44,28 @@ from features.experience_agent.tools.block_edit.stage_update import (
 from features.experience_agent.tools.block_edit.tool import BlockEditInput
 from features.experience_agent.tools.block_edit.validation import record_edit_call, validate_edit
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
-from features.experience_agent.tools.experience_organize.bundle import build_selected_sources
-from features.experience_agent.tools.experience_organize.fact_guard import unsupported_tokens
-from features.experience_agent.tools.experience_organize.map_policy import (
+from features.experience_agent.tools.experience_organize.planning.fact_guard import (
+    unsupported_tokens,
+)
+from features.experience_agent.tools.experience_organize.planning.map_policy import (
     MapPolicy,
     check_changes,
     infer_slots,
 )
-from features.experience_agent.tools.experience_organize.planner import (
+from features.experience_agent.tools.experience_organize.planning.planner import (
     ChangeWriting,
     FactAssignment,
     TwoStepPlanner,
 )
-from features.experience_agent.tools.experience_organize.planning import (
+from features.experience_agent.tools.experience_organize.planning.planning import (
     build_selected_organize_handler,
 )
-from features.experience_agent.tools.experience_organize.reconcile import (
+from features.experience_agent.tools.experience_organize.planning.reconcile import (
     ReconcileError,
     staged_items,
+)
+from features.experience_agent.tools.experience_organize.sources.bundle import (
+    build_selected_sources,
 )
 from tests.test_features.test_experience_agent.test_selected_file_context import (
     REQUEST,

@@ -42,10 +42,6 @@ from features.experience_agent.tools.contracts import (
     ToolExecutionContext,
     ToolResult,
 )
-from features.experience_agent.tools.experience_organize.bundle import (
-    QUOTE_ROLE,
-    build_selected_sources,
-)
 from features.experience_agent.tools.experience_organize.candidates import (
     CandidateExtractionError,
     CandidateModel,
@@ -53,29 +49,33 @@ from features.experience_agent.tools.experience_organize.candidates import (
     extract_experience_candidates,
 )
 from features.experience_agent.tools.experience_organize.contracts import SelectionSubmission
-from features.experience_agent.tools.experience_organize.file_context import (
-    SelectedFileContextFetcher,
-)
-from features.experience_agent.tools.experience_organize.file_sources import (
-    WholeFileLoader,
-    file_notices,
-)
-from features.experience_agent.tools.experience_organize.map_policy import MapPolicy
-from features.experience_agent.tools.experience_organize.planner import (
+from features.experience_agent.tools.experience_organize.planning.map_policy import MapPolicy
+from features.experience_agent.tools.experience_organize.planning.planner import (
     PlanModel,
     TwoStepPlanner,
     default_plan_model,
 )
-from features.experience_agent.tools.experience_organize.planning import (
+from features.experience_agent.tools.experience_organize.planning.planning import (
     build_selected_organize_handler,
     validate_target_category,
 )
-from features.experience_agent.tools.experience_organize.selection import (
+from features.experience_agent.tools.experience_organize.selection.selection import (
     _selection_from_work,
     prepare_selection,
 )
-from features.experience_agent.tools.experience_organize.selection_public import (
+from features.experience_agent.tools.experience_organize.selection.selection_public import (
     selection_required_event,
+)
+from features.experience_agent.tools.experience_organize.sources.bundle import (
+    QUOTE_ROLE,
+    build_selected_sources,
+)
+from features.experience_agent.tools.experience_organize.sources.file_context import (
+    SelectedFileContextFetcher,
+)
+from features.experience_agent.tools.experience_organize.sources.file_sources import (
+    WholeFileLoader,
+    file_notices,
 )
 from features.experience_agent.tools.experience_organize.tool import (
     ExperienceOrganizeInput,

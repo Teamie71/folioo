@@ -27,7 +27,7 @@ from features.experience_agent.integrations.contracts import (
     GapType,
     NodeName,
 )
-from features.experience_agent.tools.experience_organize.selection_public import (
+from features.experience_agent.tools.experience_organize.selection.selection_public import (
     SelectionRequiredEvent,
     SelectionResult,
 )

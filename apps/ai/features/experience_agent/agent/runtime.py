@@ -59,24 +59,26 @@ from features.experience_agent.storage.models import MessageRow, RequestRow
 from features.experience_agent.storage.requests import ClaimOutcome, LeaseRenewer
 from features.experience_agent.storage.turns import TurnInput, TurnStartResult, stored_turn
 from features.experience_agent.tools import ToolRegistry
-from features.experience_agent.tools.experience_organize.bundle import build_selected_sources
 from features.experience_agent.tools.experience_organize.contracts import SelectionSubmission
-from features.experience_agent.tools.experience_organize.file_context import (
-    SelectedFileContextFetcher,
-)
-from features.experience_agent.tools.experience_organize.selection_public import (
+from features.experience_agent.tools.experience_organize.selection.selection_public import (
     SelectionRequiredEvent,
     selection_result,
 )
-from features.experience_agent.tools.experience_organize.selection_resume import (
+from features.experience_agent.tools.experience_organize.selection.selection_resume import (
     overlapping_candidates,
     selection_resume_values,
     waiting_selection,
 )
-from features.experience_agent.tools.experience_organize.selection_waiting import (
+from features.experience_agent.tools.experience_organize.selection.selection_waiting import (
     _selection_fingerprint,
     claim_waiting_selection,
     load_waiting_selection,
+)
+from features.experience_agent.tools.experience_organize.sources.bundle import (
+    build_selected_sources,
+)
+from features.experience_agent.tools.experience_organize.sources.file_context import (
+    SelectedFileContextFetcher,
 )
 
 logger = logging.getLogger(__name__)
