@@ -4,6 +4,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 문장 일부만 바꾸는 old_text 입력 추가 [FO-256] |
 """
 
 from typing import Literal, Self
@@ -27,6 +34,14 @@ class BlockEditInput(ToolInput):
     ]
     target_id: BigintId | None = None
     content: str | None = None
+    old_text: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "update에서 문장 일부만 바꿀 때, 지금 문장에 있는 바꿀 부분을 글자 그대로 넣습니다. "
+            "이때 content에는 그 자리에 들어갈 말만 넣고, 나머지 문장은 서버가 그대로 둡니다."
+        ),
+    )
     section_kind: SectionKind | None = None
     parent_id: BigintId | None = None
     placement: CommitPlacement = "last"
@@ -48,11 +63,15 @@ class BlockEditInput(ToolInput):
             self.action in ("update", "delete", "move", "rename_activity")
             and self.target_id is None
         ):
-            raise ValueError("대상 블록 ID가 필요합니다.")
+            raise ValueError(
+                "대상 블록 ID가 필요합니다. 사용자에게 묻지 말고 experience_lookup search로 찾으세요."
+            )
         if self.action in ("update", "rename_activity") and not (
             self.content and self.content.strip()
         ):
             raise ValueError("새 내용이 필요합니다.")
+        if self.old_text is not None and self.action != "update":
+            raise ValueError("old_text는 update에만 사용합니다.")
         if self.action == "create_category":
             if self.section_kind is None and not (self.content and self.content.strip()):
                 raise ValueError("사용자 카테고리 이름이 필요합니다.")

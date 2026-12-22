@@ -12,7 +12,7 @@ ToolRegistry()는 비어 있고, 실제 도구 등록은 assembly.build_tool_reg
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.22 | 최진혁 | 정리 도구는 저장을 요청했을 때만 부르도록 설명 수정, 잘못된 출처·카테고리 이름을 고칠 방법 안내 [FO-256] |
+| 2026.12.22 | 최진혁 | 정리 도구는 저장을 요청했을 때만 부르도록 설명 수정, 잘못된 출처·카테고리 이름을 고칠 방법과 문장 일부 수정·이동 방법 안내 [FO-256] |
 """
 
 from collections.abc import Awaitable, Callable, Mapping
@@ -109,7 +109,12 @@ TOOL_DEFINITIONS = (
         "삭제·이동·활동명 변경·카테고리 생성의 explicit_request에는 서버의 current_message_id와 "
         "사용자 원문에서 그대로 인용한 quote를 넣습니다. 이동은 first·last·after와 after_id를 사용합니다. "
         "create_category의 content에는 설명이 아니라 사용자가 말한 카테고리 이름만 그대로 넣습니다. "
-        "블록 내용은 update, 활동 이름은 rename_activity. staged는 답변 뒤 자동 저장됩니다. "
+        "블록 내용은 update, 활동 이름은 rename_activity. 문장 일부만 바꾸면 old_text에 바꿀 부분만 최대한 짧게, "
+        "content에 새 표현만 넣습니다. 사용자가 말하지 않은 앞뒤 말은 old_text에 넣지 않습니다. "
+        '예: "정확도 90%를 정확도 95%로 바꿔줘" → {"action": "update", "target_id": "<block_id>", '
+        '"old_text": "정확도 90%", "content": "정확도 95%"} '
+        "저장된 문장을 다른 카테고리로 옮기는 요청은 move입니다. target_id는 그 문장, parent_id는 도착 카테고리의 "
+        "block_id이며 모르면 experience_lookup search로 카테고리 이름을 찾습니다. staged는 답변 뒤 자동 저장됩니다. "
         "사용자가 같은 메시지에서 취소한 요청은 넣지 않고, 이미 넣었으면 revise_draft로 뺍니다. "
         "revise_draft는 이번 요청 변경안 작업을 빼거나 고칠 때만: expected_draft_version=직전 결과의 "
         "draft.version(맵 버전 아님), reason, remove_item_ids 또는 replace_item_ids·"
@@ -226,6 +231,15 @@ class ToolRegistry:
             known = {source.source_id for source in context.sources}
             # 파일 ID(UUID)는 핸들러가 현재 활동 첨부인지 확인하고 파일 전체를 읽는다.
             if any(ref not in known and file_id_ref(ref) is None for ref in arguments.source_refs):
+                if any(ref.isdigit() for ref in arguments.source_refs):
+                    raise ToolDispatchError(
+                        "unknown_source",
+                        "맵 블록 ID는 source_refs에 쓸 수 없습니다. 저장된 문장을 옮기거나 고치려는 것이면 사용자에게 "
+                        "원문을 묻지 말고 block_edit을 호출하세요. 옮기기: action=move, target_id=그 블록 ID, "
+                        "parent_id=도착 카테고리의 block_id(모르면 experience_lookup search로 카테고리 이름 검색). "
+                        "새 경험을 정리하는 중이면 activity_files의 file_id나 conversation_lookup read 결과의 "
+                        "source_id를 넣으세요.",
+                    )
                 raise ToolDispatchError(
                     "unknown_source",
                     "source_refs에 쓸 수 없는 값이 있습니다. 맵 블록 ID는 원문이 아니며 다시 조회해도 쓸 수 "
@@ -240,7 +254,12 @@ class ToolRegistry:
             ):
                 raise ToolDispatchError(
                     "invalid_request_evidence",
-                    "현재 사용자 원문과 일치하는 요청 근거가 필요합니다.",
+                    "현재 사용자 원문과 일치하는 요청 근거가 필요합니다."
+                    + (
+                        " update에는 필수가 아니니 explicit_request를 빼고 다시 호출하세요. 사용자에게 묻지 않습니다."
+                        if arguments.action == "update"
+                        else ""
+                    ),
                 )
             if (
                 arguments.action == "rename_activity"

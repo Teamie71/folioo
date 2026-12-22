@@ -87,3 +87,47 @@ async def test_handler_rejects_stale_or_missing_activity(scope):
             "block_edit", args, context
         )
     assert error.value.code == "activity_not_found"
+
+
+def _registry(snapshot):
+    class Reader:
+        async def get_activity_snapshot(self, user_id, activity_id):
+            return snapshot
+
+    return ToolRegistry({"block_edit": build_block_edit(Reader())})
+
+
+@pytest.mark.asyncio
+async def test_move_to_other_place_than_named_category_is_rejected(scope):
+    context, snapshot = scope
+    message = "결제 오류 개선을 협업 경험으로 옮겨줘"
+    context = replace(context, request=context.request.model_copy(update={"user_message": message}))
+    named = next(b for b in snapshot.blocks if b.level == 3 and b.content == "협업 경험")
+    other = next(b for b in snapshot.blocks if b.level == 3 and b.block_id != named.block_id)
+    args = {
+        "action": "move",
+        "target_id": "22",
+        "parent_id": other.block_id,
+        "explicit_request": {"message_id": "30", "quote": message},
+    }
+    with pytest.raises(ToolDispatchError, match=f"parent_id={named.block_id}") as error:
+        await _registry(snapshot).execute("block_edit", args, context)
+    assert error.value.code == "wrong_destination"
+    result = await _registry(snapshot).execute(
+        "block_edit", {**args, "parent_id": named.block_id}, context
+    )
+    assert result.data["status"] == "staged"
+
+
+@pytest.mark.asyncio
+async def test_guessed_block_id_error_tells_to_search(scope):
+    context, snapshot = scope
+    message = "결제 오류 개선을 삭제해줘"
+    context = replace(context, request=context.request.model_copy(update={"user_message": message}))
+    args = {
+        "action": "delete",
+        "target_id": "999",
+        "explicit_request": {"message_id": "30", "quote": message},
+    }
+    with pytest.raises(ToolDispatchError, match="experience_lookup search"):
+        await _registry(snapshot).execute("block_edit", args, context)

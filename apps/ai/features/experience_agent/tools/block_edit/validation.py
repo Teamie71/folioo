@@ -5,6 +5,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | old_text가 없는 호출은 이전과 같은 호출로 알아보게 처리 [FO-256] |
 """
 
 import hashlib
@@ -34,7 +41,7 @@ _AMBIGUOUS = re.compile(
     r"(?:하지\s*마|지\s*마|지\s*말|지\s*않|안\s*(?:바꾸|고치|삭제|지우|옮기|이동|만들|생성|추가)|"
     r"(?:될까|할까|하면|한다면|하는지|가능한지|방법|예시|취소|해도\s*(?:돼|되|될|괜찮)))"
 )
-_QUOTED = re.compile(r'"[^"\r\n]*"|\'[^\'\r\n]*\'|“[^”\r\n]*”|‘[^’\r\n]*’')
+QUOTED = re.compile(r'"[^"\r\n]*"|\'[^\'\r\n]*\'|“[^”\r\n]*”|‘[^’\r\n]*’')
 _REPORTED_SPEECH = re.compile(r"(?:줘|주세요|달라)?(?:라고|라는|라며)")
 _AMBIGUOUS_MOVE = re.compile(
     r"(?:첫|두|세|네|다섯|여섯|일곱|여덟|아홉|열|\d+)\s*번째\s*블록(?:으로|로)\s*(?:옮|이동)"
@@ -43,7 +50,7 @@ _AMBIGUOUS_MOVE = re.compile(
 
 def _explicit_verb(verb: re.Pattern, message: str, quote: str) -> bool:
     """원문 전체에서 인용이 아닌 동사가 제출한 근거 안에 있는지 확인한다."""
-    text = _QUOTED.sub(lambda match: " " * len(match.group()), message)
+    text = QUOTED.sub(lambda match: " " * len(match.group()), message)
     quote_starts = []
     start = 0
     while (start := message.find(quote, start)) >= 0:
@@ -156,7 +163,7 @@ def validate_edit(
         proof is None
         or not _explicit_verb(verb, request.user_message or "", proof.quote)
         # 따옴표로 감싼 대상 이름("취소 사유" 등)은 지시가 아니므로 빼고 모호성을 본다.
-        or _AMBIGUOUS.search(_QUOTED.sub(" ", request.user_message or ""))
+        or _AMBIGUOUS.search(QUOTED.sub(" ", request.user_message or ""))
     ):
         raise ToolDispatchError(
             "request_intent_unclear", "요청한 편집이 명확하지 않습니다. 사용자에게 확인해 주세요."
@@ -213,6 +220,8 @@ def validate_edit(
     # 새 선택 필드가 없는 기존 호출의 지문은 배포 전후에도 유지한다.
     if payload.get("section_kind") is None:
         payload.pop("section_kind", None)
+    if payload.get("old_text") is None:
+        payload.pop("old_text", None)
     fingerprint = _fingerprint(payload)
     receipt = next(
         (item for item in context.draft.edit_call_receipts if item.item_id == item_id), None

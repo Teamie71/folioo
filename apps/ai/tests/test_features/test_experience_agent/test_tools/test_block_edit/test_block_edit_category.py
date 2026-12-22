@@ -232,6 +232,7 @@ def test_new_optional_section_kind_preserves_legacy_move_call_fingerprint(scope)
     )
     old_payload = args.model_dump(mode="json")
     old_payload.pop("section_kind")
+    old_payload.pop("old_text")
     old_fingerprint = hashlib.sha256(
         json.dumps(old_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
             "utf-8"
