@@ -1,3 +1,4 @@
+/* global document */
 /*
  * 프로그램 설명: 경험정리 에이전트 로컬 Dev 데모 화면 동작(활동 트리·변경안 Diff·채팅·선택)
  *
@@ -176,7 +177,7 @@ async function createActivity() {
     await loadActivityList();
     await loadActivity();
     appendSystemMessage(`활동 '${name}'을 만들었습니다.`);
-  } catch (err) {
+  } catch {
     appendSystemMessage("생성 결과를 확인하지 못했습니다. 다시 만들기 전에 활동 목록을 확인해주세요.");
   } finally {
     el.btnCreateActivity.disabled = false;
@@ -415,7 +416,7 @@ function renderBlock(block, tree, draftInfo, level) {
     tags += `<span class="diff-tag diff-tag-move">⇄ 이동 → ${esc(dest)}</span>`;
   }
 
-  let contentHtml = "";
+  let contentHtml;
   if (updItem) {
     contentHtml = `
       <span class="diff-old">${esc(block.content || "(비어 있음)")}</span>
@@ -566,8 +567,8 @@ async function consumeSSE(url, body) {
   el.progressBar.classList.remove("hidden");
 
   const renderProgress = () => {
-    el.progressBar.innerHTML = Array.from(steps.entries())
-      .map(([name, info]) => {
+    el.progressBar.innerHTML = Array.from(steps.values())
+      .map((info) => {
         const icon = info.status === "completed" ? "✓" : info.status === "failed" ? "✕" : "…";
         return `<span class="chip chip-muted">${icon} ${esc(info.phrase)}</span>`;
       })
