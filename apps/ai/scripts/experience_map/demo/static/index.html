@@ -33,6 +33,11 @@
       </label>
       <button id="btn-load-activities" type="button" class="btn btn-secondary">활동 목록</button>
       <label class="field">
+        <span>새 활동 이름</span>
+        <input id="new-activity-name" type="text" maxlength="20" placeholder="새 활동" />
+      </label>
+      <button id="btn-create-activity" type="button" class="btn btn-secondary" disabled>실제 활동 추가</button>
+      <label class="field">
         <span>Activity</span>
         <select id="activity-select" class="select-input">
           <option value="">활동 선택</option>
@@ -94,12 +99,20 @@
       <div id="selection-box" class="selection-box hidden"></div>
 
       <form id="chat-form" class="composer">
-        <textarea
-          id="chat-input"
-          rows="2"
-          placeholder="메시지를 입력하세요... (Enter 전송, Shift+Enter 줄바꿈)"
-          disabled
-        ></textarea>
+        <div class="composer-content">
+          <div class="file-toolbar">
+            <label class="btn btn-secondary file-label" for="chat-files">파일 선택</label>
+            <input id="chat-files" class="file-input" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.docx,.pptx,.txt,.md" disabled />
+            <span id="file-help">최대 5개, 파일당 100MB</span>
+          </div>
+          <ul id="selected-files" aria-label="선택한 파일"></ul>
+          <textarea
+            id="chat-input"
+            rows="2"
+            placeholder="메시지를 입력하세요... (Enter 전송, Shift+Enter 줄바꿈)"
+            disabled
+          ></textarea>
+        </div>
         <div class="composer-actions">
           <button id="btn-cancel" type="button" class="btn btn-danger hidden">중단</button>
           <button id="btn-send" type="submit" class="btn btn-primary" disabled>전송</button>

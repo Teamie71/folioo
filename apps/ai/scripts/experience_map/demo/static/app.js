@@ -32,6 +32,9 @@ const state = {
   activeRequestId: null,
   pendingSelection: null,
   abortController: null,
+  selectedFiles: [],
+  uploadAvailable: false,
+  createAvailable: false,
 };
 
 const el = {
@@ -42,6 +45,8 @@ const el = {
   allowCommit: document.getElementById("allow-commit"),
   commitLabel: document.getElementById("commit-label"),
   btnLoadActivities: document.getElementById("btn-load-activities"),
+  newActivityName: document.getElementById("new-activity-name"),
+  btnCreateActivity: document.getElementById("btn-create-activity"),
   btnLoad: document.getElementById("btn-load"),
   btnRefresh: document.getElementById("btn-refresh"),
   btnToggleDiff: document.getElementById("btn-toggle-diff"),
@@ -58,6 +63,9 @@ const el = {
   selectionBox: document.getElementById("selection-box"),
   chatForm: document.getElementById("chat-form"),
   chatInput: document.getElementById("chat-input"),
+  chatFiles: document.getElementById("chat-files"),
+  selectedFiles: document.getElementById("selected-files"),
+  fileHelp: document.getElementById("file-help"),
   btnSend: document.getElementById("btn-send"),
   btnCancel: document.getElementById("btn-cancel"),
 };
@@ -79,6 +87,14 @@ function setRunning(running) {
   state.running = running;
   el.chatInput.disabled = running || !state.bundle;
   el.btnSend.disabled = running || !state.bundle;
+  el.chatFiles.disabled = running || !state.bundle || !state.uploadAvailable;
+  el.userId.disabled = running;
+  el.activityId.disabled = running;
+  el.activitySelect.disabled = running;
+  el.btnLoad.disabled = running;
+  el.btnRefresh.disabled = running;
+  el.btnLoadActivities.disabled = running;
+  el.btnCreateActivity.disabled = running || !state.createAvailable;
   el.btnCancel.classList.toggle("hidden", !running && !state.pendingSelection);
 }
 
@@ -86,6 +102,11 @@ async function init() {
   try {
     const res = await fetch("/api/config");
     const cfg = await res.json();
+    state.uploadAvailable = Boolean(cfg.upload_available);
+    if (!state.uploadAvailable) el.fileHelp.textContent = "파일 첨부에 로그인 토큰과 메인 서버 설정이 필요합니다.";
+    state.createAvailable = Boolean(cfg.create_available);
+    el.btnCreateActivity.disabled = !state.createAvailable;
+    if (!cfg.create_available) el.btnCreateActivity.title = "활동 생성용 로그인 토큰 설정이 필요합니다.";
     if (cfg.developer) {
       el.devBadge.textContent = `dev:${cfg.developer}`;
       el.devBadge.classList.remove("hidden");
@@ -132,6 +153,36 @@ async function loadActivityList() {
   }
 }
 
+async function createActivity() {
+  const uid = el.userId.value.trim();
+  const name = el.newActivityName.value.trim();
+  if (!uid || !name) {
+    appendSystemMessage("User ID와 새 활동 이름을 입력해주세요.");
+    return;
+  }
+  el.btnCreateActivity.disabled = true;
+  try {
+    const res = await fetch("/api/activities", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({user_id: uid, name}),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      appendSystemMessage(`활동 생성 실패: ${data.detail || res.statusText}`);
+      return;
+    }
+    el.newActivityName.value = "";
+    el.activityId.value = data.activity_id;
+    await loadActivityList();
+    await loadActivity();
+    appendSystemMessage(`활동 '${name}'을 만들었습니다.`);
+  } catch (err) {
+    appendSystemMessage("생성 결과를 확인하지 못했습니다. 다시 만들기 전에 활동 목록을 확인해주세요.");
+  } finally {
+    el.btnCreateActivity.disabled = false;
+  }
+}
+
 async function loadActivity() {
   const uid = el.userId.value.trim();
   const aid = el.activityId.value.trim() || el.activitySelect.value.trim();
@@ -151,6 +202,10 @@ async function loadActivity() {
     return;
   }
   const bundle = await res.json();
+  if (state.userId !== uid || state.activityId !== aid) {
+    state.selectedFiles = [];
+    renderSelectedFiles();
+  }
   state.userId = uid;
   state.activityId = aid;
   state.bundle = bundle;
@@ -506,6 +561,7 @@ function renderSelectionBox() {
 async function consumeSSE(url, body) {
   state.abortController = new AbortController();
   const steps = new Map();
+  let accepted = false;
   el.progressBar.innerHTML = "";
   el.progressBar.classList.remove("hidden");
 
@@ -544,6 +600,7 @@ async function consumeSSE(url, body) {
         if (!line.startsWith("data:")) continue;
         const payload = JSON.parse(line.slice(5).trim());
         if (payload.event === "started") {
+          accepted = true;
           state.activeRequestId = payload.request_id;
         } else if (payload.event === "progress") {
           steps.set(payload.step, { status: payload.status, phrase: payload.phrase });
@@ -564,6 +621,50 @@ async function consumeSSE(url, body) {
     state.activeRequestId = null;
     el.progressBar.classList.add("hidden");
   }
+  return accepted;
+}
+
+function renderSelectedFiles() {
+  el.selectedFiles.innerHTML = state.selectedFiles.map((item, index) =>
+    `<li>${esc(item.file.name)} <button type="button" data-remove-file="${index}">제거</button></li>`
+  ).join("");
+  for (const button of el.selectedFiles.querySelectorAll("[data-remove-file]")) {
+    button.onclick = () => {
+      if (state.running) return;
+      state.selectedFiles.splice(Number(button.dataset.removeFile), 1);
+      renderSelectedFiles();
+    };
+  }
+}
+
+function selectFiles() {
+  const files = Array.from(el.chatFiles.files || []);
+  el.chatFiles.value = "";
+  if (state.selectedFiles.length + files.length > 5) {
+    appendSystemMessage("파일은 최대 5개까지 선택할 수 있습니다.");
+    return;
+  }
+  const allowed = /\.(pdf|png|jpe?g|docx|pptx|txt|md)$/i;
+  if (files.some((file) => !allowed.test(file.name) || file.size < 1 || file.size > 100 * 1024 * 1024)) {
+    appendSystemMessage("지원 형식의 빈 파일이 아닌 100MB 이하 파일만 선택할 수 있습니다.");
+    return;
+  }
+  state.selectedFiles.push(...files.map((file) => ({file, uploaded: null})));
+  renderSelectedFiles();
+}
+
+async function uploadSelectedFiles() {
+  for (const item of state.selectedFiles) {
+    if (item.uploaded) continue;
+    const form = new FormData();
+    form.append("user_id", state.userId);
+    form.append("file", item.file);
+    const response = await fetch("/api/attachments", {method: "POST", body: form});
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "파일 업로드에 실패했습니다.");
+    item.uploaded = data;
+  }
+  return state.selectedFiles.map((item) => item.uploaded.attachment_id);
 }
 
 function handleTurnResult(payload) {
@@ -620,20 +721,33 @@ async function sendChat(evt) {
   evt.preventDefault();
   if (state.running || !state.bundle) return;
   const text = el.chatInput.value.trim();
-  if (!text) return;
+  if (!text && !state.selectedFiles.length) return;
 
-  el.chatInput.value = "";
-  appendMessage("user", text);
   setRunning(true);
-  setStatus("실행 중...", "warn");
-
-  await consumeSSE("/api/chat", {
-    user_id: state.userId,
-    activity_id: state.activityId,
-    user_message: text,
-    allow_commit: el.allowCommit.checked,
-  });
-  setRunning(false);
+  try {
+    setStatus(state.selectedFiles.length ? "파일 업로드 중..." : "실행 중...", "warn");
+    const attachmentIds = await uploadSelectedFiles();
+    const label = state.selectedFiles.map((item) => item.file.name).join(", ");
+    appendMessage("user", [text, label ? `[첨부: ${label}]` : ""].filter(Boolean).join("\n"));
+    setStatus("실행 중...", "warn");
+    const accepted = await consumeSSE("/api/chat", {
+      user_id: state.userId,
+      activity_id: state.activityId,
+      user_message: text || null,
+      attachment_ids: attachmentIds,
+      allow_commit: el.allowCommit.checked,
+    });
+    if (accepted) {
+      el.chatInput.value = "";
+      state.selectedFiles = [];
+      renderSelectedFiles();
+    }
+  } catch (err) {
+    setStatus("첨부 실패", "err");
+    appendSystemMessage(`파일을 보내지 못했습니다: ${err.message}`);
+  } finally {
+    setRunning(false);
+  }
 }
 
 async function submitSelection() {
@@ -689,6 +803,8 @@ async function cancelActive(explicitRequestId = null) {
 }
 
 el.btnLoadActivities.addEventListener("click", loadActivityList);
+el.chatFiles.addEventListener("change", selectFiles);
+el.btnCreateActivity.addEventListener("click", createActivity);
 el.btnLoad.addEventListener("click", loadActivity);
 el.btnRefresh.addEventListener("click", loadActivity);
 el.activitySelect.addEventListener("change", () => {

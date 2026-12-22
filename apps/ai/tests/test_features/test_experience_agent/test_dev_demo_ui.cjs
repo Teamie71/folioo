@@ -79,3 +79,56 @@ test('기준 블록 바로 뒤로 이동하면 형제 순서가 바뀐다', () =
   const html = elements['map-tree'].innerHTML;
   assert.ok(html.indexOf('둘째 블록') < html.indexOf('첫 블록'));
 });
+
+test('파일 선택은 지원 형식과 다섯 개 제한을 적용한다', () => {
+  const {ctx, elements} = environment();
+  vm.runInContext('globalThis.messages=[]; appendSystemMessage=(text)=>messages.push(text)', ctx);
+  elements['chat-files'].files = [{name: '하나.txt', size: 5}, {name: '둘.md', size: 3}];
+  vm.runInContext('selectFiles()', ctx);
+  assert.equal(vm.runInContext('state.selectedFiles.length', ctx), 2);
+  assert.match(elements['selected-files'].innerHTML, /하나\.txt/);
+  elements['chat-files'].files = [{name: '문제.exe', size: 2}];
+  vm.runInContext('selectFiles()', ctx);
+  assert.equal(vm.runInContext('state.selectedFiles.length', ctx), 2);
+  assert.match(ctx.messages.at(-1), /지원 형식/);
+  elements['chat-files'].files = Array.from({length: 4}, (_, i) => ({name: `${i}.txt`, size: 2}));
+  vm.runInContext('selectFiles()', ctx);
+  assert.equal(vm.runInContext('state.selectedFiles.length', ctx), 2);
+  assert.match(ctx.messages.at(-1), /최대 5개/);
+});
+
+test('일부 업로드 실패 후 재시도하면 성공한 파일은 다시 올리지 않는다', async () => {
+  const {ctx} = environment();
+  const calls = [];
+  ctx.FormData = class { constructor() {this.values={};} append(key, value) {this.values[key]=value;} };
+  let failSecond = true;
+  ctx.fetch = async (_url, options) => {
+    const name = options.body.values.file.name;
+    calls.push(name);
+    if (name === '두번째.txt' && failSecond) return {ok: false, json: async () => ({detail: '실패'})};
+    return {ok: true, json: async () => ({attachment_id: name})};
+  };
+  vm.runInContext(`state.userId='98'; state.selectedFiles=[{file:{name:'첫번째.txt'}},{file:{name:'두번째.txt'}}];`, ctx);
+  await assert.rejects(vm.runInContext('uploadSelectedFiles()', ctx), /실패/);
+  failSecond = false;
+  const ids = await vm.runInContext('uploadSelectedFiles()', ctx);
+  assert.deepEqual(Array.from(ids), ['첫번째.txt', '두번째.txt']);
+  assert.deepEqual(calls, ['첫번째.txt', '두번째.txt', '두번째.txt']);
+});
+
+test('메시지 없이 파일만 보내도 첨부 ID가 채팅 요청에 들어간다', async () => {
+  const {ctx, elements} = environment();
+  vm.runInContext(`
+    state.bundle={}; state.userId='98'; state.activityId='3222';
+    state.selectedFiles=[{file:{name:'test.txt'}, uploaded:{attachment_id:'file-id'}}];
+    globalThis.sent=null;
+    uploadSelectedFiles=async()=>['file-id'];
+    consumeSSE=async (_url, body)=>{sent=body;return true;};
+  `, ctx);
+  elements['chat-input'].value = '';
+  elements['allow-commit'].checked = false;
+  await vm.runInContext('sendChat({preventDefault(){}})', ctx);
+  assert.equal(ctx.sent.user_message, null);
+  assert.deepEqual(Array.from(ctx.sent.attachment_ids), ['file-id']);
+  assert.equal(vm.runInContext('state.selectedFiles.length', ctx), 0);
+});

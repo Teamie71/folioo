@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.22 | 최진혁 | 로그인 사용자 활동 생성과 드라이런 변경안 복원 [FO-253] |
 | 2026.12.22 | 최진혁 | Studio 설정·동일 AgentRuntime 기반 활동 조회·채팅·선택 제출·취소 브리지 구현 [FO-253] |
 | 2026.12.22 | 최진혁 | 실제 저장 가능 여부를 MAIN_BACKEND_API_KEY로 확인 [FO-253] |
 | 2026.12.22 | 최진혁 | 전체 대화 페이지 조회와 스트림 종료 시 실행 작업 정리 [FO-253] |
@@ -29,23 +30,28 @@ from typing import Any
 from uuid import UUID, uuid4
 
 import asyncpg
+import httpx
 from dotenv import load_dotenv
+from fastapi import UploadFile
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from psycopg_pool import AsyncConnectionPool
 
 from common.checkpointer.factory import _validate_schema
 from features.experience_agent.assembly import build_agent_runtime
+from features.experience_agent.checkpoint import checkpoint_config
 from features.experience_agent.errors import MapNotInitializedError, SessionNotFoundError
 from features.experience_agent.integrations.backend import ExperienceMapMainClient
 from features.experience_agent.integrations.files.catalog import ActivityFileRepository
 from features.experience_agent.integrations.map_reader import ExperienceMapRepository
 from features.experience_agent.progress import STEP_PHRASES, StepName, StepStatus
 from features.experience_agent.runtime import AgentRunResult, AgentRuntime
-from features.experience_agent.state import SourceEvidence
+from features.experience_agent.service import ExperienceMapService
+from features.experience_agent.state import AgentState, SourceEvidence
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.turns import TurnInput, stored_turn
 from features.experience_agent.studio import StudioSettings, _developer_name
 from features.experience_agent.tools.experience_organize.contracts import SelectionSubmission
+from scripts.experience_map.demo.attachments import issue_attachment_ticket, upload_attachment
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +82,8 @@ class DemoConfig:
     default_activity_id: str | None
     developer: str | None
     commit_available: bool
+    create_available: bool = False
+    upload_available: bool = False
 
 
 class DemoRuntimeBridge:
@@ -149,7 +157,112 @@ class DemoRuntimeBridge:
             default_activity_id=self._settings.activity_id,
             developer=self._developer,
             commit_available=bool(main_url and api_key),
+            create_available=bool(main_url and os.getenv("DEMO_MAIN_ACCESS_TOKEN", "").strip()),
+            upload_available=bool(
+                main_url and api_key and os.getenv("DEMO_MAIN_ACCESS_TOKEN", "").strip()
+            ),
         )
+
+    async def upload_file(self, user_id: str, file: UploadFile) -> dict[str, str | int]:
+        """로그인 사용자 소속을 확인하고 메인 서버를 통해 파일을 업로드한다."""
+        uid = _positive_id(user_id, "user_id")
+        url = os.getenv("MAIN_BACKEND_URL", "").strip().rstrip("/")
+        token = os.getenv("DEMO_MAIN_ACCESS_TOKEN", "").strip()
+        if not url or not token or not os.getenv("MAIN_BACKEND_API_KEY", "").strip():
+            raise ValueError("첨부에 필요한 메인 서버 로그인·내부 API 설정이 없습니다.")
+        pool, _ = self._require_pools()
+        group = await pool.fetchrow(
+            "SELECT id FROM block WHERE user_id=$1 AND kind='GROUP_UNCATEGORIZED' AND parent_id IS NULL",
+            int(uid),
+        )
+        if group is None:
+            raise ValueError("선택한 사용자의 미분류 그룹을 찾을 수 없습니다.")
+        try:
+            async with httpx.AsyncClient(timeout=120, follow_redirects=False) as client:
+                response = await client.get(
+                    f"{url}/experience-map", headers={"Authorization": f"Bearer {token}"}
+                )
+                response.raise_for_status()
+                payload = response.json().get("result") or {}
+                if not any(
+                    str(root.get("id")) == str(group["id"])
+                    and root.get("kind") == "GROUP_UNCATEGORIZED"
+                    for root in payload.get("roots", [])
+                    if isinstance(root, dict)
+                ):
+                    raise ValueError("로그인 토큰이 선택한 사용자와 일치하지 않습니다.")
+                return await upload_attachment(client, base_url=url, token=token, file=file)
+        except httpx.HTTPError:
+            raise ValueError("사용자 인증 또는 파일 업로드를 확인하지 못했습니다.") from None
+
+    async def create_activity(self, user_id: str, name: str) -> dict[str, str]:
+        """로그인 토큰의 맵과 선택 사용자의 미분류 그룹을 대조해 메인 서버에서 활동을 만든다."""
+        uid = _positive_id(user_id, "user_id")
+        name = name.strip()
+        if not name or len(name.encode("utf-16-le")) // 2 > 20:
+            raise ValueError("활동 이름은 1~20자여야 합니다.")
+        url = os.getenv("MAIN_BACKEND_URL", "").strip().rstrip("/")
+        token = os.getenv("DEMO_MAIN_ACCESS_TOKEN", "").strip()
+        if not url or not token:
+            raise ValueError("활동 생성용 메인 서버 로그인 토큰이 설정되지 않았습니다.")
+        pool, _ = self._require_pools()
+        group = await pool.fetchrow(
+            "SELECT id FROM block WHERE user_id=$1 AND kind='GROUP_UNCATEGORIZED' AND parent_id IS NULL",
+            int(uid),
+        )
+        if group is None:
+            raise ValueError("선택한 사용자의 미분류 그룹을 찾을 수 없습니다.")
+        group_id = str(group["id"])
+        try:
+            async with httpx.AsyncClient(timeout=20, follow_redirects=False) as client:
+                response = await client.get(
+                    f"{url}/experience-map", headers={"Authorization": f"Bearer {token}"}
+                )
+                response.raise_for_status()
+                payload = response.json().get("result") or {}
+                if not any(
+                    str(root.get("id")) == group_id and root.get("kind") == "GROUP_UNCATEGORIZED"
+                    for root in payload.get("roots", [])
+                    if isinstance(root, dict)
+                ):
+                    raise ValueError("로그인 토큰이 선택한 사용자의 맵과 일치하지 않습니다.")
+                version = payload.get("mapVersion")
+                if not isinstance(version, str) or not version.isdecimal():
+                    raise ValueError("메인 서버의 맵 버전을 확인하지 못했습니다.")
+                response = await client.post(
+                    f"{url}/experience-map/blocks",
+                    headers={"Authorization": f"Bearer {token}"},
+                    json={
+                        "kind": "EXPERIENCE",
+                        "parentId": group_id,
+                        "content": name,
+                        "expectedMapVersion": version,
+                    },
+                )
+                if response.status_code == 409:
+                    raise ValueError(
+                        "맵이 변경됐습니다. 활동 목록을 새로고침한 뒤 다시 시도해 주세요."
+                    )
+                response.raise_for_status()
+                created = response.json().get("result") or {}
+                activity_id = _positive_id(str(created.get("id", "")), "activity_id")
+                if created.get("kind") != "EXPERIENCE" or str(created.get("parentId")) != group_id:
+                    raise ValueError(
+                        "생성 결과를 확인하지 못했습니다. 활동 목록을 새로고침해 주세요."
+                    )
+                return {"activity_id": activity_id, "name": name}
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code in (401, 403):
+                raise ValueError("메인 서버 로그인 토큰이 유효하지 않습니다.") from None
+            raise ValueError(
+                "메인 서버가 활동 생성을 거절했습니다. 활동 목록을 확인해 주세요."
+            ) from None
+        except (httpx.RequestError, ValueError) as error:
+            if isinstance(error, ValueError):
+                raise
+            raise ValueError(
+                "메인 서버 응답을 확인하지 못했습니다. 중복 생성 전에 활동 목록을 확인해 주세요."
+            ) from None
 
     def _build_runtime(self, *, allow_commit: bool) -> AgentRuntime:
         pool, checkpoint_pool = self._require_pools()
@@ -354,27 +467,51 @@ class DemoRuntimeBridge:
         *,
         user_id: str,
         activity_id: str,
-        user_message: str,
+        user_message: str | None,
+        attachment_ids: list[str] | None = None,
         allow_commit: bool = False,
     ) -> AsyncIterator[dict[str, Any]]:
         """AgentRuntime.run()을 실행하고 단계 진행 이벤트와 최종 결과를 순차로 생성한다."""
         uid = _positive_id(user_id, "user_id")
         aid = _positive_id(activity_id, "activity_id")
-        text = user_message.strip()
-        if not text:
-            raise ValueError("메시지를 입력해주세요.")
+        text = (user_message or "").strip() or None
+        ids = [str(UUID(item)) for item in (attachment_ids or [])]
+        if len(ids) > 5 or len(set(ids)) != len(ids):
+            raise ValueError("첨부파일은 중복 없이 최대 5개까지 보낼 수 있습니다.")
+        if not text and not ids:
+            raise ValueError("메시지 또는 파일을 입력해주세요.")
 
         runtime = self._build_runtime(allow_commit=allow_commit)
         # DB에 세션을 만들기 전에 활동 소유권을 먼저 확인한다.
         await runtime.map_reader.get_current_activity(uid, aid)
         session = await runtime.repository.sessions.get_or_create_session(uid, aid)
         request_id = uuid4()
+        attachments = ()
+        if ids:
+            url = os.getenv("MAIN_BACKEND_URL", "").strip().rstrip("/")
+            token = os.getenv("DEMO_MAIN_ACCESS_TOKEN", "").strip()
+            if not url or not token:
+                raise ValueError("첨부에 필요한 메인 서버 로그인 설정이 없습니다.")
+            async with httpx.AsyncClient(timeout=30, follow_redirects=False) as client:
+                await issue_attachment_ticket(
+                    client,
+                    base_url=url,
+                    token=token,
+                    activity_id=aid,
+                    request_id=str(request_id),
+                    session_id=session.session_id,
+                    attachment_ids=ids,
+                )
+            attachments = await ExperienceMapService(
+                repository=runtime.repository
+            )._resolve_attachments(uid, str(request_id), tuple(ids))
         turn = TurnInput(
             user_id=uid,
             activity_id=aid,
             session_id=UUID(session.session_id),
             request_id=request_id,
             user_message=text,
+            attachments=attachments,
         )
 
         tags = ["local-demo", f"developer:{self._developer}"] if self._developer else ["local-demo"]
@@ -570,6 +707,35 @@ class DemoRuntimeBridge:
         result: AgentRunResult,
     ) -> dict[str, Any]:
         state = result.state
+        if state is None and result.code == "commit_not_connected":
+            # 드라이런은 실패로 종료되므로 최신 변경안은 요청별 체크포인트에서 읽는다.
+            try:
+                row = await runtime.repository.requests.get_request(user_id, request_id)
+                message = (
+                    await runtime.repository.messages.get_message(user_id, session_id, request_id)
+                    if row is not None and row.session_id == session_id
+                    else None
+                )
+                turn = (
+                    stored_turn(row, message) if row is not None and message is not None else None
+                )
+                if turn is not None and turn.activity_id == activity_id:
+                    snapshot = await runtime.graph.aget_state(checkpoint_config(turn))
+                    candidate = (
+                        AgentState.model_validate(snapshot.values) if snapshot.values else None
+                    )
+                    if (
+                        candidate is not None
+                        and candidate.request.user_id == user_id
+                        and candidate.request.activity_id == activity_id
+                        and str(candidate.request.session_id) == session_id
+                        and str(candidate.request.request_id) == request_id
+                        and candidate.commit_request is None
+                        and candidate.commit_result is None
+                    ):
+                        state = candidate
+            except Exception:
+                logger.warning("드라이런 변경안을 확인하지 못했습니다.", exc_info=True)
         selection_event: dict[str, Any] | None = None
         if result.status == "awaiting_input":
             event = await runtime.selection_event(

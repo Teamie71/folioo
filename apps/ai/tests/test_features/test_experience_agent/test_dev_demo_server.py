@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.22 | 최진혁 | 활동 생성과 드라이런 변경안 회귀 검증 [FO-253] |
 | 2026.12.22 | 최진혁 | 데모 서버 설정·활동 조회·SSE 채팅/선택 제출·취소 엔드포인트 검증 [FO-253] |
 | 2026.12.22 | 최진혁 | 실제 저장 가능 여부의 메인 서버 키 이름 검증 [FO-253] |
 """
@@ -52,6 +53,12 @@ class FakeDemoBridge:
             raise ValueError("user_id는 양의 정수 문자열이어야 합니다.")
         return [{"activity_id": "202", "name": "인턴 프로젝트", "activity_version": 3}]
 
+    async def create_activity(self, user_id: str, name: str) -> dict[str, str]:
+        return {"activity_id": "203", "name": name}
+
+    async def upload_file(self, user_id, file):
+        return {"attachment_id": "00000000-0000-0000-0000-000000000003", "filename": file.filename}
+
     async def get_activity_bundle(self, user_id: str, activity_id: str) -> dict[str, Any]:
         if activity_id == "999":
             raise SessionNotFoundError()
@@ -75,7 +82,8 @@ class FakeDemoBridge:
         *,
         user_id: str,
         activity_id: str,
-        user_message: str,
+        user_message: str | None,
+        attachment_ids: list[str] | None = None,
         allow_commit: bool = False,
     ) -> AsyncIterator[dict[str, Any]]:
         self.chat_calls.append(
@@ -84,6 +92,7 @@ class FakeDemoBridge:
                 "activity_id": activity_id,
                 "user_message": user_message,
                 "allow_commit": allow_commit,
+                "attachment_ids": attachment_ids,
             }
         )
         yield {"event": "started", "request_id": "req-1", "session_id": "sess-1"}
@@ -164,8 +173,28 @@ async def test_demo_server_config_index_and_activity_endpoints() -> None:
             "default_activity_id": "202",
             "developer": "jinhyeok",
             "commit_available": True,
+            "create_available": False,
+            "upload_available": False,
         }
         assert "database_url" not in cfg
+
+        created = await client.post("/api/activities", json={"user_id": "101", "name": "새 활동"})
+        assert created.json() == {"activity_id": "203", "name": "새 활동"}
+
+        uploaded = await client.post(
+            "/api/attachments",
+            data={"user_id": "101"},
+            files={"file": ("테스트.txt", b"test", "text/plain")},
+        )
+        assert uploaded.status_code == 200
+        assert uploaded.json()["filename"] == "테스트.txt"
+        cross_origin = await client.post(
+            "/api/attachments",
+            data={"user_id": "101"},
+            files={"file": ("테스트.txt", b"test", "text/plain")},
+            headers={"Origin": "https://untrusted.example"},
+        )
+        assert cross_origin.status_code == 403
 
         activities = (await client.get("/api/activities", params={"user_id": "101"})).json()
         assert activities["activities"][0]["activity_id"] == "202"
@@ -204,6 +233,20 @@ async def test_demo_server_chat_selection_and_cancel_flows() -> None:
         assert [e["event"] for e in events] == ["started", "progress", "result"]
         assert events[2]["draft"]["items"][0]["action"] == "add"
         assert bridge.chat_calls[0]["allow_commit"] is False
+
+        file_id = "00000000-0000-0000-0000-000000000003"
+        only_file = await client.post(
+            "/api/chat",
+            json={"user_id": "101", "activity_id": "202", "attachment_ids": [file_id]},
+        )
+        assert _parse_sse(only_file.text)[0]["event"] == "started"
+        assert bridge.chat_calls[-1]["user_message"] is None
+        assert bridge.chat_calls[-1]["attachment_ids"] == [file_id]
+        duplicate = await client.post(
+            "/api/chat",
+            json={"user_id": "101", "activity_id": "202", "attachment_ids": [file_id, file_id]},
+        )
+        assert duplicate.status_code == 422
 
         sel_res = await client.post(
             "/api/selection",
@@ -781,3 +824,178 @@ def test_demo_ui_regressions() -> None:
         pytest.skip("데모 화면 검증에는 Node.js가 필요합니다.")
     script = Path(__file__).with_name("test_dev_demo_ui.cjs")
     subprocess.run([node, "--test", str(script)], check=True, capture_output=True, text=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("matches", [True, False])
+async def test_create_activity_uses_authenticated_owner_and_version(monkeypatch, matches) -> None:
+    """선택 사용자의 미분류 그룹과 인증 맵이 일치할 때만 메인 서버가 생성한다."""
+    import httpx
+
+    from scripts.experience_map.demo import runtime_bridge as module
+
+    calls = []
+
+    class Pool:
+        async def fetchrow(self, query, user_id):
+            assert user_id == 98
+            return {"id": 10}
+
+    def respond(request):
+        calls.append((request.method, request.url.path))
+        assert request.headers["authorization"] == "Bearer secret-test-token"
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "result": {
+                        "mapVersion": "7",
+                        "roots": [{"id": "10" if matches else "11", "kind": "GROUP_UNCATEGORIZED"}],
+                    }
+                },
+            )
+        assert json.loads(request.content) == {
+            "kind": "EXPERIENCE",
+            "parentId": "10",
+            "content": "새 테스트",
+            "expectedMapVersion": "7",
+        }
+        return httpx.Response(
+            201, json={"result": {"id": "20", "kind": "EXPERIENCE", "parentId": "10"}}
+        )
+
+    original_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        module.httpx,
+        "AsyncClient",
+        lambda **kwargs: original_client(transport=httpx.MockTransport(respond)),
+    )
+    monkeypatch.setenv("MAIN_BACKEND_URL", "http://main.test")
+    monkeypatch.setenv("DEMO_MAIN_ACCESS_TOKEN", "secret-test-token")
+    bridge = DemoRuntimeBridge(StudioSettings("postgresql://x", "postgresql://y"), developer="")
+    monkeypatch.setattr(bridge, "_require_pools", lambda: (Pool(), None))
+    if matches:
+        assert await bridge.create_activity("98", "새 테스트") == {
+            "activity_id": "20",
+            "name": "새 테스트",
+        }
+        assert calls == [("GET", "/experience-map"), ("POST", "/experience-map/blocks")]
+    else:
+        with pytest.raises(ValueError, match="일치하지"):
+            await bridge.create_activity("98", "새 테스트")
+        assert calls == [("GET", "/experience-map")]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("same_scope", [True, False])
+async def test_dry_run_reads_only_matching_checkpoint(monkeypatch, same_scope) -> None:
+    """드라이런 변경안은 현재 요청의 검증된 체크포인트에서만 표시한다."""
+    from types import SimpleNamespace
+    from uuid import uuid4
+
+    from features.experience_agent.context import CurrentActivity
+    from features.experience_agent.runtime import AgentRunResult
+    from features.experience_agent.state import DraftState, create_initial_state
+    from features.experience_agent.storage.turns import TurnInput
+    from scripts.experience_map.demo import runtime_bridge as module
+
+    turn = TurnInput(
+        user_id="98", activity_id="20", session_id=uuid4(), request_id=uuid4(), user_message="정리"
+    )
+    activity = CurrentActivity(
+        user_id="98", activity_id="20", name="테스트", activity_version=1, map_version=1
+    )
+    state = create_initial_state(turn, message_id=1, activity=activity)
+    if not same_scope:
+        turn_for_state = turn.model_copy(update={"request_id": uuid4()})
+        state = create_initial_state(turn_for_state, message_id=1, activity=activity)
+    state = state.model_copy(
+        update={
+            "draft": DraftState(
+                version=1, items=({"item_id": "i1", "action": "add", "content": "내용"},)
+            )
+        }
+    )
+
+    async def get_request(*args):
+        return SimpleNamespace(session_id=str(turn.session_id))
+
+    async def get_message(*args):
+        return object()
+
+    async def snapshot(*args):
+        return SimpleNamespace(values=state.checkpoint_values())
+
+    runtime = SimpleNamespace(
+        repository=SimpleNamespace(
+            requests=SimpleNamespace(get_request=get_request),
+            messages=SimpleNamespace(get_message=get_message),
+        ),
+        graph=SimpleNamespace(aget_state=snapshot),
+    )
+    bridge = DemoRuntimeBridge(StudioSettings("postgresql://x", "postgresql://y"), developer="")
+    monkeypatch.setattr(module, "stored_turn", lambda *args: turn)
+
+    async def bundle(*args):
+        return {}
+
+    monkeypatch.setattr(bridge, "get_activity_bundle", bundle)
+    result = await bridge._serialize_result(
+        runtime,
+        "98",
+        "20",
+        str(turn.request_id),
+        str(turn.session_id),
+        AgentRunResult("failed", code="commit_not_connected"),
+    )
+    assert bool(result["draft"]) is same_scope
+
+
+@pytest.mark.asyncio
+async def test_activity_creation_conflict_is_not_retried(monkeypatch) -> None:
+    """활동 생성 충돌은 자동 재전송하지 않는다."""
+    from scripts.experience_map.demo import runtime_bridge as module
+
+    calls = []
+
+    class Pool:
+        async def fetchrow(self, *args):
+            return {"id": 10}
+
+    def respond(request):
+        calls.append(request.method)
+        if request.method == "GET":
+            return httpx.Response(
+                200,
+                json={
+                    "result": {
+                        "mapVersion": "7",
+                        "roots": [{"id": "10", "kind": "GROUP_UNCATEGORIZED"}],
+                    }
+                },
+            )
+        return httpx.Response(409)
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(
+        module.httpx, "AsyncClient", lambda **kwargs: client(transport=httpx.MockTransport(respond))
+    )
+    monkeypatch.setenv("MAIN_BACKEND_URL", "http://main.test")
+    monkeypatch.setenv("DEMO_MAIN_ACCESS_TOKEN", "test-token")
+    bridge = DemoRuntimeBridge(StudioSettings("postgresql://x", "postgresql://y"), developer="")
+    monkeypatch.setattr(bridge, "_require_pools", lambda: (Pool(), None))
+    with pytest.raises(ValueError, match="새로고침"):
+        await bridge.create_activity("98", "새 활동")
+    assert calls == ["GET", "POST"]
+
+
+@pytest.mark.asyncio
+async def test_activity_creation_requires_user_token(monkeypatch) -> None:
+    """내부 API 키만으로 사용자 활동 생성 권한을 대체하지 않는다."""
+    monkeypatch.setenv("MAIN_BACKEND_URL", "http://main.test")
+    monkeypatch.setenv("MAIN_BACKEND_API_KEY", "internal-key")
+    monkeypatch.delenv("DEMO_MAIN_ACCESS_TOKEN", raising=False)
+    bridge = DemoRuntimeBridge(StudioSettings("postgresql://x", "postgresql://y"), developer="")
+    assert bridge.config().create_available is False
+    with pytest.raises(ValueError, match="토큰"):
+        await bridge.create_activity("98", "새 활동")
