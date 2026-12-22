@@ -70,7 +70,7 @@
 | GCE VM (dev/prod)           | Upstash Redis (외부 SaaS)            |
 | Cloud NAT, Cloud Router     | Docker Compose 파일 (git 관리)       |
 | Artifact Registry           | GCP Secret Manager의 시크릿 _값_     |
-| 첨부 원본 버킷 (dev)        | 버킷 안의 파일 (앱이 관리)           |
+| 첨부 원본 버킷 (dev/prod)   | 버킷 안의 파일 (앱이 관리)           |
 | WIF Pool/Provider           | GitHub Repository Secrets의 _값_     |
 | Service Accounts + IAM      | Supabase 마이그레이션 (supabase CLI) |
 | Cloudflare Tunnel, DNS, ZTA | 앱 코드 및 Dockerfile                |
@@ -89,7 +89,7 @@ infra/
 ├── outputs.tf              # Terraform 출력값 (CI에서 활용)
 ├── wif.tf                  # Workload Identity Federation + SA + IAM
 ├── artifact-registry.tf    # Docker 이미지 저장소
-├── attachment-storage.tf   # 첨부 원본 버킷(dev) + VM SA 권한
+├── attachment-storage.tf   # 첨부 원본 버킷(dev/prod) + VM SA 권한
 ├── environments/
 │   ├── dev.tfvars.example  # Dev 변수 예시 (실제 값은 GCS에)
 │   └── prod.tfvars.example # Prod 변수 예시
@@ -233,12 +233,21 @@ Dev/Prod 두 대의 GCE VM을 `for_each`로 생성합니다.
 | OS           | Ubuntu 22.04 LTS             | Ubuntu 22.04 LTS             |
 | 삭제 보호    | `deletion_protection = true` | `deletion_protection = true` |
 
-**VM Runtime SA** (`folioo-vm-runtime-sa`):
+**VM Runtime SA** — VM마다 전용 계정을 씁니다.
+
+| VM   | 서비스 계정                                       | 첨부 버킷 권한 |
+| ---- | ------------------------------------------------- | -------------- |
+| dev  | `folioo-dev-vm-runtime-sa`                        | dev 버킷만     |
+| prod | `folioo-prod-vm-runtime-sa`                       | prod 버킷만    |
+| test | `folioo-vm-runtime-sa` (VM은 Terraform 밖에서 관리) | 없음           |
+
+세 계정의 공통 역할:
 
 - `roles/logging.logWriter` — 로그 전송
 - `roles/monitoring.metricWriter` — 모니터링 메트릭 전송
-- `roles/secretmanager.secretAccessor` — 시크릿 읽기
 - `roles/artifactregistry.reader` — Docker 이미지 Pull
+
+VM 계정에는 Secret Manager 권한이 없습니다. 설정은 배포 워크플로가 `github-actions` 계정으로 읽어 VM에 전달하므로, VM 안에서 `gcloud secrets`를 실행하면 거부됩니다.
 
 **Startup Script**: VM 최초 부팅 시 Docker CE를 설치하고 `/opt/folioo/runtime.env`에 기본 환경 파일을 생성합니다. `lifecycle { ignore_changes = [metadata_startup_script] }`로 이후 변경이 무시됩니다.
 
@@ -292,14 +301,13 @@ asia-northeast3-docker.pkg.dev/project-70c92536-0c79-44bb-ba0/folioo-docker/foli
 
 경험정리 첨부 원본을 저장합니다. 프론트가 서버에서 받은 presigned URL로 직접 PUT하고, 서버가 상태·삭제를 관리합니다.
 
-- 버킷: `folioo-dev-attachments` (dev만. prod는 VM SA 분리 후 추가)
+- 버킷: dev와 prod를 나눕니다. 이름은 `attachment_dev_bucket_name`, `attachment_prod_bucket_name` 변수로 정합니다
 - 접근: UBLA, 공개 접근 차단(`enforced`), `prevent_destroy`
-- 삭제: soft delete 끔(삭제한 원본을 남기지 않음), dev는 30일 지난 객체 자동 삭제
-- CORS: `PUT`만 허용, origin은 `attachment_dev_cors_origins` 변수
-- 권한: VM SA에 버킷 `roles/storage.objectUser`, 자기 자신에 `roles/iam.serviceAccountTokenCreator`(키 없는 서명)
-- github-actions의 `roles/storage.admin`은 버킷 생성용이며 범위가 넓어 FO-183에서 줄입니다
+- 삭제: soft delete 끔(삭제한 원본을 남기지 않음). dev만 30일 지난 객체 자동 삭제, prod는 만료 규칙 없음
+- CORS: `PUT`만 허용, origin은 `attachment_{dev,prod}_cors_origins` 변수. prod에는 `localhost`를 넣지 않습니다
+- 권한: 각 환경의 VM SA에 **자기 버킷만** `roles/storage.objectUser`, 자기 자신에 `roles/iam.serviceAccountTokenCreator`(키 없는 서명)
 
-dev·prod·test VM이 아직 같은 SA(`folioo-vm-runtime-sa`)를 쓰므로 test VM도 dev 버킷에 접근할 수 있습니다. VM SA 분리 때 정리합니다.
+아직 남은 제한(FO-183, FO-200): `github-actions`는 모든 버킷에 접근할 수 있고, 버킷의 기본 legacy 권한으로 프로젝트 Viewer도 객체를 읽을 수 있습니다. **prod 업로드를 켜기 전에** 줄여야 합니다.
 
 ---
 
