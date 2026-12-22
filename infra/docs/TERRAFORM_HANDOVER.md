@@ -235,10 +235,10 @@ Dev/Prod 두 대의 GCE VM을 `for_each`로 생성합니다.
 
 **VM Runtime SA** — VM마다 전용 계정을 씁니다.
 
-| VM   | 서비스 계정                                       | 첨부 버킷 권한 |
-| ---- | ------------------------------------------------- | -------------- |
-| dev  | `folioo-dev-vm-runtime-sa`                        | dev 버킷만     |
-| prod | `folioo-prod-vm-runtime-sa`                       | prod 버킷만    |
+| VM   | 서비스 계정                                         | 첨부 버킷 권한 |
+| ---- | --------------------------------------------------- | -------------- |
+| dev  | `folioo-dev-vm-runtime-sa`                          | dev 버킷만     |
+| prod | `folioo-prod-vm-runtime-sa`                         | prod 버킷만    |
 | test | `folioo-vm-runtime-sa` (VM은 Terraform 밖에서 관리) | 없음           |
 
 세 계정의 공통 역할:

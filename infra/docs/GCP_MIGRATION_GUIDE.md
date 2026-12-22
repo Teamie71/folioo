@@ -7,42 +7,42 @@
 
 ## 한눈에 보기
 
-| Phase | 할 일 | 담당 | 서비스 영향 |
-| ----- | ----- | ---- | ----------- |
-| 0 | 새 계정·프로젝트 준비, 백업 확인 | 사람 | 없음 |
-| 1 | 변수 설정, API 활성화 | 작업자 | 없음 |
-| 2 | state 버킷, tfvars | 작업자 | 없음 |
-| 3 | Terraform apply, test VM 생성 | 작업자 | 없음 |
-| 4 | 시크릿 등록 (**터널 토큰 제외**) | 작업자 | 없음 |
-| 5 | GitHub Secrets 교체 | 작업자 | 이때부터 배포가 새 프로젝트로 감 |
-| 6 | 새 VM에 배포, 내부 확인 | 작업자 | 없음 |
-| 7 | 트래픽 전환 (dev → prod) | 작업자 | **전환 중 잠깐 끊김** |
-| 8 | 검증, 문서 갱신, 이관 브랜치 머지 | 작업자 | 없음 |
-| 9 | 구 프로젝트 정리 | 사람 | 없음 |
+| Phase | 할 일                             | 담당   | 서비스 영향                      |
+| ----- | --------------------------------- | ------ | -------------------------------- |
+| 0     | 새 계정·프로젝트 준비, 백업 확인  | 사람   | 없음                             |
+| 1     | 변수 설정, API 활성화             | 작업자 | 없음                             |
+| 2     | state 버킷, tfvars                | 작업자 | 없음                             |
+| 3     | Terraform apply, test VM 생성     | 작업자 | 없음                             |
+| 4     | 시크릿 등록 (**터널 토큰 제외**)  | 작업자 | 없음                             |
+| 5     | GitHub Secrets 교체               | 작업자 | 이때부터 배포가 새 프로젝트로 감 |
+| 6     | 새 VM에 배포, 내부 확인           | 작업자 | 없음                             |
+| 7     | 트래픽 전환 (dev → prod)          | 작업자 | **전환 중 잠깐 끊김**            |
+| 8     | 검증, 문서 갱신, 이관 브랜치 머지 | 작업자 | 없음                             |
+| 9     | 구 프로젝트 정리                  | 사람   | 없음                             |
 
 **Phase 5부터 7이 끝날 때까지 `dev`, `main` 머지를 멈춥니다.**
 
 ### FO-257 이관에서 바꾼 구조 (FO-200 일부)
 
-| VM | 서비스 계정 | 접근 가능한 첨부 버킷 |
-| -- | ----------- | --------------------- |
-| dev | `folioo-dev-vm-runtime-sa` | dev만 |
-| prod | `folioo-prod-vm-runtime-sa` | prod만 (버킷 신규) |
-| test | `folioo-vm-runtime-sa` | 없음 |
+| VM   | 서비스 계정                 | 접근 가능한 첨부 버킷 |
+| ---- | --------------------------- | --------------------- |
+| dev  | `folioo-dev-vm-runtime-sa`  | dev만                 |
+| prod | `folioo-prod-vm-runtime-sa` | prod만 (버킷 신규)    |
+| test | `folioo-vm-runtime-sa`      | 없음                  |
 
 VM 계정의 Secret Manager 권한도 없앴습니다. 나머지는 기존 구조와 같습니다.
 
 ### 이관 대상
 
-| 항목 | 이관 방법 |
-| ---- | --------- |
-| 네트워크, dev·prod VM, Artifact Registry, WIF, 첨부 버킷 | Terraform이 새로 만듦 |
-| test VM (`folioo-test-server`) | Terraform 밖이라 직접 생성 (3-3) |
-| 시크릿 `folioo-{dev,prod,test}-config` | 값 복사 (Phase 4) |
-| Docker 이미지 | 옮기지 않음. 배포 워크플로가 다시 빌드 |
-| `folioo-server-temp-*` 시크릿 14개 | 임시 Cloud Run 서버용. 2026-12-22 기준 Cloud Run 서비스가 없어 옮기지 않음 |
-| Supabase, Upstash, AI 서버(Render) | GCP 밖이라 대상 아님 |
-| Cloudflare 터널·DNS | Terraform으로 관리하지 않음 (`enable_cloudflare = false`). 기존 터널을 그대로 씀 |
+| 항목                                                     | 이관 방법                                                                        |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| 네트워크, dev·prod VM, Artifact Registry, WIF, 첨부 버킷 | Terraform이 새로 만듦                                                            |
+| test VM (`folioo-test-server`)                           | Terraform 밖이라 직접 생성 (3-3)                                                 |
+| 시크릿 `folioo-{dev,prod,test}-config`                   | 값 복사 (Phase 4)                                                                |
+| Docker 이미지                                            | 옮기지 않음. 배포 워크플로가 다시 빌드                                           |
+| `folioo-server-temp-*` 시크릿 14개                       | 임시 Cloud Run 서버용. 2026-12-22 기준 Cloud Run 서비스가 없어 옮기지 않음       |
+| Supabase, Upstash, AI 서버(Render)                       | GCP 밖이라 대상 아님                                                             |
+| Cloudflare 터널·DNS                                      | Terraform으로 관리하지 않음 (`enable_cloudflare = false`). 기존 터널을 그대로 씀 |
 
 ### 꼭 지킬 것
 
@@ -205,17 +205,22 @@ for t in dev prod test; do
     --project="${NEW_PROJECT}" --replication-policy=automatic
 done
 
-for t in dev prod; do
-  jq --arg b "${NEW_PROJECT}-${t}-attachments" 'del(.TUNNEL_TOKEN) | .ATTACHMENT_BUCKET = $b' \
-    "${BACKUP}/secrets/folioo-${t}-config" \
-    | gcloud secrets versions add "folioo-${t}-config" --project="${NEW_PROJECT}" --data-file=-
-done
+jq --arg b "${DEV_BUCKET}" 'del(.TUNNEL_TOKEN) | .ATTACHMENT_BUCKET = $b' \
+  "${BACKUP}/secrets/folioo-dev-config" \
+  | gcloud secrets versions add folioo-dev-config --project="${NEW_PROJECT}" --data-file=-
+
+jq --arg b "${PROD_BUCKET}" \
+  'del(.TUNNEL_TOKEN, .ATTACHMENT_UPLOAD_ENABLED) | .ATTACHMENT_BUCKET = $b' \
+  "${BACKUP}/secrets/folioo-prod-config" \
+  | gcloud secrets versions add folioo-prod-config --project="${NEW_PROJECT}" --data-file=-
 
 jq 'del(.TUNNEL_TOKEN)' "${BACKUP}/secrets/folioo-test-config" \
   | gcloud secrets versions add folioo-test-config --project="${NEW_PROJECT}" --data-file=-
 ```
 
-> prod에는 버킷 이름만 넣고 `ATTACHMENT_UPLOAD_ENABLED`는 넣지 않습니다(기본 꺼짐). 켜기 전에 FO-183과 FO-200의 남은 항목을 끝냅니다.
+> prod의 `ATTACHMENT_UPLOAD_ENABLED`는 구 값과 상관없이 지웁니다(기본 꺼짐). 켜기 전에 FO-183과 FO-200의 남은 항목을 끝냅니다.
+>
+> **지켜야 할 첨부 원본이 있는 환경은 `ATTACHMENT_BUCKET`도 넣지 않고** [첨부 원본 이관](#첨부-원본-이관) 순서를 따릅니다.
 
 **확인**: 값은 출력하지 않고 프로필과 토큰 유무만 봅니다. 토큰은 모두 `false`여야 합니다.
 
@@ -259,6 +264,8 @@ gh run list --repo Teamie71/folioo --workflow=deploy-server.yml --limit 3
 > dev와 prod 배포는 DB 마이그레이션도 실행합니다. 실행 전에 각 브랜치에 아직 적용되지 않은 마이그레이션이 있는지 확인합니다.
 >
 > 이때부터 전환이 끝날 때까지 신·구 서버의 예약 작업(첨부 정리, AI 취소 통지)이 같은 DB에서 함께 돕니다. **Phase 7까지 이어서 진행**합니다.
+>
+> 새 서버에 `ATTACHMENT_BUCKET`이 있으면 구 버킷에만 있는 파일도 삭제 대상으로 가져갑니다. 새 버킷에서 404가 나면 삭제 성공으로 기록하므로 구 버킷의 원본이 남습니다. 지켜야 할 첨부가 있으면 [첨부 원본 이관](#첨부-원본-이관)을 먼저 봅니다.
 
 **확인**: Traefik을 거친 health가 200이고, `folioo-tunnel` 컨테이너가 **없어야** 합니다.
 
@@ -336,7 +343,17 @@ curl -s -o /dev/null -w '%{http_code}\n' "https://${T}-api.folioo.ai.kr/health"
 
 200이 나오고, Cloudflare 대시보드에서 해당 터널의 커넥터가 **새 VM 하나뿐**인지 확인합니다.
 
-**되돌리기**: 새 VM에서 `sudo docker stop folioo-tunnel`, 구 VM에서 `sudo docker start folioo-tunnel`을 실행합니다.
+**되돌리기**: 새 VM에서 `sudo docker stop folioo-tunnel`을 실행한 뒤, 구 VM에서 앱과 `folioo-tunnel`을 `sudo docker start`로 켭니다.
+
+7-4 전이라면 이것으로 충분합니다. **7-4 이후라면** 새 프로젝트 시크릿에 토큰이 남아 있어 다음 배포 때 새 터널이 다시 켜지고 트래픽이 나뉩니다. 다음 배포 전에 토큰을 뺀 버전을 추가합니다.
+
+```bash
+gcloud secrets versions access latest --secret="folioo-${T}-config" --project="${NEW_PROJECT}" \
+  | jq 'del(.TUNNEL_TOKEN)' \
+  | gcloud secrets versions add "folioo-${T}-config" --project="${NEW_PROJECT}" --data-file=-
+```
+
+구 환경을 계속 쓸 거라면 GitHub Secrets 4개도 구 값으로 되돌립니다(Phase 5).
 
 ### 7-4. 시크릿에 토큰 반영
 
@@ -370,17 +387,41 @@ gcloud compute ssh "folioo-${T}-server" --account="${OLD_ACCOUNT}" \
 - [ ] dev에서 로그인, 첨부 업로드
 - [ ] prod에서 로그인
 - [ ] GitHub Secrets 4개가 새 프로젝트 값인지 다시 확인
-- [ ] 이관 브랜치에서 `terraform plan` 결과 No changes
+- [ ] 이관 브랜치에서 아래 plan 결과 No changes
 - [ ] 이관 브랜치를 `dev`에 머지하고 `terraform.yml` apply 결과가 변경 0건인지 확인
 - [ ] `dev` 서버 배포 워크플로 통과, 배포 뒤에도 터널 유지
 - [ ] 체험 크레딧 만료일을 팀에 공유
 - [ ] 이 문서의 `OLD_PROJECT`와 이력 표, 다른 문서의 프로젝트 ID 갱신
 
-### 첨부 파일
+Phase 3에서 로컬 tfvars를 지웠으므로 state 버킷에서 다시 받아 지정합니다. 없이 실행하면 변수 기본값으로 비교합니다.
 
-dev 버킷은 테스트 파일이고 30일 뒤 자동 삭제되므로 기본적으로 옮기지 않습니다. 이관 전에 올린 dev 첨부는 더 이상 열리지 않습니다.
+```bash
+gcloud storage cp "gs://${STATE_BUCKET}/terraform.tfvars" infra/terraform.tfvars
+terraform -chdir=infra plan -var-file=terraform.tfvars
+rm infra/terraform.tfvars
+```
 
-옮겨야 한다면(prod 버킷이 생긴 뒤에는 필수) 파일 복사만으로는 부족합니다. 복사하면 GCS generation이 바뀌는데 서버는 `attachment.generation`에 저장된 값으로 파일을 읽기 때문입니다. 업로드 중지 → 복사 → 개수·크기 확인 → `object_key` 기준으로 `attachment.generation` 갱신 → 재개 순서로 진행합니다.
+---
+
+## 첨부 원본 이관
+
+dev 버킷은 테스트 파일이고 30일 뒤 자동 삭제되므로 옮기지 않습니다. 이관 전에 올린 dev 첨부는 열리지 않고, 구 버킷에 남은 원본은 구 프로젝트를 삭제할 때 함께 지워집니다.
+
+**prod에 사용자 첨부가 생긴 뒤에는 반드시 옮겨야 합니다.** 이 절차는 아직 실행해 본 적이 없으니 dev에서 먼저 연습합니다. 주의할 점은 두 가지입니다.
+
+- 복사하면 GCS generation이 바뀝니다. 서버는 `attachment.generation`에 저장된 값으로 파일을 읽으므로 DB도 갱신해야 합니다.
+- 신·구 서버가 같은 DB를 씁니다. generation을 전환 전에 바꾸면 구 서버가 파일을 읽지 못합니다.
+
+| 시점          | 할 일                                                                                                                                    |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Phase 5 전    | 구 환경 시크릿에서 `ATTACHMENT_UPLOAD_ENABLED`, `ATTACHMENT_TICKET_ENABLED`를 끄고 구 프로젝트에 재배포. 발급된 URL이 만료될 때까지 대기 |
+| Phase 4       | 새 시크릿에 `ATTACHMENT_BUCKET`을 **넣지 않음**. 새 서버의 GCS 삭제 작업이 돌지 않음                                                     |
+| Phase 7 전    | 구 버킷 → 새 버킷 1차 복사                                                                                                               |
+| 7-3 확인 후   | 구 앱을 끔(7-5). 이때부터 다시 열 때까지 첨부를 읽을 수 없음                                                                             |
+| 구 앱 종료 후 | 최종 동기화, 개수·크기 대조. 기존 `id`, `object_key`, `generation`을 백업하고 `object_key` 기준으로 새 generation을 한 트랜잭션에서 갱신 |
+| 갱신 후       | 새 시크릿에 `ATTACHMENT_BUCKET`을 넣고 재배포. 기존 첨부가 열리는지 확인한 뒤 업로드를 다시 켬                                           |
+
+**실패하면** 백업한 generation을 DB에 되돌리고 트래픽도 구 VM으로 함께 되돌립니다. 둘 중 하나만 되돌리면 첨부를 읽을 수 없습니다. 구 버킷은 검증이 끝날 때까지 지우지 않습니다.
 
 ---
 
@@ -398,22 +439,22 @@ gcloud projects delete "${OLD_PROJECT}" --account="${OLD_ACCOUNT}"
 
 ## 문제 해결
 
-| 증상 | 확인할 것 |
-| ---- | --------- |
-| `terraform init`이 구 state를 가리킴 | `-reconfigure`와 `STATE_BUCKET` 값 |
-| 첨부 버킷 생성 409 | tfvars의 `attachment_{dev,prod}_bucket_name`이 새 이름인지 |
-| dev에서 첨부 URL 발급 실패(502) | dev VM 계정의 `serviceAccountTokenCreator`, 버킷 `objectUser`, `ATTACHMENT_BUCKET` 값 |
-| VM SSH 불가 | `iap.googleapis.com` 활성화, 새 계정의 Owner 권한 |
-| Actions 인증 실패 | `WIF_PROVIDER` 값, tfvars의 `github_repository` |
-| `folioo-*-config`를 읽을 수 없음 | Phase 4 시크릿 존재 여부 |
-| VM 시작 직후 배포 실패 | startup script가 Docker 설치를 마쳤는지 (`docker --version`) |
-| 응답이 신·구 서버에서 번갈아 옴 | 구 VM의 `folioo-tunnel`이 꺼져 있는지 |
+| 증상                                 | 확인할 것                                                                             |
+| ------------------------------------ | ------------------------------------------------------------------------------------- |
+| `terraform init`이 구 state를 가리킴 | `-reconfigure`와 `STATE_BUCKET` 값                                                    |
+| 첨부 버킷 생성 409                   | tfvars의 `attachment_{dev,prod}_bucket_name`이 새 이름인지                            |
+| dev에서 첨부 URL 발급 실패(502)      | dev VM 계정의 `serviceAccountTokenCreator`, 버킷 `objectUser`, `ATTACHMENT_BUCKET` 값 |
+| VM SSH 불가                          | `iap.googleapis.com` 활성화, 새 계정의 Owner 권한                                     |
+| Actions 인증 실패                    | `WIF_PROVIDER` 값, tfvars의 `github_repository`                                       |
+| `folioo-*-config`를 읽을 수 없음     | Phase 4 시크릿 존재 여부                                                              |
+| VM 시작 직후 배포 실패               | startup script가 Docker 설치를 마쳤는지 (`docker --version`)                          |
+| 응답이 신·구 서버에서 번갈아 옴      | 구 VM의 `folioo-tunnel`이 꺼져 있는지                                                 |
 
 ## 이관 이력
 
-| 날짜 | 구 프로젝트 | 신규 프로젝트 | NAT IP | 비고 |
-| ---- | ----------- | ------------- | ------ | ---- |
-| - | - | `folioo-488916` | - | 최초 구축 |
-| 2026-08-31 | `folioo-488916` | `project-70c92536-0c79-44bb-ba0` | - | |
-| 2026-11-29 ~ 12-02 | `project-70c92536-0c79-44bb-ba0` | `folioo-20261129` | 34.50.6.111 | FO-178, 모노레포 배포 전환 |
-| 2026-12-22 ~ 12-23 | `folioo-20261129` | `folioo-518503` | 34.64.61.158 | FO-257, VM 계정·첨부 버킷 분리 |
+| 날짜               | 구 프로젝트                      | 신규 프로젝트                    | NAT IP       | 비고                           |
+| ------------------ | -------------------------------- | -------------------------------- | ------------ | ------------------------------ |
+| -                  | -                                | `folioo-488916`                  | -            | 최초 구축                      |
+| 2026-08-31         | `folioo-488916`                  | `project-70c92536-0c79-44bb-ba0` | -            |                                |
+| 2026-11-29 ~ 12-02 | `project-70c92536-0c79-44bb-ba0` | `folioo-20261129`                | 34.50.6.111  | FO-178, 모노레포 배포 전환     |
+| 2026-12-22 ~ 12-23 | `folioo-20261129`                | `folioo-518503`                  | 34.64.61.158 | FO-257, VM 계정·첨부 버킷 분리 |

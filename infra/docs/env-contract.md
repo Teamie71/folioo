@@ -14,8 +14,8 @@ Secret payloads must keep the same key names used by Finders-style runtime loadi
 
 앱 런타임 env와는 별개로 GitHub Actions 워크플로우에서 직접 사용하는 secrets:
 
-| Secret            | 위치                             | Used by             | Purpose                                             |
-| ----------------- | -------------------------------- | ------------------- | --------------------------------------------------- |
+| Secret            | 위치                               | Used by             | Purpose                                             |
+| ----------------- | ---------------------------------- | ------------------- | --------------------------------------------------- |
 | `SUPABASE_DB_URL` | GitHub Environment (`dev`, `prod`) | `deploy-server.yml` | `supabase db push` 마이그레이션 실행 (`:6543` 금지) |
 
 > Migration URL rule: `SUPABASE_DB_URL` must not use transaction pooler port `6543`.
