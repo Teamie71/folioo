@@ -5,6 +5,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 이력에 바뀐 내용과 오늘 변경 요약 추가, 삭제 요청은 지금 맵에서 찾도록 안내 [FO-256] |
 """
 
 import base64
@@ -17,12 +24,24 @@ import asyncpg
 
 from common.http_client import MainServerError
 from features.experience_agent.integrations.backend import _to_commit_result
+from features.experience_agent.tools.block_edit.validation import asks_to_delete
 from features.experience_agent.tools.contracts import (
     ToolDispatchError,
     ToolExecutionContext,
     ToolResult,
 )
+from features.experience_agent.tools.map_change_lookup.changes import (
+    KST,
+    LEDGER_ROWS,
+    describe,
+    is_today,
+    read_changes,
+    summarize,
+)
 from features.experience_agent.tools.map_change_lookup.tool import MapChangeLookupInput
+
+# 저장 한 번에 보여 줄 변경 수. 나머지는 read_result로 읽는다.
+CHANGE_LIMIT = 10
 
 
 def _cursor(payload: dict) -> str:
@@ -83,6 +102,13 @@ class MapChangeLookup:
             if args.cursor
             else {}
         )
+        if asks_to_delete(context.request.user_message):
+            # 옛 삭제 기록을 보고 아직 맵에 있는 문장을 이미 삭제됐다고 답한 적이 있다.
+            raise ToolDispatchError(
+                "delete_needs_current_map",
+                "삭제 요청은 이력이 아니라 지금 맵에서 확인합니다. experience_lookup search로 문장을 찾아 "
+                "block_edit delete를 호출하세요. 이력만 보고 이미 삭제됐다고 답하지 마세요.",
+            )
         if args.action == "history":
             try:
                 when = datetime.fromisoformat(cursor["at"]) if cursor else None
@@ -99,7 +125,8 @@ class MapChangeLookup:
                 """SELECT request_id, block_id, created_at, result->>'previous_version' AS previous_version,
                           result->>'map_version' AS map_version,
                           jsonb_array_length(CASE WHEN jsonb_typeof(result->'applied')='array'
-                              THEN result->'applied' ELSE '[]'::jsonb END) AS applied_count
+                              THEN result->'applied' ELSE '[]'::jsonb END) AS applied_count,
+                          result
                      FROM ai_commit_request WHERE user_id=$1 AND block_id=$2
                       AND ($3::timestamptz IS NULL OR (created_at, request_id)<($3,$4::uuid))
                      ORDER BY created_at DESC, request_id DESC LIMIT $5""",
@@ -107,19 +134,49 @@ class MapChangeLookup:
                 int(activity),
                 when,
                 before,
-                args.limit + 1,
+                args.limit + 1 + LEDGER_ROWS,
             )
+            saves = read_changes(rows, str(activity))
+            blocks = await self._pool.fetch(
+                """WITH RECURSIVE tree AS (
+                        SELECT id, content, placeholder, 0 AS depth FROM block
+                         WHERE user_id=$1 AND id=$2
+                        UNION ALL
+                        SELECT b.id, b.content, b.placeholder, t.depth+1
+                          FROM block b JOIN tree t ON b.parent_id=t.id
+                         WHERE b.user_id=$1 AND t.depth<3
+                    ) SELECT content, placeholder FROM tree""",
+                int(user),
+                int(activity),
+            )
+            present = {block["content"] for block in blocks if block["content"]}
+            # 아직 채우지 않은 칸은 저장 기록에 작성 안내 문구로 남아 경험 이름처럼 보인다.
+            blanks = {block["placeholder"] for block in blocks if not block["content"]}
             entries = [
                 {
                     "request_id": str(row["request_id"]),
                     "activity_id": str(row["block_id"]),
                     "created_at": row["created_at"].isoformat(),
+                    "saved_at_kst": row["created_at"].astimezone(KST).strftime("%Y-%m-%d %H:%M"),
                     "previous_version": row["previous_version"],
                     "map_version": row["map_version"],
                     "applied_count": row["applied_count"],
+                    "changes": [
+                        describe(change, str(activity), present) for change in save[:CHANGE_LIMIT]
+                    ],
+                    "deleted_block_ids": [c.block_id for c in save if c.action == "delete"],
                 }
-                for row in rows[: args.limit]
+                for row, save in zip(rows[: args.limit], saves, strict=False)
             ]
+            # 이어 읽는 중이면 첫 결과에서 이미 준 요약을 되풀이하지 않는다.
+            today = {}
+            if not cursor:
+                today = summarize(
+                    [s for r, s in zip(rows, saves, strict=True) if is_today(r["created_at"])],
+                    str(activity),
+                    blanks,
+                    present,
+                )
 
             def build(count):
                 has_more = len(rows) > count
@@ -142,10 +199,20 @@ class MapChangeLookup:
                     data={
                         "status": "ok",
                         "activity_id": activity,
+                        **(
+                            {"latest": entries[0]["changes"], "today": today}
+                            if today and entries
+                            else {}
+                        ),
                         "items": entries[:count],
                         "has_more": has_more,
                         "next_cursor": next_cursor,
-                        "notice": "활동 ID가 기록된 과거 저장 이력입니다. 오래된 형식의 기록은 빠질 수 있으며 현재 맵 상태나 되돌리기 가능 여부가 아닙니다.",
+                        "notice": "활동 ID가 기록된 과거 저장 이력입니다. 오래된 형식의 기록은 빠질 수 있으며 현재 맵 상태나 되돌리기 가능 여부가 아닙니다. "
+                        "items는 최신순이며 실제로 저장된 것만 있습니다. 방금 바꾼 것을 물으면 latest만 답하고 그 앞의 변경이나 저장되지 않은 "
+                        "요청은 섞지 마세요. 오늘 바뀐 것을 물으면 today.edited를 하나도 빠뜨리지 말고 답하고, today.added는 "
+                        "'○○ 경험을 새로 정리했어요'처럼 한 문장으로 답하세요. 이미 삭제한 문장을 되살려 달라고 한 경우에만 묻지 말고 "
+                        "block_edit restore를 target_id=그 항목의 deleted_block_ids 값으로 호출하세요. 수정·이동·추가를 되돌려 "
+                        "달라고 하면 되돌리기 버튼을 안내하세요. 버튼은 items[0] 한 건만 되돌립니다.",
                     }
                 )
 

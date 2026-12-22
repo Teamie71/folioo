@@ -13,11 +13,26 @@ import pytest
 import pytest_asyncio
 
 from features.experience_agent.tools import ToolRegistry
+from features.experience_agent.tools.block_edit.validation import asks_to_delete
 from features.experience_agent.tools.contracts import ToolDispatchError
+from features.experience_agent.tools.map_change_lookup.changes import (
+    DeletedText,
+    DeletedTextReader,
+    difference,
+    read_changes,
+    summarize,
+)
 from features.experience_agent.tools.map_change_lookup.handler import build_map_change_lookup
 from tests.test_features.test_experience_agent.test_tools.test_block_edit.test_block_edit_delete import (
     scope as edit_scope,
 )
+
+
+def lookup_scope():
+    """삭제 요청은 이력을 보지 않으므로 바뀐 내용을 묻는 말로 바꾼다."""
+    context, snapshot = edit_scope.__wrapped__()
+    request = context.request.model_copy(update={"user_message": "오늘 뭐 바뀌었어?"})
+    return replace(context, request=request), snapshot
 
 
 @pytest_asyncio.fixture
@@ -28,6 +43,8 @@ async def ledger(clean_db):
             user_id bigint NOT NULL, request_id uuid NOT NULL, block_id bigint,
             result jsonb NOT NULL, created_at timestamptz NOT NULL,
             PRIMARY KEY (user_id,request_id)) ON COMMIT PRESERVE ROWS""")
+        await conn.execute("""CREATE TEMP TABLE block (
+            user_id bigint, id bigint, parent_id bigint, content text, placeholder text) ON COMMIT PRESERVE ROWS""")
         yield conn
 
 
@@ -59,7 +76,7 @@ async def insert(conn, user, request_id, activity="20", hour=0):
 
 @pytest.mark.asyncio
 async def test_history_is_scoped_and_keyset_paged(ledger):
-    context, _ = edit_scope.__wrapped__()
+    context, _ = lookup_scope()
     ids = [uuid4() for _ in range(3)]
     for i, request_id in enumerate(ids):
         await insert(ledger, int(context.request.user_id), request_id, hour=i)
@@ -88,7 +105,7 @@ async def test_history_is_scoped_and_keyset_paged(ledger):
 
 @pytest.mark.asyncio
 async def test_result_checks_owner_and_pages_real_commit_items(ledger):
-    context, _ = edit_scope.__wrapped__()
+    context, _ = lookup_scope()
     request_id = uuid4()
     await insert(ledger, int(context.request.user_id), request_id)
     # 다른 사용자가 같은 request_id를 가져도 소유자의 결과만 보인다.
@@ -144,7 +161,7 @@ async def test_result_checks_owner_and_pages_real_commit_items(ledger):
 
 @pytest.mark.asyncio
 async def test_result_and_history_shrink_to_input_budget(ledger):
-    context, _ = edit_scope.__wrapped__()
+    context, _ = lookup_scope()
     request_id = uuid4()
     for i in range(3):
         await insert(
@@ -175,7 +192,7 @@ async def test_result_and_history_shrink_to_input_budget(ledger):
 
 @pytest.mark.asyncio
 async def test_invalid_cursor_and_malformed_result_fail_safely(ledger):
-    context, _ = edit_scope.__wrapped__()
+    context, _ = lookup_scope()
     registry = ToolRegistry({"map_change_lookup": build_map_change_lookup(ledger)})
     with pytest.raises(ToolDispatchError) as error:
         await registry.execute(
@@ -226,7 +243,7 @@ async def test_invalid_cursor_and_malformed_result_fail_safely(ledger):
 
 @pytest.mark.asyncio
 async def test_legacy_result_does_not_invent_activity_or_revert_state(ledger):
-    context, _ = edit_scope.__wrapped__()
+    context, _ = lookup_scope()
     request_id = uuid4()
     old = {"request_id": str(request_id), "previous_version": 4, "map_version": 5, "applied": []}
     await ledger.execute(
@@ -246,3 +263,127 @@ async def test_legacy_result_does_not_invent_activity_or_revert_state(ledger):
     assert "can_revert" not in data and "현재 맵 상태" in data["notice"]
     history = (await registry.execute("map_change_lookup", {"action": "history"}, context)).data
     assert history["items"] == [] and "빠질 수" in history["notice"]
+
+
+def applied(block_id, path, action):
+    return {"item_id": "i", "block_id": block_id, "path": path, "action": action}
+
+
+async def save(conn, user, minute, *items):
+    request_id = uuid4()
+    await conn.execute(
+        "INSERT INTO ai_commit_request VALUES($1,$2,20,$3::jsonb,now() - $4 * interval '1 second')",
+        user,
+        request_id,
+        json.dumps({**result(request_id), "applied": list(items)}),
+        60 - minute,
+    )
+
+
+@pytest.mark.asyncio
+async def test_history_tells_what_changed_and_sums_up_today(ledger):
+    context, _ = lookup_scope()
+    user = int(context.request.user_id)
+    blank = "에피소드 한 줄 요약"
+    await ledger.execute(
+        "INSERT INTO block VALUES($1,20,1,'인턴십',NULL),($1,21,20,NULL,$2)", user, blank
+    )
+    await save(
+        ledger,
+        user,
+        1,
+        applied("30", "인턴 > 담당업무 > 결제 개선", "add"),
+        applied("31", "인턴 > 담당업무 > 결제 개선 > 실패율 30% 감소", "add"),
+        applied("32", f"인턴 > 문제해결 > {blank}", "add"),
+        applied("33", f"인턴 > 문제해결 > {blank} > 재시도 구현", "add"),
+        applied("34", "인턴 > 배운 점 > 회의 공유", "add"),
+        applied("35", "인턴 > 담당업무 > 결제 개선 > 재시도 추가", "add"),
+    )
+    await save(
+        ledger, user, 2, applied("31", "인턴 > 담당업무 > 결제 개선 > 실패율 35% 감소", "update")
+    )
+    await save(ledger, user, 3, applied("34", "인턴 > 배운 점 > 회의 공유", "delete"))
+    await save(ledger, user, 4, applied("20", "인턴십", "update"))
+    registry = ToolRegistry({"map_change_lookup": build_map_change_lookup(ledger)})
+    data = (await registry.execute("map_change_lookup", {"action": "history"}, context)).data
+    assert data["latest"] == ["활동 이름 수정: '인턴' → '인턴십'"]
+    assert data["items"][1]["deleted_block_ids"] == ["34"]
+    assert data["today"] == {
+        "edited": [
+            "활동 이름 수정: '인턴' → '인턴십'",
+            "배운 점의 '회의 공유' 삭제",
+            "담당업무의 내용 수정: '실패율 30% 감소' → '실패율 35% 감소'",
+        ],
+        # 빈칸 안내 문구는 경험 이름으로 말하지 않는다.
+        "added": ["결제 개선"],
+    }
+
+
+@pytest.mark.asyncio
+async def test_deleted_texts_are_read_in_owner_scope(ledger):
+    context, _ = lookup_scope()
+    user = int(context.request.user_id)
+    await save(ledger, user, 1, applied("31", "인턴 > 담당업무 > 결제 > 감소", "add"))
+    await save(ledger, user, 2, applied("30", "인턴 > 담당업무 > 결제", "delete"))
+    await save(ledger, 99, 3, applied("40", "인턴 > 담당업무 > 남의 글", "delete"))
+    found = await DeletedTextReader(ledger)(str(user), "20")
+    assert found == [DeletedText("30", "인턴 > 담당업무 > 결제", True, True)]
+
+
+def test_long_text_shows_only_changed_words():
+    before = "가 " * 60 + "정확도 90% 달성 " + "나 " * 60
+    assert difference(before, before.replace("90%", "95%")) == "'90% 달성 나' → '95% 달성 나'"
+
+
+def test_change_undone_today_is_left_out():
+    rows = [
+        {"result": {"applied": [applied("31", path, "update")]}}
+        for path in ("인턴 > 수상", "인턴 > 상", "인턴 > 수상")
+    ]
+    saves = read_changes(rows, "20")
+    assert summarize(saves[:2], "20") == {"edited": [], "added": []}
+
+
+@pytest.mark.asyncio
+async def test_deleted_text_that_is_back_on_the_map_is_marked(ledger):
+    context, _ = lookup_scope()
+    user = int(context.request.user_id)
+    await save(ledger, user, 1, applied("31", "인턴 > 배운 점 > 회의 공유", "delete"))
+    registry = ToolRegistry({"map_change_lookup": build_map_change_lookup(ledger)})
+
+    async def latest():
+        result = await registry.execute("map_change_lookup", {"action": "history"}, context)
+        assert result.data["today"]["edited"] == result.data["latest"]
+        return result.data["latest"][0]
+
+    await ledger.execute("INSERT INTO block VALUES($1,20,1,'인턴',NULL)", user)
+    # 다른 활동에 같은 문장이 있어도 이 활동에 있다고 말하지 않는다.
+    await ledger.execute("INSERT INTO block VALUES($1,90,80,'회의 공유',NULL)", user)
+    assert await latest() == "배운 점의 '회의 공유' 삭제"
+    await ledger.execute("INSERT INTO block VALUES($1,32,20,'회의 공유',NULL)", user)
+    assert "지금 맵에 같은 문장이 있음" in await latest()
+
+
+@pytest.mark.asyncio
+async def test_delete_request_is_sent_to_the_current_map(ledger):
+    context, _ = edit_scope.__wrapped__()
+    registry = ToolRegistry({"map_change_lookup": build_map_change_lookup(ledger)})
+    # 이 범위의 사용자 발언은 "결제 오류 개선 사례를 삭제해줘"이다.
+    with pytest.raises(ToolDispatchError) as error:
+        await registry.execute("map_change_lookup", {"action": "history"}, context)
+    assert error.value.code == "delete_needs_current_map"
+
+
+@pytest.mark.parametrize(
+    ("message", "expected"),
+    [
+        ("회의 공유 문장 삭제해줘", True),
+        ("그냥 지워줘!", True),
+        ("아까 뭐 삭제했어?", False),
+        ("아까 삭제해준 거 돌려줘", False),
+        ("이 문장 삭제해도 될까?", False),
+        ("방금 삭제한거 취소해줘", False),
+    ],
+)
+def test_asks_to_delete(message, expected):
+    assert asks_to_delete(message) is expected

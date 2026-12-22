@@ -12,7 +12,7 @@ ToolRegistry()는 비어 있고, 실제 도구 등록은 assembly.build_tool_reg
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.22 | 최진혁 | 정리 도구는 저장을 요청했을 때만 부르도록 설명 수정, 잘못된 출처·카테고리 이름을 고칠 방법과 문장 일부 수정·이동 방법 안내 [FO-256] |
+| 2026.12.22 | 최진혁 | 정리 도구는 저장을 요청했을 때만 부르도록 설명 수정, 잘못된 출처·카테고리 이름을 고칠 방법과 문장 일부 수정·이동·되살리기 방법, 이력에 바뀐 내용이 있음을 안내 [FO-256] |
 """
 
 from collections.abc import Awaitable, Callable, Mapping
@@ -115,6 +115,8 @@ TOOL_DEFINITIONS = (
         '"old_text": "정확도 90%", "content": "정확도 95%"} '
         "저장된 문장을 다른 카테고리로 옮기는 요청은 move입니다. target_id는 그 문장, parent_id는 도착 카테고리의 "
         "block_id이며 모르면 experience_lookup search로 카테고리 이름을 찾습니다. staged는 답변 뒤 자동 저장됩니다. "
+        "restore는 삭제한 문장을 원문 그대로 되살립니다. target_id는 map_change_lookup history의 "
+        "deleted_block_ids 값이고 content와 parent_id는 넣지 않습니다. "
         "사용자가 같은 메시지에서 취소한 요청은 넣지 않고, 이미 넣었으면 revise_draft로 뺍니다. "
         "revise_draft는 이번 요청 변경안 작업을 빼거나 고칠 때만: expected_draft_version=직전 결과의 "
         "draft.version(맵 버전 아님), reason, remove_item_ids 또는 replace_item_ids·"
@@ -125,8 +127,8 @@ TOOL_DEFINITIONS = (
     ToolDefinition(
         "map_change_lookup",
         "실제 저장 이력과 특정 요청의 저장 결과를 조회합니다. history는 현재 활동이 기본이며 "
-        "activity_id로 다른 본인 활동을 선택할 수 있습니다. history에서 request_id를 확인한 뒤 "
-        "read_result로 자세히 읽고, has_more면 next_cursor로 이어 읽습니다. "
+        "activity_id로 다른 본인 활동을 선택할 수 있습니다. history의 changes에 바뀐 내용이 있고, "
+        "더 필요하면 request_id를 read_result로 읽습니다. has_more면 next_cursor로 이어 읽습니다. "
         "과거 결과를 현재 맵 상태나 되돌리기 가능 여부로 단정하지 않습니다.",
         MapChangeLookupInput,
     ),
