@@ -10,6 +10,9 @@
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | Studio 설정·동일 AgentRuntime 기반 활동 조회·채팅·선택 제출·취소 브리지 구현 [FO-253] |
 | 2026.12.22 | 최진혁 | 실제 저장 가능 여부를 MAIN_BACKEND_API_KEY로 확인 [FO-253] |
+| 2026.12.22 | 최진혁 | 전체 대화 페이지 조회와 스트림 종료 시 실행 작업 정리 [FO-253] |
+| 2026.12.22 | 최진혁 | 저장 중 연결 종료와 선택 제출 중단을 실행기의 취소 신호로 처리 [FO-253] |
+| 2026.12.22 | 최진혁 | 같은 선택 요청의 동시 연결을 차단해 다른 실행의 중단 방지 [FO-253] |
 
 서비스 코드(`features/`)를 복제하지 않고 `assembly.build_agent_runtime()`을 그대로 사용한다.
 로컬 개발·시연 전용이며 HTTP 서비스나 Docker 이미지에서 import하지 않는다.
@@ -20,6 +23,7 @@ import logging
 import os
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -85,6 +89,9 @@ class DemoRuntimeBridge:
         self._pool: asyncpg.Pool | None = None
         self._checkpoint_pool: AsyncConnectionPool | None = None
         self._active_tasks: dict[str, asyncio.Task[Any]] = {}
+        self._active_runtimes: dict[str, AgentRuntime] = {}
+        self._stop_tasks: dict[str, asyncio.Task[Any]] = {}
+        self._selection_connections: set[str] = set()
 
     @classmethod
     def from_env(cls) -> "DemoRuntimeBridge":
@@ -113,12 +120,15 @@ class DemoRuntimeBridge:
 
     async def close(self) -> None:
         """진행 중 태스크를 정리하고 DB·체크포인터 풀을 닫는다."""
-        tasks = list(self._active_tasks.values())
+        tasks = list(self._active_tasks.values()) + list(self._stop_tasks.values())
         for task in tasks:
             task.cancel()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
         self._active_tasks.clear()
+        self._active_runtimes.clear()
+        self._stop_tasks.clear()
+        self._selection_connections.clear()
         if self._checkpoint_pool is not None:
             await self._checkpoint_pool.close()
             self._checkpoint_pool = None
@@ -149,6 +159,62 @@ class DemoRuntimeBridge:
             AsyncPostgresSaver(checkpoint_pool),
             committer=committer,
         )
+
+    def _track_runner(
+        self, request_id: str, task: asyncio.Task[Any], runtime: AgentRuntime
+    ) -> None:
+        """스트림이 끊겨도 실행 결과가 확정될 때까지 작업을 추적한다."""
+        self._active_tasks[request_id] = task
+        self._active_runtimes[request_id] = runtime
+
+        def done(completed: asyncio.Task[Any]) -> None:
+            if self._active_tasks.get(request_id) is completed:
+                self._active_tasks.pop(request_id, None)
+                self._active_runtimes.pop(request_id, None)
+            if not completed.cancelled():
+                error = completed.exception()
+                if error is not None:
+                    logger.error("데모 요청 실행 실패", exc_info=error)
+
+        task.add_done_callback(done)
+
+    def _schedule_stop(
+        self, runtime: AgentRuntime, user_id: str, request_id: str, task: asyncio.Future[Any]
+    ) -> None:
+        """요청이 선저장되는 경합을 포함해 중단 표시와 선택 대기 종료를 처리한다."""
+        if request_id in self._stop_tasks:
+            return
+
+        async def stop() -> None:
+            try:
+                while True:
+                    if await runtime.repository.requests.request_cancellation(user_id, request_id):
+                        break
+                    if task.done():
+                        break
+                    await asyncio.wait({task}, timeout=0.1)
+                await asyncio.wait({task})
+                # 선택 제출이 확보 직전 멈췄다면 대기 상태를 안전하게 닫는다.
+                # 저장 요청이 있는 checkpoint는 cancel_waiting이 닫지 않는다.
+                if await runtime.cancel_waiting(user_id, request_id):
+                    return
+                # 저장 결과가 불명확하거나 선택 확보가 중단된 요청은 실행권 만료 후
+                # 기존 복구 절차로 확인한다. 저장 요청은 다시 보내지 않는다.
+                while True:
+                    row = await runtime.repository.requests.get_request(user_id, request_id)
+                    if row is None or row.status != "running" or row.lease_expires_at is None:
+                        return
+                    delay = (row.lease_expires_at - datetime.now(UTC)).total_seconds()
+                    if delay <= 0:
+                        await runtime.settle_expired(user_id, request_id)
+                        return
+                    await asyncio.sleep(min(delay + 0.05, 30))
+            except Exception:
+                logger.exception("연결 종료 후 요청 중단 처리 실패")
+
+        stop_task = asyncio.create_task(stop())
+        self._stop_tasks[request_id] = stop_task
+        stop_task.add_done_callback(lambda done: self._stop_tasks.pop(request_id, None))
 
     async def list_activities(self, user_id: str) -> list[dict[str, Any]]:
         """사용자의 경험 활동(level 2 EXPERIENCE) 목록을 조회한다."""
@@ -220,9 +286,15 @@ class DemoRuntimeBridge:
         pending_selection: dict[str, Any] | None = None
         if session_id is not None:
             repo = ExperienceRepository(pool)
-            rows, _ = await repo.messages.list_messages(
-                uid, session_id, cursor=None, limit=_DEFAULT_MESSAGE_LIMIT
-            )
+            rows = []
+            cursor = None
+            while True:
+                page, cursor = await repo.messages.list_messages(
+                    uid, session_id, cursor=cursor, limit=_DEFAULT_MESSAGE_LIMIT
+                )
+                rows.extend(page)
+                if cursor is None:
+                    break
             messages = [
                 {
                     "id": row.id,
@@ -323,35 +395,30 @@ class DemoRuntimeBridge:
                 }
             )
 
-        async def release_cancelled(claimed_turn: TurnInput, owner: UUID) -> None:
-            await runtime.repository.turns.fail_cancelled_turn(
-                claimed_turn.user_id,
-                str(claimed_turn.session_id),
-                str(claimed_turn.request_id),
-                owner_token=str(owner),
-            )
-
         async def runner() -> AgentRunResult:
             try:
                 return await runtime.run(
                     turn,
                     progress=on_progress,
-                    on_cancel_claimed=release_cancelled,
                 )
             finally:
                 await queue.put(None)
 
         yield {"event": "started", "request_id": str(request_id), "session_id": session.session_id}
         task = asyncio.create_task(runner())
-        self._active_tasks[str(request_id)] = task
+        self._track_runner(str(request_id), task, runtime)
+        received_result = False
         try:
             while True:
                 item = await queue.get()
                 if item is None:
                     break
                 yield item
-            result = await task
+            result = await asyncio.shield(task)
+            received_result = True
         except asyncio.CancelledError:
+            if asyncio.current_task().cancelling():
+                raise
             yield {
                 "event": "result",
                 "status": "failed",
@@ -362,7 +429,8 @@ class DemoRuntimeBridge:
             }
             return
         finally:
-            self._active_tasks.pop(str(request_id), None)
+            if not received_result:
+                self._schedule_stop(runtime, uid, str(request_id), task)
 
         payload = await self._serialize_result(
             runtime, uid, aid, str(request_id), session.session_id, result
@@ -395,6 +463,15 @@ class DemoRuntimeBridge:
             selection_id=UUID(selection_id),
             candidate_ids=tuple(candidate_ids),
         )
+        # 첫 이벤트를 보내기 전부터 한 연결이 요청을 소유해야 한다. 중복 연결은
+        # 독자적인 중단 권한이 없으므로 시작 이벤트나 정리 작업을 만들지 않는다.
+        if (
+            request_id in self._selection_connections
+            or request_id in self._active_tasks
+            or request_id in self._stop_tasks
+        ):
+            raise ValueError("같은 경험 선택 요청이 이미 처리 중입니다. 잠시 기다려 주세요.")
+        self._selection_connections.add(request_id)
         queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
 
         async def on_progress(name: StepName, status: StepStatus) -> None:
@@ -418,17 +495,22 @@ class DemoRuntimeBridge:
             finally:
                 await queue.put(None)
 
-        yield {"event": "started", "request_id": request_id, "session_id": row.session_id}
-        task = asyncio.create_task(runner())
-        self._active_tasks[request_id] = task
+        task: asyncio.Task[AgentRunResult] | None = None
+        received_result = False
         try:
+            yield {"event": "started", "request_id": request_id, "session_id": row.session_id}
+            task = asyncio.create_task(runner())
+            self._track_runner(request_id, task, runtime)
             while True:
                 item = await queue.get()
                 if item is None:
                     break
                 yield item
-            result = await task
+            result = await asyncio.shield(task)
+            received_result = True
         except asyncio.CancelledError:
+            if asyncio.current_task().cancelling():
+                raise
             yield {
                 "event": "result",
                 "status": "failed",
@@ -439,7 +521,15 @@ class DemoRuntimeBridge:
             }
             return
         finally:
-            self._active_tasks.pop(request_id, None)
+            if not received_result:
+                if task is None:
+                    # 시작 알림 직후 연결이 닫히면 선택 실행은 시작하지 않고 대기를 정리한다.
+                    completed = asyncio.get_running_loop().create_future()
+                    completed.set_result(None)
+                    self._schedule_stop(runtime, uid, request_id, completed)
+                else:
+                    self._schedule_stop(runtime, uid, request_id, task)
+            self._selection_connections.discard(request_id)
 
         payload = await self._serialize_result(
             runtime, uid, aid, request_id, row.session_id, result
@@ -449,18 +539,24 @@ class DemoRuntimeBridge:
     async def cancel_request(self, *, user_id: str, request_id: str) -> dict[str, Any]:
         """실행 중이거나 선택 대기 중인 요청을 취소한다."""
         uid = _positive_id(user_id, "user_id")
-        cancelled_task = False
         task = self._active_tasks.get(request_id)
+        runtime = self._active_runtimes.get(request_id) or self._build_runtime(allow_commit=False)
         if task is not None and not task.done():
-            task.cancel()
-            cancelled_task = True
-        runtime = self._build_runtime(allow_commit=False)
+            requested = await runtime.repository.requests.request_cancellation(uid, request_id)
+            if requested:
+                self._schedule_stop(runtime, uid, request_id, task)
+            return {
+                "request_id": request_id,
+                "cancelled_task": False,
+                "stop_requested": requested,
+                "closed_waiting": False,
+            }
+        requested = await runtime.repository.requests.request_cancellation(uid, request_id)
         closed_waiting = await runtime.cancel_waiting(uid, request_id)
-        if not closed_waiting:
-            await runtime.repository.requests.request_cancellation(uid, request_id)
         return {
             "request_id": request_id,
-            "cancelled_task": cancelled_task,
+            "cancelled_task": False,
+            "stop_requested": requested,
             "closed_waiting": closed_waiting,
         }
 

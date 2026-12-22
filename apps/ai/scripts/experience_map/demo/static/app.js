@@ -11,6 +11,7 @@
  * | --- | --- | --- |
  * | 2026.12.22 | 최진혁 | 2단 데모 화면·SSE 채팅·경험 선택·변경안 Diff 구현 [FO-253] |
  * | 2026.12.22 | 최진혁 | 기본 카테고리는 빈 칸 안내 대신 분류 이름으로 표시 [FO-253] |
+ * | 2026.12.22 | 최진혁 | 저장된 변경안 중복 표시 방지와 이동 위치 미리보기 [FO-253] |
  */
 
 const SECTION_LABELS = {
@@ -166,27 +167,63 @@ async function loadActivity() {
 function indexDraft(draft) {
   const items = draft?.items || [];
   const byTarget = new Map();
-  const addsByParent = new Map();
-  const addsByParentItem = new Map();
   for (const item of items) {
     if (item.target_id) {
       const list = byTarget.get(item.target_id) || [];
       list.push(item);
       byTarget.set(item.target_id, list);
     }
-    if (item.action === "add") {
-      if (item.parent_id) {
-        const list = addsByParent.get(item.parent_id) || [];
-        list.push(item);
-        addsByParent.set(item.parent_id, list);
-      } else if (item.parent_item_id) {
-        const list = addsByParentItem.get(item.parent_item_id) || [];
-        list.push(item);
-        addsByParentItem.set(item.parent_item_id, list);
-      }
-    }
   }
-  return { items, byTarget, addsByParent, addsByParentItem };
+  return { items, byTarget };
+}
+
+// 저장된 트리의 복사본에 변경안의 추가·이동을 순서대로 적용한다.
+function previewChildren(blocks, draftInfo) {
+  const children = new Map();
+  const nodes = new Map();
+  const parentOf = new Map();
+  const idKey = (id) => `id:${id}`;
+  const itemKey = (id) => `item:${id}`;
+  const list = (key) => {
+    if (!children.has(key)) children.set(key, []);
+    return children.get(key);
+  };
+  for (const block of blocks) {
+    const key = idKey(block.block_id);
+    const parent = idKey(block.parent_id);
+    nodes.set(key, block);
+    parentOf.set(key, parent);
+    list(parent).push(key);
+  }
+  for (const item of draftInfo?.items || []) {
+    if (item.action !== "add" && item.action !== "move") continue;
+    const key = item.action === "add" ? itemKey(item.item_id) : idKey(item.target_id);
+    const parent = item.parent_id ? idKey(item.parent_id) : itemKey(item.parent_item_id);
+    if (item.action === "add") nodes.set(key, { ...item, _draftItem: true });
+    if (!nodes.has(key)) continue;
+    const oldParent = parentOf.get(key);
+    if (oldParent) {
+      const old = list(oldParent);
+      const index = old.indexOf(key);
+      if (index >= 0) old.splice(index, 1);
+    }
+    const siblings = list(parent);
+    const after = item.after_id ? siblings.indexOf(idKey(item.after_id)) : -1;
+    const index = item.placement === "first" ? 0 : after >= 0 ? after + 1 : siblings.length;
+    siblings.splice(index, 0, key);
+    parentOf.set(key, parent);
+  }
+  return { children, nodes, idKey, itemKey };
+}
+
+function renderChildren(tree, parentKey, draftInfo, level) {
+  return (tree.children.get(parentKey) || []).map((key) => {
+    const node = tree.nodes.get(key);
+    if (node._draftItem) {
+      return level === 3 ? renderAddedCategory(node, tree, draftInfo) : renderAddedBlock(node, tree, draftInfo, level);
+    }
+    return level === 3 ? renderCategory(node, tree, draftInfo) : renderBlock(node, tree, draftInfo, level);
+  }).join("");
 }
 
 function renderBundle() {
@@ -228,30 +265,10 @@ function renderBundle() {
     el.btnToggleDiff.classList.add("hidden");
   }
 
-  // 트리 빌드
-  const childrenByParent = new Map();
-  for (const block of b.blocks || []) {
-    const pid = block.parent_id || "__root__";
-    const list = childrenByParent.get(pid) || [];
-    list.push(block);
-    childrenByParent.set(pid, list);
-  }
-
-  const categories = childrenByParent.get(act.activity_id) || [];
-  const addedCategories = draftInfo ? draftInfo.addsByParent.get(act.activity_id) || [] : [];
-
-  if (!categories.length && !addedCategories.length) {
-    el.mapTree.innerHTML = '<div class="empty-state">등록된 카테고리가 없습니다.</div>';
-  } else {
-    let html = "";
-    for (const cat of categories) {
-      html += renderCategory(cat, childrenByParent, draftInfo);
-    }
-    for (const addCat of addedCategories) {
-      html += renderAddedCategory(addCat, draftInfo);
-    }
-    el.mapTree.innerHTML = html;
-  }
+  // 변경안이 보일 때는 변경 후 부모와 형제 순서로 미리 보여준다.
+  const tree = previewChildren(b.blocks || [], draftInfo);
+  const html = renderChildren(tree, tree.idKey(act.activity_id), draftInfo, 3);
+  el.mapTree.innerHTML = html || '<div class="empty-state">등록된 카테고리가 없습니다.</div>';
 
   // 첨부파일 목록
   const files = b.attachments || [];
@@ -275,11 +292,12 @@ function categoryName(cat) {
   return section || cat.content || cat.placeholder || cat.kind;
 }
 
-function renderCategory(cat, childrenByParent, draftInfo) {
+function renderCategory(cat, tree, draftInfo) {
   const edits = draftInfo ? draftInfo.byTarget.get(cat.block_id) || [] : [];
   const isDeleted = edits.some((i) => i.action === "delete");
   const updateItem = edits.find((i) => i.action === "update");
-  const cls = isDeleted ? "diff-delete" : updateItem ? "diff-update" : "";
+  const moveItem = edits.find((i) => i.action === "move");
+  const cls = isDeleted ? "diff-delete" : updateItem ? "diff-update" : moveItem ? "diff-move" : "";
   const titleHtml = updateItem
     ? `<span class="diff-old">${esc(cat.content)}</span> <span class="diff-new">${esc(updateItem.content)}</span>`
     : esc(categoryName(cat));
@@ -287,13 +305,9 @@ function renderCategory(cat, childrenByParent, draftInfo) {
     ? '<span class="diff-tag diff-tag-delete">- 삭제</span>'
     : updateItem
       ? '<span class="diff-tag diff-tag-update">~ 수정</span>'
-      : "";
+      : moveItem ? '<span class="diff-tag diff-tag-move">⇄ 이동</span>' : "";
 
-  const kids = childrenByParent.get(cat.block_id) || [];
-  const addedKids = draftInfo ? draftInfo.addsByParent.get(cat.block_id) || [] : [];
-  const bodyHtml =
-    kids.map((child) => renderBlock(child, childrenByParent, draftInfo)).join("") +
-    addedKids.map((item) => renderAddedBlock(item, draftInfo)).join("");
+  const bodyHtml = renderChildren(tree, tree.idKey(cat.block_id), draftInfo, 4);
 
   return `
     <div class="category-card ${cls}">
@@ -308,9 +322,9 @@ function renderCategory(cat, childrenByParent, draftInfo) {
   `;
 }
 
-function renderAddedCategory(item, draftInfo) {
+function renderAddedCategory(item, tree, draftInfo) {
   const label = item.content || SECTION_LABELS[item.section_kind] || item.section_kind || "새 카테고리";
-  const childAdds = draftInfo ? draftInfo.addsByParentItem.get(item.item_id) || [] : [];
+  const childHtml = renderChildren(tree, tree.itemKey(item.item_id), draftInfo, 4);
   return `
     <div class="category-card diff-add">
       <div class="category-head">
@@ -318,13 +332,13 @@ function renderAddedCategory(item, draftInfo) {
         <span class="block-id">${esc(item.item_id)}</span>
       </div>
       <div class="category-body">
-        ${childAdds.map((child) => renderAddedBlock(child, draftInfo)).join("") || '<div class="block-placeholder">빈 카테고리</div>'}
+        ${childHtml || '<div class="block-placeholder">빈 카테고리</div>'}
       </div>
     </div>
   `;
 }
 
-function renderBlock(block, childrenByParent, draftInfo) {
+function renderBlock(block, tree, draftInfo, level) {
   const edits = draftInfo ? draftInfo.byTarget.get(block.block_id) || [] : [];
   const delItem = edits.find((i) => i.action === "delete");
   const updItem = edits.find((i) => i.action === "update");
@@ -358,21 +372,14 @@ function renderBlock(block, childrenByParent, draftInfo) {
     contentHtml = `<div class="block-placeholder">${esc(block.placeholder || "(비어 있음)")}</div>`;
   }
 
-  const kids = childrenByParent.get(block.block_id) || [];
-  const addedKids = draftInfo ? draftInfo.addsByParent.get(block.block_id) || [] : [];
-  const childrenHtml =
-    kids.length || addedKids.length
-      ? `<div class="block-children">
-          ${kids.map((c) => renderBlock(c, childrenByParent, draftInfo)).join("")}
-          ${addedKids.map((item) => renderAddedBlock(item, draftInfo)).join("")}
-        </div>`
-      : "";
+  const childHtml = renderChildren(tree, tree.idKey(block.block_id), draftInfo, level + 1);
+  const childrenHtml = childHtml ? `<div class="block-children">${childHtml}</div>` : "";
 
   return `
     <div class="block-node ${diffClass}">
       <div class="block-head">
         <span class="block-id">#${esc(block.block_id)}</span>
-        <span>L${esc(block.level)} · ${esc(block.kind)}</span>
+        <span>L${esc(level)} · ${esc(block.kind)}</span>
         ${tags}
       </div>
       ${contentHtml}
@@ -381,11 +388,9 @@ function renderBlock(block, childrenByParent, draftInfo) {
   `;
 }
 
-function renderAddedBlock(item, draftInfo) {
-  const childAdds = draftInfo ? draftInfo.addsByParentItem.get(item.item_id) || [] : [];
-  const childrenHtml = childAdds.length
-    ? `<div class="block-children">${childAdds.map((c) => renderAddedBlock(c, draftInfo)).join("")}</div>`
-    : "";
+function renderAddedBlock(item, tree, draftInfo, level) {
+  const childHtml = renderChildren(tree, tree.itemKey(item.item_id), draftInfo, level + 1);
+  const childrenHtml = childHtml ? `<div class="block-children">${childHtml}</div>` : "";
   return `
     <div class="block-node diff-add">
       <div class="block-head">
@@ -565,7 +570,11 @@ function handleTurnResult(payload) {
   if (payload.bundle) {
     state.bundle = payload.bundle;
   }
-  state.latestDraft = payload.draft || null;
+  // 저장 성공 후에는 이미 반영된 트리 위에 같은 변경안을 다시 그리지 않는다.
+  state.latestDraft = payload.commit_result ? null : (payload.draft || null);
+  if (payload.commit_result && !payload.bundle) {
+    appendSystemMessage("저장 결과는 확인했지만 최신 맵을 불러오지 못했습니다. 새로고침해 주세요.");
+  }
   state.pendingSelection = payload.selection_event || null;
 
   const responses = payload.final_responses || [];
@@ -656,16 +665,27 @@ async function cancelActive(explicitRequestId = null) {
   if (state.abortController) {
     state.abortController.abort();
   }
-  await fetch("/api/cancel", {
+  const response = await fetch("/api/cancel", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ user_id: state.userId, request_id: reqId }),
   });
+  if (!response.ok) {
+    setStatus("중단 요청 실패", "err");
+    appendSystemMessage("중단 요청을 확인하지 못했습니다. 활동을 새로고침해 상태를 확인해 주세요.");
+    return;
+  }
+  const result = await response.json();
   state.pendingSelection = null;
   renderSelectionBox();
   setRunning(false);
-  setStatus("중단됨", "muted");
-  appendSystemMessage("요청을 중단했습니다.");
+  if (result.stop_requested || result.closed_waiting) {
+    setStatus("중단 요청됨", "muted");
+    appendSystemMessage("중단을 요청했습니다. 저장 중이었다면 잠시 후 저장 결과를 확인해 주세요.");
+  } else {
+    setStatus("상태 확인 필요", "warn");
+    appendSystemMessage("이미 끝났거나 중단 요청을 확인하지 못했습니다. 활동을 새로고침해 주세요.");
+  }
 }
 
 el.btnLoadActivities.addEventListener("click", loadActivityList);
