@@ -16,7 +16,7 @@
 
 from features.experience_agent.agent.state import DraftState
 from features.experience_agent.integrations.contracts import CommitUpdateItem
-from features.experience_agent.integrations.map_context import CurrentActivitySnapshot
+from features.experience_agent.integrations.map.map_context import CurrentActivitySnapshot
 from features.experience_agent.tools.block_edit.tool import BlockEditInput
 from features.experience_agent.tools.block_edit.validation import record_edit_call, validate_edit
 from features.experience_agent.tools.contracts import (

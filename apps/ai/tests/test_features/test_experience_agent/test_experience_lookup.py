@@ -26,7 +26,7 @@ from pydantic import ValidationError
 from features.experience_agent.agent.context import ContextRequest, CurrentActivity
 from features.experience_agent.agent.state import DraftState
 from features.experience_agent.errors import MapNotInitializedError
-from features.experience_agent.integrations.map_lookup import (
+from features.experience_agent.integrations.map.map_lookup import (
     LookupBlock,
     MapLookupRepository,
     MapView,

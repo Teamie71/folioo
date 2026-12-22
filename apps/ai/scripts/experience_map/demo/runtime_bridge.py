@@ -46,7 +46,7 @@ from features.experience_agent.assembly import build_agent_runtime
 from features.experience_agent.errors import SessionNotFoundError
 from features.experience_agent.integrations.backend import ExperienceMapMainClient
 from features.experience_agent.integrations.files.catalog import ActivityFileRepository
-from features.experience_agent.integrations.map_reader import ExperienceMapRepository
+from features.experience_agent.integrations.map.map_reader import ExperienceMapRepository
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.turns import TurnInput, stored_turn
 from features.experience_agent.studio import StudioSettings, _developer_name

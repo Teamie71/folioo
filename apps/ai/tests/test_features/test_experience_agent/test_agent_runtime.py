@@ -26,7 +26,7 @@ from langchain_core.runnables import Runnable
 from features.experience_agent.agent.context import ActiveWork, CurrentActivity
 from features.experience_agent.agent.runtime import AgentRuntime
 from features.experience_agent.agent.state import DraftState, EditCallReceipt, SourceEvidence
-from features.experience_agent.integrations.map_context import CurrentActivitySnapshot
+from features.experience_agent.integrations.map.map_context import CurrentActivitySnapshot
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.turns import TurnInput
 from features.experience_agent.tools import ToolRegistry

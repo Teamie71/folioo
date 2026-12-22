@@ -27,11 +27,11 @@ from features.experience_agent.agent.state import (
     SourceEvidence,
     create_initial_state,
 )
-from features.experience_agent.integrations.map_context import (
+from features.experience_agent.integrations.map.map_context import (
     CurrentActivitySnapshot,
     MapBlockRow,
 )
-from features.experience_agent.integrations.templates import TemplateCatalog
+from features.experience_agent.integrations.map.templates import TemplateCatalog
 from features.experience_agent.storage.turns import TurnInput
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.block_edit.stage_category import stage_category_create

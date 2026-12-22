@@ -53,7 +53,7 @@ from features.experience_agent.agent.state import AgentState, SourceEvidence, cr
 from features.experience_agent.config import AgentExecutionSettings, load_execution_settings
 from features.experience_agent.errors import SessionNotFoundError
 from features.experience_agent.integrations.files.catalog import ActivityFilePage
-from features.experience_agent.integrations.map_reader import ExperienceMapRepository
+from features.experience_agent.integrations.map.map_reader import ExperienceMapRepository
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.models import MessageRow, RequestRow
 from features.experience_agent.storage.requests import ClaimOutcome, LeaseRenewer

@@ -20,7 +20,7 @@ from features.experience_agent.agent.runtime import AgentRuntime
 from features.experience_agent.agent.state import DraftState
 from features.experience_agent.integrations.backend import BackendCommitError
 from features.experience_agent.integrations.contracts import CommitRequest, CommitResult
-from features.experience_agent.integrations.map_context import CurrentActivitySnapshot
+from features.experience_agent.integrations.map.map_context import CurrentActivitySnapshot
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.block_edit.stage_move import stage_block_move
 from features.experience_agent.tools.block_edit.tool import BlockEditInput

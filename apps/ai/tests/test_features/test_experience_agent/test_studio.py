@@ -29,7 +29,7 @@ from pydantic import ValidationError
 from features.experience_agent.agent.graph import build_agent_graph
 from features.experience_agent.agent.runtime import AgentRuntime
 from features.experience_agent.errors import SessionNotFoundError
-from features.experience_agent.integrations.map_reader import ExperienceMapRepository
+from features.experience_agent.integrations.map.map_reader import ExperienceMapRepository
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.studio import (
     StudioInput,

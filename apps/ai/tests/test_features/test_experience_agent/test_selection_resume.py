@@ -20,7 +20,7 @@ from langchain_core.messages import AIMessage
 from features.experience_agent.agent.runtime import AgentRuntime
 from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.integrations.contracts import CommitResult
-from features.experience_agent.integrations.map_context import CurrentActivitySnapshot
+from features.experience_agent.integrations.map.map_context import CurrentActivitySnapshot
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.block_edit.stage_category import stage_category_create
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolResult

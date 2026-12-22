@@ -35,8 +35,8 @@ import asyncpg
 
 from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.config import load_execution_settings
-from features.experience_agent.integrations.map_reader import ExperienceMapRepository
-from features.experience_agent.integrations.templates import get_template_catalog_client
+from features.experience_agent.integrations.map.map_reader import ExperienceMapRepository
+from features.experience_agent.integrations.map.templates import get_template_catalog_client
 from features.experience_agent.tools.contracts import (
     ToolDispatchError,
     ToolExecutionContext,

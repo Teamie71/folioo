@@ -44,7 +44,7 @@ from features.experience_agent.integrations.contracts import (
     CommitRequest,
     CommitResult,
 )
-from features.experience_agent.integrations.templates import (
+from features.experience_agent.integrations.map.templates import (
     TemplateCatalogClient,
     get_template_catalog_client,
 )

@@ -30,7 +30,7 @@ from features.experience_agent.integrations.contracts import (
     CommitMoveItem,
     CommitUpdateItem,
 )
-from features.experience_agent.integrations.map_context import CurrentActivitySnapshot
+from features.experience_agent.integrations.map.map_context import CurrentActivitySnapshot
 from features.experience_agent.tools.block_edit.stage_move import _Tree
 from features.experience_agent.tools.block_edit.tool import BlockEditInput
 from features.experience_agent.tools.block_edit.validation import (

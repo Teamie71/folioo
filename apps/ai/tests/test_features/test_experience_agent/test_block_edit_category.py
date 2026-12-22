@@ -23,7 +23,7 @@ from features.experience_agent.agent.runtime import AgentRuntime
 from features.experience_agent.agent.state import DraftState, EditCallReceipt
 from features.experience_agent.integrations.backend import BackendCommitError
 from features.experience_agent.integrations.contracts import CommitRequest, CommitResult
-from features.experience_agent.integrations.map_context import CurrentActivitySnapshot
+from features.experience_agent.integrations.map.map_context import CurrentActivitySnapshot
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.block_edit.stage_category import stage_category_create
 from features.experience_agent.tools.block_edit.tool import BlockEditInput

@@ -28,12 +28,12 @@ from features.experience_agent.integrations.contracts import (
     CommitResult,
     StructuredItem,
 )
-from features.experience_agent.integrations.map_context import (
+from features.experience_agent.integrations.map.map_context import (
     ExperienceMapSnapshot,
     MapBlockRow,
     build_map_snapshot,
 )
-from features.experience_agent.integrations.templates import TemplateCatalogClient
+from features.experience_agent.integrations.map.templates import TemplateCatalogClient
 
 
 def _initial_rows() -> list[MapBlockRow]:

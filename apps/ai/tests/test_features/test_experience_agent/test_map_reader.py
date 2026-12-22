@@ -17,7 +17,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from features.experience_agent.integrations.map_reader import ExperienceMapRepository
+from features.experience_agent.integrations.map.map_reader import ExperienceMapRepository
 
 
 @pytest.mark.asyncio

@@ -15,7 +15,7 @@
 from typing import Protocol
 
 from features.experience_agent.errors import SessionNotFoundError
-from features.experience_agent.integrations.map_context import CurrentActivitySnapshot
+from features.experience_agent.integrations.map.map_context import CurrentActivitySnapshot
 from features.experience_agent.tools.block_edit.stage_category import stage_category_create
 from features.experience_agent.tools.block_edit.stage_delete import stage_block_delete
 from features.experience_agent.tools.block_edit.stage_move import stage_block_move

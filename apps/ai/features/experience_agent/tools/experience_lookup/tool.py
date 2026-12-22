@@ -40,7 +40,7 @@ from pydantic import Field, JsonValue, model_validator
 
 from features.experience_agent.errors import MapNotInitializedError
 from features.experience_agent.integrations.contracts import BigintId
-from features.experience_agent.integrations.map_lookup import (
+from features.experience_agent.integrations.map.map_lookup import (
     ACTIVITY_KIND,
     LookupBlock,
     MapLookupRepository,

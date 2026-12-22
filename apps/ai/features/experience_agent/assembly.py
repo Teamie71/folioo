@@ -37,7 +37,7 @@ from features.experience_agent.integrations.files.catalog import ActivityFileRep
 from features.experience_agent.integrations.files.download import AttachmentDownloader
 from features.experience_agent.integrations.files.flow import FileExtractionFlow
 from features.experience_agent.integrations.files.reader import FileReader
-from features.experience_agent.integrations.map_reader import ExperienceMapRepository
+from features.experience_agent.integrations.map.map_reader import ExperienceMapRepository
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.file_extraction import FileExtractionRepository
 from features.experience_agent.tools import ToolRegistry

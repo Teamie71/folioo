@@ -21,7 +21,7 @@ import pytest_asyncio
 
 from features.experience_agent.agent.context import CurrentActivity
 from features.experience_agent.errors import SessionNotFoundError
-from features.experience_agent.integrations.map_reader import ExperienceMapRepository
+from features.experience_agent.integrations.map.map_reader import ExperienceMapRepository
 
 
 @pytest_asyncio.fixture

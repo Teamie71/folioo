@@ -19,6 +19,6 @@
 ## 구현 상태
 
 kakao/에 기존 요청·응답 형식·설정·상태 조회·콜백 전송 기반을 이관했다.
-DB 저장소는 storage/kakao.py, 메인 서버 통지는 integrations/kakao_notify.py에 둔다.
+DB 저장소는 storage/kakao.py, 메인 서버 통지는 channels/kakao/kakao_notify.py에 둔다.
 새 엔진 실행과 dev 채널 생성·실제 연결 설정은 후속 작업이다.
 """

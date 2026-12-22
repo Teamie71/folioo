@@ -13,7 +13,7 @@
 
 import pytest
 
-from features.experience_agent.integrations.map_context import MapBlockRow, build_map_snapshot
+from features.experience_agent.integrations.map.map_context import MapBlockRow, build_map_snapshot
 
 
 def row(

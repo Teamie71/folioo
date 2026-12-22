@@ -43,8 +43,8 @@ from langchain_core.runnables import Runnable
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints
 
 from features.experience_agent.config import MAX_CONTENT_LENGTH
-from features.experience_agent.integrations.map_context import MapBlockRow
-from features.experience_agent.integrations.templates import (
+from features.experience_agent.integrations.map.map_context import MapBlockRow
+from features.experience_agent.integrations.map.templates import (
     TemplateCatalog,
 )
 from features.experience_agent.tools.block_edit.validation import is_recorded_edit

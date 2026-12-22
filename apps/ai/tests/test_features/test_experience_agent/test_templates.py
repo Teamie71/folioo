@@ -16,7 +16,10 @@ import asyncio
 import pytest
 from pydantic import ValidationError
 
-from features.experience_agent.integrations.templates import TemplateCatalog, TemplateCatalogClient
+from features.experience_agent.integrations.map.templates import (
+    TemplateCatalog,
+    TemplateCatalogClient,
+)
 
 
 def sample_catalog(*, version: str = "2026-08-09") -> dict:
