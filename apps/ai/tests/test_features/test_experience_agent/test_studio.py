@@ -38,7 +38,7 @@ from features.experience_agent.studio import (
     build_studio_graph,
     open_studio_runtime,
 )
-from tests.test_features.test_experience_agent.test_agent_runtime import ScriptedModel
+from tests.test_features.test_experience_agent.test_agent.test_agent_runtime import ScriptedModel
 
 
 @pytest_asyncio.fixture

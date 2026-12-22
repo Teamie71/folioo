@@ -17,7 +17,7 @@ function environment() {
       return elements[id] ||= {innerHTML: '', textContent: '', classList: {add() {}, remove() {}, toggle() {}}, appendChild() {}, querySelectorAll() {return []}, parentElement: {classList: {toggle() {}}}};
     },
   };
-  const filename = path.join(__dirname, '../../../scripts/experience_map/demo/static/app.js');
+  const filename = path.join(__dirname, '../../../../scripts/experience_map/demo/static/app.js');
   const source = fs.readFileSync(filename, 'utf8').split('el.btnLoadActivities.addEventListener')[0];
   const ctx = vm.createContext({document, console, AbortController});
   vm.runInContext(source + '\nappendMessage=()=>{}; appendSystemMessage=()=>{}; renderSelectionBox=()=>{};', ctx);

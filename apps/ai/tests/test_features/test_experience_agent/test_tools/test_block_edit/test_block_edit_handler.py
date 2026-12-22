@@ -19,7 +19,9 @@ from features.experience_agent.errors import SessionNotFoundError
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.block_edit.handler import build_block_edit
 from features.experience_agent.tools.contracts import ToolDispatchError
-from tests.test_features.test_experience_agent.test_block_edit_delete import scope as delete_scope
+from tests.test_features.test_experience_agent.test_tools.test_block_edit.test_block_edit_delete import (
+    scope as delete_scope,
+)
 
 
 @pytest.fixture

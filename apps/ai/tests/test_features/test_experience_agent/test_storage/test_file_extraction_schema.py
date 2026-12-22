@@ -98,7 +98,7 @@ async def test_extraction_and_units_are_constrained(clean_db):
 @pytest.mark.asyncio
 async def test_migration_matches_test_schema(clean_db):
     schema = "extract_migration_" + uuid4().hex
-    folder = Path(__file__).resolve().parents[3] / "app/db/migrations"
+    folder = Path(__file__).resolve().parents[4] / "app/db/migrations"
     migrations = [
         folder / "20261217_ai_file_extraction.sql",
         folder / "20261218_ai_file_extraction_attempts.sql",

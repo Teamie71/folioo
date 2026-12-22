@@ -28,7 +28,7 @@ from features.experience_agent.tools.block_edit.stage_update import (
 )
 from features.experience_agent.tools.block_edit.tool import BlockEditInput
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
-from tests.test_features.test_experience_agent.test_agent_runtime import (
+from tests.test_features.test_experience_agent.test_agent.test_agent_runtime import (
     MemoryMapReader,
     ScriptedModel,
     new_turn,

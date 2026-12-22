@@ -32,12 +32,15 @@ from features.experience_agent.tools.contracts import ToolDispatchError, ToolExe
 from features.experience_agent.tools.experience_organize.handler import build_organize_handler
 from features.experience_agent.tools.experience_organize.sources.file_sources import WholeFileLoader
 from features.experience_agent.tools.experience_organize.tool import ExperienceOrganizeInput
-from tests.test_features.test_experience_agent.test_experience_organize_entry import (
+from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_experience_organize_entry import (
     Candidates,
     Recorder,
 )
-from tests.test_features.test_experience_agent.test_experience_planner import ACTIVITY, MESSAGE
-from tests.test_features.test_experience_agent.test_selected_file_context import (
+from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_experience_planner import (
+    ACTIVITY,
+    MESSAGE,
+)
+from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_selected_file_context import (
     REQUEST,
     FakeCatalog,
 )

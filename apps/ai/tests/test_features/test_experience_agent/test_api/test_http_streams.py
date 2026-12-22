@@ -38,13 +38,18 @@ from features.experience_agent.errors import SessionBusyError
 from features.experience_agent.integrations.files.attachments import ResolveAttachmentsResult
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.experience_organize.handler import build_organize_handler
-from tests.test_features.test_experience_agent.test_agent_commit import FakeCommitter
-from tests.test_features.test_experience_agent.test_agent_runtime import (
+from tests.test_features.test_experience_agent.test_agent.test_agent_commit import FakeCommitter
+from tests.test_features.test_experience_agent.test_agent.test_agent_runtime import (
     MemoryMapReader,
     ScriptedModel,
 )
-from tests.test_features.test_experience_agent.test_experience_organize_entry import Candidates
-from tests.test_features.test_experience_agent.test_selection_resume import TWO, Organized
+from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_experience_organize_entry import (
+    Candidates,
+)
+from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_selection_resume import (
+    TWO,
+    Organized,
+)
 
 SECRET = "experience-map-stream-test-secret-32bytes"
 A1 = "11111111-1111-4111-8111-111111111111"

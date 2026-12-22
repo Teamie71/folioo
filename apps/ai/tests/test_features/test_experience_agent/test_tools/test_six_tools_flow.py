@@ -34,10 +34,23 @@ from features.experience_agent.api.events import step_event
 from features.experience_agent.api.service import ExperienceMapService
 from features.experience_agent.integrations.backend import ExperienceMapMainClient
 from features.experience_agent.tools.experience_organize.handler import build_experience_organize
-from tests.test_features.test_experience_agent.test_agent_runtime import ScriptedModel, new_turn
-from tests.test_features.test_experience_agent.test_experience_organize_entry import Candidates
-from tests.test_features.test_experience_agent.test_experience_planner import FakeCatalog, FakeModel
-from tests.test_features.test_experience_agent.test_http_streams import SECRET, chat, parse, ticket
+from tests.test_features.test_experience_agent.test_agent.test_agent_runtime import (
+    ScriptedModel,
+    new_turn,
+)
+from tests.test_features.test_experience_agent.test_api.test_http_streams import (
+    SECRET,
+    chat,
+    parse,
+    ticket,
+)
+from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_experience_organize_entry import (
+    Candidates,
+)
+from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_experience_planner import (
+    FakeCatalog,
+    FakeModel,
+)
 
 
 @pytest.mark.parametrize("name", ["block_edit", "map_change_lookup"])

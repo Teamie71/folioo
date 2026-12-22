@@ -29,7 +29,7 @@ from features.experience_agent.integrations.backend import (
 from features.experience_agent.integrations.contracts import CommitResult
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolResult
-from tests.test_features.test_experience_agent.test_agent_runtime import (
+from tests.test_features.test_experience_agent.test_agent.test_agent_runtime import (
     MemoryMapReader,
     ScriptedModel,
     new_turn,

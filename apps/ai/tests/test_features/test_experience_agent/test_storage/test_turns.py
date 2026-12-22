@@ -500,7 +500,7 @@ async def test_migration_rejects_duplicates_without_changing_originals(
 ) -> None:
     """중복이 남으면 적용을 중단하고 원문·기존 상태 제약을 그대로 보존한다."""
     migration = (
-        Path(__file__).resolve().parents[3]
+        Path(__file__).resolve().parents[4]
         / "app/db/migrations/20261216_experience_map_turn_messages.sql"
     ).read_text()
     schema = "fo247_migration_" + uuid4().hex
@@ -617,7 +617,7 @@ async def test_lease_expiring_while_waiting_for_lock_cannot_finish(
 async def test_migration_preserves_history_and_can_run_twice(clean_db: asyncpg.Pool) -> None:
     """정상 과거 원문은 보존하며 SQL을 두 번 적용해도 같은 상태를 유지한다."""
     migration = (
-        Path(__file__).resolve().parents[3]
+        Path(__file__).resolve().parents[4]
         / "app/db/migrations/20261216_experience_map_turn_messages.sql"
     ).read_text()
     schema = "fo247_migration_" + uuid4().hex

@@ -23,7 +23,9 @@ import pytest_asyncio
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolDispatchError
 from features.experience_agent.tools.map_change_lookup.handler import build_map_change_lookup
-from tests.test_features.test_experience_agent.test_block_edit_delete import scope as edit_scope
+from tests.test_features.test_experience_agent.test_tools.test_block_edit.test_block_edit_delete import (
+    scope as edit_scope,
+)
 
 
 @pytest_asyncio.fixture

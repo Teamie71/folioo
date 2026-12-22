@@ -28,13 +28,17 @@ from features.experience_agent.tools.block_edit.handler import build_block_edit
 from features.experience_agent.tools.block_edit.stage_revise import stage_draft_revise
 from features.experience_agent.tools.block_edit.tool import BlockEditInput
 from features.experience_agent.tools.contracts import ToolDispatchError
-from tests.test_features.test_experience_agent.test_agent_runtime import (
+from tests.test_features.test_experience_agent.test_agent.test_agent_runtime import (
     MemoryMapReader,
     ScriptedModel,
     new_turn,
 )
-from tests.test_features.test_experience_agent.test_block_edit_delete import row
-from tests.test_features.test_experience_agent.test_block_edit_delete import scope as delete_scope
+from tests.test_features.test_experience_agent.test_tools.test_block_edit.test_block_edit_delete import (
+    row,
+)
+from tests.test_features.test_experience_agent.test_tools.test_block_edit.test_block_edit_delete import (
+    scope as delete_scope,
+)
 
 _PROOF = {"message_id": "30", "quote": "삭제해줘"}
 _ITEMS = (

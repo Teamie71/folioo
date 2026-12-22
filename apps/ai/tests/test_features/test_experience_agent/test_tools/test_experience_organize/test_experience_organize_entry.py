@@ -37,14 +37,16 @@ from features.experience_agent.tools.experience_organize.planning.planning impor
     build_selected_organize_handler,
 )
 from features.experience_agent.tools.experience_organize.tool import ExperienceOrganizeInput
-from tests.test_features.test_experience_agent.test_experience_planner import (
+from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_experience_planner import (
     ACTIVITY,
     MESSAGE,
     FakeCatalog,
     FakeModel,
     FakeReader,
 )
-from tests.test_features.test_experience_agent.test_selected_file_context import REQUEST
+from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_selected_file_context import (
+    REQUEST,
+)
 
 NOW = datetime(2026, 12, 21, 12, tzinfo=UTC)
 
@@ -206,7 +208,7 @@ async def run_runtime(repo, user_id, open_saver, text, candidates, selected, com
 
     from features.experience_agent.agent.runtime import AgentRuntime
     from features.experience_agent.tools import ToolRegistry
-    from tests.test_features.test_experience_agent.test_agent_runtime import (
+    from tests.test_features.test_experience_agent.test_agent.test_agent_runtime import (
         MemoryMapReader,
         ScriptedModel,
         new_turn,
@@ -267,7 +269,7 @@ async def test_runtime_stops_and_keeps_selection_when_two_experiences_found(
 
 @pytest.mark.asyncio
 async def test_runtime_organizes_single_experience_and_saves_it(open_saver, repo, user_id):
-    from tests.test_features.test_experience_agent.test_agent_commit import (
+    from tests.test_features.test_experience_agent.test_agent.test_agent_commit import (
         DRAFT,
         FakeCommitter,
     )

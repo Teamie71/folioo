@@ -28,7 +28,7 @@ from features.experience_agent.tools.experience_organize.sources.file_context im
     SelectedFileContextFetcher,
 )
 from features.experience_agent.tools.file_lookup.tool import _source
-from tests.test_features.test_experience_agent.test_selected_file_context import (
+from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_selected_file_context import (
     EXTRACTION,
     FILE_ID,
     PAGES,

@@ -40,18 +40,20 @@ from features.experience_agent.tools.file_lookup.tool import (
     SEARCH_EXCERPT_NOTICE,
     FileLookupTool,
 )
-from tests.test_features.test_experience_agent.test_agent_runtime import (
+from tests.test_features.test_experience_agent.test_agent.test_agent_runtime import (
     MemoryMapReader,
     ScriptedModel,
     new_turn,
 )
-from tests.test_features.test_experience_agent.test_file_extraction_flow import (
+from tests.test_features.test_experience_agent.test_integrations.test_files.test_file_extraction_flow import (
     pdf_bytes,
 )
-from tests.test_features.test_experience_agent.test_file_extraction_flow import (
+from tests.test_features.test_experience_agent.test_integrations.test_files.test_file_extraction_flow import (
     setup as flow_setup,
 )
-from tests.test_features.test_experience_agent.test_file_reader import page_runner
+from tests.test_features.test_experience_agent.test_integrations.test_files.test_file_reader import (
+    page_runner,
+)
 
 setup = flow_setup
 

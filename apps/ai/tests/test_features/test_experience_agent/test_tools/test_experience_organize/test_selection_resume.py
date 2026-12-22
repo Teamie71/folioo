@@ -39,15 +39,25 @@ from features.experience_agent.tools.experience_organize.sources.bundle import (
     NOTES_KEY,
     _attach_notes,
 )
-from tests.test_features.test_experience_agent.test_agent_commit import DRAFT, FakeCommitter
-from tests.test_features.test_experience_agent.test_agent_runtime import (
+from tests.test_features.test_experience_agent.test_agent.test_agent_commit import (
+    DRAFT,
+    FakeCommitter,
+)
+from tests.test_features.test_experience_agent.test_agent.test_agent_runtime import (
     MemoryMapReader,
     ScriptedModel,
     new_turn,
 )
-from tests.test_features.test_experience_agent.test_block_edit_delete import row
-from tests.test_features.test_experience_agent.test_experience_organize_entry import Candidates
-from tests.test_features.test_experience_agent.test_experience_planner import FakeCatalog, FakeModel
+from tests.test_features.test_experience_agent.test_tools.test_block_edit.test_block_edit_delete import (
+    row,
+)
+from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_experience_organize_entry import (
+    Candidates,
+)
+from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_experience_planner import (
+    FakeCatalog,
+    FakeModel,
+)
 
 TWO = "결제 오류를 해결했다. 검수 업무를 자동화했다."
 
