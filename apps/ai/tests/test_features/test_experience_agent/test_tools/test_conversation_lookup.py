@@ -226,7 +226,18 @@ async def test_empty_result_is_ok_and_failed_turns_are_flagged(chat_pool):
     tool = _tool(chat_pool)
     empty = await _call(tool, action="search", query="존재하지 않는 표현")
     assert empty["status"] == "ok" and empty["records"] == [] and empty["has_more"] is False
-    assert "검색 결과가 없습니다" in empty["notices"][0]
+    assert any("검색 결과가 없습니다" in notice for notice in empty["notices"])
+    # 다른 말로 물어도 뜻으로 고를 수 있게 같은 활동의 최근 발언만 최신순으로 보여 준다.
+    recent = empty["recent_messages"]
+    everything = await _call(tool, action="search", query="존재하지 않는 표현", scope="all")
+    assert recent and len(recent) <= 10
+    assert [item["message_id"] for item in recent] == sorted(
+        (item["message_id"] for item in recent), reverse=True
+    )
+    assert {item["activity_name"] for item in recent} < {
+        item["activity_name"] for item in everything["recent_messages"]
+    }
+    assert "recent_messages" not in await _call(tool, action="search", query="배포")
 
     failed = await _call(tool, action="search", query="배포")
     assert _ids(failed) == [3] and failed["records"][0]["turn_status"] == "failed"

@@ -1,4 +1,4 @@
-"""프로그램 설명: Context용 직전 1턴 조회의 실제 DB 범위 검증
+"""프로그램 설명: Context용 최근 대화 조회의 실제 DB 범위 검증
 
 작성자: 최진혁
 최초 작성일: 2026.12.16
@@ -26,7 +26,7 @@ SeedMessage = Callable[..., Awaitable[int]]
 async def test_recent_turn_excludes_current_and_later_messages(
     repo: ExperienceRepository, user_id: str, seed_experience_message: SeedMessage
 ) -> None:
-    """실행 중인 현재 요청과 이후 대화를 제외하고 직전 종료 턴만 가져온다."""
+    """실행 중인 현재 요청과 이후 대화를 제외하고 끝난 대화를 오래된 순서로 가져온다."""
     session = await repo.sessions.get_or_create_session(user_id, "200")
     current_request_id = str(uuid4())
     await seed_experience_message(
@@ -67,10 +67,41 @@ async def test_recent_turn_excludes_current_and_later_messages(
         user_message="그 성과를 추가",
     )
     rows = await load_recent_turns(repo, request)
-    assert len(rows) == 1
-    assert rows[0].message.id == previous_id
-    assert rows[0].message.user_message == "처리 시간 30% 단축"
-    assert rows[0].message.ai_responses == ["성과 확인", "보완 질문"]
+    assert [row.message.user_message for row in rows] == ["오래된 발언", "처리 시간 30% 단축"]
+    assert rows[-1].message.id == previous_id
+    assert rows[-1].message.ai_responses == ["성과 확인", "보완 질문"]
+
+
+@pytest.mark.asyncio
+async def test_recent_turns_keep_only_the_latest_five(
+    repo: ExperienceRepository, user_id: str, seed_experience_message: SeedMessage
+) -> None:
+    """대화가 많으면 최신 5개만 오래된 순서로 가져온다."""
+    session = await repo.sessions.get_or_create_session(user_id, "200")
+    for number in range(7):
+        await seed_experience_message(
+            user_id,
+            session.session_id,
+            str(uuid4()),
+            user_message=f"발언 {number}",
+            ai_responses=["응답"],
+        )
+    request_id = str(uuid4())
+    message_id = await seed_experience_message(
+        user_id, session.session_id, request_id, user_message="현재", ai_responses=[]
+    )
+    rows = await load_recent_turns(
+        repo,
+        ContextRequest(
+            user_id=user_id,
+            session_id=session.session_id,
+            activity_id="200",
+            request_id=request_id,
+            message_id=message_id,
+            user_message="현재",
+        ),
+    )
+    assert [row.message.user_message for row in rows] == [f"발언 {n}" for n in range(2, 7)]
 
 
 @pytest.mark.asyncio
@@ -165,20 +196,22 @@ async def test_recent_turn_does_not_mix_other_activities_or_users(
     )
     assert [row.message.id for row in rows] == [own_id]
     with pytest.raises(ValueError, match="현재 메시지"):
-        await repo.messages.get_previous_turn(
+        await repo.messages.get_recent_turns(
             user_id,
             own.session_id,
             activity_id="201",
             before_message_id=current_id,
             exclude_request_id=current_request_id,
+            limit=5,
         )
     with pytest.raises(ValueError, match="현재 메시지"):
-        await repo.messages.get_previous_turn(
+        await repo.messages.get_recent_turns(
             other_user_id,
             own.session_id,
             activity_id="200",
             before_message_id=current_id,
             exclude_request_id=current_request_id,
+            limit=5,
         )
 
 
@@ -230,12 +263,13 @@ async def test_recent_turn_rejects_invalid_boundary(
     """유효하지 않은 메시지 경계로 전체 기록을 읽지 못하게 한다."""
     own = await repo.sessions.get_or_create_session(user_id, "200")
     with pytest.raises(ValueError, match="before_message_id"):
-        await repo.messages.get_previous_turn(
+        await repo.messages.get_recent_turns(
             user_id,
             own.session_id,
             activity_id="200",
             before_message_id=before_message_id,
             exclude_request_id=str(uuid4()),
+            limit=5,
         )
 
 

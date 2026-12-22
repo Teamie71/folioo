@@ -6,6 +6,13 @@ ToolRegistry()는 비어 있고, 실제 도구 등록은 assembly.build_tool_reg
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 정리 도구는 저장을 요청했을 때만 부르도록 설명 수정 [FO-256] |
 """
 
 from collections.abc import Awaitable, Callable, Mapping
@@ -79,7 +86,9 @@ TOOL_DEFINITIONS = (
     ),
     ToolDefinition(
         "experience_organize",
-        "확보한 원문 참조와 현재 활동·템플릿으로 저장 전 변경안 작성. 실제 맵 저장은 하지 않습니다. "
+        "새 경험을 활동에 정리하는 변경안 작성. 변경안은 답변 뒤 자동 저장되므로 사용자가 정리·추가·저장을 "
+        "요청했을 때만 부릅니다. 묻는 말이나 '나중에 물어볼게' 같은 말에는 부르지 않습니다. "
+        "이미 저장된 문장의 수정·삭제·이동은 block_edit을 씁니다. "
         "새 사용자 카테고리 생성과 그 아래 정리를 함께 요청했다면 먼저 block_edit의 "
         "create_category로 생성안을 만들고, 그 결과 item_id를 정리 대상에 넣으세요. "
         "이번 사용자 발언은 서버 실행 정보의 current_message_source_id, "

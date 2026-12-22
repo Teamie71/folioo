@@ -6,6 +6,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 검색 결과가 없을 때 실제로 썼을 말과 첨부파일을 확인하도록 안내하고 최근 발언을 함께 제공 [FO-256] |
 """
 
 import asyncio
@@ -43,6 +50,9 @@ _SEPARATOR = re.compile(r"[\s,]+")
 # 검색 결과는 이 길이까지 원문 그대로, 더 길면 일치 위치 주변만 담고 read로 전체를 읽게 한다.
 SEARCH_FULL_TEXT_CHARS = 400
 EXCERPT_CONTEXT_CHARS = 150
+# 검색 결과가 없을 때 함께 보여 줄 최근 발언 수와 발언마다 담을 글자 수.
+RECENT_ON_EMPTY = 10
+RECENT_EXCERPT_CHARS = 150
 # 구간 읽기에서 한 발언을 나누는 크기와 한 번에 담는 글자 수. 넘으면 cursor로 이어 읽는다.
 READ_PART_CHARS = 3000
 READ_PAGE_CHARS = 12000
@@ -340,11 +350,20 @@ class ConversationLookupTool:
                 }
             )
         notices: list[str] = []
+        recent: list[JsonValue] = []
         if not records:
+            if not position:
+                recent = await self._recent_messages(arguments, context, anchor, sessions)
+            if recent:
+                notices.append(
+                    "recent_messages는 같은 범위의 최근 발언입니다. 글자는 달라도 뜻이 맞는 발언이 있으면 "
+                    "그 내용으로 답하고, 없으면 찾지 못했다고 답하세요."
+                )
             notices.append(
                 "검색 결과가 없습니다. 사용자 원문에 글자가 그대로 있는 발언만 찾습니다(띄어쓰기 무시). "
                 "사용자가 썼을 다른 짧은 단어로 한 번 더 찾으세요. "
-                '예: "팀 인원" → "팀 명 인원 멤버"'
+                '예: "팀 인원" → "팀 명 인원 멤버", "성과 수치" → "줄었 늘었 %". '
+                "첨부파일의 내용을 묻는 중이면 되묻지 말고 activity_files의 파일을 file_lookup read로 읽으세요."
             )
         terms = _terms(arguments.query or "")
         # 맞은 수 순서라 첫 페이지 맨 앞이 일부만 맞으면 전체에도 모두 맞는 발언이 없다.
@@ -369,6 +388,7 @@ class ConversationLookupTool:
                 "anchor_message_id": anchor,
             },
             "records": records,
+            **({"recent_messages": recent} if recent else {}),
             "has_more": has_more,
             "next_position": f"{rows[-1][2]}_{rows[-1][1].id}" if has_more and rows else None,
             "coverage": {
@@ -378,6 +398,38 @@ class ConversationLookupTool:
             },
             "notices": notices,
         }
+
+    async def _recent_messages(
+        self,
+        arguments: ConversationLookupInput,
+        context: ToolExecutionContext,
+        anchor: int,
+        sessions: dict[UUID, ConversationSession],
+    ) -> list[JsonValue]:
+        """검색어가 원문과 달라 못 찾았을 때 뜻으로 고를 수 있게 같은 범위의 최근 발언을 짧게 돌려준다."""
+        rows = await self._repository.search(
+            user_id=int(context.request.user_id),
+            session_ids=list(sessions),
+            patterns=["%"],
+            exclude_request_id=context.request.request_id,
+            anchor_id=anchor,
+            after=None,
+            from_at=arguments.from_at,
+            to_at=arguments.to_at,
+            limit=RECENT_ON_EMPTY,
+        )
+        items: list[JsonValue] = []
+        for session_id, message, _ in rows:
+            text = message.user_message or ""
+            items.append(
+                {
+                    "message_id": message.id,
+                    "activity_name": sessions[session_id].activity_name,
+                    "text": text[:RECENT_EXCERPT_CHARS],
+                    "text_complete": len(text) <= RECENT_EXCERPT_CHARS,
+                }
+            )
+        return items
 
     async def _read(
         self,

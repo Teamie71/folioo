@@ -9,6 +9,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 검색 결과가 없을 때 전체 범위와 첨부파일을 확인하도록 안내 추가 [FO-256] |
 """
 
 import asyncio
@@ -445,8 +452,14 @@ class ExperienceLookupTool:
                 "검색 결과가 없습니다. 검색은 글자가 일치하는 블록만 찾습니다(띄어쓰기 차이는 무시). "
                 "답하기 전에 비슷한 뜻의 다른 표현·더 짧은 핵심어로 한 번 더 찾고, "
                 "그래도 없으면 '저장된 내용에서 찾지 못했다'고 답하세요. "
-                "사용자가 채팅에서 말한 내용을 찾는 중이면 conversation_lookup으로 찾으세요."
+                "사용자가 채팅에서 말한 내용을 찾는 중이면 conversation_lookup으로 찾으세요. "
+                "첨부파일의 내용을 묻는 중이면 되묻지 말고 activity_files의 파일을 file_lookup read로 읽으세요."
             )
+            if roots is not None:
+                notices.append(
+                    "지정한 범위에서만 찾았습니다. 사용자가 범위를 말하지 않았으면 "
+                    "activity_id·group_id 없이 전체에서 다시 찾으세요."
+                )
         elif len({view.activity_of(block) for block in items}) > 1:
             notices.append(
                 "여러 활동에서 찾았습니다. 요청한 대상이 분명하지 않으면 후보를 비교하거나 사용자에게 확인하세요."
