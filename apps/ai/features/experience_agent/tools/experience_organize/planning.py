@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.22 | 최진혁 | 저장된 사용자 카테고리 대상과 하위 작업 검증 [FO-253] |
 | 2026.12.20 | 최진혁 | 선택 원문 기반 변경안 검증 핸들러 [FO-252] |
 | 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/experience_organize_handler.py`에서 `tools/experience_organize/planning.py`로 이동 [FO-252] |
 | 2026.12.21 | 최진혁 | 경험별 인용·주변 원문 묶음 전달, 원문 부족 시 이웃 쪽 추가 조회 후 재계획(더 읽을 수 없는 위치는 다시 읽지 않음), 상태별 안내 [FO-252] |
@@ -94,10 +95,13 @@ class SelectedPlanInput:
     # 앞선 저장 전 변경안. 계획 모델이 같은 블록을 다시 고칠 때 앞선 내용을 보존하게 한다.
     draft: DraftState = DraftState()
     target_category_item_id: str | None = None
+    target_category_id: str | None = None
 
 
 def validate_target_category(args: ExperienceOrganizeInput, context: ToolExecutionContext) -> None:
     """현재 요청에서 검증해 만든 사용자 카테고리만 새 내용의 부모로 허용한다."""
+    if args.target_category_id and args.target_category_item_id:
+        raise ToolDispatchError("invalid_target_category", "카테고리 대상을 하나만 지정해 주세요.")
     target = args.target_category_item_id
     if target is None:
         return
@@ -300,6 +304,8 @@ def build_selected_organize_handler(
     validate_policy: PlanPolicy,
     expander: SelectedFileContextFetcher | None = None,
     existing_contents: ExistingContents | None = None,
+    validate_existing_category: Callable[[str, ToolExecutionContext], Awaitable[None]]
+    | None = None,
 ):
     """계획 모델과 맵 정책을 모두 주입받은 경우에만 핸들러를 만든다.
 
@@ -309,6 +315,10 @@ def build_selected_organize_handler(
 
     async def handle(args: ExperienceOrganizeInput, context: ToolExecutionContext) -> ToolResult:
         validate_target_category(args, context)
+        if args.target_category_id:
+            if validate_existing_category is None:
+                raise ToolDispatchError("invalid_target_category", "카테고리를 확인할 수 없습니다.")
+            await validate_existing_category(args.target_category_id, context)
         scope = _selection_scope(context.sources, args.source_refs)
         added: list[SourceEvidence] = []
         # 묶음을 만들 때 남긴 기록(담지 못한 주변 원문 등)부터 전달한다.
@@ -327,6 +337,7 @@ def build_selected_organize_handler(
                 tuple(notes),
                 context.draft,
                 args.target_category_item_id,
+                args.target_category_id,
             )
             try:
                 plan = ExperiencePlan.model_validate(await planner(plan_input))
@@ -412,6 +423,16 @@ def build_selected_organize_handler(
             if args.target_category_item_id is not None and any(
                 not isinstance(item.change, CommitAddItem)
                 or item.change.parent_item_id != args.target_category_item_id
+                or item.change.section_kind is not None
+                or item.change.slot_id is not None
+                for item in plan.items
+            ):
+                raise ToolDispatchError(
+                    "invalid_target_category", "요청한 카테고리 아래에만 내용을 추가해 주세요."
+                )
+            if args.target_category_id is not None and any(
+                not isinstance(item.change, CommitAddItem)
+                or item.change.parent_id != args.target_category_id
                 or item.change.section_kind is not None
                 or item.change.slot_id is not None
                 for item in plan.items

@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.22 | 최진혁 | 저장된 사용자 카테고리 대상 입력 추가 [FO-253] |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.17 | 최진혁 | 도구 등록용 입력 계약 정의 [FO-247] |
 | 2026.12.21 | 최진혁 | 도구별 폴더 정리로 `tools/experience_organize.py`에서 `tools/experience_organize/tool.py`로 이동 [FO-252] |
@@ -31,6 +32,7 @@ from uuid import UUID
 
 from pydantic import Field, field_validator
 
+from features.experience_agent.integrations.contracts import BigintId
 from features.experience_agent.tools.contracts import ToolInput
 
 
@@ -41,7 +43,17 @@ class ExperienceOrganizeInput(ToolInput):
     source_refs: tuple[str, ...] = Field(min_length=1)
     target_category_item_id: str | None = Field(
         default=None,
-        description="사용자가 지정한 저장 전 사용자 카테고리 생성 작업 ID",
+        description=(
+            "사용자가 새 사용자 카테고리를 명시적으로 요청해 생성한 경우에만 그 작업 ID를 넣습니다. "
+            "일반 정리는 비워 둡니다."
+        ),
+    )
+    target_category_id: BigintId | None = Field(
+        default=None,
+        description=(
+            "사용자가 특정 기존 사용자 카테고리를 명시적으로 지정한 경우에만 그 블록 ID를 넣습니다. "
+            "기본 카테고리에 정리할 때는 비워 둡니다."
+        ),
     )
 
     @field_validator("target_category_item_id")

@@ -8,6 +8,8 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.22 | 최진혁 | 다중 경험 선택 시 1단계(assign) 누락 경험·미확인 context 1회 보정 및 미확인 skipped 사유 검증 [FO-253] |
+| 2026.12.22 | 최진혁 | 저장된 사용자 카테고리 정리 회귀 검증 [FO-253] |
 | 2026.12.21 | 최진혁 | 칸 판별·구조 검사·지어낸 숫자 차단·변경안 합치기·나누기→쓰기 계획 검증 [FO-252] |
 | 2026.12.21 | 최진혁 | 다시 써도 일부 사실만 빠지면 쓴 작업 유지, anchor_alias에 쓴 새 에피소드 이름 처리, 빈 템플릿 묶음·빈 칸 채우기, 같은 칸 문장 합치기, 지어낸 사실만 제외, 같은 업무라고 한 경험만 기존 앵커에 붙이기, 고친 작업만 다시 쓴 답 바꿔 끼우기 검증 [FO-252] |
 | 2026.12.22 | 최진혁 | 사용자 카테고리 생성·하위 내용·원문 근거 검증 [FO-254] |
@@ -696,6 +698,56 @@ async def test_target_category_requires_untampered_recorded_creation_and_user_na
         await run(model, sources, draft=staged.draft, request=unnamed, target=target)
     assert error.value.code == "target_category_unclear"
     assert model.payloads == []
+
+
+@pytest.mark.asyncio
+async def test_selected_experience_can_be_added_to_verified_saved_category():
+    """저장된 사용자 카테고리도 확인한 ID 아래에 선택 원문만 추가한다."""
+    sources = await prepared("auto")
+
+    class Reader(FakeReader):
+        async def get_activity_snapshot(self, user_id, activity_id):
+            return CurrentActivitySnapshot(
+                ACTIVITY, (*BLOCKS, row("34", "20", 3, content="협업 경험"))
+            )
+
+    reader = Reader()
+    policy = MapPolicy(reader, FakeCatalog())
+
+    async def verify(category_id, context):
+        assert category_id == "34" and "협업 경험" in context.request.user_message
+
+    def write(payload):
+        assert payload["target_category"]["name"] == "협업 경험"
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "content": "검수 업무 자동화로 하루 2시간 절감",
+                    "fact_ids": ["f1"],
+                }
+            ]
+        }
+
+    handler = build_selected_organize_handler(
+        TwoStepPlanner(FakeModel(auto_facts, write), policy),
+        policy,
+        existing_contents=policy.existing_contents,
+        validate_existing_category=verify,
+    )
+    request = REQUEST.model_copy(update={"user_message": "협업 경험에 정리해줘"})
+    context = ToolExecutionContext(request, ACTIVITY, "call", sources, DraftState())
+    result = await ToolRegistry({"experience_organize": handler}).execute(
+        "experience_organize",
+        {
+            "instruction": "정리",
+            "source_refs": [s.source_id for s in sources],
+            "target_category_id": "34",
+        },
+        context,
+    )
+    assert result.draft.items[0]["parent_id"] == "34"
+    assert result.draft.items[0]["content"] == "검수 업무 자동화로 하루 2시간 절감"
 
 
 @pytest.mark.asyncio
@@ -1858,3 +1910,276 @@ async def test_retry_that_rewrites_only_the_flagged_item_keeps_the_rest():
     result = await run(FakeModel(facts, write), sources)
     contents = [item.get("content") for item in result.draft.items]
     assert "검수 자동화로 일 2시간 절감" in contents and "검수 업무 자동화" in contents
+
+
+@pytest.mark.asyncio
+async def test_existing_category_name_is_resolved_only_in_current_activity():
+    """이름 오입력은 유일한 본인 카테고리로만 바꾸고 다른 활동·불명확한 이름은 차단한다."""
+    from types import SimpleNamespace
+
+    from features.experience_agent.tools.experience_organize.handler import _resolve_category
+    from features.experience_agent.tools.experience_organize.tool import ExperienceOrganizeInput
+
+    request = REQUEST.model_copy(update={"user_message": "협업 경험에 정리해줘"})
+    context = ToolExecutionContext(request, ACTIVITY, "call", (), DraftState())
+    args = ExperienceOrganizeInput(
+        instruction="정리", source_refs=("message:1",), target_category_item_id="협업 경험"
+    )
+
+    class Policy:
+        def __init__(self, blocks):
+            self.blocks = blocks
+
+        async def view(self, activity):
+            return SimpleNamespace(blocks=self.blocks)
+
+    target = row("34", "20", 3, content="협업 경험")
+    resolved = await _resolve_category(Policy([target]), args, context)
+    assert resolved.target_category_id == "34" and resolved.target_category_item_id is None
+    foreign = row("35", "99", 3, content="협업 경험")
+    with pytest.raises(ToolDispatchError):
+        await _resolve_category(
+            Policy([foreign]),
+            args.model_copy(update={"target_category_item_id": None, "target_category_id": "35"}),
+            context,
+        )
+    unnamed = request.model_copy(update={"user_message": "다른 경험을 정리해줘"})
+    with pytest.raises(ToolDispatchError):
+        await _resolve_category(
+            Policy([target]),
+            args,
+            ToolExecutionContext(unnamed, ACTIVITY, "call", (), DraftState()),
+        )
+    ambiguous = await _resolve_category(
+        Policy([target, row("36", "20", 3, content="협업 경험")]), args, context
+    )
+    assert ambiguous.target_category_id is None
+
+
+@pytest.mark.asyncio
+async def test_assign_retries_when_selected_experience_or_context_is_omitted():
+    """1단계가 일부 경험·context를 빠뜨리면 1회 보정하고 앞선 경험 결과와 합친다."""
+    sources = await prepared("pay", "auto")
+    assign_calls = []
+
+    def assign(payload):
+        assign_calls.append(payload)
+        pay_exp = next(e for e in payload["experiences"] if e["candidate_id"] == "pay")
+        auto_exp = next(e for e in payload["experiences"] if e["candidate_id"] == "auto")
+        assert pay_exp["context"] and auto_exp["context"]
+        if len(assign_calls) == 1:
+            return {
+                "status": "ok",
+                "facts": [
+                    {
+                        "fact_id": "f1",
+                        "candidate_id": "pay",
+                        "statement": "결제 오류 해결",
+                        "source_refs": [pay_exp["quotes"][0]["source_ref"]],
+                    }
+                ],
+                "unused": [
+                    {
+                        "candidate_id": "pay",
+                        "source_ref": c["source_ref"],
+                        "reason": "other_experience",
+                    }
+                    for c in pay_exp["context"]
+                ],
+            }
+        # 재시도에서는 빠진 경험(auto)만 돌려주고 fact_id도 f1로 겹치게 보내 병합·ID 중복 해소를 검증한다.
+        problems = " ".join(payload.get("problems", ()))
+        assert "auto" in problems
+        assert [f["candidate_id"] for f in payload["previous_facts"]] == ["pay"]
+        return {
+            "status": "ok",
+            "facts": [
+                {
+                    "fact_id": "f1",
+                    "candidate_id": "auto",
+                    "statement": "검수 업무 자동화로 하루 2시간 절감",
+                    "source_refs": [auto_exp["quotes"][0]["source_ref"]],
+                }
+            ],
+            "unused": [
+                {
+                    "candidate_id": "auto",
+                    "source_ref": c["source_ref"],
+                    "reason": "other_experience",
+                }
+                for c in auto_exp["context"]
+            ],
+        }
+
+    def write(payload):
+        by_cand = {f["candidate_id"]: f["fact_id"] for f in payload["facts"]}
+        assert set(by_cand) == {"pay", "auto"}
+        assert by_cand["pay"] != by_cand["auto"]
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "slot_id": "TASK.SUMMARY",
+                    "episode": "ep1",
+                    "content": "결제 오류 해결",
+                    "fact_ids": [by_cand["pay"]],
+                },
+                {
+                    "action": "add",
+                    "slot_id": "ACHIEVEMENT.QUANTITATIVE",
+                    "content": "검수 자동화로 하루 2시간 절감",
+                    "fact_ids": [by_cand["auto"]],
+                },
+            ]
+        }
+
+    result = await run(FakeModel(assign, write), sources)
+    plan = result.data["plan"]
+    assert len(assign_calls) == 2
+    assert plan["status"] == "planned"
+    assert plan["skipped"] == []
+    assert all(entry["status"] == "confirmed" for entry in plan["coverage"])
+    assert {cid for item in result.draft.items for cid in item["candidate_ids"]} == {"pay", "auto"}
+
+
+@pytest.mark.asyncio
+async def test_unconfirmed_candidate_after_assign_retry_reports_unconfirmed_reason():
+    """1단계 재시도 뒤에도 context가 미확인인 경험은 '새로 반영할 사실 없음'으로 숨기지 않는다."""
+    sources = await prepared("pay", "auto")
+    assign_calls = 0
+
+    def assign(payload):
+        nonlocal assign_calls
+        assign_calls += 1
+        pay_exp = next(e for e in payload["experiences"] if e["candidate_id"] == "pay")
+        return {
+            "status": "ok",
+            "facts": [
+                {
+                    "fact_id": "f1",
+                    "candidate_id": "pay",
+                    "statement": "결제 오류 해결",
+                    "source_refs": [pay_exp["quotes"][0]["source_ref"]],
+                }
+            ],
+            "unused": [
+                {
+                    "candidate_id": "pay",
+                    "source_ref": c["source_ref"],
+                    "reason": "other_experience",
+                }
+                for c in pay_exp["context"]
+            ],
+        }
+
+    def write(payload):
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "slot_id": "TASK.SUMMARY",
+                    "episode": "ep1",
+                    "content": "결제 오류 해결",
+                    "fact_ids": ["f1"],
+                }
+            ]
+        }
+
+    result = await run(FakeModel(assign, write), sources)
+    plan = result.data["plan"]
+    assert assign_calls == 2
+    assert plan["status"] == "planned"
+    assert plan["skipped"] == [
+        {
+            "candidate_id": "auto",
+            "reason": "일부 원문이 이 경험의 내용인지 판단하지 못했습니다.",
+        }
+    ]
+
+
+@pytest.mark.asyncio
+async def test_assign_retries_with_drop_reason_when_candidate_facts_are_all_dropped():
+    """한 경험의 사실이 근거 검증에서 모두 제외되면 사유를 알려 1회 보정한다."""
+    sources = await prepared("pay", "auto")
+    assign_calls = []
+
+    def assign(payload):
+        assign_calls.append(payload)
+        pay_exp = next(e for e in payload["experiences"] if e["candidate_id"] == "pay")
+        auto_exp = next(e for e in payload["experiences"] if e["candidate_id"] == "auto")
+        if len(assign_calls) == 1:
+            return {
+                "status": "ok",
+                "facts": [
+                    {
+                        "fact_id": "f1",
+                        "candidate_id": "pay",
+                        "statement": "결제 오류 99건 해결",
+                        "source_refs": [pay_exp["quotes"][0]["source_ref"]],
+                    },
+                    {
+                        "fact_id": "f2",
+                        "candidate_id": "auto",
+                        "statement": "검수 업무 자동화로 하루 2시간 절감",
+                        "source_refs": [auto_exp["quotes"][0]["source_ref"]],
+                    },
+                ],
+                "unused": [
+                    {
+                        "candidate_id": exp["candidate_id"],
+                        "source_ref": c["source_ref"],
+                        "reason": "other_experience",
+                    }
+                    for exp in (pay_exp, auto_exp)
+                    for c in exp["context"]
+                ],
+            }
+        problems = " ".join(payload.get("problems", ()))
+        assert "pay" in problems and "99" in problems
+        return {
+            "status": "ok",
+            "facts": [
+                {
+                    "fact_id": "f1",
+                    "candidate_id": "pay",
+                    "statement": "결제 오류 해결",
+                    "source_refs": [pay_exp["quotes"][0]["source_ref"]],
+                }
+            ],
+            "unused": [
+                {
+                    "candidate_id": "pay",
+                    "source_ref": c["source_ref"],
+                    "reason": "other_experience",
+                }
+                for c in pay_exp["context"]
+            ],
+        }
+
+    def write(payload):
+        by_cand = {f["candidate_id"]: f["fact_id"] for f in payload["facts"]}
+        assert set(by_cand) == {"pay", "auto"}
+        return {
+            "items": [
+                {
+                    "action": "add",
+                    "slot_id": "TASK.SUMMARY",
+                    "episode": "ep1",
+                    "content": "결제 오류 해결",
+                    "fact_ids": [by_cand["pay"]],
+                },
+                {
+                    "action": "add",
+                    "slot_id": "ACHIEVEMENT.QUANTITATIVE",
+                    "content": "검수 자동화로 하루 2시간 절감",
+                    "fact_ids": [by_cand["auto"]],
+                },
+            ]
+        }
+
+    result = await run(FakeModel(assign, write), sources)
+    plan = result.data["plan"]
+    assert len(assign_calls) == 2
+    assert plan["status"] == "planned"
+    assert plan["skipped"] == []
+    assert {cid for item in result.draft.items for cid in item["candidate_ids"]} == {"pay", "auto"}

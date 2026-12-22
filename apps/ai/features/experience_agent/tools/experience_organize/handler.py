@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.22 | 최진혁 | 현재 활동의 기존 사용자 카테고리 이름·ID 검증 [FO-253] |
 | 2026.12.21 | 최진혁 | 일반 원문은 후보 추출 후 2개 이상이면 선택 대기, 1개면 바로 정리, 선택 원문은 변경안 작성 [FO-252] |
 | 2026.12.21 | 최진혁 | 선택 대기 시간 5분(디자인 기준) [FO-252] |
 | 2026.12.21 | 최진혁 | source_refs의 파일 ID는 파일 전체 원문을 직접 읽어 정리(읽지 못한 파일은 건너뛰고 안내, 사용자가 말한 파일 이름 우선), 후보 추출 실패 사유 로그 [FO-252] |
@@ -101,11 +102,17 @@ def build_organize_handler(
     *,
     expander: SelectedFileContextFetcher | None = None,
     files: WholeFileLoader | None = None,
+    resolve_category: Callable[
+        [ExperienceOrganizeInput, ToolExecutionContext], Awaitable[ExperienceOrganizeInput]
+    ]
+    | None = None,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> Handler:
     """후보 추출과 선택 원문 정리를 한 도구로 묶는다."""
 
     async def handle(args: ExperienceOrganizeInput, context: ToolExecutionContext) -> ToolResult:
+        if resolve_category is not None:
+            args = await resolve_category(args, context)
         validate_target_category(args, context)
         known = {source.source_id for source in context.sources}
         wanted = {
@@ -268,6 +275,52 @@ def build_organize_handler(
     return handle
 
 
+async def _validate_existing_category(
+    policy, category_id: str, context: ToolExecutionContext
+) -> None:
+    view = await policy.view(context.activity)
+    block = next((item for item in view.blocks if item.block_id == category_id), None)
+    message = "".join((context.request.user_message or "").split()).casefold()
+    if (
+        block is None
+        or block.kind != "CONTENT"
+        or block.level != 3
+        or block.parent_id != context.request.activity_id
+        or not block.content
+        or "".join(block.content.split()).casefold() not in message
+    ):
+        raise ToolDispatchError(
+            "invalid_target_category", "요청한 사용자 카테고리를 확인해 주세요."
+        )
+
+
+async def _resolve_category(policy, args: ExperienceOrganizeInput, context: ToolExecutionContext):
+    name = args.target_category_item_id
+    if name and not any(item.get("item_id") == name for item in context.draft.items):
+        view = await policy.view(context.activity)
+        matches = [
+            block
+            for block in view.blocks
+            if block.kind == "CONTENT"
+            and block.level == 3
+            and block.parent_id == context.request.activity_id
+            and (block.content == name or block.block_id == name)
+        ]
+        if len(matches) == 1 and args.target_category_id is None:
+            args = args.model_copy(
+                update={"target_category_item_id": None, "target_category_id": matches[0].block_id}
+            )
+        elif not matches and name in (context.request.user_message or ""):
+            raise ToolDispatchError(
+                "category_not_staged",
+                "새 카테고리 생성 요청이면 먼저 block_edit의 create_category를 호출하고 "
+                "반환된 item_id로 다시 정리하세요. 생성 요청이 아니면 사용자에게 확인하세요.",
+            )
+    if args.target_category_id:
+        await _validate_existing_category(policy, args.target_category_id, context)
+    return args
+
+
 def build_experience_organize(
     pool: asyncpg.Pool,
     *,
@@ -279,17 +332,26 @@ def build_experience_organize(
     """실제 맵 조회·카탈로그·후보 추출·계획 모델을 묶은 experience_organize 핸들러."""
     model_name = load_execution_settings().model
     policy = MapPolicy(ExperienceMapRepository(pool), get_template_catalog_client())
+
+    async def existing_category(category_id: str, context: ToolExecutionContext) -> None:
+        await _validate_existing_category(policy, category_id, context)
+
+    async def resolve_category(args: ExperienceOrganizeInput, context: ToolExecutionContext):
+        return await _resolve_category(policy, args, context)
+
     selected = build_selected_organize_handler(
         TwoStepPlanner(model or default_plan_model(model_name), policy),
         policy,
         expander,
         existing_contents=policy.existing_contents,
+        validate_existing_category=existing_category,
     )
     return build_organize_handler(
         selected,
         candidate_model or default_candidate_model(model_name),
         expander=expander,
         files=files,
+        resolve_category=resolve_category,
     )
 
 

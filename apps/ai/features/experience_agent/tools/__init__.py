@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.22 | 최진혁 | 현재 활동·원문 참조 보완과 기존 사용자 카테고리 안내 [FO-253] |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.17 | 최진혁 | 여섯 도구의 SDK 스키마·실행 핸들러 등록과 입력 검증 [FO-247] |
 | 2026.12.18 | 최진혁 | 입력 오류에 잘못된 항목·사유 안내(입력값 제외), file_lookup 호출 예시, 기본 등록 위치(assembly) 안내 [FO-248] |
@@ -102,13 +103,16 @@ TOOL_DEFINITIONS = (
     ToolDefinition(
         "experience_organize",
         "확보한 원문 참조와 현재 활동·템플릿으로 저장 전 변경안 작성. 실제 맵 저장은 하지 않습니다. "
+        "새 사용자 카테고리 생성과 그 아래 정리를 함께 요청했다면 먼저 block_edit의 "
+        "create_category로 생성안을 만들고, 그 결과 item_id를 정리 대상에 넣으세요. "
         "이번 사용자 발언은 서버 실행 정보의 current_message_source_id, "
         "이전 사용자 발언·파일은 조회 결과의 source_id를 source_refs에 사용합니다. "
         "첨부파일 전체를 정리하려면 file_id를 source_refs에 넣습니다. 서버가 파일 전체를 읽으므로 "
         "file_lookup으로 먼저 나눠 읽지 않아도 됩니다. "
         "검색 발췌에 source_id가 없으면 먼저 해당 대화를 read로 읽습니다. "
-        "사용자가 방금 만든 사용자 카테고리 아래 정리를 요청하면 "
-        "target_category_item_id에 해당 생성 작업 ID를 전달합니다.",
+        "이번 변경안에서 만든 사용자 카테고리는 target_category_item_id에 생성 작업 ID를, "
+        "이전에 저장된 사용자 카테고리는 experience_lookup으로 확인한 블록 ID를 "
+        "target_category_id에 전달합니다.",
         ExperienceOrganizeInput,
         True,
     ),
@@ -187,6 +191,42 @@ class ToolRegistry:
         if name not in self._definitions or name not in self._handlers:
             raise ToolDispatchError("tool_unavailable", "현재 사용할 수 없는 도구입니다.")
         definition = self._definitions[name]
+        arguments = dict(arguments)
+        if name == "block_edit" and arguments.get("action") == "create_category":
+            if arguments.get("parent_id") is None:
+                arguments["parent_id"] = context.request.activity_id
+        if name == "experience_organize" and (
+            arguments.get("source_refs") is None or arguments.get("source_refs") in ([], ())
+        ):
+            current_ref = f"message:{context.request.message_id}"
+            original = context.request.user_message or ""
+            # 과거 발언이나 파일을 지칭하면 현재 지시문을 원문으로 대체하지 않는다.
+            refers_elsewhere = any(
+                word in original
+                for word in (
+                    "이전",
+                    "지난",
+                    "앞서",
+                    "아까",
+                    "전에",
+                    "위에서",
+                    "파일",
+                    "첨부",
+                    "대화",
+                    "기록",
+                )
+            )
+            if (
+                original
+                and not refers_elsewhere
+                and any(
+                    source.source_id == current_ref
+                    and source.kind == "message"
+                    and source.text == original
+                    for source in context.sources
+                )
+            ):
+                arguments["source_refs"] = [current_ref]
         try:
             arguments = definition.input_model.model_validate(arguments)
         except ValidationError as error:

@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.22 | 최진혁 | 활동·원문 참조 보완 회귀 검증 [FO-253] |
 | 2026.12.17 | 최진혁 | 미구현 도구 차단·입력 검증·사용자 원문 근거 검사 [FO-247] |
 | 2026.12.18 | 최진혁 | experience_lookup 검색 입력 필수값 반영 [FO-250] |
 | 2026.12.19 | 최진혁 | 숫자 ID 칸에 이름을 넣었을 때 이름 입력 항목 안내 검증 [FO-250] |
@@ -178,6 +179,76 @@ async def test_organize_can_use_confirmed_source(tool_context):
         "experience_organize", {"instruction": "정리", "source_refs": ["src_1"]}, context
     )
     assert result.data == {"status": "planned"}
+
+
+@pytest.mark.asyncio
+async def test_missing_category_parent_and_current_source_are_filled_from_server(tool_context):
+    """모델이 생략한 현재 활동·원문은 서버에서 확인된 값만 보완한다."""
+    from dataclasses import replace
+
+    source = SourceEvidence(
+        source_id="message:123",
+        kind="message",
+        text=tool_context.request.user_message,
+        location={"message_id": 123},
+    )
+    context = replace(tool_context, sources=(source,))
+    seen = []
+
+    async def handler(arguments, _):
+        seen.append(arguments)
+        return ToolResult()
+
+    registry = ToolRegistry({"experience_organize": handler, "block_edit": handler})
+    await registry.execute(
+        "experience_organize", {"instruction": "정리", "source_refs": []}, context
+    )
+    await registry.execute(
+        "block_edit",
+        {
+            "action": "create_category",
+            "content": "협업",
+            "explicit_request": {
+                "message_id": "123",
+                "quote": tool_context.request.user_message,
+            },
+        },
+        context,
+    )
+    assert seen[0].source_refs == ("message:123",)
+    assert seen[1].parent_id == "200"
+    previous_request = tool_context.request.model_copy(
+        update={"user_message": "지난 대화를 정리해줘"}
+    )
+    previous_source = SourceEvidence(
+        source_id="message:123",
+        kind="message",
+        text="지난 대화를 정리해줘",
+        location={"message_id": 123},
+    )
+    previous_context = replace(context, request=previous_request, sources=(previous_source,))
+    with pytest.raises(ToolDispatchError):
+        await registry.execute(
+            "experience_organize", {"instruction": "정리", "source_refs": []}, previous_context
+        )
+    with pytest.raises(ToolDispatchError):
+        await registry.execute(
+            "experience_organize", {"instruction": "정리", "source_refs": []}, tool_context
+        )
+    with pytest.raises(ToolDispatchError):
+        await registry.execute(
+            "block_edit",
+            {
+                "action": "create_category",
+                "parent_id": "201",
+                "content": "협업",
+                "explicit_request": {
+                    "message_id": "123",
+                    "quote": tool_context.request.user_message,
+                },
+            },
+            context,
+        )
 
 
 @pytest.mark.asyncio
