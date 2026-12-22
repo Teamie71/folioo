@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 실제 조회·편집 핸들러와 HTTP 저장 성공·거절 흐름 검증 [FO-254] |
 | 2026.12.22 | 최진혁 | 보정으로 직접 뺀 카테고리 하위 내용은 저장 차단하지 않음 검증 [FO-254] |
+| 2026.12.22 | 최진혁 | 카테고리 생성 → 위치 보정 → 정리 흐름 검증 [FO-254] |
 """
 
 import json
@@ -539,7 +540,7 @@ async def test_real_chat_http_stream_connects_edit_and_save(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("mode", ["planned", "unsupported", "removed"])
+@pytest.mark.parametrize("mode", ["planned", "unsupported", "removed", "repositioned"])
 async def test_default_runtime_creates_category_and_grounded_child_atomically(
     integration_pool, repo, user_id, open_saver, monkeypatch, mode
 ):
@@ -676,7 +677,37 @@ async def test_default_runtime_creates_category_and_grounded_child_atomically(
             ],
         )
 
-    steps = [choose, remove_child] if mode == "removed" else [choose]
+    async def create_only():
+        call = (await choose()).tool_calls[0]
+        return AIMessage(content="", tool_calls=[call])
+
+    async def reposition():
+        # 새 카테고리를 만든 뒤 같은 요청에서 위치만 보정한다.
+        return AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "id": "reposition",
+                    "name": "block_edit",
+                    "args": {
+                        "action": "revise_draft",
+                        "expected_draft_version": 1,
+                        "reason": "사용자가 카테고리를 맨 앞으로 요청",
+                        "replace_item_ids": [category_id],
+                        "replacement_items": [{"placement": "first"}],
+                    },
+                }
+            ],
+        )
+
+    async def organize_into():
+        call = (await choose()).tool_calls[1]
+        return AIMessage(content="", tool_calls=[call])
+
+    steps = {
+        "removed": [choose, remove_child],
+        "repositioned": [create_only, reposition, organize_into],
+    }.get(mode, [choose])
     model = ScriptedModel([*steps, AIMessage(content="경험을 정리했어요.")])
     async with open_saver() as (_, saver):
         runtime = assembly.build_agent_runtime(
@@ -686,6 +717,13 @@ async def test_default_runtime_creates_category_and_grounded_child_atomically(
             committer=ExperienceMapMainClient(request=backend, catalog_client=FakeCatalog()),
         )
         outcome = await runtime.run(turn)
+    if mode == "repositioned":
+        # 보정한 카테고리도 블록 편집으로 만든 같은 작업으로 인정해 그 아래에 정리한다.
+        assert outcome.status == "completed", outcome.code
+        category, child = sent[0]["items"]
+        assert category["item_id"] == category_id and category["placement"] == "first"
+        assert child["parent_item_id"] == category_id
+        return
     if mode == "removed":
         # 직접 뺀 하위 내용은 정리 실패가 아니므로 빈 카테고리만 저장한다.
         assert outcome.status == "completed", outcome.code

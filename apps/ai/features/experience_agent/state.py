@@ -2,7 +2,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.22
 
 ## 수정 이력
 
@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
 | 2026.12.17 | 최진혁 | 요청별 실행 상태와 checkpoint 직렬화 형식 구현 [FO-247] |
+| 2026.12.22 | 최진혁 | 변경안 보정 호출 기록에 보정한 작업의 새 지문 보관 [FO-254] |
 
 ## 역할
 
@@ -50,6 +51,8 @@ class EditCallReceipt(_StateModel):
     item_id: str = Field(min_length=1)
     fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     item_fingerprint: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    # revise_draft가 고친 작업 ID → 고친 뒤 지문. 앞선 기록은 바꾸지 않고 보정 호출이 새로 남긴다.
+    revised_items: dict[str, str] = Field(default_factory=dict)
 
 
 class DraftState(_StateModel):

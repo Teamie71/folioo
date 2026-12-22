@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 변경안 버전·의존성·바꿀 수 있는 필드·원문 숫자 확인 뒤 제외·교체하고 전체 변경안 재검증 [FO-254] |
 | 2026.12.22 | 최진혁 | 앞선 호출 기록 보존, placement 생략 시 after_id 유지 [FO-254] |
+| 2026.12.22 | 최진혁 | 고친 작업의 새 지문을 보정 호출 기록에 남겨 이후 정리 대상 확인에 사용 [FO-254] |
 
 ## 역할
 
@@ -32,7 +33,11 @@ from features.experience_agent.integrations.map_context import CurrentActivitySn
 from features.experience_agent.state import DraftState
 from features.experience_agent.tools.block_edit.stage_move import _Tree
 from features.experience_agent.tools.block_edit.tool import BlockEditInput
-from features.experience_agent.tools.block_edit.validation import record_edit_call, validate_edit
+from features.experience_agent.tools.block_edit.validation import (
+    _fingerprint,
+    record_edit_call,
+    validate_edit,
+)
 from features.experience_agent.tools.contracts import (
     ToolDispatchError,
     ToolExecutionContext,
@@ -182,7 +187,8 @@ def stage_draft_revise(
         tree.apply(item)
 
     # 앞선 호출 기록(edit_call_receipts)은 바꾸지 않는다. 고친 작업을 같은 호출로 다시 부르면
-    # item_unchanged=false로 보정된 사실을 알린다.
+    # item_unchanged=false로 보정된 사실을 알린다. 고친 뒤 지문은 이번 보정 기록에 따로 남겨
+    # 블록 편집으로 만든 작업(예: 새 카테고리)을 이후에도 같은 작업으로 확인할 수 있게 한다.
     draft = DraftState.model_validate(
         {
             **context.draft.model_dump(mode="json"),
@@ -190,7 +196,11 @@ def stage_draft_revise(
             "items": revised,
         }
     )
-    draft = record_edit_call(draft, checked)
+    draft = record_edit_call(
+        draft,
+        checked,
+        {entry["item_id"]: _fingerprint(by_id[entry["item_id"]]) for entry in replaced},
+    )
     return ToolResult(
         data={
             "status": "revised",

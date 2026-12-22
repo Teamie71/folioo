@@ -400,7 +400,7 @@ async def test_dense_file_reads_within_input_limit_instead_of_failing(
         user_id,
         6,
         # 고정 지침이 늘어도 첫 읽기는 일부, 두 번째는 입력 한도 도달이 되도록 여유를 둔다.
-        AgentExecutionSettings(context_tokens=25000, output_tokens=1000),
+        AgentExecutionSettings(context_tokens=27000, output_tokens=1000),
         [{"action": "read"}, {"action": "read", "page_start": 4}],
     )
     # 예전에는 첫 읽기에서 context_budget_exceeded로 요청 전체가 실패했다.
@@ -586,7 +586,7 @@ async def test_runtime_completes_with_summary_when_file_is_too_large(
             saver,
             model=model,
             tools=registry,
-            settings=AgentExecutionSettings(context_tokens=24000, output_tokens=1000),
+            settings=AgentExecutionSettings(context_tokens=27000, output_tokens=1000),
         ).run(await new_turn(repo, user_id, "전체 요약해줘"))
     assert result.status == "completed"
     [message] = [m for m in result.state.tool_messages if m["type"] == "tool"]
@@ -888,7 +888,7 @@ async def test_graph_enforces_final_tool_message_budget_before_checkpoint(
             saver,
             model=model,
             tools=ToolRegistry({"file_lookup": huge_tool}),
-            settings=AgentExecutionSettings(context_tokens=24000, output_tokens=1000),
+            settings=AgentExecutionSettings(context_tokens=27000, output_tokens=1000),
         )
         result = await runtime.run(turn)
         saved = await saver.aget_tuple(checkpoint_config(turn))

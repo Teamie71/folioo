@@ -8,6 +8,8 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.22 | 최진혁 | 다중 경험 선택 시 1단계(assign) 누락 경험·미확인 context 1회 보정 및 미확인 skipped 사유 보완 [FO-253] |
+| 2026.12.22 | 최진혁 | 저장된 사용자 카테고리 아래 경험 작성 [FO-253] |
 | 2026.12.21 | 최진혁 | 사실 나누기(assign)→변경안 쓰기(write) 2단계 모델 호출과 코드 검사, 범위·미처리 정리 [FO-252] |
 | 2026.12.21 | 최진혁 | 수동 평가 반영: 모델은 칸·문장만 고르고 카테고리·앵커 구조는 코드가 생성, 미사용 사유 자유 문장, 별칭 정규화, 빠진 사실 1회 재작성, 기존 맵 내용 복사 금지 [FO-252] |
 | 2026.12.21 | 최진혁 | 4차 평가 전 보정: 이름 없는 앵커 연결, 같은 경험 새 앵커 우선, 맵에 있는 문장 재추가·변화 없는 수정 제외 [FO-252] |
@@ -68,7 +70,8 @@ from features.experience_agent.tools.experience_organize.reconcile import (
 )
 
 PLAN_OUTPUT_TOKENS = 8_192
-# 코드가 찾은 문제를 알려 주고 다시 쓰게 하는 최대 횟수.
+# 코드가 찾은 문제를 알려 주고 다시 나누기·쓰기하게 하는 최대 횟수.
+MAX_ASSIGN_REPAIRS = 1
 MAX_WRITE_REPAIRS = 1
 _HINTS = {
     "duplicate_slot": (
@@ -94,6 +97,8 @@ ASSIGN_PROMPT = """당신은 취업 준비생이 고른 경험의 원문에서 �
 - target_category가 지정되면 그 새 카테고리에 정리할 사실은 다른 블록에 있어도 facts에 담습니다.
 
 # 규칙
+- experiences에 들어 있는 모든 경험(candidate_id)을 빠짐없이 처리합니다. 앞쪽 경험만 처리하고
+  나머지 경험을 건너뛰지 않습니다. 새로 넣을 사실이 없는 경험만 원문을 unused로 표시합니다.
 - 사실(fact)은 원문에 실제로 있는 내용만 한 문장으로 씁니다. 원문에 없는 수치·고유명사·역할·성과·
   기간·원인·결과를 만들지 않습니다. 수치와 고유명사는 원문 표기 그대로 씁니다.
 - 각 사실의 source_refs에는 그 사실이 나온 원문의 source_ref만, 그 경험의 원문에서만 적습니다.
@@ -533,6 +538,37 @@ def _fill_empty_slots(out: list[dict | None], tree: "_Tree", slots, draft_items)
                 out[child_index] = rest | {"parent_id": empty}
 
 
+def _patch_assigned(previous: "FactAssignment", retry: "FactAssignment") -> "FactAssignment":
+    """1단계 재시도가 빠진 경험만 돌려주면 앞 답안의 다른 경험 결과를 합친다."""
+    retried = (
+        {fact.candidate_id for fact in retry.facts}
+        | {item.candidate_id for item in retry.unused}
+        | {item.candidate_id for item in retry.same_episodes}
+    )
+    kept_facts = [fact for fact in previous.facts if fact.candidate_id not in retried]
+    used_ids = {fact.fact_id for fact in kept_facts}
+    merged_facts = list(kept_facts)
+    next_index = 1
+    for fact in retry.facts:
+        fact_id = fact.fact_id
+        while fact_id in used_ids:
+            fact_id = f"f{next_index}"
+            next_index += 1
+        used_ids.add(fact_id)
+        merged_facts.append(
+            fact if fact_id == fact.fact_id else fact.model_copy(update={"fact_id": fact_id})
+        )
+    kept_unused = [item for item in previous.unused if item.candidate_id not in retried]
+    kept_same = [item for item in previous.same_episodes if item.candidate_id not in retried]
+    return retry.model_copy(
+        update={
+            "facts": tuple(merged_facts),
+            "unused": (*kept_unused, *retry.unused),
+            "same_episodes": (*kept_same, *retry.same_episodes),
+        }
+    )
+
+
 def _patch(previous: ChangeWriting, retry: ChangeWriting) -> ChangeWriting:
     """앞 답안에서 다시 쓴 사실을 다룬 작업은 새 작업으로 바꾸고, 나머지 작업은 남긴다."""
     rewritten = {fid for item in retry.items for fid in item.fact_ids}
@@ -661,6 +697,18 @@ class TwoStepPlanner:
             if value.target_category_item_id
             else None
         )
+        if value.target_category_id:
+            stored = next(
+                (block for block in view.blocks if block.block_id == value.target_category_id), None
+            )
+            if (
+                stored is None
+                or stored.kind != "CONTENT"
+                or stored.level != 3
+                or stored.parent_id != tree.activity_id
+            ):
+                raise _invalid("사용자 카테고리를 확인해 주세요.")
+            target_category = {"content": stored.content}
         if value.target_category_item_id:
             if target_category is None or not is_recorded_edit(value.draft, target_category):
                 raise _invalid("사용자가 지정한 카테고리 생성 작업을 확인해 주세요.")
@@ -669,21 +717,96 @@ class TwoStepPlanner:
                 "name": target_category.get("content"),
                 "instruction": "이 카테고리에 쓸 사실은 다른 위치에 이미 있어도 나눕니다.",
             }
+        elif value.target_category_id:
+            assign_payload["target_category"] = {
+                "name": target_category.get("content"),
+                "instruction": "이 기존 사용자 카테고리에 선택한 사실을 모두 정리합니다.",
+            }
         if len(_json(assign_payload).encode()) > MAX_PLAN_INPUT_BYTES:
             return self._stop(
                 selected,
                 "failed",
                 "원문이 너무 길어 한 번에 정리할 수 없습니다. 경험을 나눠 골라 주세요.",
             )
-        assigned = _restore_refs(await self._model.assign(assign_payload), short)
-        if assigned.status != "ok":
-            return self._followup(selected, assigned, value.bundles)
-        require_all = value.target_category_item_id is not None
-        facts = self._check_facts(assigned, owner, sources, tree, require_all=require_all)
-        if require_all and set(selected) - {fact.candidate_id for fact in facts}:
-            raise _invalid("선택한 경험에 원문으로 확인되는 사실이 빠졌습니다. 다시 확인해 주세요.")
+        quote_refs = {source.source_id for bundle in value.bundles for source in bundle.quotes}
+        require_all = (
+            value.target_category_item_id is not None or value.target_category_id is not None
+        )
+        assign_input = assign_payload
+        previous_assigned: FactAssignment | None = None
+        assigned = FactAssignment(status="ok")
+        facts: tuple[AssignedFact, ...] = ()
+        coverage: list[dict] = []
+        max_assign_attempts = 1 if require_all else MAX_ASSIGN_REPAIRS + 1
+        for attempt in range(max_assign_attempts):
+            assigned = _restore_refs(await self._model.assign(assign_input), short)
+            if assigned.status != "ok":
+                return self._followup(selected, assigned, value.bundles)
+            if previous_assigned is not None:
+                assigned = _patch_assigned(previous_assigned, assigned)
+            facts, dropped = self._check_facts(
+                assigned, owner, sources, tree, require_all=require_all
+            )
+            if require_all and set(selected) - {fact.candidate_id for fact in facts}:
+                raise _invalid(
+                    "선택한 경험에 원문으로 확인되는 사실이 빠졌습니다. 다시 확인해 주세요."
+                )
+            coverage = self._coverage(value.bundles, facts, assigned)
+            unconfirmed = [
+                f"{entry['candidate_id']}({short[entry['source_ref']]})"
+                for entry in coverage
+                if entry["status"] != "confirmed"
+            ]
+            kept_candidates = {fact.candidate_id for fact in facts}
+            handled = kept_candidates | {
+                item.candidate_id for item in assigned.unused if item.source_ref in quote_refs
+            }
+            unhandled = [cid for cid in selected if cid not in handled]
+            dropped_only = [cid for cid, _ in dropped if cid not in kept_candidates]
+            if not unconfirmed and not unhandled and not dropped_only:
+                break
+            if attempt == max_assign_attempts - 1:
+                break
+            assign_problems: list[str] = [reason for _, reason in dropped]
+            if unhandled:
+                assign_problems.append(
+                    f"처리하지 않은 경험이 있습니다: {', '.join(unhandled)}. "
+                    "선택한 모든 경험에서 사실을 뽑거나, 넣을 사실이 없으면 quotes·context 원문을 unused로 표시하세요."
+                )
+            if unconfirmed:
+                assign_problems.append(
+                    f"판단하지 않은 context 원문이 있습니다: {', '.join(unconfirmed)}. "
+                    "모든 context 원문을 facts의 source_refs 또는 unused로 표시하세요."
+                )
+            previous_assigned = assigned.model_copy(update={"facts": facts})
+            assign_input = {
+                **assign_payload,
+                "previous_facts": [
+                    {
+                        "fact_id": fact.fact_id,
+                        "candidate_id": fact.candidate_id,
+                        "statement": fact.statement,
+                        "source_refs": [short[ref] for ref in fact.source_refs],
+                        **(
+                            {"existing_alias": fact.existing_alias}
+                            if fact.existing_alias is not None
+                            else {}
+                        ),
+                    }
+                    for fact in facts
+                ],
+                "previous_unused": [
+                    {
+                        "candidate_id": item.candidate_id,
+                        "source_ref": short[item.source_ref],
+                        "reason": item.reason,
+                    }
+                    for item in assigned.unused
+                ],
+                "problems": assign_problems,
+                "retry_reason": "빠진 경험과 미확인 context 원문을 포함해 전체 사실을 다시 나눕니다.",
+            }
         same = _same_episodes(assigned, tree)
-        coverage = self._coverage(value.bundles, facts, assigned)
         written = ChangeWriting()
         if facts:
             write_payload = {
@@ -752,6 +875,9 @@ class TwoStepPlanner:
         else:
             items = []
         represented = {cid for item in items for cid in item["candidate_ids"]}
+        unconfirmed_candidates = {
+            entry["candidate_id"] for entry in coverage if entry["status"] != "confirmed"
+        }
         reasons = {skip.candidate_id: skip.reason for skip in written.skipped}
         skipped = [
             {
@@ -760,7 +886,11 @@ class TwoStepPlanner:
                 or (
                     "이미 맵에 있는 내용입니다."
                     if any(f.candidate_id == cid for f in facts)
-                    else "새로 반영할 사실이 없습니다."
+                    else (
+                        "일부 원문이 이 경험의 내용인지 판단하지 못했습니다."
+                        if cid in unconfirmed_candidates
+                        else "새로 반영할 사실이 없습니다."
+                    )
                 ),
             }
             for cid in selected
@@ -796,6 +926,7 @@ class TwoStepPlanner:
                 view.catalog,
                 same or {},
                 target_category_item_id=value.target_category_item_id,
+                target_category_id=value.target_category_id,
                 draft_state=value.draft,
             )
         except ToolDispatchError as error:
@@ -898,11 +1029,12 @@ class TwoStepPlanner:
     @staticmethod
     def _check_facts(
         assigned, owner, sources, tree, *, require_all=False
-    ) -> tuple[AssignedFact, ...]:
+    ) -> tuple[tuple[AssignedFact, ...], list[tuple[str, str]]]:
         ids = [fact.fact_id for fact in assigned.facts]
         if len(ids) != len(set(ids)):
             raise _invalid("사실 ID가 중복됐습니다.")
         kept = []
+        dropped: list[tuple[str, str]] = []
         for fact in assigned.facts:
             # 사용자 카테고리에 선택한 내용을 옮길 때는 근거 오류를 숨기고 일부만 저장하지 않는다.
             if any(owner.get(ref) != fact.candidate_id for ref in fact.source_refs):
@@ -910,12 +1042,30 @@ class TwoStepPlanner:
                     raise _invalid(
                         "선택한 경험과 원문 근거가 일치하지 않습니다. 다시 확인해 주세요."
                     )
+                dropped.append(
+                    (
+                        fact.candidate_id,
+                        f"{fact.candidate_id}의 사실 '{fact.statement}'이 다른 경험의 원문을 "
+                        "근거로 써서 제외되었습니다. 해당 경험의 source_ref만 적으세요.",
+                    )
+                )
                 continue
-            if unsupported_tokens(fact.statement, [sources[ref].text for ref in fact.source_refs]):
+            bad = unsupported_tokens(
+                fact.statement, [sources[ref].text for ref in fact.source_refs]
+            )
+            if bad:
                 if require_all:
                     raise _invalid(
                         "선택한 경험의 사실을 원문에서 확인하지 못했습니다. 다시 확인해 주세요."
                     )
+                dropped.append(
+                    (
+                        fact.candidate_id,
+                        f"{fact.candidate_id}의 사실 '{fact.statement}'에 근거 원문에 없는 값"
+                        f"({', '.join(bad)})이 있어 제외되었습니다. 원문 표기 그대로 쓰거나 "
+                        "해당 값이 있는 source_ref를 포함하세요.",
+                    )
+                )
                 continue
             if fact.existing_alias is not None:
                 tree.resolve(fact.existing_alias)
@@ -925,7 +1075,7 @@ class TwoStepPlanner:
         for unused in assigned.unused:
             if owner.get(unused.source_ref) != unused.candidate_id:
                 raise _invalid("판단 표시가 그 경험의 원문이 아닙니다.")
-        return tuple(kept)
+        return tuple(kept), dropped
 
     @staticmethod
     def _coverage(bundles, facts, assigned) -> list[dict]:
@@ -962,6 +1112,7 @@ class TwoStepPlanner:
         declared=None,
         *,
         target_category_item_id=None,
+        target_category_id=None,
         draft_state=None,
     ) -> list[dict]:
         """칸·문장 선택을 카테고리→앵커→세부 칸 순서의 추가·수정 작업으로 만든다."""
@@ -970,9 +1121,9 @@ class TwoStepPlanner:
         if any(fid not in by_fact for item in written.items for fid in item.fact_ids):
             raise _invalid("알 수 없는 사실을 근거로 썼습니다.")
         draft_by_id = {str(item.get("item_id")): item for item in draft_items}
-        if target_category_item_id is not None:
+        if target_category_item_id is not None or target_category_id is not None:
             category = draft_by_id.get(target_category_item_id)
-            if (
+            if target_category_id is None and (
                 category is None
                 or draft_state is None
                 or not is_recorded_edit(draft_state, category)
@@ -1011,7 +1162,11 @@ class TwoStepPlanner:
                         "change": {
                             "item_id": f"o{version}-{index}",
                             "action": "add",
-                            "parent_item_id": target_category_item_id,
+                            **(
+                                {"parent_id": target_category_id}
+                                if target_category_id
+                                else {"parent_item_id": target_category_item_id}
+                            ),
                             "content": content,
                         },
                         "candidate_ids": candidates,

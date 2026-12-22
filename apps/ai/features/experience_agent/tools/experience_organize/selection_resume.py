@@ -8,6 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.22 | 최진혁 | 선택 재개 시 기존 사용자 카테고리 보존 [FO-253] |
 | 2026.12.21 | 최진혁 | 선택한 경험 원문 묶음 추가·선택 대기 종료·선택 원문 정리 호출 기록, 겹침 거절 사유 [FO-252] |
 | 2026.12.22 | 최진혁 | 선택 재개 시 사용자 카테고리 대상 보존 [FO-254] |
 
@@ -103,6 +104,9 @@ def _waiting_args(state: AgentState) -> dict[str, JsonValue]:
                     target = call["args"].get("target_category_item_id")
                     if isinstance(target, str) and target.strip():
                         result["target_category_item_id"] = target
+                    target_id = call["args"].get("target_category_id")
+                    if isinstance(target_id, str) and target_id.strip():
+                        result["target_category_id"] = target_id
                     return result
     return {"instruction": state.request.user_message or "선택한 경험을 정리해줘"}
 
