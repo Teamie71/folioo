@@ -324,7 +324,10 @@ async def test_new_request_closes_the_list_the_user_saw(world):
 
 
 @pytest.mark.asyncio
-async def test_list_hidden_by_the_notice_is_shown_on_the_next_message(world, monkeypatch):
+@pytest.mark.parametrize("utterance", ["1", "결제 오류 해결한 거"])
+async def test_list_hidden_by_the_notice_is_shown_before_any_answer_counts(
+    world, monkeypatch, utterance
+):
     request = world.request(TWO)
     choose = world.organize(request.request_id)
 
@@ -338,10 +341,112 @@ async def test_list_hidden_by_the_notice_is_shown_on_the_next_message(world, mon
         await world.send(world.service([slow], TWO_CANDIDATES), request)
     assert "아직 정리 중이에요" in world.outside.text()
 
-    world.intent.choice = ChoiceReading(kind="other")
-    row = await world.reply("다 됐어?", [])
+    # 번호를 본 적이 없으므로 번호나 경험을 말해도 고른 것으로 보지 않는다.
+    world.intent.choice = ChoiceReading(kind="choose", numbers=[1])
+    row = await world.reply(utterance)
     assert row.state == "FAILED" and world.outside.text().startswith("정리할 경험을 골라 주세요.")
+    assert world.committer.sent == []
     waiting = await world.repo.requests.get_request(world.user_id, request.request_id)
+    assert waiting.status == "running"
+
+    # 목록을 본 뒤의 답은 그대로 이어 간다.
+    assert (await world.reply("1")).state == "SUCCEEDED"
+    assert len(world.committer.sent) == 1
+
+
+@pytest.mark.asyncio
+async def test_list_that_expires_while_the_answer_is_read_is_not_called_unconfirmed(
+    world, monkeypatch
+):
+    from features.experience_agent.tools.experience_organize import handler
+
+    monkeypatch.setattr(handler, "SELECTION_TTL", timedelta(seconds=1))
+    first, _ = await world.ask_two()
+
+    async def slow_reading(_payload):
+        await asyncio.sleep(1.1)
+        await world.expire("ai_experience_request")
+        return ChoiceReading(kind="choose", numbers=[1, 2])
+
+    monkeypatch.setattr(world.intent, "read_choice", slow_reading)
+    row = await world.reply("둘 다", [])
+    assert row.state == "FAILED" and "고르는 시간이 지났어요" in world.outside.text()
+    assert world.outside.notified[-1] == (row.request_id, "FAILED", "SUCCESS")
+    closed = await world.repo.requests.get_request(world.user_id, first.request_id)
+    assert closed.status == "failed" and world.committer.sent == []
+
+
+@pytest.mark.asyncio
+async def test_restart_after_choosing_does_not_organize_again(world, monkeypatch):
+    first, _ = await world.ask_two()
+    chosen = asyncio.Event()
+
+    async def stuck(*_args, **_kwargs):
+        chosen.set()
+        await asyncio.sleep(60)
+
+    service = world.service([], TWO_CANDIDATES)
+    monkeypatch.setattr(service.experience.runtime, "_continue_selection", stuck)
+    answer = world.request("1")
+    await service.accept(await world.session(), answer)
+    await asyncio.wait_for(chosen.wait(), 10)
+    await service.shutdown()
+
+    await world.expire("ai_experience_request")
+    later = world.service([AIMessage(content="정리했어요.")], TWO_CANDIDATES)
+    await later.recover()
+    await finish(later)
+    assert world.committer.sent == []
+    assert world.outside.notified[-1] == (answer.request_id, "FAILED", "SUCCESS")
+    stopped = await world.repo.requests.get_request(world.user_id, first.request_id)
+    assert stopped.error["code"] == "execution_interrupted"
+
+
+@pytest.mark.asyncio
+async def test_restart_keeps_the_turn_that_made_the_list_successful(world, monkeypatch):
+    made = asyncio.Event()
+
+    async def stuck(*_args, **_kwargs):
+        made.set()
+        await asyncio.sleep(60)
+
+    request = world.request(TWO)
+    service = world.service([world.organize(request.request_id)], TWO_CANDIDATES)
+    with monkeypatch.context() as patch:
+        patch.setattr(world.store, "record_outcome", stuck)
+        await service.accept(await world.session(), request)
+        await asyncio.wait_for(made.wait(), 10)
+        await service.shutdown()
+
+    later = world.service([], TWO_CANDIDATES)
+    await later.recover()
+    await finish(later)
+    assert world.outside.notified == [(request.request_id, "SUCCEEDED", "SUCCESS")]
+    assert "1. 결제 오류를 해결했다." in world.outside.text()
+
+
+@pytest.mark.asyncio
+async def test_restart_keeps_an_unclear_answer_free(world, monkeypatch):
+    first, _ = await world.ask_two()
+    linked = asyncio.Event()
+
+    async def stuck(*_args, **_kwargs):
+        linked.set()
+        await asyncio.sleep(60)
+
+    service = world.service([], TWO_CANDIDATES)
+    answer = world.request("3")
+    with monkeypatch.context() as patch:
+        patch.setattr(world.store, "record_outcome", stuck)
+        await service.accept(await world.session(), answer)
+        await asyncio.wait_for(linked.wait(), 10)
+        await service.shutdown()
+
+    later = world.service([], TWO_CANDIDATES)
+    await later.recover()
+    await finish(later)
+    assert world.outside.notified[-1] == (answer.request_id, "FAILED", "SUCCESS")
+    waiting = await world.repo.requests.get_request(world.user_id, first.request_id)
     assert waiting.status == "running"
 
 

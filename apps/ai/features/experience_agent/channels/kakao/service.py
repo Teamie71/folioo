@@ -349,16 +349,17 @@ class KakaoTurnService:
             closed = await self.experience.runtime.abandon_waiting(row.user_id, request.request_id)
             return (self._guide(SELECTION_EXPIRED_TEXT), True) if closed else (None, False)
 
+        link = self.experience.repository.requests.link_kakao_turn
+        if not await self._was_shown(request):
+            # 45초 안내만 받아 목록을 보지 못했다. 번호로 답해도 고른 것으로 보지 않고 먼저 보여 준다.
+            await link(row.user_id, request.request_id, row.request_id)
+            return self._selection("FAILED", event), True
         answer = await read_selection_reply(row.utterance, event, self.experience.runtime.intent)
-        if answer.kind == "other" and await self._was_shown(request):
+        if answer.kind == "other":
             return None, False
-        await self.experience.repository.requests.link_kakao_turn(
-            row.user_id, request.request_id, row.request_id
-        )
+        await link(row.user_id, request.request_id, row.request_id)
         if answer.kind != "choose":
-            # 45초 안내만 받아 목록을 보지 못한 사용자에게는 먼저 목록을 보여 준다.
-            notice = UNCLEAR if answer.kind == "unclear" else None
-            return self._selection("FAILED", event, notice), True
+            return self._selection("FAILED", event, UNCLEAR), True
         events: list[BaseModel] = []
         result = await self.experience.submit_selection(
             row.user_id,
@@ -372,7 +373,19 @@ class KakaoTurnService:
         if result.code == "selection_overlap":
             ids = (result.detail or {}).get("candidate_ids") or ()
             return self._selection("FAILED", event, overlap_notice(event, ids)), True
+        if result.code == "selection_unavailable" and await self._closed_unclaimed(row):
+            return self._guide(SELECTION_EXPIRED_TEXT), True
         return await self._to_reply(row, result, events), True
+
+    async def _closed_unclaimed(self, row: TurnRow) -> bool:
+        """답을 읽는 사이 시간이 지나 접수되지 않은 선택을 닫는다. 접수 기록이 있으면 닫지 않는다."""
+        target = await self._target(row)
+        return (
+            target is not None
+            and not (target.input_meta or {}).get("selection_submission")
+            and await self.experience.waiting_selection(row.user_id, target.request_id) is None
+            and await self.experience.runtime.abandon_waiting(row.user_id, target.request_id)
+        )
 
     async def _was_shown(self, request: RequestRow) -> bool:
         """이 선택 목록이 사용자에게 전달됐는지. 웹에서 시작한 선택은 웹 화면에 보인다."""
@@ -414,7 +427,9 @@ class KakaoTurnService:
             return self._failure((target.error or {}).get("message"))
         event = await self.experience.waiting_selection(target.user_id, target.request_id)
         if event is not None:
-            return self._selection("SUCCEEDED", event)
+            # 목록을 만든 턴만 성공이다. 이어서 답한 턴은 아직 고르지 못한 것이라 사용량을 돌려준다.
+            made_here = target.request_id == row.request_id
+            return self._selection("SUCCEEDED" if made_here else "FAILED", event)
         return self._guide(callback.UNKNOWN_TEXT, "COMMIT_UNKNOWN") if unknown else None
 
     async def _target(self, row: TurnRow) -> RequestRow | None:
@@ -427,7 +442,9 @@ class KakaoTurnService:
         """멈춘 요청을 정리한 뒤의 상태. 다시 실행하지 않고 저장 여부부터 확인한다."""
         target = await self._target(row)
         if target is not None and target.status == "running":
-            await self.experience.runtime.settle_expired(target.user_id, target.request_id)
+            await self.experience.runtime.settle_expired(
+                target.user_id, target.request_id, continue_selection=False
+            )
             target = await self._target(row)
         return target
 

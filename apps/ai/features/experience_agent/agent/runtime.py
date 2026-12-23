@@ -12,7 +12,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.23 | 최진혁 | 말뜻 판단 모델을 카카오 채널에서도 쓰도록 공개 [FO-258] |
+| 2026.12.23 | 최진혁 | 말뜻 판단 모델 공개, 멈춘 선택을 이어 실행하지 않고 닫는 정리 추가 [FO-258] |
 | 2026.12.22 | 최진혁 | 맵을 확인하지 않은 답을 LLM으로 확인하도록 연결 [FO-256] |
 """
 
@@ -376,12 +376,15 @@ class AgentRuntime:
         except Exception as error:
             return await self._fail(turn, owner_token, error)
 
-    async def settle_expired(self, user_id: str, request_id: str) -> AgentRunResult | None:
-        """실행권이 만료된 진행 중 요청을 상태 조회 전에 정리한다. 실행을 다시 시작하지 않는다.
+    async def settle_expired(
+        self, user_id: str, request_id: str, *, continue_selection: bool = True
+    ) -> AgentRunResult | None:
+        """실행권이 만료된 진행 중 요청을 상태 조회 전에 정리한다.
 
         - 선택·질문 대기 중이고 기한이 남았으면 그대로 둔다(대기 중 실행권 만료는 정상).
         - 저장 요청을 보냈을 수 있으면 메인 서버에 저장 여부를 확인해 완료·실패로 닫는다.
-        - 선택 시간이 지났으면 모든 경험을 고른 것으로 보고 정리·저장까지 이어 실행한다.
+        - 고른 뒤 멈췄으면 그 선택으로, 선택 시간이 지났으면 모든 경험으로 정리·저장까지 이어 실행한다.
+          `continue_selection=False`면 이어 실행하지 않고 중단된 요청으로 닫는다.
         - 그 밖에는 중단된 요청으로 실패 처리한다. 정리할 것이 없으면 None.
         """
         row = await self.repository.requests.get_request(user_id, request_id)
@@ -458,7 +461,8 @@ class AgentRuntime:
         if claimed.cancel_requested:
             error = ExecutionStoppedError("cancelled", "요청이 중단되었습니다.")
         elif (
-            state is not None
+            continue_selection
+            and state is not None
             and activity is not None
             and config is not None
             and state.phase == "awaiting_input"
@@ -505,7 +509,7 @@ class AgentRuntime:
                     )
             else:
                 return await self._continue_selection(turn, config, None, owner, auto=True)
-        elif state is not None and state.phase == "awaiting_input":
+        elif continue_selection and state is not None and state.phase == "awaiting_input":
             error = ExecutionStoppedError(
                 "input_expired", "답변 기한이 지났어요. 다시 요청해 주세요."
             )
