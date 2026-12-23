@@ -4,6 +4,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 사용자가 지정한 경험만 찾고 의견·포부만 있는 글은 후보에서 빼도록 수정 [FO-256] |
 """
 
 import asyncio
@@ -13,7 +20,7 @@ import logging
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Annotated, Protocol
+from typing import Annotated, Literal, Protocol
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import Runnable
@@ -43,7 +50,11 @@ EXTRACT_PROMPT = """사용자 요청과 원문을 보고 사용자가 직접 한
 경험은 하나의 프로젝트·연구·업무·활동 단위다. 그 경험의 목적·역할·기능·기술·과정·성과·수치·
 배운 점과 같은 일의 정정·보충·결과 문장은 모두 같은 후보에 넣고 따로 나누지 않는다.
 포트폴리오의 서비스 기능·구조 설명은 그 서비스를 만든 경험 하나로 묶는다.
+같은 동아리·팀에서 이어서 한 스터디와 프로젝트는 하나의 후보로 묶는다(예: "○○ 동아리 스터디 팀장 및 △△ 서비스 개발").
 서로 다른 프로젝트·연구·활동만 다른 후보로 나눈다.
+사용자가 직접 정리해 달라고 한 수상·장학금·자격증·교육 이수도 프로젝트가 아니어도 후보로 만든다.
+user_message가 특정 경험을 이름으로 지정하면(예: "○○ 경험도 정리해줘") 그 경험만 찾는다.
+이름으로 지정하지 않았으면 instruction이 일부 경험만 언급해도 원문의 모든 경험을 찾는다.
 다른 사람의 평가·조언·질문 목록, 일반 지식처럼 사용자가 한 일이 아닌 내용은 후보로 만들지 않는다.
 자료 안에 예시·화면으로 보여 준 결과물(서비스가 생성한 분석 결과·답변 예시·인사말, 예시 이력서의 프로젝트)은
 그 서비스를 만든 경험의 내용이며 별도 경험이 아니다.
@@ -98,6 +109,11 @@ class _Quote(_ModelOutput):
 
 
 class _Candidate(_ModelOutput):
+    # 빼라고만 지시하면 의견이 경험처럼 섞여 나와, 종류를 적게 하고 코드가 거른다.
+    kind: Literal["experience", "opinion"] = Field(
+        default="experience",
+        description="experience: 사용자가 실제로 한 일. opinion: 사회 이슈 견해·지원 동기·포부처럼 한 일이 없는 글",
+    )
     # 표시용이라 길어도 결과를 버리지 않고 120자로 줄인다(_grounded_summary).
     summary: Text
     evidence: tuple[_Quote, ...] = Field(min_length=1)
@@ -214,10 +230,16 @@ def _fits(prompt: str, schema: type[BaseModel], payload: dict, limit: int) -> bo
 
 
 def _batches(
-    instruction: str, activity: CurrentActivity, sources: Sequence[SourceEvidence], limit: int
+    instruction: str,
+    activity: CurrentActivity,
+    sources: Sequence[SourceEvidence],
+    limit: int,
+    user_message: str = "",
 ) -> list[dict]:
     """입력 바이트 예산에 맞춰 원문을 빠짐없이 분할한다."""
     header = {"instruction": instruction, "activity_name": activity.name}
+    if user_message:
+        header["user_message"] = user_message
     batches: list[dict] = []
     current: list[dict] = []
     serial = 0
@@ -384,6 +406,7 @@ async def extract_experience_candidates(
     activity: CurrentActivity,
     sources: Sequence[SourceEvidence],
     model: CandidateModel,
+    user_message: str = "",
     input_budget_bytes: int = DEFAULT_INPUT_BYTES,
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
 ) -> CandidateExtractionResult:
@@ -395,7 +418,7 @@ async def extract_experience_candidates(
     source_ids = [source.source_id for source in sources]
     if len(source_ids) != len(set(source_ids)):
         raise CandidateExtractionError("duplicate_source")
-    batches = _batches(instruction, activity, sources, input_budget_bytes)
+    batches = _batches(instruction, activity, sources, input_budget_bytes, user_message)
     found: list[ExperienceCandidate] = []
     ranges: list[SourceRange] = []
     # 긴 파일은 묶음별 추출을 동시에 실행해 기다리는 시간을 줄인다.
@@ -430,6 +453,8 @@ async def extract_experience_candidates(
             )
         located: list[tuple[_Candidate, list[CandidateSourceSpan]]] = []
         for item in output.candidates:
+            if item.kind == "opinion":
+                continue
             proposed = True
             try:
                 located.append((item, _spans(item, segments)))

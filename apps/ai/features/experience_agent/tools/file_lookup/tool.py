@@ -6,6 +6,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 검색 결과가 없으면 파일을 직접 읽도록 안내 추가 [FO-256] |
 """
 
 import asyncio
@@ -647,9 +654,18 @@ SEARCH_EXCERPT_NOTICE = (
     "검색 결과는 일치한 곳 앞뒤 일부만 담습니다. 답하기 전에 그 위치를 read의 "
     "page_start·page_end(쪽이 없으면 unit_start·unit_end)로 읽어 빠진 내용이 없는지 확인하세요."
 )
+NO_HIT_NOTICE = (
+    "글자가 일치하는 곳이 없습니다. 파일에 그 말이 없어도 내용은 있을 수 있습니다. "
+    "사용자에게 되묻지 말고 이 file_id를 범위 없이 read로 읽어 내용으로 판단하세요."
+)
 
 
 def _search_output(result: SearchResult) -> ToolResult:
+    notices = list(result.notices)
+    if result.hits:
+        notices.append(SEARCH_EXCERPT_NOTICE)
+    elif result.status in ("completed", "partial"):
+        notices.append(NO_HIT_NOTICE)
     sources = tuple(
         _source(
             result.file,
@@ -681,7 +697,7 @@ def _search_output(result: SearchResult) -> ToolResult:
             "failed_locations": _failed(result),
             "error_code": result.error_code,
             "retryable": result.retryable,
-            "notices": [*result.notices, *([SEARCH_EXCERPT_NOTICE] if result.hits else [])],
+            "notices": notices,
         },
         sources=sources,
     )

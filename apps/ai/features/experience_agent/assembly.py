@@ -5,6 +5,13 @@ Studio·웹 채팅·데모가 모두 여기서 만든 같은 구성의 AgentRunt
 
 작성자: 최진혁
 최초 작성일: 2026.12.18
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 사용자의 말뜻을 판단하는 모델 연결 [FO-256] |
 """
 
 import asyncpg
@@ -13,7 +20,7 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 
 from features.experience_agent.agent.commit import MapCommitter
 from features.experience_agent.agent.runtime import AgentRuntime
-from features.experience_agent.config import AgentExecutionSettings
+from features.experience_agent.config import AgentExecutionSettings, load_execution_settings
 from features.experience_agent.integrations.files.attachments import AttachmentResolveClient
 from features.experience_agent.integrations.files.catalog import ActivityFileRepository
 from features.experience_agent.integrations.files.download import AttachmentDownloader
@@ -32,6 +39,8 @@ from features.experience_agent.tools.experience_organize.sources.file_context im
 )
 from features.experience_agent.tools.experience_organize.sources.file_sources import WholeFileLoader
 from features.experience_agent.tools.file_lookup.tool import build_file_lookup
+from features.experience_agent.tools.intent import IntentModel, default_intent_model
+from features.experience_agent.tools.map_change_lookup.changes import DeletedTextReader
 from features.experience_agent.tools.map_change_lookup.handler import build_map_change_lookup
 
 
@@ -53,7 +62,12 @@ def _file_readers(pool: asyncpg.Pool) -> tuple[SelectedFileContextFetcher, Whole
     )
 
 
-def build_tool_registry(pool: asyncpg.Pool) -> ToolRegistry:
+def _intent_model(settings: AgentExecutionSettings) -> IntentModel:
+    """따로 정한 판단 모델이 없으면 메인 에이전트와 같은 모델을 쓴다."""
+    return default_intent_model(settings.intent_model or settings.model)
+
+
+def build_tool_registry(pool: asyncpg.Pool, *, intent: IntentModel | None = None) -> ToolRegistry:
     """실제 핸들러가 구현된 도구만 등록한다. 파일 조회는 메인 서버 resolve와 GCS를 사용한다."""
     expander, files = _file_readers(pool)
     return ToolRegistry(
@@ -62,7 +76,11 @@ def build_tool_registry(pool: asyncpg.Pool) -> ToolRegistry:
             "experience_lookup": build_experience_lookup(pool),
             "experience_organize": build_experience_organize(pool, expander=expander, files=files),
             "file_lookup": build_file_lookup(pool),
-            "block_edit": build_block_edit(ExperienceMapRepository(pool)),
+            "block_edit": build_block_edit(
+                ExperienceMapRepository(pool),
+                DeletedTextReader(pool),
+                intent=intent or _intent_model(load_execution_settings()),
+            ),
             "map_change_lookup": build_map_change_lookup(pool),
         }
     )
@@ -82,15 +100,17 @@ def build_agent_runtime(
     committer(ExperienceMapMainClient)는 변경안 도구를 등록할 때 함께 넘긴다.
     없으면 변경안이 생겨도 맵에 저장하지 않고 commit_not_connected로 멈춘다.
     """
+    intent = _intent_model(settings or load_execution_settings())
     return AgentRuntime(
         ExperienceRepository(pool),
         ExperienceMapRepository(pool),
         checkpointer,
-        tools=tools if tools is not None else build_tool_registry(pool),
+        tools=tools if tools is not None else build_tool_registry(pool, intent=intent),
         model=model,
         settings=settings,
         file_catalog=ActivityFileRepository(pool),
         committer=committer,
         # 선택 제출 뒤 경험별 원문 묶음을 만들 때 파일 이웃 쪽을 읽는다.
         expander=_file_readers(pool)[0],
+        intent=intent,
     )

@@ -6,6 +6,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
+최근 수정일: 2026.12.23
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 검색 결과가 없을 때 실제로 썼을 말·저장된 맵·첨부파일을 확인하도록 안내하고 최근 발언을 함께 제공, 단어로 거르지 않고 한 말 전체를 시간순 목록으로 돌려줘 모델이 뜻으로 고르게 변경(많을 때만 검색) [FO-256] |
+| 2026.12.23 | 최진혁 | 파일만 올린 대화를 고르면 그대로 읽도록 수정 [FO-256] |
 """
 
 import asyncio
@@ -13,12 +21,14 @@ import hashlib
 import json
 import re
 import unicodedata
+from datetime import UTC, datetime
 from typing import Literal, Self
 from uuid import UUID
 
 import asyncpg
 from pydantic import AwareDatetime, Field, JsonValue, model_validator
 
+from features.experience_agent.agent.context import RECENT_TEXT_CHARS
 from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.integrations.contracts import BigintId
 from features.experience_agent.storage.conversations import (
@@ -32,9 +42,15 @@ from features.experience_agent.tools.contracts import (
     ToolInput,
     ToolResult,
 )
+from features.experience_agent.tools.conversation_lookup.listing import (
+    LIST_MAX_ROWS,
+    LIST_NOTICE,
+    build_list,
+    kst,
+)
 
-SEARCH_DEFAULT_LIMIT = 10
-SEARCH_MAX_LIMIT = 20
+# 목록에 다 담지 못할 만큼 많을 때 한 번에 돌려주는 검색 결과 수.
+SEARCH_PAGE_SIZE = 20
 DEFAULT_TURNS = 1
 MAX_TURNS = 3
 MAX_QUERY_CHARS = 200
@@ -43,6 +59,11 @@ _SEPARATOR = re.compile(r"[\s,]+")
 # 검색 결과는 이 길이까지 원문 그대로, 더 길면 일치 위치 주변만 담고 read로 전체를 읽게 한다.
 SEARCH_FULL_TEXT_CHARS = 400
 EXCERPT_CONTEXT_CHARS = 150
+# 검색 결과가 없을 때 함께 보여 줄 최근 발언 수와 발언마다 담을 글자 수.
+RECENT_ON_EMPTY = 10
+RECENT_EXCERPT_CHARS = 150
+# 대화가 많아 검색할 때 함께 보여 줄 처음 한 말의 수.
+FIRST_MESSAGES = 3
 # 구간 읽기에서 한 발언을 나누는 크기와 한 번에 담는 글자 수. 넘으면 cursor로 이어 읽는다.
 READ_PART_CHARS = 3000
 READ_PAGE_CHARS = 12000
@@ -60,6 +81,18 @@ _TRANSIENT_ERRORS = (
 AI_RESPONSE_NOTICE = (
     "ai_response는 과거 AI 응답입니다. 대화 흐름 이해에만 쓰고 경험 사실의 근거로 쓰지 마세요. "
     "사용자가 무엇을 말했는지 답할 때는 role user의 text만 인용하고, 질문만 했다면 질문했다고 답하세요."
+)
+CURRENT_ONLY_NOTICE = (
+    "현재 활동에서 한 말만 담았습니다. 사용자가 다른 활동이나 모든 활동을 물었으면 "
+    "답하기 전에 scope all로 한 번 더 찾으세요."
+)
+ALL_SCOPE_NOTICE = (
+    "맨 앞의 is_current_activity가 true인 활동이 지금 활동입니다. 사용자가 다른 활동이라고 말하지 않았으면 "
+    "지금 활동의 발언으로 답하고, 거기 없을 때만 다른 활동의 발언을 활동 이름과 함께 알려주세요."
+)
+NOT_IN_CHAT_NOTICE = (
+    "채팅에서 한 말이 아니라 저장된 문장을 찾는 중이면 experience_lookup search로 찾으세요. "
+    "첨부파일의 내용을 묻는 중이면 되묻지 말고 activity_files의 파일을 file_lookup read로 읽으세요."
 )
 EXCERPT_NOTICE = (
     "text_complete가 false인 기록은 일치 위치 주변만 담았습니다. "
@@ -85,7 +118,8 @@ class ConversationLookupInput(ToolInput):
     activity_id: BigintId | None = None
     from_at: AwareDatetime | None = None
     to_at: AwareDatetime | None = None
-    limit: int | None = Field(default=None, ge=1, le=SEARCH_MAX_LIMIT)
+    # 목록은 모두 담고, 다 담지 못해 검색할 때도 한 번에 돌려주는 수는 서버가 정하므로 쓰지 않는다.
+    limit: int | None = Field(default=None, ge=1, le=SEARCH_PAGE_SIZE)
     message_id: int | None = Field(default=None, ge=1, le=2**63 - 1)
     request_id: UUID | None = None
     before_turns: int | None = Field(default=None, ge=0, le=MAX_TURNS)
@@ -96,8 +130,8 @@ class ConversationLookupInput(ToolInput):
     def check_action_inputs(self) -> Self:
         """기능마다 필요한 값과 쓰지 않는 값을 구분해 잘못 섞인 입력을 알린다."""
         if self.action == "search":
-            if not (self.query and _terms(self.query)):
-                raise ValueError("검색에는 query가 필요합니다.")
+            if self.query is not None and not _terms(self.query):
+                raise ValueError("query에는 찾을 단어를 넣거나 query를 빼세요.")
             if self.scope == "activity" and self.activity_id is None:
                 raise ValueError("scope가 activity이면 activity_id가 필요합니다.")
             if self.scope != "activity" and self.activity_id is not None:
@@ -231,9 +265,16 @@ class ConversationLookupTool:
     """에이전트의 conversation_lookup 호출을 검색·구간 읽기에 연결한다."""
 
     def __init__(
-        self, repository: ConversationRepository, *, retry_delay: float = RETRY_DELAY_SECONDS
+        self,
+        repository: ConversationRepository,
+        *,
+        retry_delay: float = RETRY_DELAY_SECONDS,
+        list_max_rows: int = LIST_MAX_ROWS,
+        page_size: int = SEARCH_PAGE_SIZE,
     ) -> None:
         self._repository = repository
+        self._list_max_rows = list_max_rows
+        self._page_size = page_size
         self._retry_delay = retry_delay
 
     async def __call__(
@@ -259,9 +300,16 @@ class ConversationLookupTool:
         activity_id = str(context.request.activity_id)
         anchor, position = await self._position(arguments, user_id, activity_id)
         if arguments.action == "search":
+            if not position and (listed := await self._list(arguments, context, anchor)):
+                return listed
             data = await self._search(arguments, context, anchor, position)
-        else:
-            data = await self._read(arguments, context, anchor, position)
+            return self._fit(data, arguments, context, user_id, activity_id, anchor)
+        data = await self._read(arguments, context, anchor, position)
+        if data.pop("guessed_target") and not position:
+            # 이미 보고 있는 최근 대화를 또 주면 그것을 "처음 한 말"로 답하므로 전체 목록을 준다.
+            whole = ConversationLookupInput(action="search")
+            if listed := await self._list(whole, context, anchor):
+                return listed
         return self._fit(data, arguments, context, user_id, activity_id, anchor)
 
     async def _position(
@@ -283,6 +331,85 @@ class ConversationLookupTool:
             )
         return anchor, position
 
+    async def _scope_sessions(
+        self, arguments: ConversationLookupInput, context: ToolExecutionContext
+    ) -> tuple[str, str | None, dict[UUID, ConversationSession]]:
+        """조회 범위에서 볼 수 있는 대화방을 찾는다."""
+        scope = arguments.scope or "current"
+        target = {
+            "current": str(context.request.activity_id),
+            "activity": arguments.activity_id,
+            "all": None,
+        }[scope]
+        user_id = int(context.request.user_id)
+        sessions = await self._repository.sessions(user_id, int(target) if target else None)
+        if scope == "activity" and not sessions:
+            raise ToolDispatchError(
+                "target_not_found",
+                f"활동 {arguments.activity_id}의 대화를 찾을 수 없거나 접근할 수 없습니다. "
+                "활동 ID를 확인하거나 scope all로 찾으세요.",
+            )
+        return scope, target, sessions
+
+    async def _list(
+        self, arguments: ConversationLookupInput, context: ToolExecutionContext, anchor: int
+    ) -> ToolResult | None:
+        """범위 안에서 사용자가 한 말을 모두 담는다. 입력에 다 담지 못하면 None으로 검색에 넘긴다."""
+        scope, target, sessions = await self._scope_sessions(arguments, context)
+        rows = await self._repository.messages(
+            user_id=int(context.request.user_id),
+            session_ids=list(sessions),
+            exclude_request_id=context.request.request_id,
+            anchor_id=anchor,
+            from_at=arguments.from_at,
+            to_at=arguments.to_at,
+            limit=self._list_max_rows + 1,
+        )
+        if len(rows) > self._list_max_rows:
+            return None
+        built = build_list(
+            rows,
+            sessions,
+            str(context.request.activity_id),
+            lambda text: _excerpt(text, arguments.query or ""),
+        )
+        if built is None:
+            return None
+        activities, sources, count = built
+        notices: list[JsonValue] = [LIST_NOTICE]
+        if scope == "current":
+            notices.append(CURRENT_ONLY_NOTICE)
+        if scope == "all":
+            notices.append(ALL_SCOPE_NOTICE)
+        if any(len(message.user_message or "") > SEARCH_FULL_TEXT_CHARS for _, message in rows):
+            notices.append(EXCERPT_NOTICE)
+        if any(message.status == "failed" for _, message in rows):
+            notices.append(FAILED_TURN_NOTICE)
+        notices.append(NOT_IN_CHAT_NOTICE)
+        result = ToolResult(
+            data={
+                "status": "ok",
+                "action": "search",
+                "query_scope": {
+                    "scope": scope,
+                    "activity_id": target,
+                    "searched_activities": len(sessions),
+                    "from_at": arguments.from_at.isoformat() if arguments.from_at else None,
+                    "to_at": arguments.to_at.isoformat() if arguments.to_at else None,
+                },
+                "now_kst": kst(datetime.now(UTC)),
+                "activities": activities,
+                "message_count": count,
+                "has_more": False,
+                "notices": notices,
+            },
+            sources=tuple(sources),
+            sources_in_message=False,
+        )
+        if context.fits is not None and not context.fits(result, KEEP_INPUT_RATIO):
+            return None
+        return result
+
     async def _search(
         self,
         arguments: ConversationLookupInput,
@@ -294,24 +421,12 @@ class ConversationLookupTool:
         after = tuple(int(part) for part in position.split("_")) if position else None
         if after is not None and len(after) != 2:
             raise ToolDispatchError("invalid_cursor", "cursor 위치가 검색 결과와 맞지 않습니다.")
-        scope = arguments.scope or "current"
-        target = {
-            "current": str(context.request.activity_id),
-            "activity": arguments.activity_id,
-            "all": None,
-        }[scope]
-        sessions = await self._repository.sessions(user_id, int(target) if target else None)
-        if scope == "activity" and not sessions:
-            raise ToolDispatchError(
-                "target_not_found",
-                f"활동 {arguments.activity_id}의 대화를 찾을 수 없거나 접근할 수 없습니다. "
-                "활동 ID를 확인하거나 scope all로 찾으세요.",
-            )
-        limit = arguments.limit or SEARCH_DEFAULT_LIMIT
-        rows = await self._repository.search(
+        scope, target, sessions = await self._scope_sessions(arguments, context)
+        limit = self._page_size
+        rows, total = await self._repository.search(
             user_id=user_id,
             session_ids=list(sessions),
-            patterns=_like_patterns(arguments.query or ""),
+            patterns=_like_patterns(arguments.query) if arguments.query else ["%"],
             exclude_request_id=context.request.request_id,
             anchor_id=anchor,
             after=after,  # type: ignore[arg-type]
@@ -340,11 +455,40 @@ class ConversationLookupTool:
                 }
             )
         notices: list[str] = []
+        recent: list[JsonValue] = []
+        first: list[JsonValue] = []
+        if not position and scope != "all":
+            # 최신순 검색에서는 뒤로 밀리는 처음 한 말을 함께 준다.
+            opening = await self._repository.messages(
+                user_id=user_id,
+                session_ids=list(sessions),
+                exclude_request_id=context.request.request_id,
+                anchor_id=anchor,
+                from_at=arguments.from_at,
+                to_at=arguments.to_at,
+                limit=FIRST_MESSAGES,
+            )
+            first = [
+                {
+                    "message_id": message.id,
+                    "at": kst(message.created_at),
+                    "text": (message.user_message or "")[:RECENT_EXCERPT_CHARS],
+                }
+                for _, message in opening
+            ]
         if not records:
+            if not position:
+                recent = await self._recent_messages(arguments, context, anchor, sessions)
+            if recent:
+                notices.append(
+                    "recent_messages는 같은 범위의 최근 발언입니다. 글자는 달라도 뜻이 맞는 발언이 있으면 "
+                    "그 내용으로 답하고, 없으면 찾지 못했다고 답하세요."
+                )
             notices.append(
                 "검색 결과가 없습니다. 사용자 원문에 글자가 그대로 있는 발언만 찾습니다(띄어쓰기 무시). "
                 "사용자가 썼을 다른 짧은 단어로 한 번 더 찾으세요. "
-                '예: "팀 인원" → "팀 명 인원 멤버"'
+                '예: "팀 인원" → "팀 명 인원 멤버", "성과 수치" → "줄었 늘었 %". '
+                + NOT_IN_CHAT_NOTICE
             )
         terms = _terms(arguments.query or "")
         # 맞은 수 순서라 첫 페이지 맨 앞이 일부만 맞으면 전체에도 모두 맞는 발언이 없다.
@@ -369,15 +513,50 @@ class ConversationLookupTool:
                 "anchor_message_id": anchor,
             },
             "records": records,
+            **({"first_messages": first} if first else {}),
+            **({"recent_messages": recent} if recent else {}),
             "has_more": has_more,
             "next_position": f"{rows[-1][2]}_{rows[-1][1].id}" if has_more and rows else None,
             "coverage": {
                 "returned": len(records),
+                "remaining": total - len(records),
                 "excerpted_message_ids": excerpted,
                 "current_request_excluded": True,
             },
             "notices": notices,
         }
+
+    async def _recent_messages(
+        self,
+        arguments: ConversationLookupInput,
+        context: ToolExecutionContext,
+        anchor: int,
+        sessions: dict[UUID, ConversationSession],
+    ) -> list[JsonValue]:
+        """검색어가 원문과 달라 못 찾았을 때 뜻으로 고를 수 있게 같은 범위의 최근 발언을 짧게 돌려준다."""
+        rows, _ = await self._repository.search(
+            user_id=int(context.request.user_id),
+            session_ids=list(sessions),
+            patterns=["%"],
+            exclude_request_id=context.request.request_id,
+            anchor_id=anchor,
+            after=None,
+            from_at=arguments.from_at,
+            to_at=arguments.to_at,
+            limit=RECENT_ON_EMPTY,
+        )
+        items: list[JsonValue] = []
+        for session_id, message, _ in rows:
+            text = message.user_message or ""
+            items.append(
+                {
+                    "message_id": message.id,
+                    "activity_name": sessions[session_id].activity_name,
+                    "text": text[:RECENT_EXCERPT_CHARS],
+                    "text_complete": len(text) <= RECENT_EXCERPT_CHARS,
+                }
+            )
+        return items
 
     async def _read(
         self,
@@ -400,7 +579,8 @@ class ConversationLookupTool:
             # 다른 사용자·삭제된 활동의 대화는 없는 대화와 같게 다뤄 존재 여부를 드러내지 않는다.
             raise ToolDispatchError(
                 "target_not_found",
-                "대화를 찾을 수 없거나 접근할 수 없습니다. 검색 결과의 message_id를 그대로 넣으세요.",
+                "대화를 찾을 수 없거나 접근할 수 없습니다. message_id를 짐작하지 말고 "
+                "search로 한 말 목록을 먼저 보세요.",
             )
         session_id, target = found
         if target.request_id == str(context.request.request_id):
@@ -485,6 +665,13 @@ class ConversationLookupTool:
                 "after_turns": after,
                 "anchor_message_id": anchor,
             },
+            # 목록에서 고르지 않고 최근 대화에서 짐작한 번호인지. 줄여서 전달한 긴 턴은 원문을 읽게 둔다.
+            # 파일만 올린 턴은 원문 출처가 없어 목록에서 골랐는지 알 수 없으므로 그대로 읽는다.
+            "guessed_target": current
+            and bool((target.user_message or "").strip())
+            and f"message:{target.id}" not in {source.source_id for source in context.sources}
+            and len(target.user_message or "") <= SEARCH_FULL_TEXT_CHARS
+            and len("\n\n".join(map(str, target.ai_responses))) <= RECENT_TEXT_CHARS,
             "records": page,
             "has_more": has_more,
             "next_position": end if has_more else None,
@@ -569,6 +756,11 @@ class ConversationLookupTool:
                 AI_RESPONSE_NOTICE: any(r.get("role") == "assistant" for r in dicts),
             }
             notices = [n for n in data["notices"] if present.get(n, True)]  # type: ignore[union-attr]
+            if arguments.action == "search" and more:
+                notices.append(
+                    f"조건에 맞는 발언이 {data['coverage']['remaining'] + full - count}개 더 있습니다. "  # type: ignore[index, operator, call-overload]
+                    "찾는 내용이 없으면 되묻지 말고 이어 읽으세요."
+                )
             if count < full:
                 notices.append(
                     f"입력 한도 때문에 {full}개 중 {count}개만 담았습니다. "
@@ -583,6 +775,7 @@ class ConversationLookupTool:
                 coverage["parts"] = parts
             else:
                 coverage["returned"] = count
+                coverage["remaining"] += full - count
                 coverage["excerpted_message_ids"] = excerpted  # type: ignore[assignment]
                 status = "partial" if excerpted else "ok"
             return ToolResult(

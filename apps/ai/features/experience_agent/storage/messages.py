@@ -4,6 +4,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 직전 대화 1개 대신 최근 대화 여러 개를 읽도록 변경 [FO-256] |
 """
 
 import json
@@ -108,7 +115,7 @@ class MessageRepository:
         )
         return MessageRow.from_record(record) if record else None
 
-    async def get_previous_turn(
+    async def get_recent_turns(
         self,
         user_id: str,
         session_id: str,
@@ -116,11 +123,12 @@ class MessageRepository:
         activity_id: str,
         before_message_id: int,
         exclude_request_id: str,
-    ) -> MessageRow | None:
-        """현재 메시지 소속을 확인하고 그 이전의 종료 턴 한 건만 읽는다."""
+        limit: int,
+    ) -> list[MessageRow]:
+        """현재 메시지 소속을 확인하고 그 이전의 종료 턴을 최신순으로 limit개까지 읽는다."""
         if before_message_id < 1:
             raise ValueError("before_message_id는 1 이상이어야 합니다.")
-        record = await self._pool.fetchrow(
+        records = await self._pool.fetch(
             """
             SELECT previous_turn.*
               FROM ai_experience_message AS current_turn
@@ -135,20 +143,22 @@ class MessageRepository:
                      AND m.id < current_turn.id AND m.request_id <> current_turn.request_id
                      AND m.status IN ('completed', 'failed')
                    ORDER BY m.id DESC
-                   LIMIT 1
+                   LIMIT $6
               ) AS previous_turn ON true
              WHERE current_turn.user_id = $1 AND current_turn.session_id = $2
                AND s.block_id = $3 AND current_turn.id = $4 AND current_turn.request_id = $5
+             ORDER BY previous_turn.id DESC
             """,
             int(user_id),
             uuid.UUID(session_id),
             int(activity_id),
             before_message_id,
             uuid.UUID(exclude_request_id),
+            limit,
         )
-        if record is None:
+        if not records:
             raise ValueError("현재 메시지의 사용자·세션·활동·요청 연결이 일치하지 않습니다.")
-        return MessageRow.from_record(record) if record["id"] is not None else None
+        return [MessageRow.from_record(record) for record in records if record["id"] is not None]
 
     async def list_messages(
         self,

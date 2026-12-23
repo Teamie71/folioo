@@ -323,7 +323,10 @@ async def test_outer_cancellation_propagates_while_cleaning_up_renewal(extractio
         nonlocal renew_calls
         renew_calls += 1
         if renew_calls == 1:
-            return await original_renew(target_lease)
+            renewed = await original_renew(target_lease)
+            # DB의 실행권은 넉넉히 두고 갱신 간격만 줄여, 느린 환경에서도 저장 전에 만료되지 않게 한다.
+            repo._lease_seconds = 0.03
+            return renewed
         second_renew_entered.set()
         try:
             await asyncio.sleep(10)
@@ -333,7 +336,6 @@ async def test_outer_cancellation_propagates_while_cleaning_up_renewal(extractio
             raise
         return True
 
-    repo._lease_seconds = 0.03
     repo.renew = slow_cancel_renew
 
     async def source(existing):

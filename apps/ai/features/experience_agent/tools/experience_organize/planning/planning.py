@@ -6,9 +6,18 @@
 - 주변 원문(role context)은 계획이 확인(coverage confirmed)해야 근거로 쓸 수 있다.
 - 원문이 더 필요하고(needs_source) 이어 읽을 위치가 있으면 이웃 쪽을 읽고 다시 계획한다(최대 2회).
 - 원문이 부족하거나 확인 질문이 필요하면 변경안을 만들지 않고 이유·질문을 돌려준다.
+- 변경안을 만들었어도 확인하지 못한 원문이 남았으면 안내(notices)에 함께 알린다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
+최근 수정일: 2026.12.23
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 확인하지 못한 원문 안내 추가, 자동 저장되는 변경안을 끝난 일로 답하도록 안내 수정 [FO-256] |
+| 2026.12.23 | 최진혁 | 원문과 표현이 달라 뺀 사실을 알리도록 안내 추가 [FO-256] |
 """
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -275,8 +284,19 @@ _NOTICES = {
     "needs_clarification": "변경안을 만들지 않았습니다. followup.question을 사용자에게 물어보세요.",
     "failed": "정리하지 못했습니다. followup.reason을 사용자에게 설명하세요.",
     "no_change": "선택한 경험에서 현재 활동에 새로 반영할 내용이 없습니다.",
-    "planned": "저장 전 변경안입니다. 맵에 반영된 것은 아닙니다.",
+    "planned": (
+        "이 변경안은 답변 뒤 서버가 자동 저장하고, 실패하면 서버가 답변을 바꿉니다. 사용자에게는 "
+        "'담당업무에 정리했어요'처럼 끝난 일로 답하고 '준비됐다'·'정리하겠다'고 하지 마세요."
+    ),
 }
+_LEFT_OUT_NOTICE = (
+    "원문과 표현이 많이 달라 넣지 않은 내용이 plan.left_out에 있습니다. 사용자가 실제로 말한 내용이면 "
+    "빠졌다고 알리고 넣을지 물어보세요."
+)
+_UNCONFIRMED_NOTICE = (
+    "고른 경험의 내용인지 확인하지 못한 원문이 있어 그 부분은 변경안에 넣지 않았습니다"
+    "(plan.coverage 참고). 정리한 내용과 함께 일부는 확인하지 못했다고 사용자에게 알리세요."
+)
 
 
 def _bundle_notes(scope: list[SourceEvidence]) -> list[dict[str, JsonValue]]:
@@ -473,11 +493,16 @@ def build_selected_organize_handler(
                 items=items,
                 edit_call_receipts=context.draft.edit_call_receipts,
             )
+        notices = [_NOTICES[plan.status]]
+        if plan.status == "planned" and any(item.status != "confirmed" for item in plan.coverage):
+            notices.append(_UNCONFIRMED_NOTICE)
+        if plan.left_out:
+            notices.append(_LEFT_OUT_NOTICE)
         return ToolResult(
             data={
                 "plan": plan.model_dump(mode="json"),
                 "notes": notes,
-                "notices": [_NOTICES[plan.status]],
+                "notices": notices,
             },
             sources=tuple(added),
             draft=draft,

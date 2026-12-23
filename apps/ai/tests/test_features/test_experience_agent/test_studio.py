@@ -153,7 +153,7 @@ async def test_settings_require_explicit_scope_without_service_db_fallback(monke
 
 
 @pytest.mark.asyncio
-async def test_recent_one_turn_actual_activity_and_same_row_update(studio_factory, user_id):
+async def test_recent_turns_actual_activity_and_same_row_update(studio_factory, user_id):
     create, repository, pool = studio_factory
     model = ScriptedModel(
         [
@@ -163,7 +163,7 @@ async def test_recent_one_turn_actual_activity_and_same_row_update(studio_factor
         ]
     )
     graph = create(model)
-    # 표시용 thread가 바뀌어도 같은 활동의 DB 세션에서 직전 한 턴만 읽는다.
+    # 표시용 thread가 바뀌어도 같은 활동의 DB 세션에서 최근 대화를 읽는다.
     first = await graph.ainvoke({"user_message": "첫 요청"}, config())
     second = await graph.ainvoke({"user_message": "두 번째 요청"}, config())
     third = await create(model).ainvoke({"user_message": "세 번째 요청"}, config())
@@ -174,9 +174,9 @@ async def test_recent_one_turn_actual_activity_and_same_row_update(studio_factor
     assert first["request_id"] != second["request_id"]
     human_messages = [m.content for m in model.calls[2] if isinstance(m, HumanMessage)]
     assert "두 번째 요청" in str(human_messages) and "세 번째 요청" in str(human_messages)
-    assert "첫 요청" not in str(human_messages)
+    assert "첫 요청" in str(human_messages)
     assert "두 번째 답변" in str([m.content for m in model.calls[2] if isinstance(m, AIMessage)])
-    assert "첫 답변" not in str(model.calls[2])
+    assert "첫 답변" in str(model.calls[2])
     assert len(third["context_messages"]) == len(model.calls[2])
     for result in (first, second, third):
         message = await repository.messages.get_message(

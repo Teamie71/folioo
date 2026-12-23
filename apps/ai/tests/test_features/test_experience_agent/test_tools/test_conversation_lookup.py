@@ -2,11 +2,19 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.19
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 한 말 전체를 시간순 목록으로 돌려주는 동작과 되풀이한 말 묶기 검증 추가 [FO-256] |
 """
 
 import json
 import os
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -140,8 +148,21 @@ async def chat_pool(clean_db: asyncpg.Pool) -> AsyncIterator[asyncpg.Pool]:
         await clean_db.execute(f'DROP SCHEMA "{schema}" CASCADE')
 
 
-def _tool(pool) -> ConversationLookupTool:
+def _tool(pool, page_size=10) -> ConversationLookupTool:
+    """목록에 담지 못할 만큼 많을 때 쓰는 검색만 확인한다."""
+    return ConversationLookupTool(
+        ConversationRepository(pool), retry_delay=0, list_max_rows=0, page_size=page_size
+    )
+
+
+def _list_tool(pool) -> ConversationLookupTool:
     return ConversationLookupTool(ConversationRepository(pool), retry_delay=0)
+
+
+def _said(data) -> list[tuple[str, list[int]]]:
+    return [
+        (a["activity_name"], [m["message_id"] for m in a["messages"]]) for a in data["activities"]
+    ]
 
 
 async def _call(tool, context=None, **arguments):
@@ -226,7 +247,22 @@ async def test_empty_result_is_ok_and_failed_turns_are_flagged(chat_pool):
     tool = _tool(chat_pool)
     empty = await _call(tool, action="search", query="존재하지 않는 표현")
     assert empty["status"] == "ok" and empty["records"] == [] and empty["has_more"] is False
-    assert "검색 결과가 없습니다" in empty["notices"][0]
+    assert any("검색 결과가 없습니다" in notice for notice in empty["notices"])
+    # 저장된 문장을 찾는 질문이면 맵으로 넘어가게 안내한다.
+    assert any("experience_lookup search" in notice for notice in empty["notices"])
+    # 다른 말로 물어도 뜻으로 고를 수 있게 같은 활동의 최근 발언만 최신순으로 보여 준다.
+    recent = empty["recent_messages"]
+    everything = await _call(tool, action="search", query="존재하지 않는 표현", scope="all")
+    assert recent and len(recent) <= 10
+    assert [item["message_id"] for item in recent] == sorted(
+        (item["message_id"] for item in recent), reverse=True
+    )
+    assert {item["activity_name"] for item in recent} == {"커머스 리뉴얼"}
+    assert {item["activity_name"] for item in everything["recent_messages"]} == {
+        "커머스 리뉴얼",
+        "인턴",
+    }
+    assert "recent_messages" not in await _call(tool, action="search", query="배포")
 
     failed = await _call(tool, action="search", query="배포")
     assert _ids(failed) == [3] and failed["records"][0]["turn_status"] == "failed"
@@ -241,22 +277,20 @@ async def test_search_period_is_start_inclusive_end_exclusive(chat_pool):
         tool,
         action="search",
         query="주문",
-        scope="all",
         from_at=at_two,
-        to_at=at_two + timedelta(hours=3),
+        to_at=at_two + timedelta(hours=1),
     )
-    # 시작 시각의 2는 포함하고, 종료 시각의 5는 뺀다.
+    # 시작 시각은 포함하고 종료 시각은 뺀다.
     assert _ids(data) == [2]
     data = await _call(
         tool,
         action="search",
         query="주문",
-        scope="all",
-        from_at=at_two,
-        to_at=BASE + timedelta(hours=6),
+        from_at=BASE + timedelta(hours=1),
+        to_at=at_two + timedelta(hours=1),
     )
-    assert _ids(data) == [5, 2]
-    data = await _call(tool, action="search", query="주문", scope="all", to_at=at_two)
+    assert _ids(data) == [2, 1]
+    data = await _call(tool, action="search", query="주문", to_at=at_two)
     assert _ids(data) == [1]
 
 
@@ -267,38 +301,34 @@ async def test_search_pages_have_no_gap_or_duplicate_and_ignore_new_messages(cha
         await _insert(chat_pool, 10 + number, S_CURRENT, f"회고 메모 {number}")
 
     seen: list[int] = []
-    data = await _call(tool, action="search", query="회고", limit=10)
+    data = await _call(tool, action="search", query="회고")
     seen += _ids(data)
     assert data["has_more"] is True and len(seen) == 10
     # 조회 기준점 뒤에 생긴 대화는 같은 조회의 다음 페이지에 섞이지 않는다.
     await _insert(chat_pool, 90, S_CURRENT, "회고 메모 새로 추가")
     while data["has_more"]:
-        data = await _call(
-            tool, action="search", query="회고", limit=10, cursor=data["next_cursor"]
-        )
+        data = await _call(tool, action="search", query="회고", cursor=data["next_cursor"])
         seen += _ids(data)
     assert seen == list(range(32, 9, -1))
 
-    fresh = await _call(tool, action="search", query="회고", limit=10)
+    fresh = await _call(tool, action="search", query="회고")
     assert _ids(fresh)[0] == 90
 
 
 @pytest.mark.asyncio
 async def test_ranked_pages_have_no_gap_or_duplicate(chat_pool):
-    tool = _tool(chat_pool)
+    tool = _tool(chat_pool, page_size=5)
     for number in range(12):
         words = ("팀 회고", "팀", "회고")[number % 3]
         await _insert(chat_pool, 10 + number, S_CURRENT, f"{words} 기록 {number}")
 
     seen: list[tuple[int, int]] = []
-    data = await _call(tool, action="search", query="팀 회고", limit=5)
+    data = await _call(tool, action="search", query="팀 회고")
     while True:
         seen += [(r["matched_terms"], r["message_id"]) for r in data["records"]]
         if not data["has_more"]:
             break
-        data = await _call(
-            tool, action="search", query="팀 회고", limit=5, cursor=data["next_cursor"]
-        )
+        data = await _call(tool, action="search", query="팀 회고", cursor=data["next_cursor"])
     both = [10 + n for n in range(12) if n % 3 == 0]
     one = [10 + n for n in range(12) if n % 3]
     assert seen == [(2, i) for i in sorted(both, reverse=True)] + [
@@ -308,12 +338,12 @@ async def test_ranked_pages_have_no_gap_or_duplicate(chat_pool):
 
 @pytest.mark.asyncio
 async def test_cursor_is_bound_to_same_conditions(chat_pool):
-    tool = _tool(chat_pool)
+    tool = _tool(chat_pool, page_size=1)
     for number in range(3):
         await _insert(chat_pool, 10 + number, S_CURRENT, f"회고 {number}")
-    first = await _call(tool, action="search", query="회고", limit=1)
+    first = await _call(tool, action="search", query="회고")
     for changed in ({"query": "회고 1"}, {"limit": 2}, {"scope": "all"}):
-        arguments = {"action": "search", "query": "회고", "limit": 1, **changed}
+        arguments = {"action": "search", "query": "회고", **changed}
         with pytest.raises(ToolDispatchError) as error:
             await _call(tool, cursor=first["next_cursor"], **arguments)
         assert error.value.code == "invalid_cursor"
@@ -419,14 +449,12 @@ def test_excerpt_matches_decomposed_hangul_like_db_search():
 
 @pytest.mark.asyncio
 async def test_partial_match_notice_only_when_no_full_match_exists(chat_pool):
-    tool = _tool(chat_pool)
+    tool = _tool(chat_pool, page_size=1)
     await _insert(chat_pool, 10, S_CURRENT, "팀 회고 정리")
     await _insert(chat_pool, 11, S_CURRENT, "팀 점심")
-    first = await _call(tool, action="search", query="팀 회고", limit=1)
+    first = await _call(tool, action="search", query="팀 회고")
     assert _ids(first) == [10] and not any("모든 검색어" in n for n in first["notices"])
-    second = await _call(
-        tool, action="search", query="팀 회고", limit=1, cursor=first["next_cursor"]
-    )
+    second = await _call(tool, action="search", query="팀 회고", cursor=first["next_cursor"])
     # 앞 페이지에 모두 맞는 발언이 있었으므로 뒤 페이지에서 "없다"고 안내하지 않는다.
     assert _ids(second) == [11] and not any("모든 검색어" in n for n in second["notices"])
 
@@ -487,7 +515,9 @@ class _FlakyRepository:
 @pytest.mark.asyncio
 async def test_only_transient_db_errors_retry_once(chat_pool):
     flaky = _FlakyRepository(ConversationRepository(chat_pool), failures=1)
-    data = await _call(ConversationLookupTool(flaky, retry_delay=0), action="search", query="주문")
+    data = await _call(
+        ConversationLookupTool(flaky, retry_delay=0, list_max_rows=0), action="search", query="주문"
+    )
     assert _ids(data) == [2, 1] and flaky.calls == 2
 
     down = _FlakyRepository(ConversationRepository(chat_pool), failures=5)
@@ -505,7 +535,6 @@ async def test_only_transient_db_errors_retry_once(chat_pool):
 @pytest.mark.parametrize(
     "arguments",
     [
-        {"action": "search"},
         {"action": "search", "query": "  "},
         {"action": "search", "query": " , ,"},
         {"action": "search", "query": "a", "scope": "activity"},
@@ -625,8 +654,6 @@ async def test_unfinished_or_attachment_only_turn_does_not_become_evidence(chat_
 
 @pytest.mark.asyncio
 async def test_read_source_can_be_used_by_experience_organize_registry(chat_pool):
-    from dataclasses import replace
-
     from features.experience_agent.tools.contracts import ToolResult
 
     result = await _tool(chat_pool)(
@@ -650,3 +677,144 @@ async def test_read_source_can_be_used_by_experience_organize_registry(chat_pool
             {"instruction": "정리", "source_refs": ["message:999"]},
             replace(_context(), sources=result.sources),
         )
+
+
+@pytest.mark.asyncio
+async def test_list_gives_everything_said_in_time_order(chat_pool):
+    # 단어가 하나도 안 맞아도 모델이 뜻으로 고를 수 있게 모두 담는다. 현재 요청(4)은 뺀다.
+    data = await _call(_list_tool(chat_pool), action="search", query="미팅")
+    assert _said(data) == [("커머스 리뉴얼", [1, 2, 3])]
+    assert data["message_count"] == 3 and data["has_more"] is False
+    first, second, third = data["activities"][0]["messages"]
+    assert first == {
+        "message_id": 1,
+        "at": "2026-12-01 10:00",
+        "text": "반복 주문 확인 업무를 자동화했어",
+    }
+    assert second["attached_files"] == ["성과.pdf", "메모.txt"]
+    assert third["turn_status"] == "failed"
+    assert any("저장 성공을 뜻하지 않습니다" in n for n in data["notices"])
+    # 과거 AI 응답은 사용자가 한 말로 섞이지 않는다.
+    assert "대단해요" not in json.dumps(data, ensure_ascii=False)
+    # 주제 없이 묻는 질문도 같은 목록으로 답한다.
+    assert _said(await _call(_list_tool(chat_pool), action="search")) == _said(data)
+
+
+@pytest.mark.asyncio
+async def test_list_scopes_and_period_only_reach_owned_live_activities(chat_pool):
+    tool = _list_tool(chat_pool)
+    # 지금 활동을 앞에 두고, 다른 활동과 구분해 답하도록 안내한다.
+    await _insert(chat_pool, 0, S_OTHER, "인턴 첫 이야기")
+    data = await _call(tool, action="search", scope="all")
+    assert _said(data) == [("커머스 리뉴얼", [1, 2, 3]), ("인턴", [0, 5])]
+    assert [a["is_current_activity"] for a in data["activities"]] == [True, False]
+    assert any("맨 앞의 is_current_activity" in n for n in data["notices"])
+    current = await _call(tool, action="search")
+    assert any("scope all" in n for n in current["notices"])
+    other = await _call(tool, action="search", scope="activity", activity_id="201")
+    assert _said(other) == [("인턴", [0, 5])]
+    for hidden in ("202", "901", "999"):
+        with pytest.raises(ToolDispatchError) as error:
+            await _call(tool, action="search", scope="activity", activity_id=hidden)
+        assert error.value.code == "target_not_found"
+    period = await _call(
+        tool, action="search", from_at=BASE + timedelta(hours=2), to_at=BASE + timedelta(hours=3)
+    )
+    assert _said(period) == [("커머스 리뉴얼", [2])]
+
+
+@pytest.mark.asyncio
+async def test_repeated_words_are_grouped_but_not_files_or_other_activities(chat_pool):
+    file = {"attachment_id": FILE_ID, "filename": "가.pdf"}
+    await _insert(chat_pool, 10, S_CURRENT, "이 문장 삭제해줘")
+    await _insert(chat_pool, 11, S_CURRENT, "이 문장  삭제해줘")
+    await _insert(chat_pool, 12, S_OTHER, "이 문장 삭제해줘")
+    # 같은 말이라도 파일이 다르면 서로 다른 요청이다.
+    await _insert(chat_pool, 13, S_CURRENT, "이 파일로 정리해줘", attachments=[file])
+    await _insert(
+        chat_pool, 14, S_CURRENT, "이 파일로 정리해줘", attachments=[{**file, "filename": "나.pdf"}]
+    )
+    data = await _call(_list_tool(chat_pool), action="search")
+    assert _said(data) == [("커머스 리뉴얼", [1, 2, 3, 10, 13, 14])]
+    other = await _call(_list_tool(chat_pool), action="search", scope="activity", activity_id="201")
+    assert _said(other) == [("인턴", [5, 12])]
+    repeated = data["activities"][0]["messages"][3]
+    assert repeated["said_count"] == 2 and repeated["last_at"] == "2026-12-01 20:00"
+
+    # 대화가 많아 검색으로 넘어가도 같은 기준으로 묶고 남은 수를 알려 준다.
+    found = await _call(_tool(chat_pool), action="search", query="삭제해줘")
+    assert _ids(found) == [11] and found["coverage"]["remaining"] == 0
+    page = await _call(_tool(chat_pool, page_size=1), action="search", query="정리해줘")
+    assert _ids(page) == [14] and page["coverage"]["remaining"] == 1
+    assert any("1개 더 있습니다" in n for n in page["notices"])
+
+
+@pytest.mark.asyncio
+async def test_large_history_search_still_shows_what_was_said_first(chat_pool):
+    tool = _tool(chat_pool, page_size=1)
+    page = await _call(tool, action="search", query="배포")
+    assert _ids(page) == [3]
+    assert [m["message_id"] for m in page["first_messages"]] == [1, 2, 3]
+    # 주제 없이 물으면 최신 발언부터 이어 읽는다.
+    newest = await _call(tool, action="search")
+    assert _ids(newest) == [3] and newest["coverage"]["remaining"] == 2
+    after = await _call(tool, action="search", cursor=newest["next_cursor"])
+    assert _ids(after) == [2] and "first_messages" not in after
+
+
+@pytest.mark.asyncio
+async def test_list_falls_back_to_search_when_it_does_not_fit(chat_pool):
+    context = _context(fits=lambda result, _ratio: "activities" not in result.data)
+    data = await _call(_list_tool(chat_pool), context, action="search", query="주문")
+    assert "activities" not in data and _ids(data) == [2, 1]
+
+
+@pytest.mark.asyncio
+async def test_list_shows_long_text_around_topic_and_keeps_sources_exact(chat_pool):
+    await _insert(chat_pool, 50, S_CURRENT, "가" * 900 + " 핵심 성과 " + "나" * 900)
+    result = await _list_tool(chat_pool)(
+        ConversationLookupInput(action="search", query="핵심성과"), _context()
+    )
+    long = result.data["activities"][0]["messages"][-1]
+    assert long["text_complete"] is False and long["text_length"] == 1807
+    assert "핵심 성과" in long["text"] and len(long["text"]) < 400
+    # 일부만 보여 준 발언은 정리 근거로 등록하지 않고, 나머지는 read의 출처와 같다.
+    assert [s.source_id for s in result.sources] == ["message:1", "message:2", "message:3"]
+    read = await _tool(chat_pool)(
+        ConversationLookupInput(action="read", message_id=2, before_turns=0, after_turns=0),
+        _context(),
+    )
+    assert read.sources[0] == result.sources[1]
+
+
+@pytest.mark.asyncio
+async def test_guessed_message_returns_the_list_and_chosen_one_is_read(chat_pool):
+    # 최근 대화에서 짐작한 번호를 읽고 "처음 한 말"로 답하지 않게 전체 목록을 준다.
+    tool = _list_tool(chat_pool)
+    listed = await tool(ConversationLookupInput(action="read", message_id=3), _context())
+    assert "records" not in listed.data
+    assert _said(listed.data) == [("커머스 리뉴얼", [1, 2, 3])]
+
+    # 목록에서 고른 발언은 앞뒤 대화를 그대로 읽는다.
+    chosen = replace(_context(), sources=listed.sources)
+    data = await _call(tool, chosen, action="read", message_id=3, before_turns=0, after_turns=0)
+    assert [r["role"] for r in data["records"]] == ["user", "assistant"]
+    assert "guessed_target" not in data
+    other = await _call(tool, action="read", message_id=5)
+    assert [r["message_id"] for r in other["records"]] == [5]
+    # 길어서 줄여 전달한 답변은 바로 원문을 읽을 수 있어야 한다.
+    await _insert(chat_pool, 20, S_CURRENT, "요약해줘", ["가" * 2001])
+    long = await _call(tool, action="read", message_id=20, before_turns=0)
+    assert len(long["records"][-1]["ai_response"]) == 2001
+
+
+@pytest.mark.asyncio
+async def test_turn_with_only_a_file_is_listed_and_read(chat_pool):
+    files = [{"attachment_id": 1, "filename": "이력서.pdf", "content_type": "application/pdf"}]
+    await _insert(chat_pool, 21, S_CURRENT, None, ["파일을 받았어요."], attachments=files)
+    # 원문이 없어 출처가 생기지 않아도 고른 턴을 읽는다.
+    read = await _call(_list_tool(chat_pool), action="read", message_id=21, before_turns=0)
+    assert read["records"][0]["attachments"][0]["filename"] == "이력서.pdf"
+    # 목록이 넘쳐 검색으로 바뀌어도 빠지지 않고, 단어 검색에는 섞이지 않는다.
+    assert 21 in _ids(await _call(_tool(chat_pool), action="search"))
+    assert 21 not in _ids(await _call(_tool(chat_pool), action="search", query="주문"))

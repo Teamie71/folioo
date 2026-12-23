@@ -2,6 +2,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 요청 확인 대역 연결 [FO-256] |
 """
 
 from dataclasses import replace
@@ -20,6 +27,7 @@ from features.experience_agent.tools.block_edit.handler import build_block_edit
 from features.experience_agent.tools.block_edit.stage_revise import stage_draft_revise
 from features.experience_agent.tools.block_edit.tool import BlockEditInput
 from features.experience_agent.tools.contracts import ToolDispatchError
+from tests.test_features.test_experience_agent.fake_intent import FakeIntent
 from tests.test_features.test_experience_agent.test_agent.test_agent_runtime import (
     MemoryMapReader,
     ScriptedModel,
@@ -172,7 +180,7 @@ async def test_registered_handler_dispatches_revise(scope):
         async def get_activity_snapshot(self, user_id, activity_id):
             return snapshot
 
-    registry = ToolRegistry({"block_edit": build_block_edit(Reader())})
+    registry = ToolRegistry({"block_edit": build_block_edit(Reader(), intent=FakeIntent())})
     result = await registry.execute(
         "block_edit",
         {
@@ -277,7 +285,7 @@ async def test_edit_then_replace_commits_through_runtime(open_saver, repo, user_
             MemoryMapReader(user_id),
             saver,
             model=ScriptedModel([edit, fix, AIMessage(content="고쳤어요.")]),
-            tools=ToolRegistry({"block_edit": build_block_edit(Reader())}),
+            tools=ToolRegistry({"block_edit": build_block_edit(Reader(), intent=FakeIntent())}),
             committer=committer,
         ).run(turn)
     assert result.status == "completed", result.code

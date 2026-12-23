@@ -2,11 +2,19 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 요청 낱말 검사는 test_request_check로 옮김 [FO-256] |
 """
 
 import hashlib
 import json
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -179,13 +187,6 @@ def test_activity_scope_version_and_proof_are_checked(scope):
     with pytest.raises(ToolDispatchError) as error:
         stage_category_create(bad, context, snapshot)
     assert error.value.code == "invalid_request_evidence"
-    negated = "협업 경험 카테고리를 만들지 말아줘"
-    ctx = replace(context, request=context.request.model_copy(update={"user_message": negated}))
-    with pytest.raises(ToolDispatchError) as error:
-        stage_category_create(
-            create(explicit_request={"message_id": "30", "quote": negated}), ctx, snapshot
-        )
-    assert error.value.code == "request_intent_unclear"
 
 
 def test_invalid_names_and_default_type_are_rejected():
@@ -232,6 +233,7 @@ def test_new_optional_section_kind_preserves_legacy_move_call_fingerprint(scope)
     )
     old_payload = args.model_dump(mode="json")
     old_payload.pop("section_kind")
+    old_payload.pop("old_text")
     old_fingerprint = hashlib.sha256(
         json.dumps(old_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode(
             "utf-8"
@@ -349,3 +351,41 @@ async def test_category_shared_commit_waits_for_server_result(open_saver, repo, 
         assert result.message.ai_responses != ["카테고리를 준비했어요."]
     else:
         assert result.status == "completed" and result.request.committed_version == 43
+
+
+def test_category_description_is_refused_and_exact_name_is_accepted(scope):
+    context, snapshot = scope
+    message = "‘수상·장학’  카테고리 만들고 성적 우수 장학금 5회 받은 거 정리해줘"
+    ctx = replace(context, request=context.request.model_copy(update={"user_message": message}))
+    request = {"message_id": str(ctx.request.message_id), "quote": message}
+    with pytest.raises(ToolDispatchError) as error:
+        stage_category_create(
+            create(
+                content="수상·장학 관련 경험을 정리하는 카테고리입니다.", explicit_request=request
+            ),
+            ctx,
+            snapshot,
+        )
+    assert error.value.code == "category_name_mismatch"
+    result = stage_category_create(
+        create(content="수상·장학", explicit_request=request), ctx, snapshot
+    )
+    assert result.draft.items[0]["content"] == "수상·장학"
+
+
+def test_name_decided_in_recent_talk_is_accepted(scope):
+    context, snapshot = scope
+    message = "응, 아까 말한 경험 카테고리 만들어줘"
+    turn = SimpleNamespace(
+        message=SimpleNamespace(user_message="이름은 협업 경험으로 하자", ai_responses=["좋아요."])
+    )
+    ctx = replace(
+        context,
+        request=context.request.model_copy(update={"user_message": message}),
+        recent_turns=(turn,),
+    )
+    request = {"message_id": str(ctx.request.message_id), "quote": message}
+    result = stage_category_create(
+        create(content="협업 경험", explicit_request=request), ctx, snapshot
+    )
+    assert result.data["status"] == "staged"

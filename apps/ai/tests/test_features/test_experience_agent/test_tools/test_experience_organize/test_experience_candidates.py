@@ -134,7 +134,7 @@ def test_long_input_batches_cover_exact_raw_text_and_stay_in_budget(activity):
 
 def test_long_input_prefers_sentence_boundary_and_preserves_text(activity):
     src = source("file:boundary", ("a" * 3000) + ". " + ("b" * 6000))
-    batches = _batches("정리", activity, [src], 7000)
+    batches = _batches("정리", activity, [src], 8500)
     segments = [segment for batch in batches for segment in batch["segments"]]
     assert len(segments) > 1
     assert segments[0]["text"].endswith(". ")
@@ -536,3 +536,40 @@ async def test_quote_skipping_injected_sentence_with_first_occurrence_is_split(a
     )
     quotes = [s.quote for s in result.candidates[0].source_spans]
     assert quotes == ["분류 모델을 만들었다.", "정확도는 85%였다."]
+
+
+@pytest.mark.asyncio
+async def test_user_message_is_sent_to_the_model(activity):
+    def extract(payload):
+        assert payload["user_message"] == "결제 경험도 정리해줘"
+        return one_candidate(payload)
+
+    result = await extract_experience_candidates(
+        instruction="정리",
+        activity=activity,
+        sources=[source("file:1", "결제 오류 실패율 30% 감소.")],
+        model=FakeModel(extract),
+        user_message="결제 경험도 정리해줘",
+    )
+    assert len(result.candidates) == 1
+
+
+@pytest.mark.asyncio
+async def test_opinion_is_not_offered_as_an_experience(activity):
+    def extract(payload):
+        batch = one_candidate(payload)
+        segment = payload["segments"][0]["segment_id"]
+        opinion = {
+            "kind": "opinion",
+            "summary": "AI 검증에 대한 견해",
+            "evidence": [{"segment_id": segment, "quote": "AI는 검증이 중요하다."}],
+        }
+        return {**batch, "candidates": [*batch["candidates"], opinion]}
+
+    result = await extract_experience_candidates(
+        instruction="정리",
+        activity=activity,
+        sources=[source("file:1", "결제 오류 실패율 30% 감소. AI는 검증이 중요하다.")],
+        model=FakeModel(extract),
+    )
+    assert [candidate.summary for candidate in result.candidates] == ["실패율 30% 감소"]

@@ -4,6 +4,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 문장 일부만 바꾸는 old_text 입력과 삭제한 문장을 되살리는 restore 추가 [FO-256] |
 """
 
 from typing import Literal, Self
@@ -23,10 +30,18 @@ class BlockEditInput(ToolInput):
     """현재 활동의 편집·변경안 보정 입력. 실제 맵 쓰기는 수행하지 않는다."""
 
     action: Literal[
-        "update", "delete", "move", "rename_activity", "create_category", "revise_draft"
+        "update", "delete", "move", "rename_activity", "create_category", "restore", "revise_draft"
     ]
     target_id: BigintId | None = None
     content: str | None = None
+    old_text: str | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "update에서 문장 일부만 바꿀 때, 지금 문장에 있는 바꿀 부분을 글자 그대로 넣습니다. "
+            "이때 content에는 그 자리에 들어갈 말만 넣고, 나머지 문장은 서버가 그대로 둡니다."
+        ),
+    )
     section_kind: SectionKind | None = None
     parent_id: BigintId | None = None
     placement: CommitPlacement = "last"
@@ -45,14 +60,18 @@ class BlockEditInput(ToolInput):
             if len(self.content.encode("utf-16-le")) // 2 > limit:
                 raise ValueError(f"새 내용은 {limit}자 이내여야 합니다.")
         if (
-            self.action in ("update", "delete", "move", "rename_activity")
+            self.action in ("update", "delete", "move", "rename_activity", "restore")
             and self.target_id is None
         ):
-            raise ValueError("대상 블록 ID가 필요합니다.")
+            raise ValueError(
+                "대상 블록 ID가 필요합니다. 사용자에게 묻지 말고 experience_lookup search로 찾으세요."
+            )
         if self.action in ("update", "rename_activity") and not (
             self.content and self.content.strip()
         ):
             raise ValueError("새 내용이 필요합니다.")
+        if self.old_text is not None and self.action != "update":
+            raise ValueError("old_text는 update에만 사용합니다.")
         if self.action == "create_category":
             if self.section_kind is None and not (self.content and self.content.strip()):
                 raise ValueError("사용자 카테고리 이름이 필요합니다.")
@@ -61,7 +80,7 @@ class BlockEditInput(ToolInput):
         elif self.section_kind is not None:
             raise ValueError("section_kind는 카테고리 생성에만 사용할 수 있습니다.")
         if (
-            self.action in ("delete", "move", "rename_activity", "create_category")
+            self.action in ("delete", "move", "rename_activity", "create_category", "restore")
             and self.explicit_request is None
         ):
             raise ValueError("명시적 사용자 요청 근거가 필요합니다.")

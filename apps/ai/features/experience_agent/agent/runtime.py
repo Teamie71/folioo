@@ -6,6 +6,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 맵을 확인하지 않은 답을 LLM으로 확인하도록 연결 [FO-256] |
 """
 
 import asyncio
@@ -70,6 +77,7 @@ from features.experience_agent.tools.experience_organize.sources.bundle import (
 from features.experience_agent.tools.experience_organize.sources.file_context import (
     SelectedFileContextFetcher,
 )
+from features.experience_agent.tools.intent import IntentModel
 
 logger = logging.getLogger(__name__)
 
@@ -116,9 +124,11 @@ class AgentRuntime:
         file_catalog: ActivityFileCatalog | None = None,
         committer: MapCommitter | None = None,
         expander: SelectedFileContextFetcher | None = None,
+        intent: IntentModel | None = None,
     ) -> None:
         self.repository, self.map_reader = repository, map_reader
         self._expander = expander
+        self._intent = intent
         self._committer = committer
         self._file_catalog = file_catalog
         self.tools = tools or ToolRegistry()
@@ -814,6 +824,8 @@ class AgentRuntime:
                 guard=lambda: self._guard(state, owner),
                 committer=self._committer,
                 progress=progress,
+                intent=self._intent,
+                recent_turns=tuple(recent),
             )
             config = checkpoint_config(state.request)
             request_row = await self.repository.requests.get_request(

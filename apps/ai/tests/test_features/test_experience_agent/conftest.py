@@ -2,6 +2,13 @@
 
 작성자: 미확인
 최초 작성일: 미확인
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 테스트에서 실제 AI 호출 차단 [FO-256] |
 """
 
 import os
@@ -48,3 +55,10 @@ async def open_saver(clean_db):
         yield connect
     finally:
         await clean_db.execute(f'DROP SCHEMA "{schema}" CASCADE')
+
+
+@pytest.fixture(autouse=True)
+def block_real_model_calls(monkeypatch):
+    """대역을 빠뜨린 테스트가 실제 AI를 불러 비용을 쓰지 않도록 키와 주소를 막는다."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-only")
+    monkeypatch.setenv("OPENROUTER_BASE_URL", "http://127.0.0.1:9/v1")

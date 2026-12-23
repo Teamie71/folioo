@@ -24,7 +24,7 @@
 | `studio.py` | 로컬 LangGraph Studio 진입점(`langgraph.json`에서 사용) |
 | `agent/` | 요청 하나의 실행 |
 | `api/` | 웹 요청과 실행기 연결 |
-| `tools/` | 여섯 도구. 등록부(`__init__.py`)·공통 형식(`contracts.py`)과 도구별 폴더 |
+| `tools/` | 여섯 도구. 등록부(`__init__.py`)·공통 형식(`contracts.py`)·말뜻 판단(`intent.py`)과 도구별 폴더 |
 | `integrations/` | 메인 서버·경험맵·첨부파일 연동 |
 | `storage/` | 세션·대화·요청·파일 추출·카카오 기록의 DB 저장소 |
 | `channels/kakao/` | 카카오 요청·응답 형식·설정·상태 조회·콜백·완료 통지 |
@@ -72,11 +72,11 @@
 | 폴더 | 담당 기능 |
 | --- | --- |
 | `experience_lookup/` | 경험 검색·활동/블록 읽기 |
-| `conversation_lookup/` | 과거 사용자 발언 검색(현재·지정·전체 활동)·앞뒤 턴 구간 읽기 |
+| `conversation_lookup/` | 사용자가 한 말을 시간순 목록으로 제공(현재·지정·전체 활동, 모델이 뜻으로 선택, 많으면 단어 검색)·앞뒤 턴 구간 읽기 |
 | `file_lookup/` | 첨부 찾기·원문 읽기/검색 |
 | `experience_organize/` | 정리 지시·원문 근거 참조로 후보 추출→선택 대기(2개 이상)·바로 정리(1개)·변경안 작성 |
-| `block_edit/` | 현재 활동의 이름·내용 수정, 삭제, 이동, 카테고리 생성 변경안과 저장 전 변경안 보정(`revise_draft`) |
-| `map_change_lookup/` | 소유자 범위의 활동별 저장 이력·지정 요청 결과 조회. 과거 결과를 현재 상태로 단정하지 않음 |
+| `block_edit/` | 현재 활동의 이름·내용 수정, 삭제, 이동, 카테고리 생성, 삭제한 문장 되살리기(`restore`) 변경안과 저장 전 변경안 보정(`revise_draft`) |
+| `map_change_lookup/` | 소유자 범위의 활동별 저장 이력(바뀐 내용·오늘 요약 포함)·지정 요청 결과 조회. 과거 결과를 현재 상태로 단정하지 않음 |
 
 `experience_organize/` 내부 구성 — FO-244 주요 함수 기준
 
@@ -92,8 +92,8 @@
 | `sources/file_sources.py` | 파일 ID의 저장된 추출 텍스트 전체를 쪽 단위 원문으로 불러옴(추출 대기·읽지 못한 쪽·글자 한도). 사용자가 파일 이름을 말하면 그 파일 우선 |
 | `sources/evidence.py`·`context.py`·`file_context.py` | 선택 인용 원문·주변 원문·이웃 쪽 추가 조회 (`resume_experience_selection`) |
 | `sources/bundle.py` | 선택 경험별 인용(확인된 근거)·주변 원문(소속 미확인)·이어 읽을 위치 묶음 (`resume_experience_selection`) |
-| `planning/planning.py` | 경험별 원문을 계획 모델에 전달·원문 부족 시 이웃 쪽 추가 조회 후 재계획·변경안 검증 (`plan_experience_changes`) |
-| `planning/planner.py` | 사실 나누기→변경안 쓰기 2단계 모델 호출, 별칭→실제 ID 변환, 확인 범위·미처리 정리. 빈 칸·빈 템플릿 묶음은 채우고, 내용 있는 기존 앵커는 1단계가 같은 업무라고 한 경험만 붙임 (`assign_experience_facts`·`write_change_items`) |
+| `planning/planning.py` | 경험별 원문을 계획 모델에 전달·원문 부족 시 이웃 쪽 추가 조회 후 재계획·변경안 검증·확인하지 못한 원문 안내 (`plan_experience_changes`) |
+| `planning/planner.py` | 사실 나누기→변경안 쓰기 2단계 모델 호출, 별칭→실제 ID 변환, 확인 범위·미처리 정리. 사실이 빠지거나 탈락하면 한 번 더 묻고, 그 답은 첫 답을 보충하는 데만 씀. 빈 칸·빈 템플릿 묶음은 채우고, 내용 있는 기존 앵커는 1단계가 같은 업무라고 한 경험만 붙임 (`assign_experience_facts`·`write_change_items`) |
 | `planning/map_policy.py` | 기존 블록 칸을 작성 가이드 문구로 판별, 카테고리·앵커·하위 템플릿 구조와 활동 버전 검사 (`validate_plan_batch`) |
 | `planning/fact_guard.py` | 다듬은 문장에 원문에 없는 숫자·영문 이름, 원문과 다른 단위의 숫자(3명→3개월)가 있으면 거절 (`validate_plan_batch`) |
 | `planning/reconcile.py` | 같은 블록 수정은 최신 작업으로 교체, 같은 추가는 근거만 합침 (`reconcile_experience_plan`) |
@@ -208,11 +208,11 @@ API 접수·인증 → 요청 확보·원문 선저장 → Context 구성 → �
 `load_recent_turns()` → `build_agent_context()` → 모델 호출 → `update_agent_context()` 순서로 연결합니다.
 입력 구성 자체는 LLM을 호출하지 않습니다.
 
-- **직전 1턴:** 선저장된 현재 메시지의 사용자·세션·활동·요청 연결을 확인한 뒤, 그 이전 종료 메시지 한 행(사용자 원문 + AI 답변들)만 조회합니다. 같은 요청 ID는 제외하며 첫 요청은 빈 목록입니다. 조회 결과에 소유 범위를 함께 보관하고 입력 구성 시에도 재검사합니다.
-- **현재 입력:** 고정 지침은 SystemMessage, 활동·진행 상태는 데이터 메시지, 직전 사용자·AI와 현재 요청은 각각의 역할로 전달합니다. 첨부는 ID·파일명·형식만 전달하며 파일 본문·다운로드 URL은 넣지 않습니다. `file_lookup`이 켜져 있으면 서버가 조회한 활동 첨부 목록(최근 20개, `activity_files`)도 실행 정보에 넣습니다.
+- **최근 대화:** 선저장된 현재 메시지의 사용자·세션·활동·요청 연결을 확인한 뒤, 그 이전에 끝난 대화를 최대 5개(사용자 원문 + AI 답변들) 조회합니다. 최신 대화부터 합쳐서 8,000자까지 넣고, 한 메시지가 2,000자를 넘으면 앞뒤만 넣은 뒤 생략 표시와 원문을 다시 읽을 메시지 ID를 남깁니다. 같은 요청 ID는 제외하며 첫 요청은 빈 목록입니다. 조회 결과에 소유 범위를 함께 보관하고 입력 구성 시에도 재검사합니다.
+- **현재 입력:** 고정 지침은 SystemMessage, 활동·진행 상태는 데이터 메시지, 최근 사용자·AI 대화와 현재 요청은 각각의 역할로 전달합니다. 첨부는 ID·파일명·형식만 전달하며 파일 본문·다운로드 URL은 넣지 않습니다. `file_lookup`이 켜져 있으면 서버가 조회한 활동 첨부 목록(최근 20개, `activity_files`)도 실행 정보에 넣습니다.
 - **진행 상태:** `load_active_work()`는 소속·활동 버전·만료를 검사합니다. `load_turn_checkpoint()`가 복구한 유효한 상태를 `active_work`로 반환하며, 과거 요청의 변경안은 제외합니다. 실제 모델 입력 연결은 실행 계층에서 수행합니다.
 - **도구 결과:** 호출 ID와 결과를 일대일로 연결하고, 누락·중복·이름 불일치·이전 호출 ID 재사용은 거절합니다. 과거 AI 답변은 사실 근거로 사용하지 않습니다.
-- **입력량:** 실행 계층이 모델에 맞는 토큰 계산기와 모델 한도·출력 예약량·도구 스키마 예약량을 전달합니다. 원문을 자르거나 직전 대화를 몰래 생략하지 않으며 초과 시 `ContextBudgetExceededError`를 반환합니다. 범위 조정·안내는 실행 계층에서 처리합니다.
+- **입력량:** 실행 계층이 모델에 맞는 토큰 계산기와 모델 한도·출력 예약량·도구 스키마 예약량을 전달합니다. 한도를 넘으면 오래된 최근 대화부터 빼고, 현재 요청과 도구 결과는 자르지 않습니다. 그래도 넘으면 `ContextBudgetExceededError`를 반환합니다. 범위 조정·안내는 실행 계층에서 처리합니다.
 
 예: 직전 사용자 “처리 시간을 30% 줄였어” / AI “어디에 추가할까요?”와 현재 요청 “이 활동에 추가해줘”를 함께 전달합니다. 더 오래된 대화는 조회 도구로 가져옵니다.
 
@@ -303,7 +303,8 @@ AgentRuntime.run(서버가 인증·첨부 연결을 확인한 TurnInput)
 | 경험 정리 내부 LLM | 메인 모델 설정(`gpt-4.1-mini`) | FO-252 연결. 후보 추출·사실 나누기·변경안 쓰기 |
 
 메인 모델은 전용 `EXPMAP_AGENT_MODEL`을 우선하고, 없으면 기존 `LLM_MODEL_NAME`,
-둘 다 없으면 GPT-4.1 mini를 선택합니다.
+둘 다 없으면 GPT-4.1 mini를 선택합니다. 사용자의 말뜻을 판단하는 모델은 `EXPMAP_INTENT_MODEL`로 따로 정할 수 있고,
+없으면 메인 모델과 같습니다.
 파일 추출은 OpenRouter를 사용하며 py-zerox에 전달하는 LiteLLM 모델명은
 `openrouter/google/gemini-3.1-flash-lite`입니다. VLM 추출은 py-zerox를 거치고,
 파서로 처리하기로 한 경로는 유지합니다. 기존 첨삭용 PDF 추출 모델은 변경하지 않습니다.
@@ -328,7 +329,7 @@ Studio도 동일한 `AgentRuntime`을 사용합니다. 웹 HTTP는 연결되어 
 ## Studio에서 흐름 확인
 
 Studio는 서비스와 **같은 `AgentRuntime.run()`**을 실행합니다. 가짜 활동이나 실행권 검사 생략은 없습니다.
-메시지를 넣으면 직전 대화 1턴 조회 → 질문 선저장 → 실제 활동 조회 → 메인 그래프 → 답변 저장까지 실제로 돌아갑니다.
+메시지를 넣으면 최근 대화 조회 → 질문 선저장 → 실제 활동 조회 → 메인 그래프 → 답변 저장까지 실제로 돌아갑니다.
 Studio 조립은 맵 저장(commit) 없이 실행합니다. 웹 채팅·재시도 HTTP는 메인 서버 저장까지 연결했고, 카카오 실행 API는 계속 503입니다.
 파일 조회는 메인 서버 resolve(`MAIN_BACKEND_URL`·`MAIN_BACKEND_API_KEY`)와 GCS 다운로드를 사용하며, 처음 읽는 파일은 추출 비용(VLM)이 발생합니다.
 
@@ -371,7 +372,7 @@ LANGSMITH_AGENT_ENVIRONMENT=local
 - `LANGSMITH_PROJECT`·`LANGCHAIN_PROJECT`·`LANGCHAIN_SESSION`은 위 설정과 충돌하므로 지웁니다.
 - 예전 이름 `LANGSMITH_TRACING_V2`·`LANGCHAIN_TRACING_V2`가 남아 있으면 `LANGSMITH_TRACING`보다 먼저 적용됩니다. 지우거나 같은 값으로 맞춥니다.
 - 팀원 기록이 한곳에 모입니다. LangSmith에서 태그 `developer:본인_이름`으로 내 기록만 거릅니다.
-- 켜면 직전 대화·현재 질문·답변이 LangSmith로 전송되고, 같은 워크스페이스 사람은 볼 수 있습니다. 테스트 문장만 씁니다.
+- 켜면 최근 대화·현재 질문·답변이 LangSmith로 전송되고, 같은 워크스페이스 사람은 볼 수 있습니다. 테스트 문장만 씁니다.
 - 끄려면 `LANGSMITH_TRACING=false`. 자동 테스트(pytest)는 이 설정과 관계없이 항상 끕니다.
 
 ### 3. 실행

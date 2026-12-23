@@ -10,7 +10,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage, messages_to_dict
 from pydantic import ValidationError
 
 from features.experience_agent.agent.context import (
@@ -23,6 +23,7 @@ from features.experience_agent.agent.context import (
     RecentTurn,
     build_agent_context,
     load_active_work,
+    restore_tool_context,
     update_agent_context,
 )
 from features.experience_agent.agent.prompts import MAIN_AGENT_SYSTEM_PROMPT
@@ -164,6 +165,88 @@ def test_context_preserves_one_turn_roles_and_current_request_once() -> None:
     assert context.input_tokens == count_test_tokens(list(context.messages))
 
 
+def test_recent_turns_keep_order_and_total_length() -> None:
+    """짧은 대화는 순서대로 모두 넣고, 길면 최신 대화부터 전체 길이 안에 담는다."""
+    turns = [make_turn(id=number, user_message=f"발언 {number}") for number in range(15, 20)]
+    context = build_context(recent_turns=turns)
+    assert [data_of(message)["message_id"] for message in context.messages[2:-1:2]] == [
+        15,
+        16,
+        17,
+        18,
+        19,
+    ]
+    long_turns = [
+        make_turn(id=number, user_message="가" * 1_900, ai_responses=["나" * 1_900])
+        for number in range(15, 20)
+    ]
+    context = build_context(recent_turns=long_turns)
+    assert data_of(context.messages[1])["history_scope"]["included_turns"] == 2
+    assert [data_of(message)["message_id"] for message in context.messages[2:-1:2]] == [18, 19]
+
+
+def test_long_recent_text_keeps_both_ends_and_tells_how_to_read_it() -> None:
+    """긴 말은 앞뒤만 넣고 원문을 다시 읽을 메시지 ID를 알린다. 저장된 원문은 바꾸지 않는다."""
+    text = "이건 내 자기소개서야." + "가" * 5_000 + "나중에 물어볼게."
+    turn = make_turn(user_message=text, ai_responses=["나" * 5_000])
+    context = build_context(recent_turns=[turn])
+    data = data_of(context.messages[2])
+    assert data["text"].startswith("이건 내 자기소개서야.")
+    assert data["text"].endswith("나중에 물어볼게.")
+    assert "생략" in data["text"] and len(data["text"]) < 2_100
+    assert data["text_complete"] is False and "message_id 19" in data["full_text"]
+    assert len(str(context.messages[3].content)) < 2_100
+    assert turn.message.user_message == text
+    short = build_context(recent_turns=[make_turn()])
+    assert "text_complete" not in data_of(short.messages[2])
+
+
+def test_long_current_request_drops_old_turns_instead_of_failing() -> None:
+    """현재 요청이 길어 한도를 넘으면 원문은 그대로 두고 오래된 대화부터 뺀다."""
+    request = make_request(user_message="원문" * 5_000)
+    turns = [make_turn(id=18, user_message="오래된 말"), make_turn(id=19)]
+    limit = build_context(request=request, recent_turns=turns[1:]).input_tokens
+    context = build_context(
+        request=request,
+        recent_turns=turns,
+        budget=ContextBudget(
+            model_context_tokens=limit + 10, reserved_output_tokens=10, reserved_tool_tokens=0
+        ),
+    )
+    assert data_of(context.messages[2])["message_id"] == 19
+    assert data_of(context.messages[1])["history_scope"]["included_turns"] == 1
+    assert data_of(context.messages[-1])["user_message"] == request.user_message
+
+
+def test_large_tool_result_drops_old_turns_first() -> None:
+    """도구 결과가 많아 한도를 넘으면 오래된 대화를 빼고 현재 요청과 도구 결과는 그대로 둔다."""
+    turns = [make_turn(id=18, user_message="오래된 말" * 300), make_turn(id=19)]
+    exchange = messages_to_dict(
+        [
+            AIMessage(content="", tool_calls=[{"name": "file_lookup", "args": {}, "id": "c1"}]),
+            ToolMessage(content="결과" * 100, tool_call_id="c1"),
+        ]
+    )
+
+    def restore(context, limit):
+        budget = ContextBudget(
+            model_context_tokens=limit + 10, reserved_output_tokens=10, reserved_tool_tokens=0
+        )
+        return restore_tool_context(
+            context, exchange, budget=budget, count_tokens=count_test_tokens
+        )
+
+    context = build_context(recent_turns=turns)
+    full = restore(context, 100_000)
+    assert data_of(full.messages[1])["history_scope"]["included_turns"] == 2
+    shorter = restore(context, full.input_tokens - 1)
+    assert data_of(shorter.messages[1])["history_scope"]["included_turns"] == 1
+    assert data_of(shorter.messages[2])["message_id"] == 19
+    assert shorter.messages[-1].content == "결과" * 100
+    with pytest.raises(ContextBudgetExceededError):
+        restore(context, 500)
+
+
 def test_first_turn_has_no_fabricated_history() -> None:
     """첫 요청에는 존재하지 않는 이전 대화나 AI 답변을 만들지 않는다."""
     context = build_context()
@@ -181,7 +264,7 @@ def test_request_without_text_or_attachments_is_rejected(text: str | None) -> No
 @pytest.mark.parametrize(
     "turns",
     [
-        [make_turn(), make_turn(id=18)],
+        [make_turn(id=number) for number in range(10, 16)],
         [make_turn(request_id=str(REQUEST_ID).upper())],
         [make_turn(id=20)],
         [make_turn(id=21)],
@@ -189,7 +272,7 @@ def test_request_without_text_or_attachments_is_rejected(text: str | None) -> No
     ],
 )
 def test_invalid_recent_turns_are_rejected(turns: list[RecentTurn]) -> None:
-    """여러 턴·현재 요청·미래 메시지·실행 중 응답이 섞이는 것을 막는다."""
+    """5개를 넘는 대화·현재 요청·미래 메시지·실행 중 응답이 섞이는 것을 막는다."""
     with pytest.raises(ValueError, match="최근 대화"):
         build_context(recent_turns=turns)
 

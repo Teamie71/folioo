@@ -9,6 +9,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
+최근 수정일: 2026.12.23
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 검색 결과가 없을 때 전체 범위와 첨부파일을 확인하고, 여러 활동에서 찾으면 활동 이름별로 답하도록 안내 추가, 검색 결과가 짧으면 문장 전체 제공, 기호·조사가 다르거나 단어가 떨어져 있어도 검색, 바꿔 달라는 부분을 찾으면 편집 입력 안내, 없는 ID만 보고 문장이 없다고 답하지 않도록 안내 [FO-256] |
+| 2026.12.23 | 최진혁 | 활동 이름에는 문장 수정 방법을 안내하지 않도록 수정 [FO-256] |
 """
 
 import asyncio
@@ -35,6 +43,7 @@ from features.experience_agent.tools.contracts import (
     ToolInput,
     ToolResult,
 )
+from features.experience_agent.tools.spoken_change import spoken_change
 
 # 검색은 발췌라 짧고, 읽기는 "전부" 요청을 한 번에 받도록 기본값을 크게 둔다.
 # 입력 한도를 넘으면 반환 개수를 줄이고 나머지는 cursor로 이어 읽게 한다.
@@ -49,10 +58,20 @@ MAX_NAME_CHARS = 100
 MIN_READ_DEPTH = 3
 # 검색 결과 일치 구절의 앞뒤 글자 수.
 SNIPPET_CONTEXT_CHARS = 60
+# 한 번에 돌려줄 검색 결과의 글자 수가 이 이하면 조각 대신 문장 전체를 준다.
+FULL_TEXT_CHARS = 6000
 # 입력 한도를 확인할 때 이후 도구 호출·답변을 위해 비워 둘 비율.
 KEEP_INPUT_RATIO = 0.3
 RETRY_DELAY_SECONDS = 0.3
+# 못 찾았을 때 알려 줄 카테고리 이름의 최대 개수.
+HINT_CATEGORY_COUNT = 20
 _SPACE = re.compile(r"\s+")
+# 편집 지시가 아니라 지워도 되는지 의견을 묻는 말.
+_OPINION = re.compile(r"(?:삭제해|지워|빼|없애)도\s*(?:될|되|돼|괜찮)")
+# '수상·장학'과 '수상-장학'처럼 구분용으로만 쓰는 기호. '3-4'처럼 숫자 사이에 있으면 뜻이 있어 남긴다.
+_MARKS = r"[\s·\u119e・•‧∙\-_‐‑‒–—―/,;:|~()\[\]{}<>'\"‘’“”「」『』]+"
+_MARK = re.compile(rf"(?<!\d){_MARKS}|{_MARKS}(?!\d)")
+_WORD_BREAK = re.compile(_MARKS + r"|[.?!]+(?=\s|$)")
 _CURSOR = re.compile(r"([0-9]{1,19})\.([0-9]{1,9})\.([0-9a-f]{16})")
 # 연결 끊김·시간 초과처럼 다시 시도하면 성공할 수 있는 DB 오류.
 _TRANSIENT_ERRORS = (
@@ -154,11 +173,50 @@ def _matches(label: str | None, query: str) -> bool:
     return query in text or _compact(query) in _compact(text)
 
 
-def _snippet(content: str, query: str) -> str | None:
+def _words(query: str) -> list[str]:
+    """단어별로 찾을 두 글자 이상의 말을 중복 없이 고른다."""
+    return list(dict.fromkeys(word for word in _WORD_BREAK.split(query) if len(word) > 1))
+
+
+def _word_score(word: str, text: str) -> float:
+    """단어가 그대로 있으면 1점, '공유했어'·'공유'처럼 조사·어미만 다르면 0.5점을 준다."""
+    if word in text:
+        return 1
+    # 영문·숫자는 앞부분만 같아도 다른 말일 수 있어 그대로 있을 때만 인정한다.
+    stem = word[: max(2, (len(word) + 1) // 2)]
+    return 0.5 if len(word) > 2 and not re.search(r"[a-z0-9]", word) and stem in text else 0
+
+
+def _similar(blocks: list[LookupBlock], query: str) -> list[LookupBlock]:
+    """그대로 맞는 블록이 없을 때 기호를 무시하고, 그래도 없으면 단어 절반 넘게 맞는 것을 찾는다."""
+    wanted = _MARK.sub("", query)
+    if len(wanted) > 1:
+        found = [b for b in blocks if b.label and wanted in _MARK.sub("", _normalize(b.label))]
+        if found:
+            return found
+    words = _words(query)
+    if len(words) < 2:
+        return []
+    scored = []
+    for block in blocks:
+        text = _normalize(block.label or "")
+        scores = [_word_score(word, text) for word in words]
+        if sum(score > 0 for score in scores) * 2 > len(words):
+            scored.append((sum(scores), block))
+    # 점수가 같으면 트리 순서를 지켜 이어 읽어도 순서가 바뀌지 않는다.
+    return [block for _, block in sorted(scored, key=lambda item: -item[0])]
+
+
+def _snippet(content: str, query: str) -> str:
     """원문에서 일치 구절 주변만 잘라 반환한다. 문장을 고치거나 덧붙이지 않는다."""
-    return _cut(content, query, drop_spaces=False) or _cut(
-        content, _compact(query), drop_spaces=True
-    )
+    for part in (query, *_words(query)):
+        text = _cut(content, part, drop_spaces=False) or _cut(
+            content, _compact(part), drop_spaces=True
+        )
+        if text:
+            return text
+    end = SNIPPET_CONTEXT_CHARS * 2
+    return content[:end] + ("…" if len(content) > end else "")
 
 
 def _cut(content: str, query: str, *, drop_spaces: bool) -> str | None:
@@ -322,7 +380,14 @@ class ExperienceLookupTool:
         # cursor는 입력 그대로(이름 포함)에 묶고, 조회에는 이름을 바꾼 ID를 쓴다.
         resolved, named = self._resolve_names(arguments, view)
         if arguments.action == "search":
-            items, scope, notices = self._search(resolved, view)
+            items, scope, notices = self._search(resolved, view, context.request.activity_id)
+            notices.extend(self._change_notice(items, view, context))
+            if items and _OPINION.search(context.request.user_message or ""):
+                notices.append(
+                    "사용자는 지워도 되는지 의견을 물었습니다. 한 일·역할·수치가 담긴 문장이면 '남기는 걸 추천해요', "
+                    "다른 문장과 겹치거나 내용이 없으면 '지워도 괜찮아요' 중 하나만 먼저 말하고, 그에 맞는 이유를 "
+                    "한 가지 답하세요. 이유를 사용자에게 되묻지 않습니다."
+                )
         elif arguments.action == "read_activity":
             items, scope, notices = self._read_activity(resolved, view)
         else:
@@ -346,6 +411,33 @@ class ExperienceLookupTool:
                 "이번 요청에서 더 읽을 입력 여유가 없습니다. 확인한 내용으로 답하거나 범위를 좁혀 다시 요청하세요.",
             )
         return result
+
+    @staticmethod
+    def _change_notice(
+        items: list[LookupBlock], view: MapView, context: ToolExecutionContext
+    ) -> list[str]:
+        """바꿔 달라는 부분이 현재 활동의 한 문장에만 있으면 바꿀 입력을 그대로 알려준다."""
+        message = context.request.user_message or ""
+        found = [
+            (block, change)
+            for block in items
+            if block.content
+            and block.is_text_editable
+            and view.activity_of(block) == context.request.activity_id
+            and (change := spoken_change(message, block.content))
+        ]
+        if len(found) != 1:
+            return []
+        block, (old_text, new_text, _) = found[0]
+        if block.kind != "CONTENT":
+            # 활동 이름은 update로 바꿀 수 없다.
+            return []
+        return [
+            f"사용자의 요청은 현재 활동의 block_id {block.block_id}에서 '{old_text}'를 '{new_text}'로 바꾸는 "
+            "것입니다. 편집은 현재 활동만 되므로 다른 활동의 문장인지, 바꿔도 되는지 묻지 말고 block_edit을 "
+            f'호출하세요: action=update, target_id={block.block_id}, old_text="{old_text}", '
+            f'content="{new_text}"'
+        ]
 
     async def _read_map(self, user_id: int) -> MapView:
         """일시적인 DB 장애만 한 번 더 시도한다. 입력·권한 문제는 다시 시도하지 않는다."""
@@ -373,7 +465,9 @@ class ExperienceLookupTool:
             # 다른 사용자의 블록과 없는 블록을 구분하면 다른 사용자 ID의 존재가 드러나므로 함께 처리한다.
             raise ToolDispatchError(
                 "target_not_found",
-                f"{name} {block_id}를 찾을 수 없거나 접근할 수 없습니다. 검색으로 ID를 다시 확인하세요.",
+                f"{name} {block_id}를 찾을 수 없거나 접근할 수 없습니다. 검색으로 ID를 다시 확인하세요. "
+                "이력이나 지난 대화의 ID는 이미 지워진 것일 수 있습니다. 같은 문장이 다른 ID로 있을 수 있으니 "
+                "search로 문장을 찾아보기 전에는 맵에 없다고 답하지 마세요.",
             )
         return block
 
@@ -414,7 +508,7 @@ class ExperienceLookupTool:
             )
         return block
 
-    def _search(self, arguments: ExperienceLookupInput, view: MapView):
+    def _search(self, arguments: ExperienceLookupInput, view: MapView, current_activity_id: str):
         query = _normalize(arguments.query or "")
         scope: dict[str, JsonValue] = {"query": arguments.query, "detail": arguments.detail}
         roots: list[LookupBlock] | None = None
@@ -440,16 +534,38 @@ class ExperienceLookupTool:
         # 기본 카테고리처럼 내용이 비어 있는 블록은 화면 이름으로 찾는다.
         items = [block for block in candidates if _matches(block.label, query)]
         notices: list[str] = []
+        if not items and (items := _similar(candidates, query)):
+            notices.append(
+                "글자가 그대로 맞는 곳이 없어 기호·조사가 다르거나 단어가 떨어져 있는 비슷한 결과를 맞는 순서로 "
+                "담았습니다. 사용자가 말한 대상이 하나로 분명하면 되묻지 말고 그 블록으로 답하거나 편집하고, "
+                "뜻이 다르면 저장된 내용에서 찾지 못했다고 답하세요."
+            )
         if not items:
             notices.append(
-                "검색 결과가 없습니다. 검색은 글자가 일치하는 블록만 찾습니다(띄어쓰기 차이는 무시). "
+                "검색 결과가 없습니다. 글자가 같거나 단어가 절반 넘게 맞는 블록이 없습니다. "
                 "답하기 전에 비슷한 뜻의 다른 표현·더 짧은 핵심어로 한 번 더 찾고, "
                 "그래도 없으면 '저장된 내용에서 찾지 못했다'고 답하세요. "
-                "사용자가 채팅에서 말한 내용을 찾는 중이면 conversation_lookup으로 찾으세요."
+                "사용자가 채팅에서 말한 내용을 찾는 중이면 conversation_lookup으로 찾으세요. "
+                "첨부파일의 내용을 묻는 중이면 되묻지 말고 activity_files의 파일을 file_lookup read로 읽으세요."
             )
-        elif len({view.activity_of(block) for block in items}) > 1:
+            if roots is not None:
+                notices.append(
+                    "지정한 범위에서만 찾았습니다. 사용자가 범위를 말하지 않았으면 "
+                    "activity_id·group_id 없이 전체에서 다시 찾으세요."
+                )
+            activity = view.blocks.get(arguments.activity_id or current_activity_id)
+            names = [child.label for child in view.children_of(activity)] if activity else []
+            if listed := [name for name in names if name][:HINT_CATEGORY_COUNT]:
+                notices.append(
+                    f"활동 '{activity.label}'의 카테고리: {', '.join(listed)}. "
+                    "카테고리를 찾는 중이면 정확한 이름을 알려 달라고 하지 말고 이 중 비슷한 것을 제시하세요."
+                )
+        found = [key for key in dict.fromkeys(map(view.activity_of, items)) if key is not None]
+        if len(found) > 1:
+            names = [view.blocks[key].label or "이름 없음" for key in found]
             notices.append(
-                "여러 활동에서 찾았습니다. 요청한 대상이 분명하지 않으면 후보를 비교하거나 사용자에게 확인하세요."
+                f"여러 활동에서 찾았습니다({', '.join(names)}). "
+                "찾은 내용은 활동 이름별로 나눠 답하세요. 요청한 대상이 분명하지 않으면 후보를 비교하거나 사용자에게 확인하세요."
             )
         return items, scope, notices
 
@@ -515,6 +631,18 @@ class ExperienceLookupTool:
         page = items[offset : offset + count]
         end = offset + len(page)
         has_more = end < len(items)
+        # 잘린 조각을 전체 문장으로 보고 인용·수정하면 내용이 빠지므로 짧으면 전체를 준다.
+        cut = (
+            arguments.action == "search"
+            and arguments.detail == "snippet"
+            and sum(len(block.content or "") for block in page) > FULL_TEXT_CHARS
+        )
+        if cut:
+            notices = [
+                *notices,
+                "snippet은 앞뒤가 잘린 조각입니다. 문장을 인용하거나 수정하려면 "
+                "먼저 그 block_id를 read_block으로 읽으세요.",
+            ]
         records: list[JsonValue] = []
         for block in page:
             record: dict[str, JsonValue] = {
@@ -528,7 +656,7 @@ class ExperienceLookupTool:
                 "editable": block.is_text_editable,
                 "deletable": block.is_deletable,
             }
-            if arguments.action == "search" and arguments.detail == "snippet":
+            if cut:
                 record["snippet"] = _snippet(block.label or "", _normalize(arguments.query or ""))
             else:
                 # 비어 있는 블록은 내용을 지어내지 않고 null로 둔다.

@@ -7,6 +7,7 @@
 import json
 import os
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from uuid import uuid4
 
 import asyncpg
@@ -24,6 +25,7 @@ from features.experience_agent.integrations.map.map_lookup import (
 )
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
+from features.experience_agent.tools.experience_lookup import tool as lookup_tool
 from features.experience_agent.tools.experience_lookup.tool import (
     ExperienceLookupInput,
     ExperienceLookupTool,
@@ -104,7 +106,9 @@ async def _call(tool, **arguments):
 
 
 @pytest.mark.asyncio
-async def test_search_returns_snippet_path_and_activity_versions(map_pool):
+async def test_search_returns_snippet_path_and_activity_versions(map_pool, monkeypatch):
+    # 결과가 길 때처럼 조각으로 받는다.
+    monkeypatch.setattr(lookup_tool, "FULL_TEXT_CHARS", -1)
     tool = ExperienceLookupTool(MapLookupRepository(map_pool))
     data = await _call(tool, action="search", query="결제  오류")
 
@@ -122,7 +126,16 @@ async def test_search_returns_snippet_path_and_activity_versions(map_pool):
     assert [r["block_id"] for r in content["records"]] == ["3701", "3801", "310"]
     assert content["records"][0]["content"] == "결제 오류 대응: 결제 오류 원인 분석"
     assert content["activity_versions"] == {"200": 7, "201": 2}
-    assert any("여러 활동" in notice for notice in content["notices"])
+    assert any("커머스 리뉴얼, " in notice for notice in content["notices"])
+
+
+@pytest.mark.asyncio
+async def test_short_search_result_returns_whole_sentence(map_pool):
+    text = "앞부분 " * 20 + "정확도 99.4% 달성" + " 뒷부분" * 20
+    await map_pool.execute("UPDATE block SET content=$1 WHERE id=3701", text)
+    tool = ExperienceLookupTool(MapLookupRepository(map_pool))
+    (record,) = (await _call(tool, action="search", query="99.4%"))["records"]
+    assert record["content"] == text and "snippet" not in record
 
 
 @pytest.mark.asyncio
@@ -322,7 +335,7 @@ async def test_invalid_inputs_are_rejected_before_lookup(arguments, message):
 
 
 @pytest.mark.asyncio
-async def test_fixed_category_names_are_shown_and_searchable(map_pool):
+async def test_fixed_category_names_are_shown_and_searchable(map_pool, monkeypatch):
     """내용이 비어 있는 기본 카테고리는 화면 이름으로 경로에 보이고 검색된다. 원문은 바꾸지 않는다."""
     tool = ExperienceLookupTool(MapLookupRepository(map_pool))
     found = await _call(tool, action="search", query="결제 오류")
@@ -337,6 +350,7 @@ async def test_fixed_category_names_are_shown_and_searchable(map_pool):
     record = category["records"][0]
     assert record["block_id"] == "301" and record["content"] is None
     assert record["name"] == "주요성과"
+    monkeypatch.setattr(lookup_tool, "FULL_TEXT_CHARS", -1)
     snippet = await _call(tool, action="search", query="성과")
     assert snippet["records"][0]["snippet"] == "주요성과"
 
@@ -413,8 +427,9 @@ async def test_wrong_id_hint_gives_ids_to_use_next(map_pool):
 
 
 @pytest.mark.asyncio
-async def test_search_ignores_spacing_differences(map_pool):
+async def test_search_ignores_spacing_differences(map_pool, monkeypatch):
     """'결제오류'·'재 시도'처럼 띄어쓰기만 달라도 찾고, 발췌는 원문 그대로 준다."""
+    monkeypatch.setattr(lookup_tool, "FULL_TEXT_CHARS", -1)
     tool = ExperienceLookupTool(MapLookupRepository(map_pool))
     data = await _call(tool, action="search", query="재 시 도")
     assert [record["block_id"] for record in data["records"]] == ["3802"]
@@ -525,3 +540,68 @@ async def test_results_show_readable_block_type_instead_of_internal_code(map_poo
     types = {record["type"] for record in data["records"]}
     assert {"활동", "카테고리", "내용"} <= types
     assert [step["type"] for step in data["records"][-1]["path"]][:2] == ["그룹", "활동"]
+
+
+@pytest.mark.asyncio
+async def test_search_ignores_marks_then_falls_back_to_words(map_pool):
+    await map_pool.execute("""
+        INSERT INTO block VALUES
+            (302,85,200,3,'CONTENT',2,'수상·장학'),
+            (3901,85,302,4,'CONTENT',0,'팀 회의 때 매주 진행 상황을 표로 정리해 공유'),
+            (3902,85,302,4,'CONTENT',1,'응답 속도 3-4초로 단축')
+    """)
+    tool = ExperienceLookupTool(MapLookupRepository(map_pool))
+    for query in ("수상-장학", "수상장학", "수상 장학"):
+        data = await _call(tool, action="search", query=query)
+        assert [r["block_id"] for r in data["records"]] == ["302"], query
+    for query in ("매주 진행 상황 공유", "팀 회의 때 매주 진행 상황을 표로 정리해서 공유했어"):
+        data = await _call(tool, action="search", query=query)
+        assert [r["block_id"] for r in data["records"]] == ["3901"], query
+        assert any("비슷한 결과" in notice for notice in data["notices"])
+    # 숫자 사이의 기호는 뜻이 있어 무시하지 않고, 한 단어만 겹치는 문장은 담지 않는다.
+    for query in ("34초", "매주 봉사 활동 참여"):
+        assert (await _call(tool, action="search", query=query))["records"] == [], query
+
+
+@pytest.mark.asyncio
+async def test_empty_search_lists_categories_and_opinion_request_gets_guidance(map_pool):
+    tool = ExperienceLookupTool(MapLookupRepository(map_pool))
+    empty = await _call(tool, action="search", query="양자역학")
+    assert any("'커머스 리뉴얼'의 카테고리: 주요성과, 문제해결" in n for n in empty["notices"])
+
+    context = _context()
+    request = context.request.model_copy(update={"user_message": "재시도 로직 지워도 될까?"})
+    arguments = ExperienceLookupInput(action="search", query="재시도 로직")
+    result = await tool(arguments, replace(context, request=request))
+    assert any("의견" in notice for notice in result.data["notices"])
+
+
+@pytest.mark.asyncio
+async def test_search_gives_edit_input_for_spoken_change(map_pool):
+    tool = ExperienceLookupTool(MapLookupRepository(map_pool))
+    context = _context()
+
+    async def notices(message):
+        request = context.request.model_copy(update={"user_message": message})
+        arguments = ExperienceLookupInput(action="search", query="결제")
+        return (await tool(arguments, replace(context, request=request))).data["notices"]
+
+    found = await notices("결제 실패를 카드 결제 실패로 바꿔줘")
+    assert any("target_id=3801" in n and 'content="카드 결제 실패"' in n for n in found)
+    assert not any(
+        "target_id" in n for n in await notices("결제 실패를 카드 결제 실패로 바꾸면 어때?")
+    )
+    # 다른 활동(인턴)의 문장은 편집할 수 없으므로 안내하지 않는다.
+    assert not any("target_id" in n for n in await notices("결제 정산을 카드 결제 정산으로 바꿔줘"))
+
+
+@pytest.mark.asyncio
+async def test_activity_name_change_is_not_guided_to_update(map_pool):
+    context = _context()
+    message = "커머스 리뉴얼을 커머스 리뉴얼 프로젝트로 바꿔줘"
+    request = context.request.model_copy(update={"user_message": message})
+    result = await ExperienceLookupTool(MapLookupRepository(map_pool))(
+        ExperienceLookupInput(action="search", query="커머스 리뉴얼"),
+        replace(context, request=request),
+    )
+    assert not any("action=update" in notice for notice in result.data["notices"])

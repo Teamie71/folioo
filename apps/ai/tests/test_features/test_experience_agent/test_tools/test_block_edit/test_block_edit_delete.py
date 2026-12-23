@@ -2,6 +2,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 요청 낱말 검사는 test_request_check로 옮김 [FO-256] |
 """
 
 from dataclasses import replace
@@ -155,16 +162,6 @@ def test_deletion_requires_matching_request_and_current_version(scope):
     with pytest.raises(ToolDispatchError) as error:
         stage_block_delete(deletion(), context, changed)
     assert error.value.code == "version_conflict"
-
-
-def test_negated_request_does_not_stage_deletion(scope):
-    context, snapshot = scope
-    message = "결제 오류 사례를 삭제하지 말아줘"
-    context = replace(context, request=context.request.model_copy(update={"user_message": message}))
-    arguments = deletion(explicit_request={"message_id": "30", "quote": message})
-    with pytest.raises(ToolDispatchError) as error:
-        stage_block_delete(arguments, context, snapshot)
-    assert error.value.code == "request_intent_unclear" and context.draft == DraftState()
 
 
 def test_unrelated_work_is_preserved_and_obsolete_subtree_edits_are_reported(scope):

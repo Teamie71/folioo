@@ -33,6 +33,8 @@ from features.experience_agent.tools.block_edit.stage_update import (
 from features.experience_agent.tools.block_edit.tool import BlockEditInput
 from features.experience_agent.tools.block_edit.validation import record_edit_call, validate_edit
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
+from features.experience_agent.tools.experience_organize.candidates import CandidateBatch
+from features.experience_agent.tools.experience_organize.handler import build_organize_handler
 from features.experience_agent.tools.experience_organize.planning.fact_guard import (
     unsupported_tokens,
 )
@@ -2178,3 +2180,326 @@ async def test_assign_retries_with_drop_reason_when_candidate_facts_are_all_drop
     assert plan["status"] == "planned"
     assert plan["skipped"] == []
     assert {cid for item in result.draft.items for cid in item["candidate_ids"]} == {"pay", "auto"}
+
+
+GOOD_FACT = "검수 업무 자동화로 하루 2시간 절감"
+
+
+def two_answers(first, second):
+    """1단계의 첫 답과 재시도 답을 정한다. 각 함수는 auto 경험의 입력을 받는다."""
+    calls = []
+
+    def assign(payload):
+        calls.append(payload)
+        experience = next(e for e in payload["experiences"] if e["candidate_id"] == "auto")
+        return (first if len(calls) == 1 else second)(experience)
+
+    return assign, calls
+
+
+def answer(experience, *statements, judged=False, source="quotes", **fields):
+    ref = experience[source][0]["source_ref"]
+    return {
+        "status": "ok",
+        "facts": [
+            {"fact_id": f"f{n}", "candidate_id": "auto", "statement": text, "source_refs": [ref]}
+            for n, text in enumerate(statements, 1)
+        ],
+        "unused": [
+            {"candidate_id": "auto", "source_ref": c["source_ref"], "reason": "unrelated"}
+            for c in (experience["context"] if judged else ())
+        ],
+        **fields,
+    }
+
+
+def write_each_fact(payload):
+    slots = ("ACHIEVEMENT.QUANTITATIVE", "TASK.SUMMARY", "TASK.BASIC.RESULT")
+    return {
+        "items": [
+            {
+                "action": "add",
+                "slot_id": slot_id,
+                "content": fact["statement"],
+                "fact_ids": [fact["fact_id"]],
+                **({} if slot_id.startswith("ACHIEVEMENT") else {"episode": "ep1"}),
+            }
+            for slot_id, fact in zip(slots, payload["facts"], strict=False)
+        ]
+    }
+
+
+def written_facts(model):
+    return [fact["statement"] for fact in model.payloads[-1]["facts"]]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "second",
+    [
+        lambda e: answer(e, judged=True),
+        lambda e: {"status": "failed", "reason": "정리할 수 없습니다."},
+        lambda e: {"status": "needs_clarification", "reason": "불명", "question": "언제인가요?"},
+        lambda e: answer(
+            e, unused=[{"candidate_id": "auto", "source_ref": "없는이름", "reason": "x"}]
+        ),
+        lambda e: answer(e, "매출 100억 달성"),
+    ],
+    ids=["context_only", "failed", "question", "unknown_source", "invented_number"],
+)
+async def test_assign_retry_never_loses_facts_of_first_answer(second):
+    assign, calls = two_answers(lambda e: answer(e, GOOD_FACT), second)
+    model = FakeModel(assign, write_each_fact)
+    result = await run(model, await prepared("auto"))
+    assert len(calls) == 2
+    assert written_facts(model) == [GOOD_FACT]
+    assert result.data["plan"]["status"] == "planned"
+
+
+@pytest.mark.asyncio
+async def test_assign_retry_adds_new_fact_and_does_not_repeat_the_same_one():
+    """재시도 답이 같은 사실을 다시 쓰면 하나로 두고, 새 사실은 더한다."""
+    assign, _ = two_answers(
+        lambda e: answer(e, GOOD_FACT, "검수 화면 개발"),
+        lambda e: answer(e, "검수 업무를 자동화해 하루 2시간 절감", "검수 화면 설계", judged=True),
+    )
+    model = FakeModel(assign, write_each_fact)
+    await run(model, await prepared("auto"))
+    assert sorted(written_facts(model)) == sorted(
+        ["검수 업무를 자동화해 하루 2시간 절감", "검수 화면 개발", "검수 화면 설계"]
+    )
+    ids = [fact["fact_id"] for fact in model.payloads[-1]["facts"]]
+    assert len(ids) == len(set(ids))
+
+
+@pytest.mark.asyncio
+async def test_assign_retries_when_every_fact_is_dropped():
+    assign, calls = two_answers(
+        lambda e: answer(e, "검수 자동화로 하루 5시간 절감", judged=True),
+        lambda e: answer(e, GOOD_FACT, judged=True),
+    )
+    result = await run(FakeModel(assign, write_each_fact), await prepared("auto"))
+    assert len(calls) == 2 and "5시간" in " ".join(calls[1]["problems"])
+    assert result.data["plan"]["status"] == "planned"
+
+
+@pytest.mark.asyncio
+async def test_every_fact_dropped_twice_is_refused_instead_of_no_change():
+    invented = "검수 자동화로 하루 5시간 절감"
+    for second in (
+        lambda e: answer(e, invented, judged=True),
+        lambda e: answer(e, judged=True),
+    ):
+        assign, calls = two_answers(lambda e: answer(e, invented, judged=True), second)
+        with pytest.raises(ToolDispatchError, match="원문으로 확인되는 사실이 없습니다"):
+            await run(FakeModel(assign), await prepared("auto"))
+        assert len(calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_unconfirmed_source_is_announced_only_when_it_remains():
+    """일부 원문을 확인하지 못한 채 변경안을 만들면 에이전트가 사용자에게 알릴 수 있게 한다."""
+    partial = await run(
+        FakeModel(lambda p: answer(p["experiences"][0], GOOD_FACT), write_each_fact),
+        await prepared("auto"),
+    )
+    assert partial.data["plan"]["status"] == "planned" and partial.draft is not None
+    assert any("확인하지 못한 원문" in notice for notice in partial.data["notices"])
+    complete = await run(
+        FakeModel(lambda p: answer(p["experiences"][0], GOOD_FACT, judged=True), write_each_fact),
+        await prepared("auto"),
+    )
+    assert not any("확인하지 못한 원문" in notice for notice in complete.data["notices"])
+
+
+class FilledReader(FakeReader):
+    """주요성과 칸까지 다른 경험의 내용이 채워진 활동."""
+
+    async def get_activity_snapshot(self, user_id, activity_id):
+        blocks = (
+            *BLOCKS,
+            row("40", "20", 3, "SECTION_ACHIEVEMENT"),
+            row("41", "40", 4, content="결제 실패율 감소", placeholder="정량 성과"),
+        )
+        return CurrentActivitySnapshot(activity=self.activity, blocks=blocks)
+
+
+def other_facts(payload):
+    """기존 내용과 다른 경험이라고 판단한 경우."""
+    return {**auto_facts(payload), "same_episodes": []}
+
+
+@pytest.mark.asyncio
+async def test_other_experience_is_added_beside_filled_category_slot():
+    sources = await prepared("auto")
+
+    def write(payload):
+        return {"items": [note(slot_id="ACHIEVEMENT.QUANTITATIVE", content="하루 2시간 절감")]}
+
+    result = await run(FakeModel(other_facts, write), sources, reader=FilledReader())
+    (item,) = result.draft.items
+    assert (item["action"], item["parent_id"], item["content"]) == ("add", "40", "하루 2시간 절감")
+    assert item.get("slot_id") is None
+
+
+@pytest.mark.asyncio
+async def test_repeated_overwrite_by_other_experience_becomes_new_blocks():
+    sources = await prepared("auto")
+    seen = []
+
+    def write(payload):
+        seen.append(payload)
+        updates = {"b_2": "검수 업무 자동화", "b_3": "검수 시간 절감", "b_5": "하루 2시간 절감"}
+        return {
+            "items": [
+                {"action": "update", "target_alias": alias, "content": text, "fact_ids": ["f1"]}
+                for alias, text in updates.items()
+            ]
+        }
+
+    result = await run(FakeModel(other_facts, write), sources, reader=FilledReader())
+    assert "기존 내용이 사라졌습니다" in seen[1]["problems"][0]
+    items = {item["content"]: item for item in result.draft.items}
+    assert {item["action"] for item in items.values()} == {"add"}
+    anchor = items["검수 업무 자동화"]
+    assert anchor["parent_id"] == "31" and anchor["slot_id"] == "TASK.SUMMARY"
+    assert items["검수 시간 절감"]["parent_item_id"] == anchor["item_id"]
+    assert items["하루 2시간 절감"]["parent_id"] == "40"
+
+
+@pytest.mark.asyncio
+async def test_repeated_overwrite_of_same_experience_is_still_refused():
+    sources = await prepared("auto")
+
+    def write(payload):
+        return {
+            "items": [
+                {
+                    "action": "update",
+                    "target_alias": "b_2",
+                    "content": "검수 업무 자동화",
+                    "fact_ids": ["f1"],
+                }
+            ]
+        }
+
+    with pytest.raises(ToolDispatchError, match="기존 내용이 사라졌습니다"):
+        await run(FakeModel(auto_facts, write), sources)
+
+
+@pytest.mark.asyncio
+async def test_aspiration_is_not_saved_as_a_fact():
+    sources = await prepared("auto")
+
+    def assign(payload):
+        answer = auto_facts(payload)
+        wish = {**answer["facts"][0], "fact_id": "f2", "statement": "검수 업무에 기여하고 싶다."}
+        return {**answer, "facts": [*answer["facts"], wish]}
+
+    def write(payload):
+        assert [fact["fact_id"] for fact in payload["facts"]] == ["f1"]
+        return {"items": [note(slot_id="TASK.BASIC.RESULT", anchor_alias="b_2")]}
+
+    result = await run(FakeModel(assign, write), sources)
+    assert len(result.draft.items) == 1
+
+
+@pytest.mark.asyncio
+async def test_scholarship_told_with_new_category_is_saved_without_invented_praise():
+    message = "‘수상·장학’  카테고리 만들고 성적 우수 장학금 5회 받은 거 정리해줘"
+    request = REQUEST.model_copy(update={"user_message": message})
+    spoken = SourceEvidence(
+        source_id=f"message:{request.message_id}",
+        kind="message",
+        text=message,
+        location={"message_id": request.message_id},
+    )
+    context = ToolExecutionContext(request, ACTIVITY, "category", (spoken,), DraftState())
+    staged = stage_category_create(
+        BlockEditInput(
+            action="create_category",
+            parent_id="20",
+            content="수상·장학",
+            explicit_request={"message_id": str(request.message_id), "quote": message},
+        ),
+        context,
+        CurrentActivitySnapshot(ACTIVITY, BLOCKS),
+    )
+    target = staged.data["item_id"]
+    assert target in staged.data["note"] and spoken.source_id in staged.data["note"]
+
+    class NoCandidates:
+        async def extract(self, payload):
+            return CandidateBatch(inspected_segment_ids=("segment-1",), candidates=())
+
+    def assign(payload):
+        (experience,) = payload["experiences"]
+        fact = {
+            "fact_id": "f1",
+            "candidate_id": experience["candidate_id"],
+            "statement": "성적 우수 장학금을 5회 받았다.",
+            "source_refs": [experience["quotes"][0]["source_ref"]],
+        }
+        return {"status": "ok", "facts": [fact]}
+
+    def write(payload):
+        texts = ("성적 우수 장학금 5회 수상", "학업에 대한 높은 집중력과 성실함을 바탕으로 수상")
+        return {"items": [{"action": "add", "content": text, "fact_ids": ["f1"]} for text in texts]}
+
+    policy = MapPolicy(FakeReader(), FakeCatalog())
+    handler = build_organize_handler(
+        build_selected_organize_handler(
+            TwoStepPlanner(FakeModel(assign, write), policy),
+            policy,
+            existing_contents=policy.existing_contents,
+        ),
+        NoCandidates(),
+    )
+    result = await ToolRegistry({"experience_organize": handler}).execute(
+        "experience_organize",
+        {
+            "instruction": "장학금 정리",
+            "source_refs": [spoken.source_id],
+            "target_category_item_id": target,
+        },
+        replace(context, draft=staged.draft),
+    )
+    category, child = result.draft.items
+    assert category["content"] == "수상·장학"
+    assert (child["parent_item_id"], child["content"]) == (target, "성적 우수 장학금 5회 수상")
+
+
+@pytest.mark.asyncio
+async def test_custom_category_tells_which_fact_was_left_out():
+    sources = await prepared("auto")
+    quote = "협업 경험 카테고리를 만들어줘"
+    request = REQUEST.model_copy(update={"user_message": quote + ". 그 아래에 정리해줘."})
+    staged = stage_category_create(
+        BlockEditInput(
+            action="create_category",
+            parent_id="20",
+            content="협업 경험",
+            explicit_request={"message_id": "1", "quote": quote},
+        ),
+        ToolExecutionContext(request, ACTIVITY, "category", (), DraftState()),
+        CurrentActivitySnapshot(ACTIVITY, BLOCKS),
+    )
+
+    def assign(payload):
+        result = auto_facts(payload)
+        far = {**result["facts"][0], "fact_id": "f2", "statement": "구성원 갈등 조율"}
+        return {**result, "facts": [*result["facts"], far]}
+
+    def write(payload):
+        content = payload["facts"][0]["statement"]
+        return {"items": [{"action": "add", "content": content, "fact_ids": ["f1"]}]}
+
+    result = await run(
+        FakeModel(assign, write),
+        sources,
+        draft=staged.draft,
+        request=request,
+        target=staged.data["item_id"],
+    )
+    assert result.data["plan"]["left_out"] == ["구성원 갈등 조율"]
+    assert any("left_out" in notice for notice in result.data["notices"])

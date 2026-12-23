@@ -28,6 +28,7 @@ from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
 from features.experience_agent.tools.file_lookup.tool import (
     MAX_CALLS_PER_REQUEST,
+    NO_HIT_NOTICE,
     SEARCH_EXCERPT_NOTICE,
     FileLookupTool,
 )
@@ -192,6 +193,8 @@ async def test_search_content_splits_terms_by_comma_and_returns_raw_context(setu
         ctx,
     )
     assert none.data["hits"] == [] and SEARCH_EXCERPT_NOTICE not in none.data["notices"]
+    # 글자가 없어도 되묻지 않고 파일을 읽어 확인하게 한다.
+    assert none.data["notices"][-1] == NO_HIT_NOTICE
 
 
 @pytest.mark.asyncio
@@ -393,7 +396,7 @@ async def test_dense_file_reads_within_input_limit_instead_of_failing(
         user_id,
         6,
         # 고정 지침이 늘어도 첫 읽기는 일부, 두 번째는 입력 한도 도달이 되도록 여유를 둔다.
-        AgentExecutionSettings(context_tokens=27000, output_tokens=1000),
+        AgentExecutionSettings(context_tokens=31100, output_tokens=1000),
         [{"action": "read"}, {"action": "read", "page_start": 4}],
     )
     # 예전에는 첫 읽기에서 context_budget_exceeded로 요청 전체가 실패했다.
@@ -579,7 +582,7 @@ async def test_runtime_completes_with_summary_when_file_is_too_large(
             saver,
             model=model,
             tools=registry,
-            settings=AgentExecutionSettings(context_tokens=27000, output_tokens=1000),
+            settings=AgentExecutionSettings(context_tokens=31100, output_tokens=1000),
         ).run(await new_turn(repo, user_id, "전체 요약해줘"))
     assert result.status == "completed"
     [message] = [m for m in result.state.tool_messages if m["type"] == "tool"]
@@ -881,7 +884,7 @@ async def test_graph_enforces_final_tool_message_budget_before_checkpoint(
             saver,
             model=model,
             tools=ToolRegistry({"file_lookup": huge_tool}),
-            settings=AgentExecutionSettings(context_tokens=27000, output_tokens=1000),
+            settings=AgentExecutionSettings(context_tokens=31100, output_tokens=1000),
         )
         result = await runtime.run(turn)
         saved = await saver.aget_tuple(checkpoint_config(turn))

@@ -2,6 +2,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 맵을 확인하지 않은 답을 다시 확인하는지 검증 추가 [FO-256] |
 """
 
 import asyncio
@@ -22,6 +29,7 @@ from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.turns import TurnInput
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolResult
+from tests.test_features.test_experience_agent.fake_intent import FakeIntent
 
 
 @pytest.fixture(autouse=True)
@@ -1028,3 +1036,90 @@ async def test_finalization_rejection_does_not_close_replaced_owner(
     request = await repo.requests.get_request(user_id, str(turn.request_id))
     assert result.status == "blocked" and result.code == "finalization_rejected"
     assert request.status == "running" and request.owner_token == str(new_owner)
+
+
+def _edit_tools():
+    async def lookup(arguments, context):
+        return ToolResult(data={"blocks": []})
+
+    async def edit(arguments, context):
+        raise AssertionError("이 검증에서는 수정하지 않는다")
+
+    return ToolRegistry(
+        {"experience_lookup": lookup, "map_change_lookup": lookup, "block_edit": edit}
+    )
+
+
+def _lookup_call(name="experience_lookup", **args):
+    return AIMessage(content="", tool_calls=[{"id": "call_1", "name": name, "args": args}])
+
+
+async def _run_after_first_turn(open_saver, repo, user_id, intent, answers):
+    """최근 대화가 하나 있는 상태에서 다음 요청을 실행한다."""
+    first = await new_turn(repo, user_id, "회의 공유 문장 삭제해줘")
+    turn = await new_turn(repo, user_id, "Delete the meeting sentence")
+    model = ScriptedModel([AIMessage(content="삭제했습니다."), *answers])
+    async with open_saver() as (_, saver):
+        runtime = AgentRuntime(
+            repo,
+            MemoryMapReader(user_id),
+            saver,
+            model=model,
+            tools=_edit_tools(),
+            intent=intent,
+        )
+        await runtime.run(first)
+        # 최근 대화가 없으면 착각할 지난 기록도 없어 확인하지 않는다.
+        assert intent.payloads == []
+        return model, await runtime.run(turn)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("history_first", [False, True])
+async def test_unchecked_answer_is_sent_back_to_check_map(open_saver, repo, user_id, history_first):
+    # 비슷한 문장을 지운 최근 대화나 이력만 보고 "이미 삭제됐다"고 답한 상황.
+    history = [_lookup_call("map_change_lookup", action="history")] if history_first else []
+    lookup = _lookup_call(action="read_activity", activity_id="200")
+    lookup.tool_calls[0]["id"] = "call_2"
+    intent = FakeIntent(needs_map_check=True)
+    model, result = await _run_after_first_turn(
+        open_saver,
+        repo,
+        user_id,
+        intent,
+        [
+            *history,
+            AIMessage(content="이미 삭제된 상태입니다."),
+            lookup,
+            AIMessage(content="맵에서 찾지 못했습니다."),
+        ],
+    )
+    assert result.message.ai_responses == ["맵에서 찾지 못했습니다."]
+    assert result.state.model_calls == 3 + history_first
+    # 맵을 확인한 뒤의 답은 다시 판단하지 않는다.
+    assert [p["answer"] for p in intent.payloads] == ["이미 삭제된 상태입니다."]
+    assert "맵을 확인하지 않은 답" in str(model.calls[2 + history_first][-1].content)
+    # 돌려보낸 답과 안내는 다음 호출에 남기지 않는다.
+    assert not any("이미 삭제된 상태" in str(message.content) for message in model.calls[-1])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("verdict", "answers"),
+    [
+        (True, ["이미 삭제됐어요.", "어느 문장을 지울까요?"]),
+        (False, ["어느 문장을 지울까요?"]),
+        # 판단하지 못하면 답을 막지 않는다.
+        (None, ["어느 문장을 지울까요?"]),
+    ],
+)
+async def test_answer_is_sent_back_at_most_once(open_saver, repo, user_id, verdict, answers):
+    model, result = await _run_after_first_turn(
+        open_saver,
+        repo,
+        user_id,
+        FakeIntent(needs_map_check=verdict),
+        [AIMessage(content=answer) for answer in answers],
+    )
+    assert result.message.ai_responses == [answers[-1]]
+    assert len(model.calls) - 1 == result.state.model_calls == len(answers)

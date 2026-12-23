@@ -2,6 +2,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 요청 낱말 검사는 test_request_check로 옮김 [FO-256] |
 """
 
 from dataclasses import replace
@@ -104,26 +111,6 @@ def test_rename_stages_update_with_evidence_and_does_not_mutate_input(scope):
         items=[item],
     )
     assert request.items[0].content == "결제 시스템 개선"
-
-
-@pytest.mark.parametrize(
-    "message,accepted",
-    [
-        ("커머스 리뉴얼을 결제 시스템 개선으로 바꿔줘", True),
-        ("협업 경험만 결제 시스템 개선으로 바꿔줘", False),
-    ],
-)
-def test_rename_evidence_must_point_at_activity(scope, message, accepted):
-    """블록 이름을 바꾸라는 말이 활동 이름 변경으로 들어오면 확인을 요청한다."""
-    context, snapshot = scope
-    context = replace(context, request=context.request.model_copy(update={"user_message": message}))
-    args = rename(explicit_request={"message_id": "30", "quote": message})
-    if accepted:
-        assert stage_activity_rename(args, context, snapshot).data["status"] == "staged"
-        return
-    with pytest.raises(ToolDispatchError) as error:
-        stage_activity_rename(args, context, snapshot)
-    assert error.value.code == "request_intent_unclear" and "update" in error.value.message
 
 
 @pytest.mark.parametrize("target", ["22", "23"])
@@ -334,3 +321,102 @@ async def test_staged_update_then_shared_commit_reports_actual_result(
         assert result.message.ai_responses != ["변경안을 준비했어요."]
     else:
         assert result.status == "completed" and result.request.committed_version == 43
+
+
+SENTENCE = "YOLO로 알약 검출, ResNet50으로 유사 알약 분류해 정확도 99.4% 달성, 상담 챗봇 설계"
+
+
+def _long_scope(scope, message):
+    context, snapshot = scope
+    context = replace(context, request=context.request.model_copy(update={"user_message": message}))
+    blocks = tuple(
+        replace(block, content=SENTENCE) if block.block_id == "22" else block
+        for block in snapshot.blocks
+    )
+    return context, replace(snapshot, blocks=blocks)
+
+
+def test_old_text_changes_only_that_part(scope):
+    context, snapshot = _long_scope(scope, "정확도를 '95%'로 바꿔줘")
+    result = stage_block_update(update(content="95%", old_text="99.4%"), context, snapshot)
+    assert result.data["after"] == SENTENCE.replace("99.4%", "95%")
+    assert "note" not in result.data
+
+
+@pytest.mark.parametrize("whole", [False, True])
+def test_words_user_did_not_mention_are_kept(scope, whole):
+    context, snapshot = _long_scope(
+        scope, "99.4% 들어간 문장을 '알약 분류 정확도 99.4% 달성'으로 바꿔줘"
+    )
+    old, new = "ResNet50으로 유사 알약 분류해 정확도 99.4% 달성", "알약 분류 정확도 99.4% 달성"
+    args = (
+        update(content=SENTENCE.replace(old, new)) if whole else update(content=new, old_text=old)
+    )
+    result = stage_block_update(args, context, snapshot)
+    assert result.data["after"] == SENTENCE.replace(old, "ResNet50으로 유사 " + new)
+    assert "ResNet50으로 유사" in result.data["note"]
+
+
+def test_requested_removal_and_whole_replacement_are_not_restored(scope):
+    old, new = "ResNet50으로 유사 알약 분류해", "알약 분류해"
+    context, snapshot = _long_scope(scope, "앞부분은 빼고 '알약 분류해'로 바꿔줘")
+    result = stage_block_update(update(content=new, old_text=old), context, snapshot)
+    assert result.data["after"] == SENTENCE.replace(old, new)
+
+    old, new = "ResNet50으로 유사 알약 분류해", "유사 알약 분류해"
+    context, snapshot = _long_scope(scope, "모델 이름은 제외하고 '유사 알약 분류해'로 바꿔줘")
+    result = stage_block_update(update(content=new, old_text=old), context, snapshot)
+    assert result.data["after"] == SENTENCE.replace(old, new)
+
+    context, snapshot = _long_scope(scope, "그 문장을 '상담 챗봇 설계'로 바꿔줘")
+    result = stage_block_update(update(content="상담 챗봇 설계"), context, snapshot)
+    assert result.data["after"] == "상담 챗봇 설계"
+
+
+@pytest.mark.parametrize(
+    "old_text,content,code",
+    [
+        ("없는 말", "새 말", "old_text_mismatch"),
+        ("알약", "약", "old_text_mismatch"),
+        ("YOLO로 알약 검출", SENTENCE.replace("YOLO로", "YOLO11로"), "content_repeats_sentence"),
+        ("상담 챗봇", "가" * 490, "content_too_long"),
+    ],
+)
+def test_wrong_old_text_is_rejected_with_reason(scope, old_text, content, code):
+    context, snapshot = _long_scope(scope, "문장을 고쳐줘")
+    with pytest.raises(ToolDispatchError) as error:
+        stage_block_update(update(content=content, old_text=old_text), context, snapshot)
+    assert error.value.code == code
+
+
+def test_unchanged_result_tells_how_to_retry(scope):
+    context, snapshot = _long_scope(scope, "문장을 고쳐줘")
+    result = stage_block_update(update(content=SENTENCE), context, snapshot)
+    assert result.data["status"] == "unchanged" and "old_text" in result.data["note"]
+
+
+def test_old_text_is_only_for_update():
+    with pytest.raises(ValidationError, match="old_text"):
+        rename(old_text="커머스")
+
+
+@pytest.mark.parametrize("whole", [False, True])
+def test_spoken_shortening_is_applied_when_text_is_left_as_is(scope, whole):
+    context, snapshot = _long_scope(scope, "유사 알약 분류해를 알약 분류해로 바꿔줘")
+    old = SENTENCE if whole else "유사 알약 분류해"
+    result = stage_block_update(update(content=old, old_text=old), context, snapshot)
+    assert result.data["after"] == SENTENCE.replace("유사 알약", "알약")
+
+
+@pytest.mark.parametrize("whole", [False, True])
+def test_missing_part_of_spoken_new_text_is_filled_in(scope, whole):
+    context, snapshot = _long_scope(scope, "정확도 99.4%를 알약 분류 정확도 99.4%로 바꿔줘")
+    wrong = "정확도 99.4 %"
+    args = (
+        update(content=SENTENCE.replace("정확도 99.4%", wrong))
+        if whole
+        else update(content=wrong, old_text="정확도 99.4%")
+    )
+    result = stage_block_update(args, context, snapshot)
+    assert result.data["after"] == SENTENCE.replace("정확도 99.4%", "알약 분류 정확도 99.4%")
+    assert "알약 분류 정확도 99.4%" in result.data["note"]

@@ -5,6 +5,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
+최근 수정일: 2026.12.23
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 도구에 최근 대화 전달 [FO-256] |
+| 2026.12.23 | 최진혁 | 도구 결과의 입력 한도를 오래된 대화를 뺀 기준으로 검사 [FO-256] |
 """
 
 import json
@@ -105,8 +113,10 @@ async def tool_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) 
     execution = runtime.context
     await execution.guard()
     call = pending_tool_calls(state)[0]
+    # 한도를 넘으면 오래된 대화부터 빼므로, 다 뺐을 때도 들어가지 않는지로 판단한다.
+    base = (execution.base_context, *execution.base_context.shorter)[-1]
     previous = [
-        *execution.base_context.messages,
+        *base.messages,
         *messages_from_dict(list(state.tool_messages)),
     ]
 
@@ -131,6 +141,7 @@ async def tool_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) 
             if message.get("type") == "tool"
         ),
         fits=fits,
+        recent_turns=execution.recent_turns,
     )
     try:
         async with step(execution.progress, call["name"]):
