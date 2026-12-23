@@ -1,4 +1,4 @@
-import { vars } from '@bud-design/tokens';
+import { text, vars } from '@bud-design/tokens';
 import { globalStyle, style } from '@vanilla-extract/css';
 
 const { color, typography, shadowColor } = vars;
@@ -82,7 +82,54 @@ export const legacyProfile = style({
   backgroundColor: '#fdfdfd',
 });
 
-export const experienceGroupName = style({
+const sidebarDropLine = {
+  content: '""',
+  position: 'absolute',
+  insetInline: vars.spacing['2xs'],
+  blockSize: vars.spacing['3xs'],
+  backgroundColor: color.border.primary,
+  pointerEvents: 'none',
+  zIndex: 1,
+} as const;
+
+export const experienceSidebarGroup = style({
+  position: 'relative',
+  display: 'flex',
+  flexDirection: 'column',
+  gap: vars.spacing['2xs'],
+  selectors: {
+    '&[data-drop-position="before"]::before': {
+      ...sidebarDropLine,
+      insetBlockStart: -3,
+    },
+    '&[data-drop-position="after"]::after': {
+      ...sidebarDropLine,
+      insetBlockEnd: -3,
+    },
+    '&[data-drop-position="inside"]::after': {
+      ...sidebarDropLine,
+      insetBlockEnd: -3,
+      insetInlineStart: `calc(${vars.spacing.xl} + ${vars.spacing['2xs']})`,
+    },
+  },
+});
+
+export const experienceSidebarActivity = style({
+  position: 'relative',
+  marginInlineStart: vars.spacing.xl,
+  selectors: {
+    '&[data-drop-position="before"]::before': {
+      ...sidebarDropLine,
+      insetBlockStart: -3,
+    },
+    '&[data-drop-position="after"]::after': {
+      ...sidebarDropLine,
+      insetBlockEnd: -3,
+    },
+  },
+});
+
+export const experienceSidebarRow = style({
   display: 'flex',
   alignItems: 'center',
   gap: vars.spacing.xs,
@@ -90,28 +137,114 @@ export const experienceGroupName = style({
   paddingBlock: vars.spacing['2xs'],
   paddingInline: vars.spacing.xs,
   borderRadius: vars.radius.md,
+  selectors: {
+    '&[data-sidebar-row="활동"]': {
+      gap: 0,
+      paddingInlineStart: vars.spacing.sm,
+      paddingInlineEnd: vars.spacing['2xs'],
+    },
+    '&[data-selected]': { backgroundColor: color.bg.unselected },
+    '&[data-dragging]': { opacity: 0.4 },
+  },
   '@media': {
     '(hover: hover)': {
       selectors: {
-        // 레거시 그룹 행의 gray3. BUD의 일반 hover 토큰보다 한 단계 진하다.
-        '&:hover': { backgroundColor: color.bg.unselected },
+        '&:hover:not([data-unclassified])': {
+          backgroundColor: color.bg.unselected,
+        },
       },
     },
   },
 });
 
-export const experienceSidebarActivityName = style({
-  minInlineSize: 0,
-  marginInlineStart: vars.spacing.xl,
-  paddingBlock: vars.spacing['2xs'],
-  paddingInlineStart: vars.spacing.sm,
-  paddingInlineEnd: vars.spacing['2xs'],
-  borderRadius: vars.radius.md,
-  backgroundColor: color.bg.unselected,
+globalStyle(`${experienceSidebarRow} textarea`, {
+  fontWeight: typography.body.body2.regular.weight,
 });
 
-globalStyle(`${experienceSidebarActivityName} > textarea`, {
-  fontWeight: typography.body.body2.regular.weight,
+export const experienceSidebarActions = style({
+  display: 'flex',
+  flexShrink: 0,
+  alignItems: 'center',
+  selectors: {
+    [`${experienceSidebarRow}[data-sidebar-row="그룹"] &`]: {
+      gap: vars.spacing.xs,
+    },
+  },
+  '@media': {
+    '(hover: hover)': {
+      opacity: 0,
+      pointerEvents: 'none',
+      selectors: {
+        [`${experienceSidebarRow}:hover &`]: {
+          opacity: 1,
+          pointerEvents: 'auto',
+        },
+        '&:has(:focus-visible), &[data-menu-open]': {
+          opacity: 1,
+          pointerEvents: 'auto',
+        },
+      },
+    },
+  },
+});
+
+export const experienceSidebarAction = style({
+  display: 'grid',
+  placeItems: 'center',
+  flexShrink: 0,
+  inlineSize: vars.spacing.md,
+  blockSize: vars.spacing.md,
+  borderRadius: vars.radius.xs,
+  cursor: 'pointer',
+  selectors: {
+    '&:focus-visible': { outline: 'none' },
+  },
+});
+
+export const experienceSidebarDragHandle = style([
+  experienceSidebarAction,
+  {
+    cursor: 'grab',
+    userSelect: 'none',
+    selectors: {
+      '&:active': { cursor: 'grabbing' },
+    },
+  },
+]);
+
+export const experienceSidebarDetailName = style([
+  text.header.h5,
+  {
+    '@media': {
+      '(width < 48rem)': {
+        fontSize: typography.body.body2.semibold.size,
+        fontWeight: typography.body.body2.semibold.weight,
+        lineHeight: typography.body.body2.semibold.lineHeight,
+      },
+    },
+  },
+]);
+
+export const experienceSidebarEmptyAction = style({
+  '@media': {
+    '(width < 48rem)': {
+      fontSize: typography.body.body2.semibold.size,
+      fontWeight: typography.body.body2.semibold.weight,
+      lineHeight: typography.body.body2.semibold.lineHeight,
+      boxShadow: `0 0 4px ${shadowColor.default}`,
+    },
+  },
+});
+
+export const experienceSidebarDeleteModal = style({
+  paddingInline: vars.spacing.md,
+  '@media': {
+    'screen and (min-width: 48rem)': {
+      width: '31.25rem',
+      paddingInline: vars.spacing['4xl'],
+      gap: `calc(${vars.spacing.xl} + ${vars.spacing['2xs']})`,
+    },
+  },
 });
 
 export const activityBlockPadding = style({ padding: vars.spacing.md });

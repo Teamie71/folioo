@@ -3,6 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { useRef, useState } from 'react';
 
 import { ActionButton, IconButton } from '../../Button';
+import { cx } from '../../../utils/cx';
 import { description as descriptionStyle, title as titleStyle } from '../Modal/Modal.css';
 import * as styles from './ConfirmModal.css';
 
@@ -11,6 +12,8 @@ export interface ConfirmModalProps {
   showDescription?: boolean;
   description?: string;
   showCloseButton?: boolean;
+  /** 호출 화면에서 패널의 크기나 여백을 지정할 때 사용한다. */
+  panelClassName?: string;
   confirmLabel: string;
   confirmButtonColor?: 'primary' | 'default';
   cancelLabel?: string;
@@ -30,6 +33,7 @@ export function ConfirmModal({
   showDescription = false,
   description,
   showCloseButton = true,
+  panelClassName,
   confirmLabel,
   confirmButtonColor = 'primary',
   cancelLabel = '취소',
@@ -70,7 +74,7 @@ export function ConfirmModal({
         <Dialog.Overlay className={styles.overlay}>
           <Dialog.Content
             ref={contentRef}
-            className={styles.panel}
+            className={cx(styles.panel, panelClassName)}
             aria-busy={isPending || undefined}
             {...(!hasDescription && { 'aria-describedby': undefined })}
             onInteractOutside={(event) => event.preventDefault()}

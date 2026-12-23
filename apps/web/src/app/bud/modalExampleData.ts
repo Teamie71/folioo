@@ -112,31 +112,50 @@ const logout = {
   confirmLabel: '로그아웃',
 };
 
-const deleteGroup = {
-  title: '{블록 내 텍스트} 그룹을 정말 삭제하시겠습니까?',
-  description: '이 그룹 아래의 활동은 미분류 그룹으로 이동해요.',
-  confirmLabel: '삭제',
-};
+export function getExperienceDeleteConfirm(
+  kind: 'group' | 'activity',
+  name: string,
+  mobile: boolean,
+) {
+  const subject = kind === 'group' ? '그룹을' : '활동을';
+  const description =
+    kind === 'group'
+      ? ['이 그룹 아래의 활동은', '미분류 그룹으로 이동해요.']
+      : ['이 활동의 모든 하위 블록이', '함께 삭제돼요.'];
+  const separator = mobile ? '\n' : ' ';
 
-const deleteActivity = {
-  title: '{블록 내 텍스트} 활동을 정말 삭제하시겠습니까?',
-  description: '이 활동의 모든 하위 블록이 함께 삭제돼요.',
-  confirmLabel: '삭제',
-};
+  return {
+    title: [
+      [name, subject].filter(Boolean).join(' '),
+      '정말 삭제하시겠습니까?',
+    ].join(separator),
+    description: description.join(separator),
+    confirmLabel: '삭제',
+    confirmButtonColor: 'default' as const,
+    showCloseButton: !mobile,
+  };
+}
 
-const deleteGroupMobile = {
-  ...deleteGroup,
-  title: '{블록 내 텍스트} 그룹을\n정말 삭제하시겠습니까?',
-  description: '이 그룹 아래의 활동은\n미분류 그룹으로 이동해요.',
-  showCloseButton: false,
-};
-
-const deleteActivityMobile = {
-  ...deleteActivity,
-  title: '{블록 내 텍스트} 활동을\n정말 삭제하시겠습니까?',
-  description: '이 활동의 모든 하위 블록이\n함께 삭제돼요.',
-  showCloseButton: false,
-};
+const deleteGroup = getExperienceDeleteConfirm(
+  'group',
+  '{블록 내 텍스트}',
+  false,
+);
+const deleteActivity = getExperienceDeleteConfirm(
+  'activity',
+  '{블록 내 텍스트}',
+  false,
+);
+const deleteGroupMobile = getExperienceDeleteConfirm(
+  'group',
+  '{블록 내 텍스트}',
+  true,
+);
+const deleteActivityMobile = getExperienceDeleteConfirm(
+  'activity',
+  '{블록 내 텍스트}',
+  true,
+);
 
 const deleteSelection = {
   title: '선택한 모든 블록을 정말 삭제하시겠습니까?',
