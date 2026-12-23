@@ -58,7 +58,7 @@ from features.experience_agent.tools.experience_organize.planning.reconcile impo
 from features.experience_agent.tools.experience_organize.sources.bundle import (
     build_selected_sources,
 )
-from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_selected_file_context import (
+from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_sources.test_selected_file_context import (
     REQUEST,
     candidate,
     setup,
@@ -747,7 +747,7 @@ async def test_selected_experience_can_be_added_to_verified_saved_category():
 
 @pytest.mark.asyncio
 async def test_target_category_rejects_planner_output_for_another_parent():
-    from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_selected_bundle import (
+    from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_sources.test_selected_bundle import (
         planned,
     )
 

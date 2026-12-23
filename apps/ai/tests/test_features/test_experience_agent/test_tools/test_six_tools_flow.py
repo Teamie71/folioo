@@ -46,7 +46,7 @@ from tests.test_features.test_experience_agent.test_api.test_http_streams import
 from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_experience_organize_entry import (
     Candidates,
 )
-from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_experience_planner import (
+from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_planning.test_experience_planner import (
     FakeCatalog,
     FakeModel,
 )
