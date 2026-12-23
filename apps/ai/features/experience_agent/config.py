@@ -16,6 +16,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 말뜻 판단 모델 설정 추가 [FO-256] |
 """
 
 import logging
@@ -167,6 +174,8 @@ class AgentExecutionSettings(BaseModel):
     # GPT-4.1 mini의 실제 Context보다 충분히 작게 두어 비용을 제한한다.
     context_tokens: int = Field(default=DEFAULT_CONTEXT_TOKENS, ge=1, strict=True)
     output_tokens: int = Field(default=4096, ge=1, strict=True)
+    # 사용자의 말뜻만 짧게 판단하는 모델. 없으면 model과 같다.
+    intent_model: str | None = None
 
     @model_validator(mode="after")
     def require_input_room(self) -> Self:
@@ -182,6 +191,7 @@ def load_execution_settings() -> AgentExecutionSettings:
         model=os.getenv("EXPMAP_AGENT_MODEL")
         or os.getenv("LLM_MODEL_NAME")
         or "openai/gpt-4.1-mini",
+        intent_model=os.getenv("EXPMAP_INTENT_MODEL") or None,
         **{
             name: _env_positive_int(env, default)
             for name, env, default in (

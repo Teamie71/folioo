@@ -13,7 +13,6 @@ import pytest
 import pytest_asyncio
 
 from features.experience_agent.tools import ToolRegistry
-from features.experience_agent.tools.block_edit.validation import asks_to_delete
 from features.experience_agent.tools.contracts import ToolDispatchError
 from features.experience_agent.tools.map_change_lookup.changes import (
     DeletedText,
@@ -362,28 +361,3 @@ async def test_deleted_text_that_is_back_on_the_map_is_marked(ledger):
     assert await latest() == "배운 점의 '회의 공유' 삭제"
     await ledger.execute("INSERT INTO block VALUES($1,32,20,'회의 공유',NULL)", user)
     assert "지금 맵에 같은 문장이 있음" in await latest()
-
-
-@pytest.mark.asyncio
-async def test_delete_request_is_sent_to_the_current_map(ledger):
-    context, _ = edit_scope.__wrapped__()
-    registry = ToolRegistry({"map_change_lookup": build_map_change_lookup(ledger)})
-    # 이 범위의 사용자 발언은 "결제 오류 개선 사례를 삭제해줘"이다.
-    with pytest.raises(ToolDispatchError) as error:
-        await registry.execute("map_change_lookup", {"action": "history"}, context)
-    assert error.value.code == "delete_needs_current_map"
-
-
-@pytest.mark.parametrize(
-    ("message", "expected"),
-    [
-        ("회의 공유 문장 삭제해줘", True),
-        ("그냥 지워줘!", True),
-        ("아까 뭐 삭제했어?", False),
-        ("아까 삭제해준 거 돌려줘", False),
-        ("이 문장 삭제해도 될까?", False),
-        ("방금 삭제한거 취소해줘", False),
-    ],
-)
-def test_asks_to_delete(message, expected):
-    assert asks_to_delete(message) is expected

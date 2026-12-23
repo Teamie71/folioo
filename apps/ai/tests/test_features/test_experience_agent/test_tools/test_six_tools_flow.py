@@ -2,6 +2,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 말뜻 판단 대역 연결 [FO-256] |
 """
 
 import json
@@ -25,6 +32,7 @@ from features.experience_agent.api.events import step_event
 from features.experience_agent.api.service import ExperienceMapService
 from features.experience_agent.integrations.backend import ExperienceMapMainClient
 from features.experience_agent.tools.experience_organize.handler import build_experience_organize
+from tests.test_features.test_experience_agent.fake_intent import FakeIntent, asked
 from tests.test_features.test_experience_agent.test_agent.test_agent_runtime import (
     ScriptedModel,
     new_turn,
@@ -42,6 +50,20 @@ from tests.test_features.test_experience_agent.test_tools.test_experience_organi
     FakeCatalog,
     FakeModel,
 )
+
+
+@pytest.fixture(autouse=True)
+def intent(monkeypatch):
+    """저장 흐름만 보도록 말뜻 판단은 사용자가 시킨 편집으로 읽었다고 둔다."""
+    fake = FakeIntent(
+        asked("delete", "400"),
+        asked("move", "400", destination_ids=["300"]),
+        asked("create_category"),
+        asked("rename_activity"),
+        needs_map_check=False,
+    )
+    monkeypatch.setattr(assembly, "_intent_model", lambda settings: fake)
+    return fake
 
 
 @pytest.mark.parametrize("name", ["block_edit", "map_change_lookup"])

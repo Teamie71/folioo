@@ -1,7 +1,6 @@
 """프로그램 설명: 블록 편집의 공통 검사(범위·버전·사용자 요청 근거·중복 호출)
 
-사용자가 정말 그렇게 요청했는지 원문 인용으로 확인하고, 애매한 표현은 막는다.
-별도 모델 없이 표현 규칙만 쓰므로 모든 의도를 가려내지는 못한다. 최종 판단은 메인 에이전트가 한다.
+소유 범위·버전·대상처럼 코드로 확인할 수 있는 사실만 본다. 사용자가 시킨 일인지는 request_check가 확인한다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
@@ -11,13 +10,12 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.22 | 최진혁 | old_text가 없는 호출은 이전과 같은 호출로 알아보게 처리, 삭제한 문장을 되살리는 요청 허용 [FO-256] |
+| 2026.12.22 | 최진혁 | old_text가 없는 호출은 이전과 같은 호출로 알아보게 처리, 요청 낱말 검사를 LLM 확인(request_check)으로 옮김 [FO-256] |
 """
 
 import hashlib
 import json
 import re
-from bisect import bisect_right
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -31,56 +29,7 @@ from features.experience_agent.integrations.map.map_context import (
 from features.experience_agent.tools.block_edit.tool import BlockEditInput
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolExecutionContext
 
-_REQUEST_VERBS = {
-    "rename_activity": re.compile(r"(?:바꿔|바꾸|변경해|변경하|수정해|수정하|고쳐|고치)"),
-    "delete": re.compile(r"(?:삭제해|삭제하|지워|지우|없애|제거해|제거하)"),
-    "move": re.compile(r"(?:옮겨|옮기|이동해|이동하|배치해|배치하)"),
-    "create_category": re.compile(r"(?:만들어|만들|생성해|생성하|추가해|추가하)"),
-    "restore": re.compile(
-        r"(?:돌려|되돌|복구|복원|되살|살려|원래대로|다시\s*(?:넣|추가)|(?:삭제|지운)\S*\s*취소)"
-    ),
-}
-_AMBIGUOUS = re.compile(
-    r"(?:하지\s*마|지\s*마|지\s*말|지\s*않|안\s*(?:바꾸|고치|삭제|지우|옮기|이동|만들|생성|추가)|"
-    r"(?:될까|할까|하면|한다면|하는지|가능한지|방법|예시|취소|해도\s*(?:돼|되|될|괜찮)))"
-)
 QUOTED = re.compile(r'"[^"\r\n]*"|\'[^\'\r\n]*\'|“[^”\r\n]*”|‘[^’\r\n]*’')
-_REPORTED_SPEECH = re.compile(r"(?:줘|주세요|달라)?(?:라고|라는|라며)")
-_AMBIGUOUS_MOVE = re.compile(
-    r"(?:첫|두|세|네|다섯|여섯|일곱|여덟|아홉|열|\d+)\s*번째\s*블록(?:으로|로)\s*(?:옮|이동)"
-)
-
-
-_DELETE_COMMAND = re.compile(
-    r"(?:삭제해|지워|없애|제거해)\s*(?:줘|줘요|주세요|줄래|주라|라)?\s*[.!~]*\s*$"
-)
-
-
-def asks_to_delete(message: str | None) -> bool:
-    """지금 삭제해 달라는 말로 끝나는 요청인지 본다. 묻거나 되살리는 말은 제외한다."""
-    text = QUOTED.sub(" ", message or "")
-    return bool(_DELETE_COMMAND.search(text)) and not (
-        _REQUEST_VERBS["restore"].search(text) or _AMBIGUOUS.search(text)
-    )
-
-
-def _explicit_verb(verb: re.Pattern, message: str, quote: str) -> bool:
-    """원문 전체에서 인용이 아닌 동사가 제출한 근거 안에 있는지 확인한다."""
-    text = QUOTED.sub(lambda match: " " * len(match.group()), message)
-    quote_starts = []
-    start = 0
-    while (start := message.find(quote, start)) >= 0:
-        quote_starts.append(start)
-        start += 1
-    for match in verb.finditer(text):
-        index = bisect_right(quote_starts, match.start()) - 1
-        if (
-            index >= 0
-            and match.end() <= quote_starts[index] + len(quote)
-            and not _REPORTED_SPEECH.match(message[match.end() :])
-        ):
-            return True
-    return False
 
 
 @dataclass(frozen=True)
@@ -174,43 +123,6 @@ def validate_edit(
         raise ToolDispatchError(
             "invalid_request_evidence", "현재 사용자 원문과 일치하는 근거가 필요합니다."
         )
-    verb = _REQUEST_VERBS.get(arguments.action)
-    message = QUOTED.sub(" ", request.user_message or "")
-    if arguments.action == "restore":
-        if proof is None or not _explicit_verb(verb, request.user_message or "", proof.quote):
-            raise ToolDispatchError(
-                "restore_not_requested",
-                "사용자가 되살려 달라고 하지 않았습니다. 삭제해 달라는 말이면 experience_lookup으로 지금 맵에 있는 "
-                "문장을 찾아 action=delete로 호출하세요.",
-            )
-        # "삭제 취소해줘"는 되살려 달라는 뜻이라 모호한 말로 보지 않는다.
-        message = message.replace("취소", " ")
-    if verb is not None and (
-        proof is None
-        or not _explicit_verb(verb, request.user_message or "", proof.quote)
-        # 따옴표로 감싼 대상 이름("취소 사유" 등)은 지시가 아니므로 빼고 모호성을 본다.
-        or _AMBIGUOUS.search(message)
-    ):
-        raise ToolDispatchError(
-            "request_intent_unclear", "요청한 편집이 명확하지 않습니다. 사용자에게 확인해 주세요."
-        )
-    # 블록 이름을 바꾸려는 요청이 활동 이름 변경으로 잘못 들어오는 것을 막는다.
-    if (
-        arguments.action == "rename_activity"
-        and proof is not None
-        and "활동" not in proof.quote
-        and current.name not in proof.quote
-    ):
-        raise ToolDispatchError(
-            "request_intent_unclear",
-            "활동 이름 변경 근거에는 '활동' 또는 현재 활동 이름이 있어야 합니다. "
-            "블록 내용 수정이면 action=update를 쓰세요.",
-        )
-    if arguments.action == "move" and _AMBIGUOUS_MOVE.search(request.user_message or ""):
-        raise ToolDispatchError(
-            "request_intent_unclear", "이동할 순서인지 하위 위치인지 사용자에게 확인해 주세요."
-        )
-
     blocks = {block.block_id: block for block in snapshot.blocks}
     root = blocks.get(request.activity_id)
     if len(blocks) != len(snapshot.blocks) or root is None or root.level != 2:

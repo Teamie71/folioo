@@ -4,6 +4,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 가리키는 말을 풀 수 있도록 최근 대화 전달 [FO-256] |
 """
 
 from collections.abc import Callable, Mapping
@@ -11,7 +18,12 @@ from dataclasses import dataclass, field
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from features.experience_agent.agent.context import ActiveWork, ContextRequest, CurrentActivity
+from features.experience_agent.agent.context import (
+    ActiveWork,
+    ContextRequest,
+    CurrentActivity,
+    RecentTurn,
+)
 from features.experience_agent.agent.state import DraftState, SourceEvidence
 
 
@@ -35,6 +47,8 @@ class ToolExecutionContext:
     # 결과를 더해도 다음 모델 호출의 입력 한도 안인지 확인한다. 두 번째 값은 비워 둘 비율이다.
     # 없으면 확인하지 않는다.
     fits: "Callable[[ToolResult, float], bool] | None" = None
+    # "그거"처럼 앞 대화를 가리키는 말을 풀 때 쓰는 최근 대화. 오래된 것부터 담는다.
+    recent_turns: tuple[RecentTurn, ...] = ()
 
 
 class ToolResult(BaseModel):

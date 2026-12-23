@@ -2,6 +2,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 요청 확인 대역 연결 [FO-256] |
 """
 
 from dataclasses import replace
@@ -12,6 +19,7 @@ from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.block_edit.handler import build_block_edit
 from features.experience_agent.tools.contracts import ToolDispatchError
 from features.experience_agent.tools.map_change_lookup.changes import DeletedText
+from tests.test_features.test_experience_agent.fake_intent import FakeIntent, asked
 from tests.test_features.test_experience_agent.test_tools.test_block_edit.test_block_edit_delete import (
     row,
 )
@@ -22,7 +30,7 @@ from tests.test_features.test_experience_agent.test_tools.test_block_edit.test_b
 TEXT = "아까 삭제한거 돌려줘"
 
 
-async def restore(*deleted, target_id="90", text=TEXT):
+async def restore(*deleted, target_id="90", text=TEXT, kind="restore"):
     context, snapshot = edit_scope.__wrapped__()
     context = replace(context, request=context.request.model_copy(update={"user_message": text}))
 
@@ -34,7 +42,9 @@ async def restore(*deleted, target_id="90", text=TEXT):
         assert (user_id, activity_id) == ("10", "20")
         return list(deleted)
 
-    registry = ToolRegistry({"block_edit": build_block_edit(Reader(), deleted_reader)})
+    registry = ToolRegistry(
+        {"block_edit": build_block_edit(Reader(), deleted_reader, intent=FakeIntent(asked(kind)))}
+    )
     return await registry.execute(
         "block_edit",
         {
@@ -86,22 +96,14 @@ async def test_unsafe_restore_is_refused(block_id, path, code):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "text", ["버튼 말고 너가 다시 넣어줘", "방금 삭제 취소해줘", "지운 문장 복구해줘"]
-)
-async def test_restore_words_are_accepted(text):
-    result = await restore(
-        DeletedText("90", "인턴 > 문제해결 > 배포 자동화", False, False), text=text
-    )
-    assert result.data["status"] == "staged"
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("text", ["배포 자동화 문장 삭제해줘", "오늘 뭐 바뀌었어?"])
-async def test_other_requests_never_restore(text):
+async def test_other_requests_never_restore():
     # 삭제가 저장되지 않아 다시 말했을 때 예전 삭제 문장을 되살린 적이 있다.
     with pytest.raises(ToolDispatchError) as error:
-        await restore(DeletedText("90", "인턴 > 문제해결 > 배포 자동화", False, False), text=text)
+        await restore(
+            DeletedText("90", "인턴 > 문제해결 > 배포 자동화", False, False),
+            text="배포 자동화 문장 삭제해줘",
+            kind="delete",
+        )
     assert error.value.code == "restore_not_requested"
 
 
@@ -133,7 +135,9 @@ async def test_similar_sentence_is_not_deleted_instead(text, target_id, wrong):
         async def get_activity_snapshot(self, user_id, activity_id):
             return snapshot
 
-    registry = ToolRegistry({"block_edit": build_block_edit(Reader())})
+    registry = ToolRegistry(
+        {"block_edit": build_block_edit(Reader(), intent=FakeIntent(asked("delete", target_id)))}
+    )
     call = {
         "action": "delete",
         "target_id": target_id,

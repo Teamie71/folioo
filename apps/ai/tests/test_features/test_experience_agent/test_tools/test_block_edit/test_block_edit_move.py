@@ -2,6 +2,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 요청 낱말 검사는 test_request_check로 옮김 [FO-256] |
 """
 
 from dataclasses import replace
@@ -282,26 +289,6 @@ def test_move_needs_matching_explicit_request(scope):
     with pytest.raises(ToolDispatchError) as error:
         stage_block_move(bad, context, snapshot)
     assert error.value.code == "invalid_request_evidence"
-    message = "결제 오류 개선을 옮기지 말아줘"
-    context = replace(context, request=context.request.model_copy(update={"user_message": message}))
-    args = move().model_copy(
-        update={"explicit_request": move().explicit_request.model_copy(update={"quote": message})}
-    )
-    with pytest.raises(ToolDispatchError) as error:
-        stage_block_move(args, context, snapshot)
-    assert error.value.code == "request_intent_unclear"
-
-
-def test_ambiguous_ordinal_position_requires_clarification(scope):
-    context, snapshot = scope
-    message = "결제 오류 개선을 세 번째 블록으로 옮겨줘"
-    context = replace(context, request=context.request.model_copy(update={"user_message": message}))
-    args = move().model_copy(
-        update={"explicit_request": move().explicit_request.model_copy(update={"quote": message})}
-    )
-    with pytest.raises(ToolDispatchError) as error:
-        stage_block_move(args, context, snapshot)
-    assert error.value.code == "request_intent_unclear"
 
 
 def test_replay_and_changed_input(scope):

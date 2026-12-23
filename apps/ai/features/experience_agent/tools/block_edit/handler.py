@@ -8,7 +8,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.22 | 최진혁 | 대상·도착 위치 ID가 틀리면 바로잡을 방법 안내, 말한 카테고리와 다른 곳으로 옮기는 것 차단, 삭제한 문장 되살리기 연결, 말한 문장과 비슷한 다른 문장을 지우는 것 차단 [FO-256] |
+| 2026.12.22 | 최진혁 | 대상·도착 위치 ID가 틀리면 바로잡을 방법 안내, 말한 카테고리와 다른 곳으로 옮기는 것 차단, 삭제한 문장 되살리기 연결, 말한 문장과 비슷한 다른 문장을 지우는 것 차단, 사용자가 시킨 변경인지 LLM으로 확인 [FO-256] |
 """
 
 import re
@@ -18,6 +18,7 @@ from typing import Protocol
 from features.experience_agent.errors import SessionNotFoundError
 from features.experience_agent.integrations.map.map_context import CurrentActivitySnapshot
 from features.experience_agent.integrations.map.map_lookup import FIXED_LABELS
+from features.experience_agent.tools.block_edit.request_check import check_requested
 from features.experience_agent.tools.block_edit.stage_category import stage_category_create
 from features.experience_agent.tools.block_edit.stage_delete import stage_block_delete
 from features.experience_agent.tools.block_edit.stage_move import stage_block_move
@@ -33,6 +34,7 @@ from features.experience_agent.tools.contracts import (
     ToolExecutionContext,
     ToolResult,
 )
+from features.experience_agent.tools.intent import IntentModel
 from features.experience_agent.tools.map_change_lookup.changes import DeletedText
 from features.experience_agent.tools.spoken_change import compact
 
@@ -117,7 +119,12 @@ def _check_named_sentence(
         )
 
 
-def build_block_edit(reader: ActivityReader, deleted_reader: DeletedReader | None = None):
+def build_block_edit(
+    reader: ActivityReader,
+    deleted_reader: DeletedReader | None = None,
+    *,
+    intent: IntentModel,
+):
     """서버가 확인한 현재 활동에 대해서만 구현된 편집 함수를 실행한다."""
 
     async def handle(args: BlockEditInput, context: ToolExecutionContext) -> ToolResult:
@@ -144,10 +151,13 @@ def build_block_edit(reader: ActivityReader, deleted_reader: DeletedReader | Non
                         "restore_unavailable", "삭제 기록을 조회할 수 없어 되살릴 수 없습니다."
                     )
                 deleted = await deleted_reader(context.request.user_id, context.request.activity_id)
-                return stage_block_restore(args, context, snapshot, deleted)
-            _check_named_destination(args, snapshot)
-            _check_named_sentence(args, snapshot, context.request.user_message)
-            return handlers[args.action](args, context, snapshot)
+                result = stage_block_restore(args, context, snapshot, deleted)
+            else:
+                _check_named_destination(args, snapshot)
+                _check_named_sentence(args, snapshot, context.request.user_message)
+                result = handlers[args.action](args, context, snapshot)
+            await check_requested(intent, args, context, snapshot, result)
+            return result
         except ToolDispatchError as error:
             raise ToolDispatchError(
                 error.code, error.message + _next_step(error, snapshot)

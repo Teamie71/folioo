@@ -2,6 +2,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 요청 낱말 검사는 test_request_check로 옮김 [FO-256] |
 """
 
 from dataclasses import replace
@@ -104,26 +111,6 @@ def test_rename_stages_update_with_evidence_and_does_not_mutate_input(scope):
         items=[item],
     )
     assert request.items[0].content == "결제 시스템 개선"
-
-
-@pytest.mark.parametrize(
-    "message,accepted",
-    [
-        ("커머스 리뉴얼을 결제 시스템 개선으로 바꿔줘", True),
-        ("협업 경험만 결제 시스템 개선으로 바꿔줘", False),
-    ],
-)
-def test_rename_evidence_must_point_at_activity(scope, message, accepted):
-    """블록 이름을 바꾸라는 말이 활동 이름 변경으로 들어오면 확인을 요청한다."""
-    context, snapshot = scope
-    context = replace(context, request=context.request.model_copy(update={"user_message": message}))
-    args = rename(explicit_request={"message_id": "30", "quote": message})
-    if accepted:
-        assert stage_activity_rename(args, context, snapshot).data["status"] == "staged"
-        return
-    with pytest.raises(ToolDispatchError) as error:
-        stage_activity_rename(args, context, snapshot)
-    assert error.value.code == "request_intent_unclear" and "update" in error.value.message
 
 
 @pytest.mark.parametrize("target", ["22", "23"])

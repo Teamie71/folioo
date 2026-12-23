@@ -5,6 +5,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 도구에 최근 대화 전달 [FO-256] |
 """
 
 import json
@@ -131,6 +138,7 @@ async def tool_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) 
             if message.get("type") == "tool"
         ),
         fits=fits,
+        recent_turns=execution.recent_turns,
     )
     try:
         async with step(execution.progress, call["name"]):

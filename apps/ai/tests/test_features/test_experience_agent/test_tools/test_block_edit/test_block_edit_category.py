@@ -2,6 +2,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 요청 낱말 검사는 test_request_check로 옮김 [FO-256] |
 """
 
 import hashlib
@@ -179,13 +186,6 @@ def test_activity_scope_version_and_proof_are_checked(scope):
     with pytest.raises(ToolDispatchError) as error:
         stage_category_create(bad, context, snapshot)
     assert error.value.code == "invalid_request_evidence"
-    negated = "협업 경험 카테고리를 만들지 말아줘"
-    ctx = replace(context, request=context.request.model_copy(update={"user_message": negated}))
-    with pytest.raises(ToolDispatchError) as error:
-        stage_category_create(
-            create(explicit_request={"message_id": "30", "quote": negated}), ctx, snapshot
-        )
-    assert error.value.code == "request_intent_unclear"
 
 
 def test_invalid_names_and_default_type_are_rejected():

@@ -24,7 +24,7 @@
 | `studio.py` | 로컬 LangGraph Studio 진입점(`langgraph.json`에서 사용) |
 | `agent/` | 요청 하나의 실행 |
 | `api/` | 웹 요청과 실행기 연결 |
-| `tools/` | 여섯 도구. 등록부(`__init__.py`)·공통 형식(`contracts.py`)과 도구별 폴더 |
+| `tools/` | 여섯 도구. 등록부(`__init__.py`)·공통 형식(`contracts.py`)·말뜻 판단(`intent.py`)과 도구별 폴더 |
 | `integrations/` | 메인 서버·경험맵·첨부파일 연동 |
 | `storage/` | 세션·대화·요청·파일 추출·카카오 기록의 DB 저장소 |
 | `channels/kakao/` | 카카오 요청·응답 형식·설정·상태 조회·콜백·완료 통지 |
@@ -72,7 +72,7 @@
 | 폴더 | 담당 기능 |
 | --- | --- |
 | `experience_lookup/` | 경험 검색·활동/블록 읽기 |
-| `conversation_lookup/` | 과거 사용자 발언 검색(현재·지정·전체 활동)·앞뒤 턴 구간 읽기 |
+| `conversation_lookup/` | 사용자가 한 말을 시간순 목록으로 제공(현재·지정·전체 활동, 모델이 뜻으로 선택, 많으면 단어 검색)·앞뒤 턴 구간 읽기 |
 | `file_lookup/` | 첨부 찾기·원문 읽기/검색 |
 | `experience_organize/` | 정리 지시·원문 근거 참조로 후보 추출→선택 대기(2개 이상)·바로 정리(1개)·변경안 작성 |
 | `block_edit/` | 현재 활동의 이름·내용 수정, 삭제, 이동, 카테고리 생성, 삭제한 문장 되살리기(`restore`) 변경안과 저장 전 변경안 보정(`revise_draft`) |
@@ -303,7 +303,8 @@ AgentRuntime.run(서버가 인증·첨부 연결을 확인한 TurnInput)
 | 경험 정리 내부 LLM | 메인 모델 설정(`gpt-4.1-mini`) | FO-252 연결. 후보 추출·사실 나누기·변경안 쓰기 |
 
 메인 모델은 전용 `EXPMAP_AGENT_MODEL`을 우선하고, 없으면 기존 `LLM_MODEL_NAME`,
-둘 다 없으면 GPT-4.1 mini를 선택합니다.
+둘 다 없으면 GPT-4.1 mini를 선택합니다. 사용자의 말뜻을 판단하는 모델은 `EXPMAP_INTENT_MODEL`로 따로 정할 수 있고,
+없으면 메인 모델과 같습니다.
 파일 추출은 OpenRouter를 사용하며 py-zerox에 전달하는 LiteLLM 모델명은
 `openrouter/google/gemini-3.1-flash-lite`입니다. VLM 추출은 py-zerox를 거치고,
 파서로 처리하기로 한 경로는 유지합니다. 기존 첨삭용 PDF 추출 모델은 변경하지 않습니다.

@@ -11,7 +11,7 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.22 | 최진혁 | 이력에 바뀐 내용과 오늘 변경 요약 추가, 삭제 요청은 지금 맵에서 찾도록 안내 [FO-256] |
+| 2026.12.22 | 최진혁 | 이력에 바뀐 내용과 오늘 변경 요약 추가 [FO-256] |
 """
 
 import base64
@@ -24,7 +24,6 @@ import asyncpg
 
 from common.http_client import MainServerError
 from features.experience_agent.integrations.backend import _to_commit_result
-from features.experience_agent.tools.block_edit.validation import asks_to_delete
 from features.experience_agent.tools.contracts import (
     ToolDispatchError,
     ToolExecutionContext,
@@ -102,13 +101,6 @@ class MapChangeLookup:
             if args.cursor
             else {}
         )
-        if asks_to_delete(context.request.user_message):
-            # 옛 삭제 기록을 보고 아직 맵에 있는 문장을 이미 삭제됐다고 답한 적이 있다.
-            raise ToolDispatchError(
-                "delete_needs_current_map",
-                "삭제 요청은 이력이 아니라 지금 맵에서 확인합니다. experience_lookup search로 문장을 찾아 "
-                "block_edit delete를 호출하세요. 이력만 보고 이미 삭제됐다고 답하지 마세요.",
-            )
         if args.action == "history":
             try:
                 when = datetime.fromisoformat(cursor["at"]) if cursor else None
