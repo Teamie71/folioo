@@ -4,6 +4,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
+최근 수정일: 2026.12.23
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.23 | 최진혁 | 넣지 않은 사실 목록 추가 [FO-256] |
 """
 
 from datetime import datetime
@@ -296,6 +303,8 @@ class ExperiencePlan(_Contract):
     items: tuple[PlannedItem, ...] = ()
     skipped: tuple[SkippedCandidate, ...] = ()
     coverage: tuple[SourceCoverage, ...] = ()
+    # 원문과 표현이 많이 달라 넣지 않은 사실. 빠졌다는 것을 사용자에게 알리는 데 쓴다.
+    left_out: tuple[str, ...] = ()
     followup: PlanFollowup | None = None
 
     @model_validator(mode="after")

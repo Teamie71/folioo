@@ -6,13 +6,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.22
+최근 수정일: 2026.12.23
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 검색 결과가 없을 때 실제로 썼을 말·저장된 맵·첨부파일을 확인하도록 안내하고 최근 발언을 함께 제공, 단어로 거르지 않고 한 말 전체를 시간순 목록으로 돌려줘 모델이 뜻으로 고르게 변경(많을 때만 검색) [FO-256] |
+| 2026.12.23 | 최진혁 | 파일만 올린 대화를 고르면 그대로 읽도록 수정 [FO-256] |
 """
 
 import asyncio
@@ -665,7 +666,9 @@ class ConversationLookupTool:
                 "anchor_message_id": anchor,
             },
             # 목록에서 고르지 않고 최근 대화에서 짐작한 번호인지. 줄여서 전달한 긴 턴은 원문을 읽게 둔다.
+            # 파일만 올린 턴은 원문 출처가 없어 목록에서 골랐는지 알 수 없으므로 그대로 읽는다.
             "guessed_target": current
+            and bool((target.user_message or "").strip())
             and f"message:{target.id}" not in {source.source_id for source in context.sources}
             and len(target.user_message or "") <= SEARCH_FULL_TEXT_CHARS
             and len("\n\n".join(map(str, target.ai_responses))) <= RECENT_TEXT_CHARS,

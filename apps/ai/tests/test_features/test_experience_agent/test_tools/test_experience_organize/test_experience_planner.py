@@ -2467,3 +2467,39 @@ async def test_scholarship_told_with_new_category_is_saved_without_invented_prai
     category, child = result.draft.items
     assert category["content"] == "수상·장학"
     assert (child["parent_item_id"], child["content"]) == (target, "성적 우수 장학금 5회 수상")
+
+
+@pytest.mark.asyncio
+async def test_custom_category_tells_which_fact_was_left_out():
+    sources = await prepared("auto")
+    quote = "협업 경험 카테고리를 만들어줘"
+    request = REQUEST.model_copy(update={"user_message": quote + ". 그 아래에 정리해줘."})
+    staged = stage_category_create(
+        BlockEditInput(
+            action="create_category",
+            parent_id="20",
+            content="협업 경험",
+            explicit_request={"message_id": "1", "quote": quote},
+        ),
+        ToolExecutionContext(request, ACTIVITY, "category", (), DraftState()),
+        CurrentActivitySnapshot(ACTIVITY, BLOCKS),
+    )
+
+    def assign(payload):
+        result = auto_facts(payload)
+        far = {**result["facts"][0], "fact_id": "f2", "statement": "구성원 갈등 조율"}
+        return {**result, "facts": [*result["facts"], far]}
+
+    def write(payload):
+        content = payload["facts"][0]["statement"]
+        return {"items": [{"action": "add", "content": content, "fact_ids": ["f1"]}]}
+
+    result = await run(
+        FakeModel(assign, write),
+        sources,
+        draft=staged.draft,
+        request=request,
+        target=staged.data["item_id"],
+    )
+    assert result.data["plan"]["left_out"] == ["구성원 갈등 조율"]
+    assert any("left_out" in notice for notice in result.data["notices"])

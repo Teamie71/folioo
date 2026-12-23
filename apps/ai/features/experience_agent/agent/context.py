@@ -6,18 +6,19 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.22
+최근 수정일: 2026.12.23
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 최근 대화를 5개까지 길이를 제한해 전달하도록 변경 [FO-256] |
+| 2026.12.23 | 최진혁 | 도구 결과가 많아 한도를 넘을 때도 오래된 대화부터 제외 [FO-256] |
 """
 
 import json
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Self
 from uuid import UUID
@@ -139,6 +140,8 @@ class AgentContext:
 
     messages: tuple[BaseMessage, ...]
     input_tokens: int
+    # 도구 결과가 많아지면 대신 쓸 입력. 뒤로 갈수록 오래된 대화를 더 뺐다.
+    shorter: tuple["AgentContext", ...] = ()
 
 
 class ContextBudgetExceededError(ValueError):
@@ -309,6 +312,7 @@ def build_agent_context(
             request.model_dump(mode="json", exclude={"user_id", "session_id", "activity_id"}),
         )
     )
+    fitted: list[AgentContext] = []
     while True:
         messages: list[BaseMessage] = [
             SystemMessage(content=MAIN_AGENT_SYSTEM_PROMPT),
@@ -319,13 +323,15 @@ def build_agent_context(
             current,
         ]
         try:
-            return _checked_context(messages, budget, count_tokens)
+            fitted.append(_checked_context(messages, budget, count_tokens))
         except ContextBudgetExceededError:
             # 현재 요청이 길면 원문을 자르는 대신 오래된 대화부터 뺀다.
             if not recent_messages:
                 raise
-            recent_messages = recent_messages[1:]
-            runtime["history_scope"]["included_turns"] = len(recent_messages)
+        if not recent_messages:
+            return replace(fitted[0], shorter=tuple(fitted[1:]))
+        recent_messages = recent_messages[1:]
+        runtime["history_scope"]["included_turns"] = len(recent_messages)
 
 
 def _validate_recent(request: ContextRequest, recent: RecentTurn) -> None:
@@ -393,7 +399,22 @@ def restore_tool_context(
     budget: ContextBudget,
     count_tokens: TokenCounter,
 ) -> AgentContext:
-    """최신 지침·직전 1턴 뒤에 현재 요청의 완성된 도구 교환만 재구성한다."""
+    """최근 대화 뒤에 현재 요청의 도구 교환을 붙인다. 한도를 넘으면 오래된 대화부터 뺀다."""
+    for candidate in (context, *context.shorter):
+        try:
+            return _attach_tools(candidate, tool_messages, budget=budget, count_tokens=count_tokens)
+        except ContextBudgetExceededError as error:
+            exceeded = error
+    raise exceeded
+
+
+def _attach_tools(
+    context: AgentContext,
+    tool_messages: Sequence[dict[str, JsonValue]],
+    *,
+    budget: ContextBudget,
+    count_tokens: TokenCounter,
+) -> AgentContext:
     assistant = None
     results: list[ToolMessage] = []
     for message in messages_from_dict(list(tool_messages)):

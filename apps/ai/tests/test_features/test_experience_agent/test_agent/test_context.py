@@ -10,7 +10,7 @@ from typing import Any
 from uuid import UUID
 
 import pytest
-from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage, messages_to_dict
 from pydantic import ValidationError
 
 from features.experience_agent.agent.context import (
@@ -23,6 +23,7 @@ from features.experience_agent.agent.context import (
     RecentTurn,
     build_agent_context,
     load_active_work,
+    restore_tool_context,
     update_agent_context,
 )
 from features.experience_agent.agent.prompts import MAIN_AGENT_SYSTEM_PROMPT
@@ -215,6 +216,35 @@ def test_long_current_request_drops_old_turns_instead_of_failing() -> None:
     assert data_of(context.messages[2])["message_id"] == 19
     assert data_of(context.messages[1])["history_scope"]["included_turns"] == 1
     assert data_of(context.messages[-1])["user_message"] == request.user_message
+
+
+def test_large_tool_result_drops_old_turns_first() -> None:
+    """도구 결과가 많아 한도를 넘으면 오래된 대화를 빼고 현재 요청과 도구 결과는 그대로 둔다."""
+    turns = [make_turn(id=18, user_message="오래된 말" * 300), make_turn(id=19)]
+    exchange = messages_to_dict(
+        [
+            AIMessage(content="", tool_calls=[{"name": "file_lookup", "args": {}, "id": "c1"}]),
+            ToolMessage(content="결과" * 100, tool_call_id="c1"),
+        ]
+    )
+
+    def restore(context, limit):
+        budget = ContextBudget(
+            model_context_tokens=limit + 10, reserved_output_tokens=10, reserved_tool_tokens=0
+        )
+        return restore_tool_context(
+            context, exchange, budget=budget, count_tokens=count_test_tokens
+        )
+
+    context = build_context(recent_turns=turns)
+    full = restore(context, 100_000)
+    assert data_of(full.messages[1])["history_scope"]["included_turns"] == 2
+    shorter = restore(context, full.input_tokens - 1)
+    assert data_of(shorter.messages[1])["history_scope"]["included_turns"] == 1
+    assert data_of(shorter.messages[2])["message_id"] == 19
+    assert shorter.messages[-1].content == "결과" * 100
+    with pytest.raises(ContextBudgetExceededError):
+        restore(context, 500)
 
 
 def test_first_turn_has_no_fabricated_history() -> None:

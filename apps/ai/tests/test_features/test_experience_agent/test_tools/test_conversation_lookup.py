@@ -806,3 +806,15 @@ async def test_guessed_message_returns_the_list_and_chosen_one_is_read(chat_pool
     await _insert(chat_pool, 20, S_CURRENT, "요약해줘", ["가" * 2001])
     long = await _call(tool, action="read", message_id=20, before_turns=0)
     assert len(long["records"][-1]["ai_response"]) == 2001
+
+
+@pytest.mark.asyncio
+async def test_turn_with_only_a_file_is_listed_and_read(chat_pool):
+    files = [{"attachment_id": 1, "filename": "이력서.pdf", "content_type": "application/pdf"}]
+    await _insert(chat_pool, 21, S_CURRENT, None, ["파일을 받았어요."], attachments=files)
+    # 원문이 없어 출처가 생기지 않아도 고른 턴을 읽는다.
+    read = await _call(_list_tool(chat_pool), action="read", message_id=21, before_turns=0)
+    assert read["records"][0]["attachments"][0]["filename"] == "이력서.pdf"
+    # 목록이 넘쳐 검색으로 바뀌어도 빠지지 않고, 단어 검색에는 섞이지 않는다.
+    assert 21 in _ids(await _call(_tool(chat_pool), action="search"))
+    assert 21 not in _ids(await _call(_tool(chat_pool), action="search", query="주문"))

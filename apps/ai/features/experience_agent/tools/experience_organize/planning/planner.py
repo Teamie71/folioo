@@ -14,13 +14,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.21
-최근 수정일: 2026.12.22
+최근 수정일: 2026.12.23
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 다시 물을 때 첫 답의 사실을 지키고, 이미 채워진 칸에는 다른 경험을 새 블록으로 추가하고, 지원 동기·포부와 지어낸 평가는 빼도록 수정 [FO-256] |
+| 2026.12.23 | 최진혁 | 원문과 표현이 달라 뺀 사실을 결과에 남김 [FO-256] |
 """
 
 import json
@@ -888,6 +889,7 @@ class TwoStepPlanner:
         assigned = FactAssignment(status="ok")
         facts: tuple[AssignedFact, ...] = ()
         coverage: list[dict] = []
+        left_out: list[str] = []
         rejected: set[str] = set()
         max_assign_attempts = 1 if require_all else MAX_ASSIGN_REPAIRS + 1
         for attempt in range(max_assign_attempts):
@@ -907,7 +909,9 @@ class TwoStepPlanner:
                     return self._followup(selected, answer, value.bundles)
                 break
             if require_all:
-                checked = _drop_unfounded_facts(checked, sources)
+                found = checked
+                checked = _drop_unfounded_facts(found, sources)
+                left_out = [fact.statement for fact in found if fact not in checked]
             answer = answer.model_copy(update={"facts": checked})
             if not require_all:
                 answer = _drop_aspirations(answer)
@@ -1098,6 +1102,7 @@ class TwoStepPlanner:
             "items": items,
             "skipped": skipped,
             "coverage": coverage,
+            "left_out": left_out,
         }
 
     def _review(

@@ -10,13 +10,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
-최근 수정일: 2026.12.22
+최근 수정일: 2026.12.23
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 확인하지 못한 원문 안내 추가, 자동 저장되는 변경안을 끝난 일로 답하도록 안내 수정 [FO-256] |
+| 2026.12.23 | 최진혁 | 원문과 표현이 달라 뺀 사실을 알리도록 안내 추가 [FO-256] |
 """
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -288,6 +289,10 @@ _NOTICES = {
         "'담당업무에 정리했어요'처럼 끝난 일로 답하고 '준비됐다'·'정리하겠다'고 하지 마세요."
     ),
 }
+_LEFT_OUT_NOTICE = (
+    "원문과 표현이 많이 달라 넣지 않은 내용이 plan.left_out에 있습니다. 사용자가 실제로 말한 내용이면 "
+    "빠졌다고 알리고 넣을지 물어보세요."
+)
 _UNCONFIRMED_NOTICE = (
     "고른 경험의 내용인지 확인하지 못한 원문이 있어 그 부분은 변경안에 넣지 않았습니다"
     "(plan.coverage 참고). 정리한 내용과 함께 일부는 확인하지 못했다고 사용자에게 알리세요."
@@ -491,6 +496,8 @@ def build_selected_organize_handler(
         notices = [_NOTICES[plan.status]]
         if plan.status == "planned" and any(item.status != "confirmed" for item in plan.coverage):
             notices.append(_UNCONFIRMED_NOTICE)
+        if plan.left_out:
+            notices.append(_LEFT_OUT_NOTICE)
         return ToolResult(
             data={
                 "plan": plan.model_dump(mode="json"),
