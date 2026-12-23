@@ -55,6 +55,7 @@ const MIGRATIONS = [
     '20260928120000_add_ai_experience_session_last_seen_request_id.sql',
     '20260930140000_cascade_ai_experience_requests_on_session_delete.sql',
     '20261210120000_add_activity_version_schema.sql',
+    '20261213120000_drop_ai_commit_log.sql',
 ];
 
 /**

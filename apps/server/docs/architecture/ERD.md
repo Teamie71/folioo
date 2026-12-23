@@ -1,49 +1,48 @@
 # Folioo ERD
 
 > 포트폴리오 관리 플랫폼 데이터베이스 설계서
-> v2.15.0 | 2026-12-12
+> v2.16.0 | 2026-12-13
 
 ---
 
 ## 테이블 목록
 
-| 도메인                   | 테이블                           | 설명                                                     |
-| ------------------------ | -------------------------------- | -------------------------------------------------------- |
-| **user**                 | `users`                          | 사용자 정보                                              |
-|                          | `social_user`                    | 소셜 로그인 정보                                         |
-|                          | `user_agreement`                 | 약관 동의                                                |
-|                          | `term`                           | 약관 정의                                                |
-|                          | `withdrawn_user`                 | 탈퇴 사용자 이력                                         |
-| **experience**           | `experience`                     | 경험 정리                                                |
-|                          | `experience_source`              | 경험 정리 파일 (OCR 추출)                                |
-| **portfolio**            | `portfolio`                      | 포트폴리오                                               |
-| **portfolio-correction** | `portfolio_correction`           | 포트폴리오 첨삭                                          |
-|                          | `correction_portfolio_selection` | 첨삭-포트폴리오 선택 매핑                                |
-|                          | `correction_item`                | 첨삭 항목                                                |
-|                          | `correction_rag_data`            | RAG 데이터 (기업 분석용)                                 |
-| **insight**              | `insight`                        | 인사이트                                                 |
-|                          | `insight_activity`               | 인사이트-활동 매핑                                       |
-|                          | `activity`                       | 활동                                                     |
-| **ticket**               | `ticket_product`                 | 이용권 상품 (구매용)                                     |
-|                          | `ticket`                         | 이용권 (보유/사용 추적)                                  |
-|                          | `ticket_grant`                   | 이용권 지급 ledger                                       |
-|                          | `ticket_grant_notice`            | 이용권 지급 안내 ledger                                  |
-| **payment**              | `payment`                        | PayApp 결제 건                                           |
-| **event**                | `event`                          | 이벤트 정의                                              |
-|                          | `event_participation`            | 이벤트 참여/진행도                                       |
-|                          | `event_feedback_submission`      | 이벤트 피드백 제출 이력                                  |
-| **block** (경험 정리 v3) | `block_kind`                     | 블록 종류 정의 (메타)                                    |
-|                          | `block`                          | 사용자 블록 트리 (1~5단계)                               |
-|                          | `experience_meta`                | EXPERIENCE 블록 메타데이터                               |
-|                          | `review`                         | 블록 첨삭 대상 마킹                                      |
-|                          | `experience_map`                 | 사용자별 트리 버전 (낙관적 잠금)                         |
-|                          | `ai_experience_session`          | 활동별 AI 세션 (1:1)                                     |
-|                          | `ai_experience_request`          | AI 요청 이력 (멱등/재시도/커밋 상태)                     |
-|                          | `ai_commit_log`                  | AI 커밋 롤백용 스냅샷 (사용자 최신 1건, FO-237에서 삭제) |
-|                          | `ai_activity_commit_log`         | AI 커밋 롤백용 스냅샷 (활동별 최신 1건)                  |
-|                          | `ai_request_cancel_event`        | 활동 삭제 시 AI 요청 중단 통지 outbox                    |
-| **attachment**           | `attachment`                     | 첨부파일 원본 메타데이터 (GCS)                           |
-|                          | `experience_request_attachment`  | AI 요청-첨부 연결 (턴당 최대 5개, 순서)                  |
+| 도메인                   | 테이블                           | 설명                                    |
+| ------------------------ | -------------------------------- | --------------------------------------- |
+| **user**                 | `users`                          | 사용자 정보                             |
+|                          | `social_user`                    | 소셜 로그인 정보                        |
+|                          | `user_agreement`                 | 약관 동의                               |
+|                          | `term`                           | 약관 정의                               |
+|                          | `withdrawn_user`                 | 탈퇴 사용자 이력                        |
+| **experience**           | `experience`                     | 경험 정리                               |
+|                          | `experience_source`              | 경험 정리 파일 (OCR 추출)               |
+| **portfolio**            | `portfolio`                      | 포트폴리오                              |
+| **portfolio-correction** | `portfolio_correction`           | 포트폴리오 첨삭                         |
+|                          | `correction_portfolio_selection` | 첨삭-포트폴리오 선택 매핑               |
+|                          | `correction_item`                | 첨삭 항목                               |
+|                          | `correction_rag_data`            | RAG 데이터 (기업 분석용)                |
+| **insight**              | `insight`                        | 인사이트                                |
+|                          | `insight_activity`               | 인사이트-활동 매핑                      |
+|                          | `activity`                       | 활동                                    |
+| **ticket**               | `ticket_product`                 | 이용권 상품 (구매용)                    |
+|                          | `ticket`                         | 이용권 (보유/사용 추적)                 |
+|                          | `ticket_grant`                   | 이용권 지급 ledger                      |
+|                          | `ticket_grant_notice`            | 이용권 지급 안내 ledger                 |
+| **payment**              | `payment`                        | PayApp 결제 건                          |
+| **event**                | `event`                          | 이벤트 정의                             |
+|                          | `event_participation`            | 이벤트 참여/진행도                      |
+|                          | `event_feedback_submission`      | 이벤트 피드백 제출 이력                 |
+| **block** (경험 정리 v3) | `block_kind`                     | 블록 종류 정의 (메타)                   |
+|                          | `block`                          | 사용자 블록 트리 (1~5단계)              |
+|                          | `experience_meta`                | EXPERIENCE 블록 메타데이터              |
+|                          | `review`                         | 블록 첨삭 대상 마킹                     |
+|                          | `experience_map`                 | 사용자별 트리 버전 (낙관적 잠금)        |
+|                          | `ai_experience_session`          | 활동별 AI 세션 (1:1)                    |
+|                          | `ai_experience_request`          | AI 요청 이력 (멱등/재시도/커밋 상태)    |
+|                          | `ai_activity_commit_log`         | AI 커밋 롤백용 스냅샷 (활동별 최신 1건) |
+|                          | `ai_request_cancel_event`        | 활동 삭제 시 AI 요청 중단 통지 outbox   |
+| **attachment**           | `attachment`                     | 첨부파일 원본 메타데이터 (GCS)          |
+|                          | `experience_request_attachment`  | AI 요청-첨부 연결 (턴당 최대 5개, 순서) |
 
 > **Note**: `block` 계열 스키마는 경험 정리 v3 개편(구조화 트리)을 위해 신설되었습니다.
 > 기존 `experience`/`portfolio` 스키마는 삭제하지 않고 그대로 유지하며, `experience_meta.experience_id`로
@@ -99,8 +98,6 @@ users
    ├── block(level=2, kind=EXPERIENCE) ─ 1:1 ─ ai_experience_session ─── 1:N ─ ai_experience_request (세션 요청 이력)
    │
    ├── block(level=2, kind=EXPERIENCE) ─ 1:1 ─ ai_activity_commit_log (활동별 최신 커밋 1건, 롤백용)
-   │
-   ├── 1:1 ─ ai_commit_log (사용자 최신 커밋 1건, 구버전 롤백용. FO-237에서 삭제)
    │
    └── 1:N ─ ai_request_cancel_event (활동 삭제 시 중단 통지. block·session·request FK 없음, 삭제 뒤에도 보존)
 
@@ -583,21 +580,6 @@ PayType: 'CARD' |
 | created_at                 | timestamptz        |                                                 |
 | updated_at                 | timestamptz        |                                                 |
 
-### ai_commit_log (커밋 롤백용 스냅샷)
-
-| 컬럼              | 타입         | 설명                                           |
-| ----------------- | ------------ | ---------------------------------------------- |
-| user_id           | integer (PK) | FK → users.id, CASCADE, 사용자별 최신 1건      |
-| request_id        | uuid         | 커밋한 요청                                    |
-| previous_version  | bigint       | 되돌릴 목표 버전                               |
-| committed_version | bigint       | 현재 map_version과 대조                        |
-| created_block_ids | bigint[]     | 롤백 시 자식부터 삭제                          |
-| updated_blocks    | jsonb (null) | 이전 content 복원용                            |
-| created_at        | timestamptz  | 24시간 TTL (배치로 정리, DB 네이티브 TTL 아님) |
-
-> **Note**: FO-234부터 서버가 읽거나 쓰지 않는다(`ai_activity_commit_log`로 대체). 마이그레이션과 서버 배포 사이에
-> 구버전 서버가 쓰므로 FO-237에서 엔티티와 함께 삭제한다.
-
 ### ai_activity_commit_log (활동별 커밋 롤백용 스냅샷)
 
 활동마다 마지막 AI 반영 1건을 되돌리기 위해 보관한다(FO-219). 다른 활동을 편집·삭제해도 이 활동의 되돌리기는 남는다.
@@ -743,6 +725,7 @@ PayType: 'CARD' |
 
 | 버전   | 날짜       | 변경 내용                                                                                                                                                                                                                                                                                                                                                             |
 | ------ | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.16.0 | 2026-12-13 | 사용자당 1건이던 되돌리기 기록 `ai_commit_log` 삭제 (FO-237). 되돌리기는 `ai_activity_commit_log`만 사용                                                                                                                                                                                                                                                              |
 | 2.15.0 | 2026-12-12 | 스키마 변경 없음. 활동 삭제 시 AI 요청 중단 통지 (FO-235): `ai_request_cancel_event` 사용 시작(기록·즉시 전송·재전송·24시간 포기·7일 정리), 삭제·취소된 요청의 commit 차단                                                                                                                                                                                            |
 | 2.14.0 | 2026-12-11 | 스키마 변경 없음. commit·revert를 활동 단위로 전환 (FO-234): `ai_activity_commit_log` 사용 시작(`moved_blocks` 구조 기록), `ai_commit_log` 사용 중단, `ai_commit_request.block_id` 기록 시작                                                                                                                                                                          |
 | 2.13.0 | 2026-12-10 | 활동 단위 스키마 (FO-219): `experience_meta.activity_version`, `ai_activity_commit_log`(활동별 되돌리기), `ai_request_cancel_event`(중단 통지 outbox), `ai_experience_request` 활동 버전 2컬럼, `ai_commit_request.block_id`, `ai_experience_session(block_id)` 인덱스. 첨부 턴당 최대 5개와 `position` (FO-233), 용량 제한 제거·MD 추가                              |
