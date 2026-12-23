@@ -11,13 +11,20 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
+최근 수정일: 2026.12.23
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.23 | 최진혁 | 카카오 채널 구분과 진행 중 선택 조회 추가 [FO-258] |
 """
 
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 import httpx
@@ -141,6 +148,7 @@ class ExperienceMapService:
         user_message: str | None,
         view: str | None,
         attachment_ids: tuple[str, ...],
+        channel: Literal["WEB", "KAKAO"] = "WEB",
     ) -> TurnInput:
         """스트림을 열기 전에 채팅 입력을 확정한다. 여기서 나는 오류는 JSON으로 답한다.
 
@@ -173,6 +181,7 @@ class ExperienceMapService:
                 request_id=request_id,
                 user_message=user_message,
                 attachments=attachments,
+                channel=channel,
                 view=view,
             )
         except ValidationError as exc:
@@ -427,6 +436,23 @@ class ExperienceMapService:
                 await self.runtime.settle_expired(user_id, latest.request_id)
         except Exception:
             logger.exception("이전 요청을 정리하지 못했습니다.")
+
+    async def running_request(
+        self, user_id: str, session_id: str
+    ) -> tuple[RequestRow, SelectionRequiredEvent | None] | None:
+        """세션에서 진행 중인 요청과, 선택을 기다리면 그 선택. 진행 중인 것이 없으면 None."""
+        latest = await self.repository.requests.get_latest_request(user_id, session_id)
+        if latest is None or latest.status != "running":
+            return None
+        return latest, await self.waiting_selection(user_id, latest.request_id)
+
+    async def waiting_selection(
+        self, user_id: str, request_id: str
+    ) -> SelectionRequiredEvent | None:
+        """요청이 선택을 기다리면 화면에 보여 줄 선택을 돌려준다."""
+        return await self.runtime.selection_event(
+            user_id, request_id, verify_sources=_checkpoint_sources_available
+        )
 
     async def submit_selection(
         self,

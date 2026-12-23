@@ -6,12 +6,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.22
+최근 수정일: 2026.12.23
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.23 | 최진혁 | 말뜻 판단 모델을 카카오 채널에서도 쓰도록 공개 [FO-258] |
 | 2026.12.22 | 최진혁 | 맵을 확인하지 않은 답을 LLM으로 확인하도록 연결 [FO-256] |
 """
 
@@ -135,6 +136,11 @@ class AgentRuntime:
         self.settings = settings or load_execution_settings()
         self._model, self._count_tokens = model, count_tokens
         self.graph = build_agent_graph(checkpointer)
+
+    @property
+    def intent(self) -> IntentModel | None:
+        """사용자의 말뜻을 판단하는 모델. 채널도 도구와 같은 모델을 쓴다."""
+        return self._intent
 
     async def run(
         self,
