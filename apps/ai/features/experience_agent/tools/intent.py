@@ -5,6 +5,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
+최근 수정일: 2026.12.23
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.23 | 최진혁 | 카카오에서 말로 고른 경험을 읽는 판단 추가 [FO-258] |
 """
 
 import asyncio
@@ -73,6 +80,24 @@ ANSWER_PROMPT = (
 )
 
 
+CHOICE_PROMPT = (
+    "경험 정리 서비스가 사용자에게 번호 목록(options)을 보내고 정리할 경험을 골라 달라고 했습니다. "
+    "사용자의 답(user_message)을 읽으세요.\n" + _COMMON + "\n"
+    "kind를 정합니다.\n"
+    "- choose: 목록에서 골랐습니다. 번호, 순서, 내용, 전부라는 뜻으로 말해도 됩니다.\n"
+    "- other: 고르는 답이 아니라 새로운 요청이나 질문, 그만두겠다는 말입니다.\n"
+    "- unclear: 고르려는 것 같지만 무엇인지 하나로 정할 수 없습니다.\n"
+    "numbers에는 choose일 때 고른 번호만 넣습니다. 빼 달라고 한 것은 넣지 않습니다."
+)
+
+
+class ChoiceReading(BaseModel):
+    """번호 목록을 받은 사용자의 답."""
+
+    kind: Literal["choose", "other", "unclear"]
+    numbers: list[int] = Field(default_factory=list)
+
+
 class RequestedEdit(BaseModel):
     """사용자의 말에 나온 편집 하나."""
 
@@ -108,6 +133,8 @@ class IntentModel(Protocol):
 
     async def judge_answer(self, payload: dict[str, JsonValue]) -> AnswerVerdict | None: ...
 
+    async def read_choice(self, payload: dict[str, JsonValue]) -> ChoiceReading | None: ...
+
 
 class StructuredIntentModel:
     """LangChain 모델의 구조화 출력으로 판단한다."""
@@ -132,6 +159,11 @@ class StructuredIntentModel:
     async def judge_answer(self, payload: dict[str, JsonValue]) -> AnswerVerdict | None:
         return await self._call(
             AnswerVerdict, ANSWER_PROMPT, payload, attempts=1, timeout=ANSWER_TIMEOUT_SECONDS
+        )
+
+    async def read_choice(self, payload: dict[str, JsonValue]) -> ChoiceReading | None:
+        return await self._call(
+            ChoiceReading, CHOICE_PROMPT, payload, attempts=1, timeout=ANSWER_TIMEOUT_SECONDS
         )
 
     async def _call[T: BaseModel](
