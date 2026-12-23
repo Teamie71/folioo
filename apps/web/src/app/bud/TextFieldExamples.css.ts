@@ -212,6 +212,312 @@ export const experienceSidebarDragHandle = style([
   },
 ]);
 
+export const experienceViewToggle = style({
+  alignSelf: 'flex-start',
+  inlineSize: '9.875rem',
+  flexShrink: 0,
+});
+
+globalStyle(`${experienceViewToggle} > [role="tab"]`, {
+  fontWeight: typography.caption.caption1.bold.weight,
+  paddingInline: vars.spacing.xs,
+  whiteSpace: 'nowrap',
+});
+
+export const experienceHistoryButton = style({
+  borderColor: color.border.placeholder,
+  backgroundColor: color.bg.default,
+  selectors: {
+    '&:disabled': { opacity: 0.5, backgroundColor: color.bg.default },
+  },
+});
+
+export const experienceToolbarAction = style([
+  text.body.body2.regular,
+  {
+    minBlockSize: '2.375rem',
+    blockSize: '2.375rem',
+    paddingInline: vars.spacing.sm,
+    paddingBlock: vars.spacing['2xs'],
+    borderRadius: vars.radius.sm,
+    gap: vars.spacing['2xs'],
+    whiteSpace: 'nowrap',
+  },
+]);
+
+export const experienceToolbarDelete = style([
+  experienceToolbarAction,
+  {
+    selectors: {
+      '&:disabled': {
+        opacity: 0.5,
+        backgroundColor: color.bg.errorLight,
+        borderColor: color.border.button,
+        color: color.text.default,
+      },
+    },
+  },
+]);
+
+export const experienceMobileSelection = style({
+  display: 'none',
+  '@media': {
+    '(width < 48rem)': {
+      display: 'flex',
+      justifyContent: 'center',
+      position: 'sticky',
+      insetBlockEnd: '2.5rem',
+      zIndex: 2,
+      marginBlockStart: '-3rem',
+      pointerEvents: 'none',
+    },
+  },
+});
+
+globalStyle(`${experienceMobileSelection} > button`, {
+  pointerEvents: 'auto',
+  boxShadow: `0 4px 16px ${shadowColor.default}`,
+});
+
+export const experienceMapCanvas = style({
+  position: 'relative',
+  blockSize: 'min(56rem, 96svh)',
+  '@media': {
+    '(width < 48rem)': { blockSize: 'max(25rem, calc(100svh - 10.9375rem))' },
+  },
+  overflow: 'hidden',
+  touchAction: 'none',
+  cursor: 'grab',
+  backgroundColor: color.bg.default,
+  selectors: { '&:active': { cursor: 'grabbing' } },
+});
+
+export const experienceMapStage = style({
+  position: 'absolute',
+  insetBlockStart: '50%',
+  insetInlineStart: '30%',
+  transformOrigin: '0 0',
+  transitionProperty: 'transform',
+  transitionTimingFunction: 'ease-in-out',
+});
+
+export const experienceMapActivityArea = style({
+  position: 'absolute',
+  borderRadius: vars.radius.xl,
+  backgroundColor: `color-mix(in srgb, ${color.bg.secondary} 40%, transparent)`,
+});
+
+export const experienceMapRoot = style([
+  text.caption.caption1.regular,
+  {
+    display: 'block',
+    inlineSize: '100%',
+    textAlign: 'start',
+    cursor: 'pointer',
+    padding: `calc(${vars.spacing.sm} / 2) ${vars.spacing.sm}`,
+    border: `1px solid ${color.bg.unselected}`,
+    borderRadius: vars.radius.md,
+    backgroundColor: color.bg.default,
+    boxShadow: `0 2px 8px ${shadowColor.mapblock}`,
+    color: color.text.default,
+  },
+]);
+
+export const experienceMapNode = style({
+  position: 'absolute',
+  touchAction: 'none',
+  userSelect: 'none',
+  selectors: {
+    '&:hover, &:focus-within, &[data-active]': { zIndex: 2 },
+    '&[data-map-dragging]': { opacity: 0.4 },
+  },
+});
+
+export const experienceMapDropIndicator = style({
+  position: 'fixed',
+  zIndex: 300,
+  pointerEvents: 'none',
+  height: '2px',
+  borderRadius: vars.radius.full,
+  backgroundColor: color.bg.primary,
+});
+
+export const experienceMapTextButton = style({
+  inlineSize: '100%',
+  textAlign: 'start',
+  whiteSpace: 'pre-wrap',
+  overflowWrap: 'anywhere',
+  cursor: 'text',
+  selectors: { '&[data-map-fixed]': { cursor: 'default' } },
+});
+
+export const experienceMapPreviewButton = style([
+  text.body.body2.regular,
+  {
+    position: 'absolute',
+    insetBlockStart: vars.spacing.sm,
+    insetInlineEnd: vars.spacing.sm,
+    minBlockSize: '2.25rem',
+    padding: `calc(${vars.spacing.sm} / 2) ${vars.spacing.sm}`,
+    borderRadius: vars.radius.sm,
+    whiteSpace: 'nowrap',
+  },
+]);
+
+export const experienceMapConnections = style({
+  position: 'absolute',
+  inset: 0,
+  overflow: 'visible',
+  stroke: color.border.mapline,
+  pointerEvents: 'none',
+});
+
+const experienceMapField = style([
+  text.caption.caption1.regular,
+  {
+    display: 'block',
+    paddingInline: vars.spacing.sm,
+    boxShadow: `0 2px 8px ${shadowColor.mapblock}`,
+    selectors: {
+      [`${experienceMapNode} &`]: {
+        filter: 'none',
+        borderColor: color.bg.unselected,
+      },
+      [`${experienceMapNode} &[data-editing]`]: {
+        borderColor: color.border.primary,
+      },
+    },
+  },
+]);
+
+globalStyle(`${experienceMapField} > textarea`, {
+  display: 'block',
+  font: 'inherit',
+  letterSpacing: 'inherit',
+  overflowWrap: 'anywhere',
+  boxShadow: 'none',
+});
+
+export const experienceMapBodyField = style([
+  experienceMapField,
+  { paddingBlock: `calc(${vars.spacing.sm} / 2)` },
+]);
+
+export const experienceMapSectionField = style([
+  experienceMapField,
+  { paddingBlock: vars.spacing.xs },
+]);
+
+export const experienceMapSelectionNode = style([
+  text.caption.caption1.regular,
+  {
+    position: 'relative',
+    inlineSize: '100%',
+    padding: `calc(${vars.spacing.sm} / 2) ${vars.spacing.sm}`,
+    border: `1px solid ${color.bg.unselected}`,
+    borderRadius: vars.radius.md,
+    backgroundColor: color.bg.default,
+    boxShadow: `0 2px 8px ${shadowColor.mapblock}`,
+    color: color.text.default,
+    textAlign: 'start',
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'anywhere',
+    cursor: 'pointer',
+    selectors: { '&[data-section]': { paddingBlock: vars.spacing.xs } },
+  },
+]);
+
+export const experienceMapSelectionCheck = style({
+  display: 'grid',
+  placeItems: 'center',
+  position: 'absolute',
+  insetInlineStart: 0,
+  insetBlockStart: 0,
+  transform: 'translate(-50%, -50%)',
+  zIndex: 1,
+  width: '1.125rem',
+  height: '1.125rem',
+  border: `1px solid ${color.border.divider}`,
+  borderRadius: vars.radius.full,
+  color: color.border.divider,
+  backgroundColor: color.bg.default,
+  pointerEvents: 'none',
+  selectors: {
+    [`button[aria-pressed="true"] &`]: {
+      backgroundColor: color.bg.primary,
+      borderColor: color.bg.primary,
+      color: color.icon.inverse,
+    },
+  },
+});
+
+export const experienceMapRemoveControl = style({
+  position: 'absolute',
+  insetInlineStart: 0,
+  insetBlockStart: 0,
+  transform: 'translate(-50%, -50%)',
+  zIndex: 1,
+});
+
+export const experienceMapRemoveButton = style({
+  inlineSize: '1.125rem',
+  blockSize: '1.125rem',
+  border: `1.5px solid ${color.bg.error}`,
+  borderRadius: vars.radius.full,
+  backgroundColor: color.bg.default,
+});
+
+export const experienceMapRemoveMark = style({
+  inlineSize: '0.46875rem',
+  blockSize: '1.5px',
+  borderRadius: vars.radius.full,
+  backgroundColor: color.bg.error,
+});
+
+export const experienceMapAddControl = style({
+  position: 'absolute',
+  insetInlineStart: '100%',
+  insetBlockStart: '50%',
+  transform: 'translateY(-50%)',
+  display: 'flex',
+  paddingInlineStart: vars.spacing.xs,
+  opacity: 0,
+  selectors: {
+    [`${experienceMapNode}:hover &`]: { opacity: 1 },
+    [`${experienceMapNode}:focus-within &`]: { opacity: 1 },
+    [`${experienceMapNode}[data-active] &`]: { opacity: 1 },
+  },
+});
+
+// Fixed menu coordinates must stay outside the transformed map stage.
+export const experienceMapTemplateLayer = style({
+  position: 'absolute',
+  inset: 0,
+  pointerEvents: 'none',
+});
+
+export const experienceMapTemplateControl = style({
+  position: 'absolute',
+  display: 'flex',
+  zIndex: 3,
+  opacity: 0,
+  pointerEvents: 'none',
+  transitionProperty: 'left, top',
+  transitionTimingFunction: 'ease-in-out',
+  selectors: {
+    '&[data-visible], &:focus-within': { opacity: 1, pointerEvents: 'auto' },
+  },
+});
+
+export const experienceMapAddButton = style({
+  width: vars.spacing.lg,
+  height: vars.spacing.lg,
+  borderRadius: vars.radius.full,
+  backgroundColor: color.bg.default,
+  color: color.icon.default,
+  boxShadow: `0 2px 6px ${shadowColor.mapblock}`,
+});
+
 export const experienceSidebarDetailName = style([
   text.header.h5,
   {

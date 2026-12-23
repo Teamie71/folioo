@@ -1,8 +1,11 @@
 'use client';
 
 import {
+  useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -11,15 +14,32 @@ import {
   type HTMLAttributes,
   type SetStateAction,
   type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
 } from 'react';
+import { createPortal } from 'react-dom';
+import { animate } from 'framer-motion';
 import { color, radius, text } from '@bud-design/tokens';
-import { ChevronDownSmallIcon, KebabMenuIcon } from '@bud-design/icons';
+import {
+  CheckIcon,
+  ChevronDownSmallIcon,
+  KebabMenuIcon,
+  PlusIcon,
+} from '@bud-design/icons';
 import {
   Accordion,
+  ActionButton,
   ActionMenu,
+  ActivityPreview,
+  ActivityPreviewSection,
+  ConfirmModal,
+  EmptyState,
+  IconButton,
   TextField,
+  Toggle,
   Tooltip,
   type ActionMenuItem,
+  type ActivityPreviewItem,
 } from '@bud-design/ui';
 import {
   TextFieldExampleCard as Card,
@@ -35,12 +55,14 @@ import {
 } from './ExperienceListTemplates';
 import {
   blockHeight,
+  findActivityBlockLocation,
   getActivityDropInsertion,
   getActivityDropTarget,
   isInBlock,
   resolveActivityDropHint,
   resolveSectionTouchDropHint,
   type ActivityDropHint,
+  type DropKind,
 } from './ExperienceListDrag';
 import * as styles from './TextFieldExamples.css';
 import {
@@ -48,6 +70,22 @@ import {
   ExperienceListSidebarExample,
 } from './ExperienceListSidebarExample';
 import { useActivitySectionTouchDrag } from './useActivitySectionTouchDrag';
+import { MapZoomController } from './MapZoomController';
+import { useExperienceMapDrag, type MapDropHint } from './useExperienceMapDrag';
+import {
+  ExperienceSelectionDeleteButton,
+  ExperienceViewActions,
+} from './ExperienceViewActions';
+import {
+  getExperienceDeleteConfirm,
+  getExperienceSelectionDeleteConfirm,
+} from './modalExampleData';
+import {
+  layoutExperiencePreview,
+  percentForZoom,
+  zoomForPercent,
+  type MapPreviewNode,
+} from './ExperienceViewMapLayout';
 
 const nameLimit = 20;
 const bodyLimit = 500;
@@ -98,11 +136,27 @@ type EditorFocus = {
   future?: string[];
 };
 
-type BlockHistory = {
+type ExperienceGroup = 'group' | 'unclassified';
+type PreviewActivity = {
+  id: number;
+  group: ExperienceGroup;
+  name: string;
   blocks: ListBlock[];
-  past: ListBlock[][];
-  future: ListBlock[][];
 };
+type ExperienceSnapshot = {
+  activities: PreviewActivity[];
+  selectedActivityId: number | null;
+  groupDeleted: boolean;
+};
+type BlockHistory = {
+  present: ExperienceSnapshot;
+  past: ExperienceSnapshot[];
+  future: ExperienceSnapshot[];
+};
+
+const initialActivityName = '새로운 활동 1';
+const experienceGroupNames = { group: '새로운 그룹 1', unclassified: '미분류' };
+const emptyActivityBlocks: ListBlock[] = [];
 type MoveActivityBlock = (
   source: BlockSource,
   target: DropTarget,
@@ -250,16 +304,29 @@ function isTouchLayout() {
   return window.matchMedia(touchLayoutQuery).matches;
 }
 
+type ExperienceView = 'list' | 'map';
+
+type ActivityWorkspace = {
+  view: ExperienceView;
+  mobile: boolean;
+  renderToggle: (onChange: (view: ExperienceView) => void) => ReactNode;
+  onViewChange: (view: ExperienceView) => void;
+  tabId: (view: ExperienceView) => string;
+  panelId: (view: ExperienceView) => string;
+};
+
 function ActivityBlocks({
   heading,
   initialBlocks,
   appearance = 'block',
   className,
+  workspace,
 }: {
   heading?: string;
   initialBlocks: readonly BlockContent[];
   appearance?: 'block' | 'dropdown' | 'sections';
   className?: string;
+  workspace?: ActivityWorkspace;
 }) {
   const isDropdown = appearance === 'dropdown';
   const touchLayout = useSyncExternalStore(
@@ -273,11 +340,40 @@ function ActivityBlocks({
     const blocks = createListBlocks(initialBlocks, () => id++);
     return { blocks, nextId: id };
   });
-  const [{ blocks }, setHistory] = useState<BlockHistory>(() => ({
-    blocks: initialState.blocks,
-    past: [],
-    future: [],
-  }));
+  const [{ present, past, future }, setHistory] = useState<BlockHistory>(
+    () => ({
+      present: {
+        activities: [
+          {
+            id: 1,
+            group: 'group',
+            name: initialActivityName,
+            blocks: initialState.blocks,
+          },
+        ],
+        selectedActivityId: 1,
+        groupDeleted: false,
+      },
+      past: [],
+      future: [],
+    }),
+  );
+  const { activities, groupDeleted, selectedActivityId } = present;
+  const selectedActivity = activities.find(
+    ({ id }) => id === selectedActivityId,
+  );
+  const blocks = selectedActivity?.blocks ?? emptyActivityBlocks;
+  const [selectedMapIds, setSelectedMapIds] = useState<Set<string> | null>(
+    null,
+  );
+  const [deleteTarget, setDeleteTarget] = useState<
+    { kind: 'activity'; id: number } | { kind: 'group' | 'selection' } | null
+  >(null);
+  const [lastView, setLastView] = useState(workspace?.view);
+  if (workspace?.view !== lastView) {
+    setLastView(workspace?.view);
+    if (selectedMapIds !== null) setSelectedMapIds(null);
+  }
   const [drag, setDrag] = useState<BlockDrag | null>(null);
   const [collapsed, setCollapsed] = useState<Record<number, boolean>>(() =>
     Object.fromEntries(
@@ -286,36 +382,137 @@ function ActivityBlocks({
   );
 
   const editor = useRef<HTMLDivElement>(null);
+  const workspaceRoot = useRef<HTMLDivElement>(null);
+  const activityCounter = useRef(1);
   const [editRequest, requestEdit] = useState<EditorFocus | null>(null);
   const dropHint = useRef<ActivityDropHint | null>(null);
   const touchSource = useRef<BlockSource | null>(null);
   const baseDepth = appearance === 'sections' ? 0 : 1;
 
-  const setBlocks: UpdateBlocks = (update) => {
+  function commit(update: (current: ExperienceSnapshot) => ExperienceSnapshot) {
     setHistory((current) => {
-      const next = update(current.blocks);
-      if (next === current.blocks) return current;
+      const next = update(current.present);
+      if (next === current.present) return current;
       return {
-        blocks: next,
-        past: [...current.past, current.blocks],
+        present: next,
+        past: [...current.past, current.present],
         future: [],
       };
     });
+  }
+
+  function updateActivityBlocks(
+    id: number,
+    update: Parameters<UpdateBlocks>[0],
+  ) {
+    commit((current) => {
+      const activity = current.activities.find((item) => item.id === id);
+      if (!activity) return current;
+      const next = update(activity.blocks);
+      if (next === activity.blocks) return current;
+      return {
+        ...current,
+        activities: current.activities.map((item) =>
+          item === activity ? { ...item, blocks: next } : item,
+        ),
+      };
+    });
+  }
+
+  const setBlocks: UpdateBlocks = (update) => {
+    if (selectedActivityId !== null)
+      updateActivityBlocks(selectedActivityId, update);
   };
+
+  function selectActivity(id: number | null) {
+    requestEdit(null);
+    setHistory((current) => ({
+      ...current,
+      present: { ...current.present, selectedActivityId: id },
+    }));
+  }
+
+  function addActivity(group: ExperienceGroup) {
+    const id = ++activityCounter.current;
+    commit((current) => ({
+      ...current,
+      selectedActivityId: id,
+      activities: [
+        ...current.activities,
+        { id, group, name: '새로운 활동 ' + id, blocks: [] },
+      ],
+    }));
+  }
+
+  function moveMapActivity(
+    id: number,
+    target: MapPreviewNode,
+    place: DropKind,
+  ) {
+    commit((current) => {
+      const source = current.activities.find((activity) => activity.id === id);
+      const destination = current.activities.find(
+        (activity) => activity.id === target.activityId,
+      );
+      const group =
+        target.id === 'group' || target.id === 'unclassified'
+          ? target.id
+          : destination?.group;
+      if (!source || !group || (!destination && group === source.group))
+        return current;
+
+      const remaining = current.activities.filter(
+        (activity) => activity !== source,
+      );
+      const index = destination
+        ? remaining.indexOf(destination) + (place === 'after' ? 1 : 0)
+        : remaining.length;
+      const activities = [...remaining];
+      activities.splice(index, 0, { ...source, group });
+      return { ...current, activities };
+    });
+  }
+
+  function removeActivitiesAndBlocks(ids: Set<string>) {
+    commit((current) => {
+      const removeGroup = ids.has('group');
+      const remaining = current.activities
+        .filter(({ id }) => !ids.has(activityMapId(id)))
+        .map((activity) => ({
+          ...activity,
+          group: removeGroup ? ('unclassified' as const) : activity.group,
+          blocks: removeSelectedMapBlocks(activity.blocks, ids),
+        }));
+      return {
+        activities: remaining,
+        groupDeleted: current.groupDeleted || removeGroup,
+        selectedActivityId: remaining.some(
+          ({ id }) => id === current.selectedActivityId,
+        )
+          ? current.selectedActivityId
+          : null,
+      };
+    });
+  }
 
   function restoreBlocks(redo: boolean) {
     requestEdit(null);
-    const element = editor.current;
-    if (element && !element.contains(element.ownerDocument.activeElement))
-      element.focus({ preventScroll: true });
+    if (workspace) {
+      setSelectedMapIds(null);
+      workspaceRoot.current?.focus({ preventScroll: true });
+    } else {
+      const element = editor.current;
+      if (element && !element.contains(element.ownerDocument.activeElement))
+        element.focus({ preventScroll: true });
+    }
     setHistory((current) => {
-      const { blocks, past, future } = current;
+      const { present, past, future } = current;
       const restored = (redo ? future : past).at(-1);
       if (!restored) return current;
       return {
-        blocks: restored,
-        past: redo ? [...past, blocks] : past.slice(0, -1),
-        future: redo ? future.slice(0, -1) : [...future, blocks],
+        present: restored,
+        past: redo ? [...past, present] : past.slice(0, -1),
+        future: redo ? future.slice(0, -1) : [...future, present],
       };
     });
   }
@@ -501,9 +698,14 @@ function ActivityBlocks({
   const nextId = useRef(initialState.nextId);
   const instructionsId = useId();
 
-  return (
+  const list = (
     <div
       ref={editor}
+      {...(workspace && {
+        id: workspace.panelId('list'),
+        role: 'tabpanel',
+        'aria-labelledby': workspace.tabId('list'),
+      })}
       tabIndex={-1}
       {...touchEvents}
       onDragOver={showDropHint}
@@ -516,9 +718,11 @@ function ActivityBlocks({
       }}
       className={`flex min-w-0 flex-col gap-2 focus:outline-none ${isDropdown ? styles.activityDropdownContent : ''} ${className ?? ''}`}
     >
-      {heading && (
-        <h6 className={`${text.body.body2.semibold} ${color.text.default}`}>
-          {heading}
+      {heading && selectedActivity && (
+        <h6
+          className={`${workspace ? `mb-5 hidden md:block ${text.header.h5}` : text.body.body2.semibold} ${color.text.default}`}
+        >
+          {workspace ? selectedActivity.name : heading}
         </h6>
       )}
       <p id={instructionsId} className='sr-only'>
@@ -532,25 +736,230 @@ function ActivityBlocks({
             : `min-w-0 border ${color.bg.default} ${radius.lg} ${color.border.placeholder} ${styles.activityBlockPadding}`
         }
       >
-        <ActivityBlockList
-          blocks={blocks}
-          updateBlocks={setBlocks}
-          drag={drag}
-          startDrag={startDrag}
-          clearDrag={clearDrag}
-          moveActivityBlock={moveActivityBlock}
-          editRequest={editRequest}
-          requestEdit={requestEdit}
-          restoreBlocks={restoreBlocks}
-          focusBeforeDeletedBlock={focusBeforeDeletedBlock}
-          depth={baseDepth}
-          createId={() => nextId.current++}
-          sectionList={appearance === 'sections'}
-          sectionDisclosure={sectionDisclosure}
-          boxedEmpty={appearance === 'block'}
-          instructionsId={instructionsId}
-        />
+        {selectedActivity ? (
+          <ActivityBlockList
+            key={selectedActivityId}
+            blocks={blocks}
+            updateBlocks={setBlocks}
+            drag={drag}
+            startDrag={startDrag}
+            clearDrag={clearDrag}
+            moveActivityBlock={moveActivityBlock}
+            editRequest={editRequest}
+            requestEdit={requestEdit}
+            restoreBlocks={restoreBlocks}
+            focusBeforeDeletedBlock={focusBeforeDeletedBlock}
+            depth={baseDepth}
+            createId={() => nextId.current++}
+            sectionList={appearance === 'sections'}
+            sectionDisclosure={sectionDisclosure}
+            boxedEmpty={appearance === 'block'}
+            instructionsId={instructionsId}
+          />
+        ) : workspace?.mobile && activities.length > 0 ? (
+          <div className='flex flex-col items-start gap-2'>
+            <h6 className={text.body.body1.semibold}>나의 경험</h6>
+            {activities.map((activity) => (
+              <ActionButton
+                key={activity.id}
+                size='m'
+                variant='ghost'
+                onClick={() => {
+                  selectActivity(activity.id);
+                  workspace.onViewChange('list');
+                }}
+              >
+                {activity.name}
+              </ActionButton>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            type='section'
+            className='my-auto py-6'
+            message='아직 이 그룹 안에 정리된 활동이 없어요.'
+            action={
+              <ActionButton
+                size='xl'
+                variant='elevated'
+                className={styles.experienceSidebarEmptyAction}
+                icon={<PlusIcon />}
+                onClick={() => {
+                  addActivity(groupDeleted ? 'unclassified' : 'group');
+                  workspace?.onViewChange('list');
+                }}
+              >
+                새로운 활동 추가
+              </ActionButton>
+            }
+          />
+        )}
       </div>
+    </div>
+  );
+
+  if (!workspace) return list;
+
+  const selectedCount = selectedMapIds?.size ?? null;
+  const activityName = selectedActivity?.name ?? null;
+  const deleteConfirm =
+    deleteTarget?.kind === 'selection'
+      ? getExperienceSelectionDeleteConfirm(
+          selectedMapIds?.has('group') ?? false,
+          workspace.mobile,
+        )
+      : deleteTarget?.kind === 'group'
+        ? getExperienceDeleteConfirm(
+            'group',
+            experienceGroupNames.group,
+            workspace.mobile,
+          )
+        : getExperienceDeleteConfirm(
+            'activity',
+            activities.find(
+              ({ id }) =>
+                deleteTarget?.kind === 'activity' && id === deleteTarget.id,
+            )?.name ?? '',
+            workspace.mobile,
+          );
+  const confirmSelection = () => setDeleteTarget({ kind: 'selection' });
+
+  function requestMapDelete(node: MapPreviewNode) {
+    if (node.id === 'unclassified') return;
+    if (node.id === 'group') {
+      setDeleteTarget({ kind: 'group' });
+    } else if (node.activityId !== undefined) {
+      if (node.blockId === undefined)
+        setDeleteTarget({ kind: 'activity', id: node.activityId });
+      else {
+        const ids = new Set([node.id]);
+        updateActivityBlocks(node.activityId, (current) =>
+          removeSelectedMapBlocks(current, ids),
+        );
+      }
+    }
+  }
+
+  return (
+    <div
+      ref={workspaceRoot}
+      tabIndex={-1}
+      className='flex min-w-0 flex-col gap-4 focus:outline-none'
+      onKeyDown={(event) => {
+        if (workspace.mobile || event.defaultPrevented || !isUndoKey(event))
+          return;
+        if (
+          event.target instanceof HTMLElement &&
+          event.target.closest('textarea, input, [contenteditable]')
+        )
+          return;
+        event.preventDefault();
+        restoreBlocks(event.shiftKey);
+      }}
+    >
+      <ExperienceViewActions
+        view={workspace.view}
+        activityName={activityName}
+        groupName={
+          experienceGroupNames[
+            selectedActivity?.group ?? (groupDeleted ? 'unclassified' : 'group')
+          ]
+        }
+        selectedCount={selectedCount}
+        canUndo={past.length > 0 || Boolean(editRequest?.past?.length)}
+        canRedo={future.length > 0 || Boolean(editRequest?.future?.length)}
+        onUndo={() => restoreBlocks(false)}
+        onRedo={() => restoreBlocks(true)}
+        onDeleteActivity={() => {
+          if (selectedActivityId !== null)
+            setDeleteTarget({ kind: 'activity', id: selectedActivityId });
+        }}
+        onStartSelection={() => setSelectedMapIds(new Set())}
+        onCancelSelection={() => setSelectedMapIds(null)}
+        onDeleteSelection={confirmSelection}
+      >
+        {workspace.renderToggle((view) => {
+          if (view === 'list') setSelectedMapIds(null);
+          workspace.onViewChange(view);
+        })}
+      </ExperienceViewActions>
+      <div
+        hidden={
+          workspace.view !== 'list' &&
+          (!workspace.mobile || Boolean(selectedActivity))
+        }
+      >
+        {list}
+      </div>
+      <div
+        hidden={
+          workspace.view !== 'map' || (workspace.mobile && !selectedActivity)
+        }
+        id={workspace.panelId('map')}
+        role='tabpanel'
+        aria-labelledby={workspace.tabId('map')}
+        tabIndex={0}
+      >
+        {workspace.view === 'map' &&
+          (!workspace.mobile || selectedActivity) && (
+            <ExperienceMapPreview
+              activities={activities}
+              selectedActivityId={selectedActivityId}
+              groupDeleted={groupDeleted}
+              selectedMapIds={selectedMapIds}
+              onSelectMapNode={(node) => {
+                const ids =
+                  node.id === 'group' ? [node.id] : collectMapIds(node);
+                setSelectedMapIds((current) => {
+                  if (!current) return current;
+                  const next = new Set(current);
+                  for (const id of ids) {
+                    if (current.has(node.id)) next.delete(id);
+                    else next.add(id);
+                  }
+                  return next;
+                });
+              }}
+              onSelectActivity={selectActivity}
+              onAddActivity={addActivity}
+              onMoveActivity={moveMapActivity}
+              onDeleteMapNode={requestMapDelete}
+              updateBlocks={updateActivityBlocks}
+              createId={() => nextId.current++}
+            />
+          )}
+        {workspace.view === 'map' && selectedCount !== null && (
+          <div className={styles.experienceMobileSelection}>
+            <ExperienceSelectionDeleteButton
+              count={selectedCount}
+              onClick={confirmSelection}
+            />
+          </div>
+        )}
+      </div>
+      <ConfirmModal
+        {...deleteConfirm}
+        open={deleteTarget !== null}
+        showDescription={Boolean(deleteConfirm.description)}
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null);
+        }}
+        onConfirm={() => {
+          if (deleteTarget?.kind === 'activity') {
+            removeActivitiesAndBlocks(
+              new Set([activityMapId(deleteTarget.id)]),
+            );
+          } else if (deleteTarget?.kind === 'group') {
+            removeActivitiesAndBlocks(new Set(['group']));
+          } else if (
+            deleteTarget?.kind === 'selection' &&
+            selectedMapIds?.size
+          ) {
+            removeActivitiesAndBlocks(selectedMapIds);
+            setSelectedMapIds(null);
+          }
+        }}
+      />
     </div>
   );
 }
@@ -1160,10 +1569,846 @@ function ActivityBlockList({
   );
 }
 
+function renameMapBlock(
+  blocks: ListBlock[],
+  id: number,
+  value: string,
+): ListBlock[] {
+  return blocks.map((block) => {
+    if (block.id === id) return { ...block, value };
+    if (!block.children.length) return block;
+    return { ...block, children: renameMapBlock(block.children, id, value) };
+  });
+}
+
+function activityMapId(id: number) {
+  return 'activity-' + id;
+}
+
+function mapBlockId(id: number) {
+  return 'block-' + id;
+}
+
+function removeSelectedMapBlocks(
+  blocks: ListBlock[],
+  ids: Set<string>,
+): ListBlock[] {
+  return blocks
+    .filter(({ id }) => !ids.has(mapBlockId(id)))
+    .map((block) => ({
+      ...block,
+      children: removeSelectedMapBlocks(block.children, ids),
+    }));
+}
+
+function collectMapIds(node: MapPreviewNode): string[] {
+  return [node.id, ...(node.children ?? []).flatMap(collectMapIds)];
+}
+
+function toMapPreviewNode(
+  block: ListBlock,
+  activityId: number,
+  parentKind?: ActivitySectionKind,
+): MapPreviewNode {
+  const section = block.sectionKind !== undefined;
+  const problemEpisode = parentKind === 'problem';
+  return {
+    id: mapBlockId(block.id),
+    blockId: block.id,
+    activityId,
+    label: block.label ?? block.placeholder,
+    value:
+      block.value ||
+      (section && block.sectionKind !== 'free' ? block.label : ''),
+    placeholder:
+      section && block.sectionKind !== 'free' ? undefined : block.placeholder,
+    section,
+    sectionKind: block.sectionKind,
+    parentKind,
+    rightAngleConnections: problemEpisode,
+    alignWithFirstChild: problemEpisode || block.sectionKind === 'problem',
+    children: block.children.map((child) =>
+      toMapPreviewNode(child, activityId, block.sectionKind),
+    ),
+  };
+}
+
+function moveMapBlock(
+  blocks: ListBlock[],
+  sourceId: number,
+  hint: ActivityDropHint,
+): ListBlock[] {
+  const source = findActivityBlockLocation(blocks, sourceId);
+  const target = getActivityDropInsertion(blocks, sourceId, 0, hint);
+  if (!source || !target) return blocks;
+
+  let moved: ListBlock | undefined;
+  const remaining = updateSiblingList(blocks, source.parentId, (siblings) => {
+    moved = siblings[source.index];
+    return siblings.filter(({ id }) => id !== sourceId);
+  });
+  if (!moved) return blocks;
+
+  const index =
+    source.parentId === target.parentId && source.index < target.index
+      ? target.index - 1
+      : target.index;
+  const block: ListBlock = {
+    ...moved,
+    sectionKind: target.depth === 0 ? (moved.sectionKind ?? 'free') : undefined,
+    bulleted: target.depth > 0,
+  };
+  return updateSiblingList(remaining, target.parentId, (siblings) => [
+    ...siblings.slice(0, index),
+    block,
+    ...siblings.slice(index),
+  ]);
+}
+
+function previewItem(block: ListBlock): ActivityPreviewItem {
+  return {
+    id: String(block.id),
+    text: block.value,
+    children: block.children.map(previewItem),
+  };
+}
+
+function getPreviewMapId() {
+  return new URLSearchParams(window.location.search).get('preview');
+}
+
+function changeMapPreview(id: string | null) {
+  const url = new URL(window.location.href);
+  if (id) url.searchParams.set('preview', id);
+  else url.searchParams.delete('preview');
+  window.history.replaceState(null, '', url);
+  window.dispatchEvent(new Event(experienceViewChange));
+}
+
+type MapPoint = { x: number; y: number };
+type MapViewport = { zoom: number; pan: MapPoint };
+
+function zoomMapViewport(
+  viewport: MapViewport,
+  zoom: number,
+  point: MapPoint,
+): MapViewport {
+  const ratio = zoomForPercent(zoom) / zoomForPercent(viewport.zoom);
+  return {
+    zoom,
+    pan: {
+      x: point.x + (viewport.pan.x - point.x) * ratio,
+      y: point.y + (viewport.pan.y - point.y) * ratio,
+    },
+  };
+}
+
+function ExperienceMapPreview({
+  activities,
+  selectedActivityId,
+  groupDeleted,
+  selectedMapIds,
+  onSelectMapNode,
+  onSelectActivity,
+  onAddActivity,
+  onMoveActivity,
+  onDeleteMapNode,
+  updateBlocks,
+  createId,
+}: {
+  activities: PreviewActivity[];
+  selectedActivityId: number | null;
+  groupDeleted: boolean;
+  selectedMapIds: Set<string> | null;
+  onSelectMapNode: (node: MapPreviewNode) => void;
+  onSelectActivity: (id: number | null) => void;
+  onAddActivity: (group: ExperienceGroup) => void;
+  onMoveActivity: (id: number, target: MapPreviewNode, place: DropKind) => void;
+  onDeleteMapNode: (node: MapPreviewNode) => void;
+  updateBlocks: (id: number, update: Parameters<UpdateBlocks>[0]) => void;
+  createId: () => number;
+}) {
+  const [viewport, setViewport] = useState<MapViewport>({
+    zoom: 100,
+    pan: { x: 0, y: 0 },
+  });
+  const { zoom, pan } = viewport;
+  const [duration, setDuration] = useState(0);
+  const [activeNode, setActiveNode] = useState<string | null>(null);
+  const [hoveredNode, setHoveredNode] = useState<string | null>(null);
+  const [templateMenuId, setTemplateMenuId] = useState<string | null>(null);
+  const [anchorId, setAnchorId] = useState(
+    selectedActivityId === null ? null : activityMapId(selectedActivityId),
+  );
+  const [centerAnchor, setCenterAnchor] = useState(false);
+  const previewId = useSyncExternalStore(
+    subscribeToExperienceView,
+    getPreviewMapId,
+    () => null,
+  );
+  const orderedActivities = [
+    ...activities.filter(({ group }) => group === 'group'),
+    ...activities.filter(({ group }) => group === 'unclassified'),
+  ];
+  const previewIndex = orderedActivities.findIndex(
+    ({ id }) => activityMapId(id) === previewId,
+  );
+  const previewActivity = orderedActivities[previewIndex];
+  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const zoomAnimation = useRef<ReturnType<typeof animate> | null>(null);
+  useEffect(() => () => zoomAnimation.current?.stop(), []);
+
+  // Reuse the graph layout until the zoom crosses a visibility threshold.
+  const layoutZoom = zoom >= 100 ? 100 : zoom >= 50 ? 50 : 25;
+  const { nodes, edges, areas } = useMemo(() => {
+    const measure =
+      typeof document === 'undefined'
+        ? null
+        : document.createElement('canvas').getContext('2d');
+    if (measure)
+      measure.font = '400 14px ' + getComputedStyle(document.body).fontFamily;
+    const groups: ExperienceGroup[] = groupDeleted
+      ? ['unclassified']
+      : ['group', 'unclassified'];
+    return layoutExperiencePreview(
+      groups.map((group) => ({
+        id: group,
+        label: experienceGroupNames[group],
+        children: activities
+          .filter((activity) => activity.group === group)
+          .map((activity) => ({
+            id: activityMapId(activity.id),
+            label: activity.name,
+            activityId: activity.id,
+            children: activity.blocks.map((block) =>
+              toMapPreviewNode(block, activity.id),
+            ),
+          })),
+      })),
+      layoutZoom,
+      (value) => measure?.measureText(value).width ?? value.length * 13.3,
+    );
+  }, [activities, groupDeleted, layoutZoom]);
+  const anchor = nodes.find(({ id }) => id === anchorId) ?? nodes[0];
+  const scale = zoomForPercent(zoom);
+
+  function stopZoomAnimation() {
+    zoomAnimation.current?.stop();
+    zoomAnimation.current = null;
+  }
+
+  function prepareZoom() {
+    stopZoomAnimation();
+    setHoveredNode(null);
+    setTemplateMenuId(null);
+    setDuration(0);
+  }
+
+  function changeZoom(nextZoom: number, durationMs: number) {
+    prepareZoom();
+    const nextScale = zoomForPercent(nextZoom);
+    // Pan is relative to the initial activity anchor, 20% left of center.
+    const center = {
+      x: centerAnchor ? 0 : (canvasRef.current?.clientWidth ?? 0) * 0.2,
+      y: 0,
+    };
+    function applyZoom(percent: number) {
+      setViewport(zoomMapViewport(viewport, percent, center));
+    }
+
+    if (durationMs === 0) {
+      applyZoom(nextZoom);
+      return;
+    }
+
+    zoomAnimation.current = animate(scale, nextScale, {
+      duration: durationMs / 1000,
+      ease: 'easeInOut',
+      onUpdate: (frameScale) => applyZoom(percentForZoom(frameScale)),
+      onComplete: () => {
+        applyZoom(nextZoom);
+        zoomAnimation.current = null;
+      },
+    });
+  }
+
+  const zoomFromWheel = useEffectEvent((event: WheelEvent, isMac: boolean) => {
+    const canvas = canvasRef.current;
+    if (
+      !canvas ||
+      !(event.metaKey || event.ctrlKey) ||
+      event.defaultPrevented ||
+      !(event.target instanceof Element) ||
+      event.target.closest('textarea, [role="menu"], [data-map-template]')
+    )
+      return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    const { deltaMode, deltaY } = event;
+    if (deltaY === 0) return;
+    prepareZoom();
+
+    const bounds = canvas.getBoundingClientRect();
+    const point = {
+      x:
+        event.clientX - bounds.left - bounds.width * (centerAnchor ? 0.5 : 0.3),
+      y: event.clientY - bounds.top - bounds.height * 0.5,
+    };
+    const deltaUnit = deltaMode === 1 ? 0.05 : deltaMode === 2 ? 1 : 0.002;
+    const delta = -deltaY * deltaUnit * (isMac ? 10 : 1);
+    const exponent = Math.max(-0.04, Math.min(0.04, delta * 0.06));
+    setViewport((current) => {
+      const scale = zoomForPercent(current.zoom);
+      const nextScale = Math.max(0.25, Math.min(2, scale * 2 ** exponent));
+      if (nextScale === scale) return current;
+      return zoomMapViewport(current, percentForZoom(nextScale), point);
+    });
+  });
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const isMac = /Mac/.test(navigator.userAgent);
+    const onWheel = (event: WheelEvent) => zoomFromWheel(event, isMac);
+    canvas.addEventListener('wheel', onWheel, {
+      capture: true,
+      passive: false,
+    });
+    return () => canvas.removeEventListener('wheel', onWheel, true);
+  }, []);
+
+  function centerMap(id: string) {
+    stopZoomAnimation();
+    setDuration(300);
+    setAnchorId(id);
+    setCenterAnchor(true);
+    setViewport({ zoom: 100, pan: { x: 0, y: 0 } });
+  }
+
+  function activateMapNode(node: MapPreviewNode) {
+    if (selectedMapIds !== null) return false;
+    if (node.activityId !== undefined) onSelectActivity(node.activityId);
+    if (zoom < 100) {
+      centerMap(node.id);
+      return false;
+    }
+    setActiveNode(node.id);
+    return true;
+  }
+
+  function resolveMapDrop(
+    sourceId: string,
+    x: number,
+    y: number,
+  ): MapDropHint | null {
+    const element = document
+      .elementFromPoint(x, y)
+      ?.closest<HTMLElement>('[data-map-node]');
+    if (!element) return null;
+    const source = nodes.find(({ id }) => id === sourceId);
+    const target = nodes.find(({ id }) => id === element.dataset.mapNode);
+    if (!source || !target || source === target || source.depth === 0)
+      return null;
+
+    const rect = element.getBoundingClientRect();
+    const relativeY = y - rect.top;
+    if (source.depth === 1) {
+      if (target.depth > 1) return null;
+      const sourceGroup = activities.find(
+        ({ id }) => id === source.activityId,
+      )?.group;
+      if (target.depth === 0 && sourceGroup === target.id) return null;
+      return {
+        id: target.id,
+        kind:
+          target.depth === 0
+            ? 'inside'
+            : relativeY < rect.height / 2
+              ? 'before'
+              : 'after',
+        rect,
+      };
+    }
+
+    if (
+      source.blockId === undefined ||
+      target.blockId === undefined ||
+      source.activityId !== target.activityId
+    )
+      return null;
+    const activity = activities.find(({ id }) => id === source.activityId);
+    if (!activity) return null;
+    const height = Math.max(rect.height, 1);
+    const edge = Math.min(Math.max(6, height * 0.25), height * 0.35);
+    const kind =
+      target.depth >= 4
+        ? relativeY < height / 2
+          ? 'before'
+          : 'after'
+        : relativeY < edge
+          ? 'before'
+          : relativeY > height - edge
+            ? 'after'
+            : 'inside';
+
+    if (
+      !getActivityDropInsertion(activity.blocks, source.blockId, 0, {
+        targetId: target.blockId,
+        kind,
+      })
+    )
+      return null;
+    return { id: target.id, kind, rect };
+  }
+
+  const nodeDrag = useExperienceMapDrag(
+    resolveMapDrop,
+    (sourceId, destination) => {
+      const source = nodes.find(({ id }) => id === sourceId);
+      const target = nodes.find(({ id }) => id === destination.id);
+      if (!source || !target || source.activityId === undefined) return;
+      if (source.depth === 1) {
+        onMoveActivity(source.activityId, target, destination.kind);
+      } else if (source.blockId !== undefined && target.blockId !== undefined) {
+        const sourceBlockId = source.blockId;
+        const hint = { targetId: target.blockId, kind: destination.kind };
+        updateBlocks(source.activityId, (current) =>
+          moveMapBlock(current, sourceBlockId, hint),
+        );
+      }
+    },
+  );
+
+  function mapAddItems(node: (typeof nodes)[number]): ActionMenuItem[] {
+    const { depth, activityId, blockId, sectionKind, parentKind } = node;
+    if (depth >= 4 || activityId === undefined) return [];
+    const activity = activities.find(({ id }) => id === activityId);
+    if (!activity) return [];
+    const additions =
+      depth === 1
+        ? getSectionAdditions(activity.blocks)
+        : getBodyAdditions(depth === 2 ? sectionKind : parentKind, depth === 3);
+    return additions.map(({ label, blocks: contents }) => ({
+      value: label,
+      label,
+      onSelect: () => {
+        const added = createListBlocks(contents, createId);
+        updateBlocks(activityId, (current) =>
+          updateSiblingList(current, blockId ?? null, (siblings) => [
+            ...siblings,
+            ...added,
+          ]),
+        );
+      },
+    }));
+  }
+
+  const nodeActions =
+    selectedMapIds === null && nodeDrag.draggingId === null
+      ? nodes.map((node) => ({ node, items: mapAddItems(node) }))
+      : nodes.map((node) => ({ node, items: [] }));
+  const anchorX = pan.x - (anchor.x + anchor.width / 2) * scale;
+  const anchorY = pan.y - (anchor.y + anchor.height / 2) * scale;
+  const anchorLeft = centerAnchor ? '50%' : '30%';
+
+  function leaveNode(id: string, relatedTarget: EventTarget | null) {
+    if (relatedTarget instanceof Element) {
+      const related = relatedTarget.closest<HTMLElement>(
+        '[data-map-node], [data-map-template]',
+      );
+      if (
+        related?.dataset.mapNode === id ||
+        related?.dataset.mapTemplate === id
+      )
+        return;
+    }
+    setHoveredNode((current) => (current === id ? null : current));
+  }
+
+  function startPan(event: PointerEvent<HTMLDivElement>) {
+    if (
+      !event.isPrimary ||
+      event.button !== 0 ||
+      !(event.target instanceof Element) ||
+      !event.currentTarget.contains(event.target) ||
+      event.target.closest(
+        'label, button, [data-map-node], [data-map-template]',
+      )
+    )
+      return;
+    stopZoomAnimation();
+    setActiveNode(null);
+    setHoveredNode(null);
+    setTemplateMenuId(null);
+    setDuration(0);
+    drag.current = {
+      id: event.pointerId,
+      x: event.clientX - pan.x,
+      y: event.clientY - pan.y,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  return (
+    <div className='relative min-w-0'>
+      <div
+        ref={canvasRef}
+        className={styles.experienceMapCanvas}
+        onPointerDownCapture={nodeDrag.clearSuppressedClick}
+        onPointerDown={startPan}
+        onClickCapture={(event) => {
+          if (nodeDrag.consumeClick()) {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
+        onPointerMove={(event) => {
+          const pointer = drag.current;
+          if (!pointer || pointer.id !== event.pointerId) return;
+          const pan = {
+            x: event.clientX - pointer.x,
+            y: event.clientY - pointer.y,
+          };
+          setViewport((current) => ({ ...current, pan }));
+        }}
+        onLostPointerCapture={() => {
+          drag.current = null;
+        }}
+      >
+        <div
+          className={styles.experienceMapStage}
+          style={{
+            transform: `translate(${anchorX}px, ${anchorY}px) scale(${scale})`,
+            insetInlineStart: anchorLeft,
+            transitionDuration: `${duration}ms`,
+          }}
+        >
+          {areas.map(({ id, x, y, width, height }) => (
+            <div
+              key={id}
+              className={styles.experienceMapActivityArea}
+              style={{ left: x, top: y, width, height }}
+            >
+              <ActionButton
+                size='m'
+                variant='neutralOutline'
+                className={styles.experienceMapPreviewButton}
+                onClick={() => changeMapPreview(id)}
+              >
+                리스트로 확인하기
+              </ActionButton>
+            </div>
+          ))}
+          <svg
+            aria-hidden
+            className={styles.experienceMapConnections}
+            width='1'
+            height='1'
+            fill='none'
+          >
+            {edges.map(({ id, path }) => (
+              <path key={id} d={path} />
+            ))}
+          </svg>
+          {nodeActions.map(({ node, items }) => {
+            const { blockId, activityId, id } = node;
+            const selecting = selectedMapIds !== null;
+            const canSelect = selecting && id !== 'unclassified';
+            const group = id === 'group' || id === 'unclassified' ? id : null;
+            const handleAdd = items[0]?.onSelect;
+            const fieldStyle = node.section
+              ? styles.experienceMapSectionField
+              : styles.experienceMapBodyField;
+            const label = node.value || node.placeholder || node.label;
+            const addIcon = <PlusIcon width={8} height={8} />;
+            return (
+              <div
+                key={id}
+                className={styles.experienceMapNode}
+                data-active={activeNode === id || undefined}
+                data-map-node={id}
+                onPointerEnter={() => {
+                  if (items.length > 1) setHoveredNode(id);
+                }}
+                onPointerLeave={(event) => leaveNode(id, event.relatedTarget)}
+                data-map-dragging={nodeDrag.draggingId === id || undefined}
+                onPointerDown={
+                  selecting || id === 'unclassified'
+                    ? undefined
+                    : (event) => nodeDrag.start(id, event)
+                }
+                onKeyDown={(event) => {
+                  if (selecting || !['Backspace', 'Delete'].includes(event.key))
+                    return;
+                  if (
+                    event.target instanceof Element &&
+                    (!event.currentTarget.contains(event.target) ||
+                      event.target.closest('textarea, [data-map-control]'))
+                  )
+                    return;
+                  event.preventDefault();
+                  onDeleteMapNode(node);
+                }}
+                onContextMenu={(event) => {
+                  if (
+                    event.target instanceof Element &&
+                    !event.target.closest('textarea')
+                  )
+                    event.preventDefault();
+                }}
+                style={{ left: node.x, top: node.y, width: node.width }}
+              >
+                {canSelect ? (
+                  <button
+                    type='button'
+                    aria-pressed={selectedMapIds.has(id)}
+                    onClick={() => onSelectMapNode(node)}
+                    className={styles.experienceMapSelectionNode}
+                    data-section={node.section || undefined}
+                  >
+                    <span
+                      className={styles.experienceMapSelectionCheck}
+                      aria-hidden
+                    >
+                      <CheckIcon width={10} height={10} />
+                    </span>
+                    <span
+                      className={
+                        node.placeholder && !node.value
+                          ? color.text.placeholder
+                          : undefined
+                      }
+                    >
+                      {label}
+                    </span>
+                  </button>
+                ) : blockId === undefined || activityId === undefined ? (
+                  <button
+                    type='button'
+                    className={styles.experienceMapRoot}
+                    onClick={() => activateMapNode(node)}
+                  >
+                    {node.label}
+                  </button>
+                ) : (
+                  <MapField
+                    label={node.label}
+                    placeholder={node.placeholder}
+                    value={node.value}
+                    width='100%'
+                    className={fieldStyle}
+                    editable={!node.section || node.sectionKind === 'free'}
+                    onActivate={() => activateMapNode(node)}
+                    onSave={(value) =>
+                      updateBlocks(activityId, (current) =>
+                        renameMapBlock(current, blockId, value),
+                      )
+                    }
+                  />
+                )}
+                {!selecting &&
+                  activeNode === id &&
+                  id !== 'unclassified' &&
+                  !nodeDrag.draggingId && (
+                    <div
+                      className={styles.experienceMapRemoveControl}
+                      data-map-control
+                    >
+                      <Tooltip
+                        label='클릭하여 해당 블록 삭제'
+                        trigger={(props) => (
+                          <IconButton
+                            {...props}
+                            size='hug'
+                            className={styles.experienceMapRemoveButton}
+                            aria-label='블록 삭제'
+                            icon={
+                              <span
+                                className={styles.experienceMapRemoveMark}
+                              />
+                            }
+                            onClick={() => onDeleteMapNode(node)}
+                          />
+                        )}
+                      />
+                    </div>
+                  )}
+                {!selecting &&
+                  nodeDrag.draggingId === null &&
+                  (group !== null || items.length === 1) && (
+                    <div
+                      className={styles.experienceMapAddControl}
+                      data-map-control
+                    >
+                      <Tooltip
+                        label='클릭하여 하위 블록 추가'
+                        trigger={(props) => (
+                          <IconButton
+                            {...props}
+                            size='hug'
+                            className={styles.experienceMapAddButton}
+                            aria-label='하위 블록 추가'
+                            icon={addIcon}
+                            onClick={() => {
+                              if (group) onAddActivity(group);
+                              else handleAdd?.();
+                            }}
+                          />
+                        )}
+                      />
+                    </div>
+                  )}
+              </div>
+            );
+          })}
+        </div>
+        <div className={styles.experienceMapTemplateLayer}>
+          {nodeActions.map(({ node, items }) => {
+            if (items.length < 2) return null;
+            const open = templateMenuId === node.id;
+            return (
+              <div
+                key={node.id}
+                className={styles.experienceMapTemplateControl}
+                data-map-template={node.id}
+                data-visible={
+                  open ||
+                  hoveredNode === node.id ||
+                  activeNode === node.id ||
+                  undefined
+                }
+                onPointerEnter={() => setHoveredNode(node.id)}
+                onPointerLeave={(event) =>
+                  leaveNode(node.id, event.relatedTarget)
+                }
+                style={{
+                  left: `calc(${anchorLeft} + ${anchorX + (node.x + node.width) * scale}px)`,
+                  top: `calc(50% + ${anchorY + (node.y + node.height / 2 - 10) * scale}px)`,
+                  paddingInlineStart: 8 * scale,
+                  transitionDuration: `${duration}ms`,
+                }}
+              >
+                <ActionMenu
+                  items={items}
+                  title='템플릿 선택'
+                  side='right'
+                  align='end'
+                  density='compact'
+                  open={open}
+                  onOpenChange={(next) => {
+                    setTemplateMenuId((current) =>
+                      next ? node.id : current === node.id ? null : current,
+                    );
+                  }}
+                  trigger={(menuProps) => (
+                    <Tooltip
+                      label='클릭하여 하위 블록 추가'
+                      disabled={open}
+                      trigger={(tooltipProps) => (
+                        <IconButton
+                          {...menuProps}
+                          {...tooltipProps}
+                          ref={(element) => {
+                            menuProps.ref(element);
+                            tooltipProps.ref(element);
+                          }}
+                          size='hug'
+                          className={styles.experienceMapAddButton}
+                          style={{
+                            inlineSize: 20 * scale,
+                            blockSize: 20 * scale,
+                          }}
+                          aria-label='하위 블록 추가'
+                          icon={
+                            <PlusIcon width={8 * scale} height={8 * scale} />
+                          }
+                        />
+                      )}
+                    />
+                  )}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      {nodeDrag.hint &&
+        createPortal(
+          <div
+            aria-hidden
+            className={styles.experienceMapDropIndicator}
+            style={{
+              left: nodeDrag.hint.rect.left + 4,
+              top:
+                nodeDrag.hint.kind === 'before'
+                  ? nodeDrag.hint.rect.top - 8
+                  : nodeDrag.hint.rect.bottom + 8,
+              width: Math.max(nodeDrag.hint.rect.width - 8, 0),
+            }}
+          />,
+          document.body,
+        )}
+      <div className='absolute right-3 bottom-3 hidden md:block'>
+        <MapZoomController
+          label='맵 확대 비율'
+          value={zoom}
+          onValueChange={changeZoom}
+        />
+      </div>
+      {previewActivity && (
+        <ActivityPreview
+          open
+          title={previewActivity.name}
+          onOpenChange={(open) => {
+            if (!open) {
+              changeMapPreview(null);
+              centerMap(activityMapId(previewActivity.id));
+            }
+          }}
+          onPrevious={
+            previewIndex > 0
+              ? () =>
+                  changeMapPreview(
+                    activityMapId(orderedActivities[previewIndex - 1].id),
+                  )
+              : undefined
+          }
+          onNext={
+            previewIndex + 1 < orderedActivities.length
+              ? () =>
+                  changeMapPreview(
+                    activityMapId(orderedActivities[previewIndex + 1].id),
+                  )
+              : undefined
+          }
+        >
+          {previewActivity.blocks.map((block) => (
+            <ActivityPreviewSection
+              key={block.id}
+              title={
+                block.value ||
+                (block.sectionKind !== 'free' ? (block.label ?? '') : '')
+              }
+              items={block.children.map(previewItem)}
+            />
+          ))}
+        </ActivityPreview>
+      )}
+    </div>
+  );
+}
+
 function MapField({
   label,
   placeholder,
   initialValue = '',
+  value: controlledValue,
+  onSave,
+  onActivate,
+  editable = true,
+  className,
   width,
   preview,
   limit = bodyLimit,
@@ -1171,30 +2416,69 @@ function MapField({
   label: string;
   placeholder?: string;
   initialValue?: string;
+  value?: string;
+  onSave?: (next: string) => void;
+  onActivate?: () => boolean;
+  editable?: boolean;
+  className?: string;
   width: string;
   preview?: 'hover' | 'edit';
   limit?: number;
 }) {
-  const [value, setValue] = useState(initialValue);
-  const [draft, setDraft] = useState(initialValue);
+  const [localValue, setValue] = useState(initialValue);
+  const value = controlledValue ?? localValue;
+  const [draft, setDraft] = useState(value);
   const [editing, setEditing] = useState(false);
   const cancelBlur = useRef(false);
   const inputLimit = Math.max(limit, value.length);
+  const editInput = useRef<HTMLTextAreaElement>(null);
+  const mapNode = onActivate != null;
+  const fieldClass = `box-border max-w-full self-start border ${className ?? 'px-[0.6875rem] py-[0.4375rem]'} ${radius.md} ${color.border.divider} ${color.bg.default} ${styles.mapBlock}`;
+
+  useLayoutEffect(() => {
+    if (!mapNode || !editing) return;
+    const input = editInput.current;
+    input?.focus({ preventScroll: true });
+    if (input) input.setSelectionRange(input.value.length, input.value.length);
+  }, [editing, mapNode]);
+
+  if (onActivate && !editing) {
+    return (
+      <button
+        type='button'
+        data-map-fixed={!editable || undefined}
+        className={`${fieldClass} ${styles.experienceMapTextButton}`}
+        onClick={() => {
+          if (!onActivate() || !editable) return;
+          setDraft(value);
+          setEditing(true);
+        }}
+      >
+        <span className={!value ? color.text.placeholder : undefined}>
+          {value || placeholder}
+        </span>
+      </button>
+    );
+  }
 
   return (
     <label
-      className={`box-border max-w-full self-start border px-[0.6875rem] py-[0.4375rem] ${radius.md} ${color.border.divider} ${color.bg.default} ${styles.mapBlock}`}
+      className={fieldClass}
       style={{ inlineSize: width }}
       data-preview={preview}
       data-editing={editing || undefined}
     >
       <TextField.Input
+        ref={editInput}
         aria-label={label}
         placeholder={placeholder}
-        value={draft}
+        value={editing ? draft : value}
         maxLength={inputLimit}
         className='w-full'
-        onClick={() => setEditing(true)}
+        onClick={() => {
+          if (!editing) setDraft(value);
+          setEditing(true);
+        }}
         onChange={(event) => {
           const next = event.currentTarget.value;
           if (next.length <= inputLimit) {
@@ -1205,7 +2489,10 @@ function MapField({
         onBlur={() => {
           setEditing(false);
           if (cancelBlur.current) cancelBlur.current = false;
-          else if (draft !== value) setValue(draft);
+          else if (editing && draft !== value) {
+            if (onSave) onSave(draft);
+            else setValue(draft);
+          }
         }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -1224,19 +2511,113 @@ function MapField({
   );
 }
 
+const experienceViewChange = 'bud-experience-view-change';
+const mobileExperienceQuery = '(width < 48rem)';
+
+function getDesktopExperienceView(): ExperienceView {
+  return new URLSearchParams(window.location.search).get('view') === 'map'
+    ? 'map'
+    : 'list';
+}
+
+function subscribeToExperienceView(onChange: () => void) {
+  window.addEventListener('popstate', onChange);
+  window.addEventListener(experienceViewChange, onChange);
+  return () => {
+    window.removeEventListener('popstate', onChange);
+    window.removeEventListener(experienceViewChange, onChange);
+  };
+}
+
+function isMobileExperienceViewport() {
+  return window.matchMedia(mobileExperienceQuery).matches;
+}
+
+function subscribeToExperienceViewport(onChange: () => void) {
+  const media = window.matchMedia(mobileExperienceQuery);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
+
+function ExperienceListViewExample() {
+  const id = useId();
+  const desktopView = useSyncExternalStore(
+    subscribeToExperienceView,
+    getDesktopExperienceView,
+    () => 'list' as const,
+  );
+  const mobile = useSyncExternalStore(
+    subscribeToExperienceViewport,
+    isMobileExperienceViewport,
+    () => false,
+  );
+  const [mobileView, setMobileView] = useState<ExperienceView>('list');
+  const view = mobile ? mobileView : desktopView;
+  const tabId = (value: ExperienceView) => `${id}-${value}-tab`;
+  const panelId = (value: ExperienceView) => `${id}-${value}-panel`;
+
+  function changeView(next: ExperienceView) {
+    if (next === 'list' && getPreviewMapId()) changeMapPreview(null);
+    if (mobile) {
+      setMobileView(next);
+      return;
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set('view', next);
+    window.history.replaceState(null, '', url);
+    window.dispatchEvent(new Event(experienceViewChange));
+  }
+
+  return (
+    <Card title='경험 리스트 뷰' wide>
+      <ActivityBlocks
+        heading='새로운 활동 1'
+        appearance='sections'
+        className={styles.activityListExample}
+        initialBlocks={activitySections}
+        workspace={{
+          view,
+          mobile,
+          onViewChange: changeView,
+          tabId,
+          panelId,
+          renderToggle: (onChange) => (
+            <Toggle
+              appearance='segmented'
+              semantics='tabs'
+              aria-label='뷰 전환'
+              className={styles.experienceViewToggle}
+              options={[
+                {
+                  value: 'list',
+                  label: '리스트 뷰',
+                  id: tabId('list'),
+                  panelId: panelId('list'),
+                },
+                {
+                  value: 'map',
+                  label: '맵 뷰',
+                  id: tabId('map'),
+                  panelId: panelId('map'),
+                },
+              ]}
+              value={view}
+              onValueChange={onChange}
+            />
+          ),
+        }}
+      />
+    </Card>
+  );
+}
+
 export function ExperienceTextExamples() {
   return (
     <>
       <ExperienceListSidebarExample />
 
       <Grid title='경험 리스트 활동 본문 · Bare'>
-        <Card title='경험 리스트 뷰' wide>
-          <ActivityBlocks
-            appearance='sections'
-            className={styles.activityListExample}
-            initialBlocks={activitySections}
-          />
-        </Card>
+        <ExperienceListViewExample />
         <Card title='빈 블록 안내'>
           <ActivityBlocks
             heading='상세정보'

@@ -38,6 +38,12 @@ function locate(
   }
 }
 
+export function findActivityBlockLocation(blocks: readonly Node[], id: number) {
+  const location = locate(blocks, id, 0);
+  if (!location) return null;
+  return { parentId: location.parent?.node.id ?? null, index: location.index };
+}
+
 function canDrop(source: LocatedNode, target: LocatedNode, kind: DropKind) {
   if (isInBlock(source.node, target.node.id)) return false;
   const depth = target.depth + (kind === 'inside' ? 1 : 0);

@@ -166,6 +166,26 @@ const deleteSelection = {
   panelClassName: experienceDeleteModalPanel,
 };
 
+export function getExperienceSelectionDeleteConfirm(
+  withGroup: boolean,
+  mobile: boolean,
+) {
+  const separator = mobile ? '\n' : ' ';
+  return {
+    ...deleteSelection,
+    title: mobile
+      ? '선택한 모든 블록을\n정말 삭제하시겠습니까?'
+      : deleteSelection.title,
+    description: withGroup
+      ? ['선택한 그룹 아래의 활동은', '미분류 그룹으로 이동해요.'].join(
+          separator,
+        )
+      : undefined,
+    confirmButtonColor: 'default' as const,
+    showCloseButton: !mobile,
+  };
+}
+
 const leaveGuest = {
   title:
     '페이지 이동 시 편집 내용이 초기화됩니다.\n로그인 후 저장하시겠습니까?',
