@@ -1,4 +1,4 @@
-"""프로그램 설명: 카카오 접수 차단 및 기존 상태 조회 검증
+"""프로그램 설명: 카카오 턴 저장소와 상태 조회 검증
 
 작성자: 미확인
 최초 작성일: 미확인
@@ -11,27 +11,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from features.experience_agent.channels.kakao.schemas import KakaoTurnRequest
 from features.experience_agent.channels.kakao.service import KakaoTurnService
-from features.experience_agent.errors import AgentUnavailableError
-
-
-@pytest.mark.asyncio
-async def test_unavailable_does_not_persist_or_start_work():
-    store = SimpleNamespace(accept=AsyncMock(), get=AsyncMock())
-    service = KakaoTurnService(store=store)
-    request = KakaoTurnRequest(
-        user_id="123",
-        block_id="200",
-        request_id=str(uuid.uuid4()),
-        utterance="정리해줘",
-        callback_url="https://bot-api.kakao.com/v1/x",
-        expires_at=datetime.now(UTC) + timedelta(seconds=50),
-    )
-    with pytest.raises(AgentUnavailableError):
-        await service.accept(str(uuid.uuid4()), request)
-    store.accept.assert_not_awaited()
-    store.get.assert_not_awaited()
 
 
 @pytest.mark.asyncio

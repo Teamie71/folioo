@@ -1,4 +1,4 @@
-"""프로그램 설명: 카카오 상태 조회·실행 불가 응답의 API 계약 검증
+"""프로그램 설명: 카카오 접수·상태 조회의 API 계약 검증
 
 작성자: 미확인
 최초 작성일: 미확인
@@ -15,9 +15,9 @@ from app.api.v1.kakao import kakao_router
 from features.experience_agent.channels.kakao import set_kakao_service
 from features.experience_agent.channels.kakao.schemas import KakaoTurnStatusResponse
 from features.experience_agent.errors import (
-    AgentUnavailableError,
     IdempotencyKeyReusedError,
     InvalidRequestError,
+    KakaoNotConfiguredError,
 )
 from features.experience_agent.storage.kakao import TurnRow
 
@@ -83,12 +83,19 @@ def _body(**overrides) -> dict:
     return {**data, **overrides}
 
 
-def test_accept_unavailable_is_503(client, stub):
-    stub.error = AgentUnavailableError()
+def test_accept_without_setting_is_400(client, stub):
+    stub.error = KakaoNotConfiguredError()
     response = client.post(f"/sessions/{SESSION_ID}/kakao/turns", json=_body())
-    assert response.status_code == 503
-    assert response.json()["code"] == "experience_agent_unavailable"
+    assert response.status_code == 400
+    assert response.json()["code"] == "kakao_not_configured"
     assert stub.accepted == []
+
+
+def test_accept_answers_202_right_away(client, stub):
+    body = _body()
+    response = client.post(f"/sessions/{SESSION_ID}/kakao/turns", json=body)
+    assert response.status_code == 202
+    assert response.json() == {"request_id": body["request_id"], "state": "ACCEPTED"}
 
 
 def test_accept_conflict_is_409(client, stub):
