@@ -1,6 +1,6 @@
 # AI 작업 안내
 
-> 기준일: 2026-12-22
+> 기준일: 2026-12-23
 
 이 문서는 `apps/ai`에 적용합니다. 설치·환경변수·명령의 상세 설명은 [README](README.md)를 참고하세요.
 
@@ -17,7 +17,7 @@
 | `features/experience_agent/tools/` | 여섯 도구. 도구 하나에 폴더 하나(`<도구>/tool.py`). 한 도구만 쓰는 내부 단계는 그 폴더에 둠 |
 | `features/experience_agent/integrations/` | 여러 곳이 쓰는 외부 연동: 메인 서버 저장(`backend.py`·`contracts.py`), 맵·템플릿 읽기(`map/`), 첨부파일(`files/`) |
 | `features/experience_agent/storage/` | 세션·대화·요청·파일 추출·카카오 기록의 DB 저장소 |
-| `features/experience_agent/channels/kakao/` | 카카오 요청·응답·콜백·완료 통지 |
+| `features/experience_agent/channels/kakao/` | 카카오 접수·실행·번호 선택·콜백·완료 통지 |
 | `features/correction/` | 기업 분석(RAG)·첨삭 생성 |
 | `features/portfolio/pdf_extraction/` | 첨삭용 PDF 추출·구조화 |
 | `scripts/experience_agent/` | 로컬 DB·티켓 도구, 로컬 데모 화면(`demo/`) |
@@ -31,7 +31,7 @@
 상세 흐름은 [에이전트 README](features/experience_agent/README.md)에 있습니다.
 
 - 여섯 도구(`file_lookup`·`experience_lookup`·`conversation_lookup`·`experience_organize`·`block_edit`·`map_change_lookup`)를 모두 구현했고 `assembly.build_tool_registry`에서 등록합니다.
-- 웹 채팅·경험 선택 제출·재시도는 SSE로 실행하고 맵은 메인 서버를 통해 저장합니다. 카카오 접수는 아직 `503`으로 거절하며 실행·복구 루프를 시작하지 않습니다.
+- 웹 채팅·경험 선택 제출·재시도는 SSE로 실행하고 맵은 메인 서버를 통해 저장합니다. 카카오도 같은 실행기를 쓰며, 접수 뒤 뒤에서 실행하고 45초가 넘으면 안내만 먼저 보냅니다. `KAKAO_WEB_EXPERIENCE_URL`이 없으면 접수하지 않습니다(`400`).
 - Studio·웹 채팅·로컬 데모는 같은 `AgentRuntime`을 씁니다. Studio는 맵을 저장하지 않습니다.
 - 웹 채팅 첨부는 요청 본문이 아니라 턴 티켓의 `aids`만 인정하고 메인 서버 resolve로 확인합니다.
 - 처음 읽는 파일은 시각 추출 비용이 발생하고, 추출 결과는 저장해 재사용합니다.

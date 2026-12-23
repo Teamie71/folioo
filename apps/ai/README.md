@@ -8,13 +8,13 @@ Folioo AI는 대화와 파일 입력으로 경험맵을 정리하고, 포트폴�
 
 - 대화와 첨부파일로 경험맵을 정리·편집하는 경험정리 에이전트(웹 채팅 SSE)
 - 경험맵 세션·대화·요청 상태 조회와 실행 취소
-- 카카오 턴 상태 조회(새 요청은 아직 `503`)
+- 카카오 턴 접수·실행·상태 조회
 - 포트폴리오 첨삭·RAG·PDF 추출
 - PostgreSQL checkpointer 기반 LangGraph 상태 저장
 
 경험정리 에이전트는 [`features/experience_agent/`](features/experience_agent/README.md)에 있습니다.
 여섯 도구(파일·경험·대화 조회, 경험 정리, 블록 편집, 변경 이력 조회)를 쓰며, 실제 맵 저장은 메인 서버가 합니다.
-웹 채팅·경험 선택 제출·재시도는 SSE로 실행하고, 카카오 턴 접수는 아직 `503 experience_agent_unavailable`을 반환합니다.
+웹 채팅·경험 선택 제출·재시도는 SSE로 실행하고, 카카오 턴은 접수(`202`) 뒤 뒤에서 실행해 카카오 콜백으로 답합니다.
 첨부는 턴 티켓의 `aids`로만 받으며, 원본은 메인 서버·GCS에서 조회하고 추출 결과를 저장해 재사용합니다.
 
 원문 선저장의 DB 적용 순서와 사용법은 [에이전트 안내](features/experience_agent/README.md#요청대화-저장--fo-247)를 참고하세요.
@@ -205,7 +205,7 @@ LangSmith 기록은 팀 공용 `folioo-dev`(Local 환경)에 `developer:이름` 
 자동 테스트는 `tests/test_features/test_experience_agent/memory_runtime.py`의 메모리 맵·템플릿·객체 저장소 대역을 쓰며,
 이 결과는 실제 백엔드·GCS 저장 연동 검증을 대신하지 않습니다.
 
-카카오의 `KAKAO_WEB_EXPERIENCE_URL`은 사용자가 이동할 실제 프론트 경험맵의 HTTPS 주소입니다.
+카카오의 `KAKAO_WEB_EXPERIENCE_URL`은 사용자가 이동할 실제 프론트 경험맵의 HTTPS 주소입니다. 없으면 카카오 요청을 접수하지 않습니다.
 
 ## API 계약·배포 안내
 
