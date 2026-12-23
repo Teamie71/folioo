@@ -167,7 +167,7 @@ async def test_taken_back_category_is_not_created(stopped, expected):
 @pytest.mark.parametrize(
     ("message", "answer", "expected"),
     [
-        ("새 칸 만들어줘", None, "staged"),
+        ("'새 칸' 만들어줘", None, "staged"),
         ("응", "'새 칸' 카테고리를 만들까요?", "staged"),
         ("Create a category", None, "request_intent_unclear"),
     ],
@@ -202,10 +202,37 @@ async def test_unread_name_must_appear_in_the_talk(message, answer, expected):
 def test_restore_needs_the_deleted_sentence_the_user_said(said, pointing, target, expected):
     deleted = [
         DeletedText("1", "인턴 > 문제해결 > 결제 오류 개선", True, False),
-        DeletedText("2", "인턴 > 문제해결 > 결제 화면 개발", False, False),
+        DeletedText("2", "인턴 > 문제해결 > 결제 화면 개발", False, False, 1),
     ]
     edit = RequestedEdit.model_validate(asked("restore", refers_to=said, pointing=pointing))
-    assert _compare_restore(edit, target, deleted) == expected
+    assert _compare_restore(edit, target, deleted, "") == expected
+
+
+@pytest.mark.parametrize(
+    ("said", "message", "expected"),
+    [
+        # 같은 문장을 두 곳에서 지웠으면 위치를 말해야 하나로 정해진다.
+        ("대상", "대상 되살려줘", ["unclear", "unclear", "other"]),
+        ("대상", "수상에 있던 대상 되살려줘", ["matches", "unclear", "other"]),
+        # 한 번에 여러 문장을 지웠으면 "방금 지운 거"로는 정할 수 없다.
+        (None, "방금 지운 거 되살려줘", ["unclear", "unclear", "unclear"]),
+    ],
+)
+def test_ambiguous_restore_is_asked_again(said, message, expected):
+    paths = ["수상 > 대상", "배운 점 > 대상", "수상 > 장학금"]
+    deleted = [DeletedText(str(i), f"인턴 > {path}", True, False) for i, path in enumerate(paths)]
+    edit = RequestedEdit.model_validate(asked("restore", refers_to=said, pointing="pronoun"))
+    assert [_compare_restore(edit, str(i), deleted, message) for i in range(3)] == expected
+
+
+@pytest.mark.asyncio
+async def test_ordinary_word_in_the_request_is_not_a_new_name():
+    intent = FakeIntent(asked("rename_activity"))
+    message = "Rename this activity"
+    code = await _code(
+        intent, action="rename_activity", target_id="20", content="activity", message=message
+    )
+    assert code == "request_intent_unclear"
 
 
 @pytest.mark.asyncio

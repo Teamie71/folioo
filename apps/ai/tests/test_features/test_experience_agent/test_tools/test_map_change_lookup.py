@@ -394,6 +394,38 @@ async def test_path_that_starts_with_the_group_is_read_from_the_activity(ledger,
     assert found == [DeletedText("31", "인턴 > 수상 > 대상", True, False)]
 
 
+@pytest.mark.parametrize(
+    ("path", "name", "group"),
+    [
+        # 활동 이름이 기본 카테고리와 같아도 그룹 이름을 활동으로 보지 않는다.
+        ("대외활동 > 담당업무 > 수상 > 대상", "담당업무", "대외활동"),
+        ("대외활동 > 담당업무 > 수상 > 대상", "담당업무", None),
+        ("담당업무 > 수상 > 대상", "담당업무", None),
+        ("담당업무 > 담당업무 > 수상 > 대상", "담당업무", "담당업무"),
+        # 활동 이름을 바꾸기 전이나 그룹에 넣기 전에 저장한 기록.
+        ("인턴 > 수상 > 대상", "인턴", "대외활동"),
+        ("대외활동 > 옛 이름 > 수상 > 대상", "새 이름", "대외활동"),
+    ],
+)
+def test_category_is_read_when_names_overlap(path, name, group):
+    rows = [{"result": {"applied": [applied("31", path, "add")]}}]
+    change = read_changes(rows, "20", ActivityPlace(name, group))[0][0]
+    assert (change.category, change.text) == ("수상", "대상")
+
+
+@pytest.mark.asyncio
+async def test_deleted_path_is_right_when_activity_is_named_like_a_category(ledger):
+    context, _ = lookup_scope()
+    user = int(context.request.user_id)
+    await ledger.execute(
+        "INSERT INTO block VALUES($1,1,NULL,'대외활동',NULL),($1,20,1,'담당업무',NULL)", user
+    )
+    await save(ledger, user, 1, applied("31", "대외활동 > 담당업무 > 수상 > 대상", "delete"))
+    found = await DeletedTextReader(ledger)(str(user), "20")
+    # 되살리기는 활동 이름부터 시작하는 이 경로를 지금 맵에서 따라간다.
+    assert found == [DeletedText("31", "담당업무 > 수상 > 대상", True, False)]
+
+
 def test_old_activity_name_is_found_by_the_fixed_category():
     rows = [{"result": {"applied": [applied("31", "대외활동 > 옛 이름 > 담당업무 > 결제", "add")]}}]
     change = read_changes(rows, "20", ActivityPlace("새 이름", None))[0][0]

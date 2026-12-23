@@ -16,8 +16,10 @@
 import re
 
 _VERB = re.compile(r"바꿔|바꾸|변경해|변경하|수정해|수정하|고쳐|고치")
-# "바꾸면 어때?"·"바꿔도 돼?"·"바꾸지 마"처럼 시킨 말이 아닌 것은 뺀다.
-_NOT_ASKED = r"(?!\s*(?:면|도|는|기|지))"
+# "바꾸면 어떨까"·"바꾸지 마"처럼 시킨 말이 아닌 것은 뺀다.
+_NOT_ASKED = r"(?!\s*(?:면|도|는|기|지|야|려))"
+# 물음표가 있으면 "바꿔 줄래?"처럼 부탁한 말만 수정 요청으로 본다.
+_POLITE = re.compile(r"\s*(?:줘|주|줄)")
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
 _CHANGE = re.compile(
     rf"^(?P<old>.+?)(?:을|를)\s+(?P<new>.+?)(?:으로|로)\s*(?:{_VERB.pattern}){_NOT_ASKED}",
@@ -58,6 +60,9 @@ def spoken_change(message: str, sentence: str) -> tuple[str, str, str] | None:
         return None
     new_only = False
     if match := _CHANGE.search(message):
+        after = message[match.end() :]
+        if re.search(r"[?？]", after) and not _POLITE.match(after):
+            return None
         new, words = match["new"].strip(), match["old"].split()
         # "담당업무에 있는 A를"처럼 앞에 붙은 설명은 빼고 문장에 있는 가장 긴 뒷부분을 쓴다.
         parts = [" ".join(words[index:]) for index in range(len(words))]

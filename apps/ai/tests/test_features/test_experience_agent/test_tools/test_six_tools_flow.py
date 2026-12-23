@@ -58,8 +58,8 @@ def intent(monkeypatch):
     fake = FakeIntent(
         asked("delete", "400"),
         asked("move", "400", destination_ids=["300"]),
-        asked("create_category"),
-        asked("rename_activity"),
+        asked("create_category", new_name="협업 경험"),
+        asked("rename_activity", new_name="결제 개선"),
         needs_map_check=False,
     )
     monkeypatch.setattr(assembly, "_intent_model", lambda settings: fake)

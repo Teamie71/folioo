@@ -108,9 +108,9 @@ def _cancels(stop: RequestedEdit, edit: RequestedEdit) -> bool:
 
 
 def _compare_restore(
-    edit: RequestedEdit, target_id: str | None, deleted: Sequence[DeletedText]
+    edit: RequestedEdit, target_id: str | None, deleted: Sequence[DeletedText], message: str
 ) -> Match:
-    """말한 글과 가장 가까운 삭제 문장이 고른 문장인지 본다. 가릴 수 없으면 사용자에게 묻게 한다."""
+    """말한 글과 가장 가까운 삭제 문장이 고른 문장인지 본다. 하나로 정할 수 없으면 사용자에게 묻게 한다."""
     chosen = next((item for item in deleted if item.block_id == target_id), None)
     if chosen is None or edit.pointing == "any":
         return "unclear"
@@ -123,16 +123,27 @@ def _compare_restore(
         blocks = SequenceMatcher(None, said, text, autojunk=False).get_matching_blocks()
         return sum(block.size for block in blocks if block.size > 1) / len(said)
 
-    scores = {item.path.split(SEPARATOR)[-1]: score(item) for item in deleted}
-    best, mine = max(scores.values()), scores[chosen.path.split(SEPARATOR)[-1]]
-    if not best:
-        # "방금 지운 거"처럼 글을 말하지 않았으면 가장 최근에 지운 문장만 맞다고 본다.
-        pointed = not said or edit.pointing == "pronoun"
-        latest = chosen.is_latest_save or chosen is deleted[0]
-        return "matches" if pointed and latest else "unclear"
-    if mine < best:
-        return "other"
-    return "matches" if list(scores.values()).count(best) == 1 else "unclear"
+    # 같은 자리의 같은 문장을 여러 번 지웠으면 어느 기록이든 결과가 같아 경로로 묶는다.
+    scores = {item.path: score(item) for item in deleted}
+    best = max(scores.values())
+    if best:
+        found = {path for path, value in scores.items() if value == best}
+    elif not said or edit.pointing == "pronoun":
+        # "방금 지운 거"처럼 글을 말하지 않았으면 가장 최근에 지운 문장을 뜻한다.
+        found = {item.path for item in deleted if item.save == deleted[0].save}
+    else:
+        return "unclear"
+    if chosen.path not in found:
+        return "other" if best else "unclear"
+    if len(found) > 1:
+        # 같은 문장이 여러 곳에 있었으면 사용자가 말한 위치로 가린다.
+        spoken = compact(message).casefold()
+        found = {
+            path
+            for path in found
+            if any(compact(name).casefold() in spoken for name in path.split(SEPARATOR)[1:-1])
+        }
+    return "matches" if found == {chosen.path} else "unclear"
 
 
 def _compare(
@@ -145,15 +156,15 @@ def _compare(
 ) -> Match:
     """사용자가 시킨 편집 하나와 변경안을 비교한다."""
     if args.action == "restore":
-        return _compare_restore(edit, args.target_id, deleted)
+        return _compare_restore(edit, args.target_id, deleted, message)
     if args.action in ("create_category", "rename_activity"):
         labels = [args.content or "", FIXED_LABELS.get(args.section_kind or "", "")]
         names = [name for label in labels if (name := compact(label).casefold())]
         said = compact(edit.new_name or "").casefold()
         if not said:
-            # 새 이름을 읽지 못했으면 이번 말이나 최근 대화에 나온 이름일 때만 따른다.
-            spoken = compact(f"{message}\n{talked}").casefold()
-            return "matches" if any(name in spoken for name in names) else "unclear"
+            # 새 이름을 읽지 못했으면 이번 말이나 최근 대화에서 따옴표 등으로 따로 적은 이름만 따른다.
+            spoken = f"{message}\n{talked}".casefold()
+            return "matches" if any(_names(spoken, name) for name in names) else "unclear"
         return "matches" if any(_same_name(said, name) for name in names) else "other"
     texts = {block.block_id: compact(block.content or "") for block in snapshot.blocks}
     if edit.pointing == "any":

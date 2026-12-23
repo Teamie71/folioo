@@ -75,14 +75,18 @@ def _applied(result: object) -> list[dict]:
 
 def _from_activity(parts: list[str], place: ActivityPlace, names: Collection[str]) -> list[str]:
     """서버는 그룹 이름부터 경로를 적고 이름 없는 그룹은 건너뛴다. 활동 이름부터 시작하도록 맞춘다."""
-    starts = [0, 1]
-    # 활동 바로 아래에는 카테고리가 온다. 고정 이름이 아니면 활동 이름으로 찾는다.
-    for found in (
-        [i for i in starts if parts[i + 1 : i + 2] and parts[i + 1] in SECTION_NAMES],
-        [i for i in starts if parts[i : i + 1] and parts[i] in names],
-    ):
-        if len(found) == 1:
-            return parts[found[0] :]
+    first, second = (i < len(parts) and parts[i] in names for i in (0, 1))
+    # 활동 이름이 "담당업무"처럼 기본 카테고리와 같을 수 있어 지금 아는 그룹·활동 이름부터 본다.
+    if second and (not first or parts[0] == place.group):
+        return parts[1:]
+    if first and not place.group:
+        return parts
+    # 이름이 바뀌었으면 활동 바로 아래에 오는 기본 카테고리로 찾는다.
+    fixed = [i for i in (0, 1) if i + 1 < len(parts) and parts[i + 1] in SECTION_NAMES]
+    if len(fixed) == 1:
+        return parts[fixed[0] :]
+    if first and not second:
+        return parts
     return parts[1:] if place.group and len(parts) > 1 else parts
 
 
@@ -236,6 +240,8 @@ class DeletedText:
     path: str
     is_latest_save: bool
     has_children: bool
+    # 몇 번째 최근 저장에서 지웠는지. 함께 지운 문장은 같은 값이다.
+    save: int = 0
 
 
 def _deleted_with_children(saves: Sequence[Sequence[dict]], activity_id: str) -> set[int]:
@@ -292,6 +298,7 @@ class DeletedTextReader:
                 item["path"],
                 index == 0,
                 id(item) in with_children,
+                index,
             )
             for index, save in enumerate(saves)
             for item in save
