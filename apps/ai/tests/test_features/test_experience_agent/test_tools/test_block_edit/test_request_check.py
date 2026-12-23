@@ -13,8 +13,10 @@ import pytest
 
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.block_edit.handler import build_block_edit
+from features.experience_agent.tools.block_edit.request_check import _compare_restore
 from features.experience_agent.tools.contracts import ToolDispatchError
-from features.experience_agent.tools.intent import StructuredIntentModel
+from features.experience_agent.tools.intent import RequestedEdit, StructuredIntentModel
+from features.experience_agent.tools.map_change_lookup.changes import DeletedText
 from tests.test_features.test_experience_agent.fake_intent import FakeIntent, asked
 from tests.test_features.test_experience_agent.test_tools.test_block_edit.test_block_edit_delete import (
     scope as edit_scope,
@@ -105,6 +107,14 @@ async def test_delete_runs_only_when_this_sentence_was_asked(edits, expected):
         ("결제 오류", "'결제 오류' 문장을 삭제했습니다.", "request_intent_unclear"),
         # 더 긴 문장을 지웠는데 비슷한 이 문장으로 바꿔 읽었다.
         ("결제 오류 개선", "'결제 오류 개선 사례' 문장을 삭제했습니다.", "request_intent_unclear"),
+        # 따옴표 없이 물어도 알아듣되, 더 긴 다른 문장은 같은 문장으로 보지 않는다.
+        ("결제 오류 개선", "결제 오류 개선을 삭제할까요?", "staged"),
+        (
+            "결제 오류 개선",
+            "결제 오류 개선을 위한 캐시 도입을 삭제할까요?",
+            "request_intent_unclear",
+        ),
+        ("결제 오류 개선", "결제 오류 개선 사례를 삭제할까요?", "request_intent_unclear"),
         ("결제 오류 개선", "이런 문장이 있어요.\n결제 오류 개선\n삭제할까요?", "staged"),
         # 최근 대화에 나온 적 없는 문장을 가리켰다고 읽으면 믿지 않는다.
         ("결제 오류 개선", "'결제 오류' 문장을 삭제했습니다.", "request_intent_unclear"),
@@ -151,6 +161,58 @@ async def test_taken_back_category_is_not_created(stopped, expected):
     assert (
         await _code(intent, action="create_category", parent_id="20", content="새 칸") == expected
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("message", "answer", "expected"),
+    [
+        ("새 칸 만들어줘", None, "staged"),
+        ("응", "'새 칸' 카테고리를 만들까요?", "staged"),
+        ("Create a category", None, "request_intent_unclear"),
+    ],
+)
+async def test_unread_name_must_appear_in_the_talk(message, answer, expected):
+    intent = FakeIntent(asked("create_category"))
+    code = await _code(
+        intent,
+        action="create_category",
+        parent_id="20",
+        content="새 칸",
+        message=message,
+        answer=answer,
+    )
+    assert code == expected
+
+
+@pytest.mark.parametrize(
+    ("said", "pointing", "target", "expected"),
+    [
+        ("결제 오류 개선", "named", "1", "matches"),
+        ("결제 오류 개선", "named", "2", "other"),
+        # 둘 다 맞거나 겹치는 말이 없으면 사용자에게 묻는다.
+        ("결제", "named", "1", "unclear"),
+        ("회의록", "named", "1", "unclear"),
+        # "방금 지운 거"는 가장 최근에 지운 문장만 가리킨다.
+        (None, "pronoun", "1", "matches"),
+        (None, "pronoun", "2", "unclear"),
+        ("없는 글", "named", "9", "unclear"),
+    ],
+)
+def test_restore_needs_the_deleted_sentence_the_user_said(said, pointing, target, expected):
+    deleted = [
+        DeletedText("1", "인턴 > 문제해결 > 결제 오류 개선", True, False),
+        DeletedText("2", "인턴 > 문제해결 > 결제 화면 개발", False, False),
+    ]
+    edit = RequestedEdit.model_validate(asked("restore", refers_to=said, pointing=pointing))
+    assert _compare_restore(edit, target, deleted) == expected
+
+
+@pytest.mark.asyncio
+async def test_move_after_a_sentence_accepts_that_sentence_as_the_place():
+    intent = FakeIntent(asked("move", "22", destination_ids=["25"]))
+    place = {"action": "move", "parent_id": "21", "placement": "after", "after_id": "25"}
+    assert await _code(intent, **place) == "staged"
 
 
 @pytest.mark.asyncio

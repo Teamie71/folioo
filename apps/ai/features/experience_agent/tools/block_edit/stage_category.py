@@ -4,13 +4,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
-최근 수정일: 2026.12.22
+최근 수정일: 2026.12.23
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 사용자가 말한 이름 대신 설명문을 카테고리 이름으로 쓰지 못하게 하고, 함께 말한 내용도 정리하도록 안내 추가 [FO-256] |
+| 2026.12.23 | 최진혁 | 최근 대화에서 정한 카테고리 이름 허용 [FO-256] |
 """
 
 from difflib import SequenceMatcher
@@ -28,10 +29,10 @@ from features.experience_agent.tools.contracts import (
 )
 
 
-def _rewrites_user_name(name: str, message: str) -> bool:
-    """사용자의 말을 일부 가져왔지만 그대로 쓰지 않은 이름인지 본다."""
-    name, message = ("".join(text.split()).casefold() for text in (name, message))
-    if name in message:
+def _rewrites_user_name(name: str, message: str, talked: str = "") -> bool:
+    """사용자의 말을 일부 가져왔지만 그대로 쓰지 않은 이름인지 본다. 최근 대화에서 정한 이름은 괜찮다."""
+    name, message, talked = ("".join(text.split()).casefold() for text in (name, message, talked))
+    if name in message or name in talked:
         return False
     # 겹치는 말이 없으면 "응"처럼 앞선 대화에서 정한 이름일 수 있어 막지 않는다.
     return SequenceMatcher(None, name, message, autojunk=False).find_longest_match().size > 1
@@ -63,8 +64,13 @@ def stage_category_create(
                 "item_unchanged": checked.item_unchanged,
             }
         )
+    talked = "\n".join(
+        text
+        for turn in context.recent_turns
+        for text in (turn.message.user_message or "", *turn.message.ai_responses)
+    )
     if arguments.content and _rewrites_user_name(
-        arguments.content, context.request.user_message or ""
+        arguments.content, context.request.user_message or "", talked
     ):
         raise ToolDispatchError(
             "category_name_mismatch",

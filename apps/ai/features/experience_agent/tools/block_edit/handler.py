@@ -2,13 +2,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
-최근 수정일: 2026.12.22
+최근 수정일: 2026.12.23
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 대상·도착 위치 ID가 틀리면 바로잡을 방법 안내, 말한 카테고리와 다른 곳으로 옮기는 것 차단, 삭제한 문장 되살리기 연결, 말한 문장과 비슷한 다른 문장을 지우는 것 차단, 사용자가 시킨 변경인지 LLM으로 확인 [FO-256] |
+| 2026.12.23 | 최진혁 | 되살릴 문장이 말한 문장인지 확인하도록 삭제 기록 전달 [FO-256] |
 """
 
 import re
@@ -144,6 +145,7 @@ def build_block_edit(
             "create_category": stage_category_create,
             "revise_draft": stage_draft_revise,
         }
+        deleted: Sequence[DeletedText] = ()
         try:
             if args.action == "restore":
                 if deleted_reader is None:
@@ -156,7 +158,7 @@ def build_block_edit(
                 _check_named_destination(args, snapshot)
                 _check_named_sentence(args, snapshot, context.request.user_message)
                 result = handlers[args.action](args, context, snapshot)
-            await check_requested(intent, args, context, snapshot, result)
+            await check_requested(intent, args, context, snapshot, result, deleted)
             return result
         except ToolDispatchError as error:
             raise ToolDispatchError(

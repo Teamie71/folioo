@@ -4,13 +4,24 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
+최근 수정일: 2026.12.23
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.23 | 최진혁 | 의견을 묻거나 말린 말과 어느 숫자를 바꿀지 모르는 말 제외 [FO-256] |
 """
 
 import re
 
 _VERB = re.compile(r"바꿔|바꾸|변경해|변경하|수정해|수정하|고쳐|고치")
+# "바꾸면 어때?"·"바꿔도 돼?"·"바꾸지 마"처럼 시킨 말이 아닌 것은 뺀다.
+_NOT_ASKED = r"(?!\s*(?:면|도|는|기|지))"
+_NUMBER = re.compile(r"\d+(?:\.\d+)?")
 _CHANGE = re.compile(
-    rf"^(?P<old>.+?)(?:을|를)\s+(?P<new>.+?)(?:으로|로)\s*(?:{_VERB.pattern})", re.DOTALL
+    rf"^(?P<old>.+?)(?:을|를)\s+(?P<new>.+?)(?:으로|로)\s*(?:{_VERB.pattern}){_NOT_ASKED}",
+    re.DOTALL,
 )
 # 앞의 요청을 바로잡으며 새 표현만 말한 경우. 예: "알약 검출 mAP 90% 이상으로"
 _NEW_ONLY = re.compile(
@@ -45,6 +56,7 @@ def spoken_change(message: str, sentence: str) -> tuple[str, str, str] | None:
     # 따옴표로 정해 준 표현은 메인 에이전트가 그대로 옮기고, 요청이 둘 이상이면 섞일 수 있어 다루지 않는다.
     if _QUOTES.search(message) or len(_VERB.findall(message)) > 1:
         return None
+    new_only = False
     if match := _CHANGE.search(message):
         new, words = match["new"].strip(), match["old"].split()
         # "담당업무에 있는 A를"처럼 앞에 붙은 설명은 빼고 문장에 있는 가장 긴 뒷부분을 쓴다.
@@ -56,6 +68,7 @@ def spoken_change(message: str, sentence: str) -> tuple[str, str, str] | None:
             if compact(part) in compact(new) or new_words.intersection(part.split())
         ]
     elif match := _NEW_ONLY.search(message):
+        new_only = True
         new = match["new"].strip()
         words = new.split()
         # 새 표현 가운데 저장된 문장에 이미 있는 두 낱말 이상을 바꿀 부분으로 본다.
@@ -75,5 +88,10 @@ def spoken_change(message: str, sentence: str) -> tuple[str, str, str] | None:
             continue
         if span := _once(part, sentence):
             start, end = span
+            rest = sentence[:start] + " " + sentence[end:]
+            added = set(_NUMBER.findall(new)) - set(_NUMBER.findall(part))
+            if new_only and added and _NUMBER.search(rest):
+                # 어느 숫자를 바꾸라는 말인지 알 수 없다. 그대로 넣으면 두 숫자가 나란히 남는다.
+                return None
             return sentence[start:end], new, sentence[:start] + new + sentence[end:]
     return None

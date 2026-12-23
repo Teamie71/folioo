@@ -4,13 +4,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
-최근 수정일: 2026.12.22
+최근 수정일: 2026.12.23
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 문장 일부만 바꾸고 나머지는 그대로 두며, 바뀐 내용이 없을 때 다시 바꾸도록 안내, 말한 새 표현이 빠지면 말한 그대로 수정 [FO-256] |
+| 2026.12.23 | 최진혁 | 제외·생략해 달라는 말을 되살리지 않도록 수정 [FO-256] |
 """
 
 import re
@@ -34,7 +35,7 @@ from features.experience_agent.tools.contracts import (
 )
 from features.experience_agent.tools.spoken_change import misses_change, spoken_change
 
-_REMOVAL_REQUEST = re.compile(r"(?:빼|삭제|지우|지워|없애|줄여|줄이|전체|통째)")
+_REMOVAL_REQUEST = re.compile(r"(?:빼|삭제|지우|지워|없애|줄여|줄이|제외|생략|전체|통째)")
 
 
 def stage_activity_rename(

@@ -588,5 +588,20 @@ async def test_search_gives_edit_input_for_spoken_change(map_pool):
 
     found = await notices("결제 실패를 카드 결제 실패로 바꿔줘")
     assert any("target_id=3801" in n and 'content="카드 결제 실패"' in n for n in found)
+    assert not any(
+        "target_id" in n for n in await notices("결제 실패를 카드 결제 실패로 바꾸면 어때?")
+    )
     # 다른 활동(인턴)의 문장은 편집할 수 없으므로 안내하지 않는다.
     assert not any("target_id" in n for n in await notices("결제 정산을 카드 결제 정산으로 바꿔줘"))
+
+
+@pytest.mark.asyncio
+async def test_activity_name_change_is_not_guided_to_update(map_pool):
+    context = _context()
+    message = "커머스 리뉴얼을 커머스 리뉴얼 프로젝트로 바꿔줘"
+    request = context.request.model_copy(update={"user_message": message})
+    result = await ExperienceLookupTool(MapLookupRepository(map_pool))(
+        ExperienceLookupInput(action="search", query="커머스 리뉴얼"),
+        replace(context, request=request),
+    )
+    assert not any("action=update" in notice for notice in result.data["notices"])

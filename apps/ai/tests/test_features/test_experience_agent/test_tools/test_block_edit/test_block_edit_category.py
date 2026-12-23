@@ -14,6 +14,7 @@
 import hashlib
 import json
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 from langchain_core.messages import AIMessage
@@ -370,3 +371,21 @@ def test_category_description_is_refused_and_exact_name_is_accepted(scope):
         create(content="수상·장학", explicit_request=request), ctx, snapshot
     )
     assert result.draft.items[0]["content"] == "수상·장학"
+
+
+def test_name_decided_in_recent_talk_is_accepted(scope):
+    context, snapshot = scope
+    message = "응, 아까 말한 경험 카테고리 만들어줘"
+    turn = SimpleNamespace(
+        message=SimpleNamespace(user_message="이름은 협업 경험으로 하자", ai_responses=["좋아요."])
+    )
+    ctx = replace(
+        context,
+        request=context.request.model_copy(update={"user_message": message}),
+        recent_turns=(turn,),
+    )
+    request = {"message_id": str(ctx.request.message_id), "quote": message}
+    result = stage_category_create(
+        create(content="협업 경험", explicit_request=request), ctx, snapshot
+    )
+    assert result.data["status"] == "staged"

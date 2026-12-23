@@ -363,6 +363,11 @@ def test_requested_removal_and_whole_replacement_are_not_restored(scope):
     result = stage_block_update(update(content=new, old_text=old), context, snapshot)
     assert result.data["after"] == SENTENCE.replace(old, new)
 
+    old, new = "ResNet50으로 유사 알약 분류해", "유사 알약 분류해"
+    context, snapshot = _long_scope(scope, "모델 이름은 제외하고 '유사 알약 분류해'로 바꿔줘")
+    result = stage_block_update(update(content=new, old_text=old), context, snapshot)
+    assert result.data["after"] == SENTENCE.replace(old, new)
+
     context, snapshot = _long_scope(scope, "그 문장을 '상담 챗봇 설계'로 바꿔줘")
     result = stage_block_update(update(content="상담 챗봇 설계"), context, snapshot)
     assert result.data["after"] == "상담 챗봇 설계"
