@@ -236,17 +236,6 @@ export const experienceSidebarEmptyAction = style({
   },
 });
 
-export const experienceSidebarDeleteModal = style({
-  paddingInline: vars.spacing.md,
-  '@media': {
-    'screen and (min-width: 48rem)': {
-      width: '31.25rem',
-      paddingInline: vars.spacing['4xl'],
-      gap: `calc(${vars.spacing.xl} + ${vars.spacing['2xs']})`,
-    },
-  },
-});
-
 export const activityBlockPadding = style({ padding: vars.spacing.md });
 export const activityBlockList = style({ gap: vars.spacing['3xs'] });
 

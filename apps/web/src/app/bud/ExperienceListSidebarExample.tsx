@@ -940,7 +940,6 @@ export function ExperienceListSidebarExample() {
           if (!open) setDeleteTarget(null);
         }}
         {...deleteConfirm}
-        panelClassName={styles.experienceSidebarDeleteModal}
         showDescription
         onConfirm={() => {
           if (deleteTarget) deleteItem(deleteTarget);

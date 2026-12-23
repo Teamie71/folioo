@@ -1,5 +1,6 @@
 import type { ConfirmModalProps } from '@/components/bud/Modal/ConfirmModal';
 import type { ModalProps } from '@/components/bud/Modal/Modal';
+import { experienceDeleteModalPanel } from './experienceDeleteModal.css';
 
 type ModalCopy = Pick<ModalProps, 'title' | 'description' | 'dismiss'>;
 type ConfirmCopy = Pick<
@@ -10,6 +11,7 @@ type ConfirmCopy = Pick<
   | 'confirmButtonColor'
   | 'cancelLabel'
   | 'showCloseButton'
+  | 'panelClassName'
 >;
 type ExampleGroup<T> = { title: string; examples: [label: string, props: T][] };
 
@@ -133,6 +135,7 @@ export function getExperienceDeleteConfirm(
     confirmLabel: '삭제',
     confirmButtonColor: 'default' as const,
     showCloseButton: !mobile,
+    panelClassName: experienceDeleteModalPanel,
   };
 }
 
@@ -160,6 +163,7 @@ const deleteActivityMobile = getExperienceDeleteConfirm(
 const deleteSelection = {
   title: '선택한 모든 블록을 정말 삭제하시겠습니까?',
   confirmLabel: '삭제',
+  panelClassName: experienceDeleteModalPanel,
 };
 
 const leaveGuest = {
@@ -256,7 +260,7 @@ export const confirmGroups: ExampleGroup<ConfirmCopy>[] = [
     title: '공통 컴포넌트 원본',
     examples: [
       ['PC · 캡션 있는 모달', stopCorrection],
-      ['모바일 · 설명형', deleteGroupMobile],
+      ['모바일 · 설명형', { ...deleteGroupMobile, panelClassName: undefined }],
       [
         '모바일 · 기본형',
         {
