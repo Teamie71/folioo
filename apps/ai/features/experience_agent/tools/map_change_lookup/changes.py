@@ -5,6 +5,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.22
+최근 수정일: 2026.12.23
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.23 | 최진혁 | 그룹 이름부터 적힌 경로 해석, 수정·추가 구분과 삭제 당시 하위 내용 판단 보완 [FO-256] |
 """
 
 import json
@@ -15,6 +22,8 @@ from difflib import SequenceMatcher
 
 import asyncpg
 
+from features.experience_agent.integrations.map.map_lookup import FIXED_LABELS
+
 KST = timezone(timedelta(hours=9))
 # 바꾸기 전 문장과 삭제한 문장을 찾으려고 함께 읽을 앞선 기록 수.
 LEDGER_ROWS = 100
@@ -22,7 +31,16 @@ CLIP_CHARS = 80
 # 새로 정리한 내용이 이보다 많으면 문장 대신 경험 이름만 보여 준다.
 ADDED_LINES = 3
 SEPARATOR = " > "
+SECTION_NAMES = {name for kind, name in FIXED_LABELS.items() if kind.startswith("SECTION_")}
 ACTIONS = {"add": "추가", "update": "수정", "move": "이동", "delete": "삭제"}
+
+
+@dataclass(frozen=True)
+class ActivityPlace:
+    """지금 활동의 이름과 활동이 속한 그룹의 이름. 이름 없는 그룹이면 group이 없다."""
+
+    name: str | None = None
+    group: str | None = None
 
 
 @dataclass(frozen=True)
@@ -55,13 +73,61 @@ def _applied(result: object) -> list[dict]:
     ]
 
 
-def read_changes(rows: Sequence, activity_id: str) -> list[list[Change]]:
+def _from_activity(parts: list[str], place: ActivityPlace, names: Collection[str]) -> list[str]:
+    """서버는 그룹 이름부터 경로를 적고 이름 없는 그룹은 건너뛴다. 활동 이름부터 시작하도록 맞춘다."""
+    starts = [0, 1]
+    # 활동 바로 아래에는 카테고리가 온다. 고정 이름이 아니면 활동 이름으로 찾는다.
+    for found in (
+        [i for i in starts if parts[i + 1 : i + 2] and parts[i + 1] in SECTION_NAMES],
+        [i for i in starts if parts[i : i + 1] and parts[i] in names],
+    ):
+        if len(found) == 1:
+            return parts[found[0] :]
+    return parts[1:] if place.group and len(parts) > 1 else parts
+
+
+def _read_saves(rows: Sequence, activity_id: str, place: ActivityPlace) -> list[list[dict]]:
+    """저장 기록마다 변경을 꺼내고 경로를 활동 이름부터 시작하도록 맞춘다."""
+    saves = [_applied(row["result"]) for row in rows]
+    renamed = {
+        item["path"].split(SEPARATOR)[-1]
+        for save in saves
+        for item in save
+        if str(item["block_id"]) == activity_id
+    }
+    names = renamed | ({place.name} if place.name else set())
+
+    def path(item: dict) -> str:
+        parts = item["path"].split(SEPARATOR)
+        if str(item["block_id"]) == activity_id:
+            return parts[-1]
+        return SEPARATOR.join(_from_activity(parts, place, names))
+
+    return [[{**item, "path": path(item)} for item in save] for save in saves]
+
+
+async def read_activity_place(
+    pool: asyncpg.Pool | asyncpg.Connection, user_id: str, activity_id: str
+) -> ActivityPlace:
+    row = await pool.fetchrow(
+        """SELECT a.content AS name, g.content AS group_name
+             FROM block a LEFT JOIN block g ON g.id=a.parent_id AND g.user_id=a.user_id
+            WHERE a.user_id=$1 AND a.id=$2""",
+        int(user_id),
+        int(activity_id),
+    )
+    return ActivityPlace(row["name"], row["group_name"]) if row else ActivityPlace()
+
+
+def read_changes(
+    rows: Sequence, activity_id: str, place: ActivityPlace = ActivityPlace()
+) -> list[list[Change]]:
     """최신순 저장 기록을 같은 순서의 변경 목록으로 바꾼다."""
     known: dict[str, str] = {}
     saves: list[list[Change]] = []
-    for row in reversed(rows):
+    for save in reversed(_read_saves(rows, activity_id, place)):
         changes = []
-        for item in _applied(row["result"]):
+        for item in save:
             block_id = str(item["block_id"])
             parts = item["path"].split(SEPARATOR)
             text = parts[-1]
@@ -133,12 +199,15 @@ def summarize(
         if last.action == "delete":
             edited.append((order[id(last)], describe(last, activity_id, present)))
             continue
-        # 앞선 기록이 없는 첫 저장은 새로 정리해 넣은 내용으로 본다.
-        fresh = first.action == "add" or (first.before is None and first.block_id != activity_id)
+        fresh = first.action == "add"
         before = first.text if fresh else first.before
         if fresh and first.text not in blanks:
             added.append(first)
-        if before != last.text:
+        # 앞선 기록을 읽지 못한 수정은 바꾼 뒤 내용만 알린다. 옮기기만 했으면 수정이 아니다.
+        edited_text = before != last.text and (
+            before is not None or any(change.action == "update" for change in changes)
+        )
+        if edited_text:
             merged = Change(last.block_id, "update", last.category, last.text, before)
             edited.append((order[id(last)], describe(merged, activity_id)))
         moves = [change for change in changes if change.action == "move"]
@@ -169,6 +238,37 @@ class DeletedText:
     has_children: bool
 
 
+def _deleted_with_children(saves: Sequence[Sequence[dict]], activity_id: str) -> set[int]:
+    """삭제할 때 아래에 다른 내용이 남아 있던 기록을 고른다. 먼저 옮기거나 지운 내용은 세지 않는다."""
+    live: dict[str, str] = {}
+    found: set[int] = set()
+    for save in reversed(saves):
+        gone: list[str] = []
+        for item in save:
+            block_id, path = str(item["block_id"]), item["path"].partition(SEPARATOR)[2]
+            if block_id == activity_id:
+                continue
+            if item["action"] == "delete":
+                if any(other.startswith(path + SEPARATOR) for other in live.values()):
+                    found.add(id(item))
+                gone.append(path)
+                continue
+            before = live.get(block_id)
+            if before is not None and before != path:
+                # 상위를 옮기거나 이름을 바꾸면 하위 경로도 함께 바뀐다.
+                for key, other in live.items():
+                    if other.startswith(before + SEPARATOR):
+                        live[key] = path + other[len(before) :]
+            live[block_id] = path
+        # 한 번에 함께 지운 하위 내용까지 세도록 저장 하나가 끝난 뒤에 뺀다.
+        live = {
+            key: other
+            for key, other in live.items()
+            if not any(other == path or other.startswith(path + SEPARATOR) for path in gone)
+        }
+    return found
+
+
 class DeletedTextReader:
     """현재 사용자·활동의 저장 기록에서 삭제한 문장을 최신순으로 찾는다."""
 
@@ -183,14 +283,15 @@ class DeletedTextReader:
             int(activity_id),
             LEDGER_ROWS,
         )
-        saves = [_applied(row["result"]) for row in rows]
-        paths = [item["path"] for save in saves for item in save]
+        place = await read_activity_place(self._pool, user_id, activity_id)
+        saves = _read_saves(rows, activity_id, place)
+        with_children = _deleted_with_children(saves, activity_id)
         return [
             DeletedText(
                 str(item["block_id"]),
                 item["path"],
                 index == 0,
-                any(path.startswith(item["path"] + SEPARATOR) for path in paths),
+                id(item) in with_children,
             )
             for index, save in enumerate(saves)
             for item in save

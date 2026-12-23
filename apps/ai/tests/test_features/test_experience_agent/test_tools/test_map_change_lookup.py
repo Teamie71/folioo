@@ -7,6 +7,7 @@
 import base64
 import json
 from dataclasses import replace
+from datetime import datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -15,6 +16,8 @@ import pytest_asyncio
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolDispatchError
 from features.experience_agent.tools.map_change_lookup.changes import (
+    KST,
+    ActivityPlace,
     DeletedText,
     DeletedTextReader,
     difference,
@@ -25,6 +28,17 @@ from features.experience_agent.tools.map_change_lookup.handler import build_map_
 from tests.test_features.test_experience_agent.test_tools.test_block_edit.test_block_edit_delete import (
     scope as edit_scope,
 )
+
+# 자정 무렵에 실행해도 저장 시각과 '오늘'이 어긋나지 않게 고정한다.
+NOW = datetime(2026, 12, 22, 12, tzinfo=KST)
+
+
+@pytest.fixture(autouse=True)
+def fixed_today(monkeypatch):
+    monkeypatch.setattr(
+        "features.experience_agent.tools.map_change_lookup.handler.is_today",
+        lambda when: when.astimezone(KST).date() == NOW.date(),
+    )
 
 
 def lookup_scope():
@@ -271,11 +285,11 @@ def applied(block_id, path, action):
 async def save(conn, user, minute, *items):
     request_id = uuid4()
     await conn.execute(
-        "INSERT INTO ai_commit_request VALUES($1,$2,20,$3::jsonb,now() - $4 * interval '1 second')",
+        "INSERT INTO ai_commit_request VALUES($1,$2,20,$3::jsonb,$4)",
         user,
         request_id,
         json.dumps({**result(request_id), "applied": list(items)}),
-        60 - minute,
+        NOW + timedelta(seconds=minute),
     )
 
 
@@ -361,3 +375,74 @@ async def test_deleted_text_that_is_back_on_the_map_is_marked(ledger):
     assert await latest() == "배운 점의 '회의 공유' 삭제"
     await ledger.execute("INSERT INTO block VALUES($1,32,20,'회의 공유',NULL)", user)
     assert "지금 맵에 같은 문장이 있음" in await latest()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("group", ["대외활동", "인턴"])
+async def test_path_that_starts_with_the_group_is_read_from_the_activity(ledger, group):
+    context, _ = lookup_scope()
+    user = int(context.request.user_id)
+    await ledger.execute(
+        "INSERT INTO block VALUES($1,1,NULL,$2,NULL),($1,20,1,'인턴',NULL)", user, group
+    )
+    await save(ledger, user, 1, applied("31", f"{group} > 인턴 > 수상 > 대상", "add"))
+    await save(ledger, user, 2, applied("31", f"{group} > 인턴 > 수상 > 대상", "delete"))
+    registry = ToolRegistry({"map_change_lookup": build_map_change_lookup(ledger)})
+    data = (await registry.execute("map_change_lookup", {"action": "history"}, context)).data
+    assert data["latest"] == ["수상의 '대상' 삭제"]
+    found = await DeletedTextReader(ledger)(str(user), "20")
+    assert found == [DeletedText("31", "인턴 > 수상 > 대상", True, False)]
+
+
+def test_old_activity_name_is_found_by_the_fixed_category():
+    rows = [{"result": {"applied": [applied("31", "대외활동 > 옛 이름 > 담당업무 > 결제", "add")]}}]
+    change = read_changes(rows, "20", ActivityPlace("새 이름", None))[0][0]
+    assert (change.category, change.text) == ("담당업무", "결제")
+
+
+def test_update_without_earlier_record_is_not_called_new():
+    def today(action):
+        rows = [{"result": {"applied": [applied("31", "인턴 > 수상 > 대상", action)]}}]
+        return summarize(read_changes(rows, "20"), "20")
+
+    assert today("update") == {"edited": ["수상의 '대상' 수정"], "added": []}
+    assert today("move") == {"edited": ["'대상'을 수상(으)로 이동"], "added": []}
+
+
+@pytest.mark.asyncio
+async def test_moved_child_is_not_counted_when_parent_is_deleted(ledger):
+    context, _ = lookup_scope()
+    user = int(context.request.user_id)
+    await save(ledger, user, 1, applied("31", "인턴 > 수상 > 대상 > 상금", "add"))
+    await save(ledger, user, 2, applied("31", "인턴 > 배운 점 > 상금", "move"))
+    await save(ledger, user, 3, applied("30", "인턴 > 수상 > 대상", "delete"))
+    found = await DeletedTextReader(ledger)(str(user), "20")
+    assert found == [DeletedText("30", "인턴 > 수상 > 대상", True, False)]
+
+
+@pytest.mark.asyncio
+async def test_today_keeps_changes_older_than_the_first_page(ledger):
+    context, _ = lookup_scope()
+    user = int(context.request.user_id)
+    await save(ledger, user, 1, applied("30", "인턴 > 수상 > 대상", "delete"))
+    for second in range(2, 124):
+        await save(ledger, user, second, applied("31", f"인턴 > 수상 > 상 {second}", "update"))
+    registry = ToolRegistry({"map_change_lookup": build_map_change_lookup(ledger)})
+    data = (await registry.execute("map_change_lookup", {"action": "history"}, context)).data
+    assert "수상의 '대상' 삭제" in data["today"]["edited"]
+    assert "today_partial" not in data
+
+
+@pytest.mark.asyncio
+async def test_large_today_is_shortened_and_marked(ledger):
+    context, _ = lookup_scope()
+    user = int(context.request.user_id)
+    items = [applied(str(i), f"인턴 > 수상 > 상 {i}", "delete") for i in range(100, 140)]
+    await save(ledger, user, 1, *items)
+    registry = ToolRegistry({"map_change_lookup": build_map_change_lookup(ledger)})
+    small = replace(
+        context, fits=lambda result, ratio=0.0: len(result.data.get("today", {})["edited"]) <= 10
+    )
+    data = (await registry.execute("map_change_lookup", {"action": "history"}, small)).data
+    assert len(data["today"]["edited"]) == 10 and data["today_partial"] is True
+    assert "일부라고" in data["notice"]
