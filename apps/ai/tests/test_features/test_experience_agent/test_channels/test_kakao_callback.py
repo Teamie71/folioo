@@ -84,9 +84,9 @@ def test_failure_payload_has_fixed_text_and_no_revert_button():
 
 
 def test_unknown_payload_does_not_claim_success_or_failure():
-    text = callback.build_unknown_payload(WEB_URL)["template"]["outputs"][0]["textCard"][
-        "description"
-    ]
+    text = callback.build_guide_payload(WEB_URL, callback.UNKNOWN_TEXT)["template"]["outputs"][0][
+        "textCard"
+    ]["description"]
     assert "오류" not in text and "정리했어요" not in text
 
 

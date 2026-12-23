@@ -5,6 +5,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
+최근 수정일: 2026.12.23
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.23 | 최진혁 | 카카오 턴이 이어 간 요청을 찾는 기능 추가 [FO-258] |
 """
 
 import asyncio
@@ -195,6 +202,39 @@ class RequestRepository:
             uuid.UUID(request_id),
             uuid.uuid4(),
             self._lease_seconds,
+        )
+        return RequestRow.from_record(record) if record else None
+
+    async def link_kakao_turn(self, user_id: str, request_id: str, turn_id: str) -> None:
+        """번호로 답한 카카오 턴이 어느 요청을 이어 갔는지 남겨 재시작 뒤에도 찾게 한다."""
+        await self._pool.execute(
+            """
+            UPDATE ai_experience_request
+               SET input_meta = COALESCE(input_meta, '{}'::jsonb)
+                                || jsonb_build_object('kakao_turn_id', $3::text),
+                   updated_at = now()
+             WHERE user_id = $1 AND request_id = $2
+            """,
+            int(user_id),
+            uuid.UUID(request_id),
+            turn_id,
+        )
+
+    async def get_by_kakao_turn(
+        self, user_id: str, session_id: str, turn_id: str
+    ) -> RequestRow | None:
+        """카카오 턴이 만든 요청이나, 번호로 답해 이어 간 요청을 찾는다."""
+        record = await self._pool.fetchrow(
+            f"""
+            SELECT {REQUEST_COLUMNS} FROM ai_experience_request
+             WHERE user_id = $1 AND session_id = $2
+               AND (request_id = $3::uuid OR input_meta->>'kakao_turn_id' = ($3::uuid)::text)
+             ORDER BY (request_id = $3::uuid) DESC, updated_at DESC
+             LIMIT 1
+            """,
+            int(user_id),
+            uuid.UUID(session_id),
+            uuid.UUID(turn_id),
         )
         return RequestRow.from_record(record) if record else None
 

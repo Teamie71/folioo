@@ -36,7 +36,7 @@ from tests.test_features.test_experience_agent.test_agent.test_agent_runtime imp
 from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_experience_organize_entry import (
     Candidates,
 )
-from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_selection_resume import (
+from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_selection.test_selection_resume import (
     TWO,
     Organized,
 )

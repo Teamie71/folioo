@@ -4,6 +4,13 @@
 
 작성자: 미확인
 최초 작성일: 미확인
+최근 수정일: 2026.12.23
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.23 | 최진혁 | 45초 안내와 경험 선택 답장 추가 [FO-258] |
 """
 
 import logging
@@ -26,6 +33,10 @@ FAILURE_TEXT = "앗, 작업 중 오류가 발생했어요.\n웹에서 다시 시
 SUCCESS_BUTTON_DESCRIPTION = "Folioo 웹에서 정리한 경험을 확인할 수 있어요."
 SUCCESS_BUTTON_LABEL = "웹에서 확인하기"
 FAILURE_BUTTON_LABEL = "웹에서 다시 시도하기"
+SELECTION_BUTTON_DESCRIPTION = "Folioo 웹에서도 고를 수 있어요."
+SELECTION_BUTTON_LABEL = "웹에서 고르기"
+INTERIM_TEXT = "아직 정리 중이에요.\n잠시 후 웹에서 확인해 주세요."
+UNKNOWN_TEXT = "처리 결과를 확인하고 있어요.\n잠시 후 웹에서 확인해 주세요."
 EMPTY_SUMMARY = "경험 정리를 마쳤어요."
 
 
@@ -85,19 +96,19 @@ def build_success_payload(summary: str, web_url: str) -> dict[str, Any]:
     }
 
 
-def build_failure_payload(web_url: str) -> dict[str, Any]:
-    """확정 실패 문구. 되돌리기 버튼은 넣지 않는다."""
+def _card_payload(text: str, label: str, web_url: str) -> dict[str, Any]:
+    """안내 문구와 웹 버튼 하나로 된 카드."""
     return {
         "version": "2.0",
         "template": {
             "outputs": [
                 {
                     "textCard": {
-                        "description": FAILURE_TEXT,
+                        "description": text,
                         "buttons": [
                             {
                                 "action": "webLink",
-                                "label": FAILURE_BUTTON_LABEL,
+                                "label": label,
                                 "webLinkUrl": web_url,
                             }
                         ],
@@ -106,6 +117,23 @@ def build_failure_payload(web_url: str) -> dict[str, Any]:
             ]
         },
     }
+
+
+def build_failure_payload(web_url: str, text: str = FAILURE_TEXT) -> dict[str, Any]:
+    """확정 실패 문구. 되돌리기 버튼은 넣지 않는다."""
+    return _card_payload(text, FAILURE_BUTTON_LABEL, web_url)
+
+
+def build_guide_payload(web_url: str, text: str) -> dict[str, Any]:
+    """처리하지 않은 이유나 진행 상황을 알리는 안내."""
+    return _card_payload(text, SUCCESS_BUTTON_LABEL, web_url)
+
+
+def build_selection_payload(text: str, web_url: str) -> dict[str, Any]:
+    """번호 목록과 웹에서 고르는 버튼."""
+    payload = _card_payload(SELECTION_BUTTON_DESCRIPTION, SELECTION_BUTTON_LABEL, web_url)
+    payload["template"]["outputs"].insert(0, {"simpleText": {"text": text[:MAX_SUMMARY_CHARS]}})
+    return payload
 
 
 async def send_callback(
@@ -160,29 +188,3 @@ async def send_callback(
         logger.warning("카카오 콜백 본문 status=%s", body_status)
         return "FAIL"
     return "UNKNOWN"
-
-
-UNKNOWN_TEXT = "처리 결과를 확인하고 있어요.\n잠시 후 웹에서 확인해 주세요."
-
-
-def build_unknown_payload(web_url: str) -> dict[str, Any]:
-    """커밋 결과가 확정되지 않았을 때의 안내. 성공·실패를 단정하지 않는다."""
-    return {
-        "version": "2.0",
-        "template": {
-            "outputs": [
-                {
-                    "textCard": {
-                        "description": UNKNOWN_TEXT,
-                        "buttons": [
-                            {
-                                "action": "webLink",
-                                "label": SUCCESS_BUTTON_LABEL,
-                                "webLinkUrl": web_url,
-                            }
-                        ],
-                    }
-                }
-            ]
-        },
-    }

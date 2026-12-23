@@ -29,11 +29,11 @@ from tests.test_features.test_experience_agent.test_tools.test_experience_organi
     Candidates,
     Recorder,
 )
-from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_experience_planner import (
+from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_planning.test_experience_planner import (
     ACTIVITY,
     MESSAGE,
 )
-from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_selected_file_context import (
+from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_sources.test_selected_file_context import (
     REQUEST,
     FakeCatalog,
 )
