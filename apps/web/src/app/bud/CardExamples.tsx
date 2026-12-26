@@ -140,6 +140,7 @@ export function CardReviewExamples() {
     <div ref={review}>
       <Tabs
         aria-label='첨삭 결과 카드'
+        className={styles.reviewTabs}
         items={[
           {
             value: 'summary',
