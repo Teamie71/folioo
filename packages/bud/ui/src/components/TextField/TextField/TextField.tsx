@@ -14,6 +14,12 @@ type AccessibleName =
   | { 'aria-label': string; 'aria-labelledby'?: string }
   | { 'aria-label'?: string; 'aria-labelledby': string };
 
+export type TextFieldInputProps = Omit<
+  ComponentProps<'textarea'>,
+  keyof AccessibleName | 'children'
+> &
+  AccessibleName;
+
 type BoxLabel =
   { showLabel?: true; label: string } | (AccessibleName & { showLabel: false; label?: never });
 
@@ -59,12 +65,6 @@ type LineProps = SharedProps &
   } & Omit<ComponentProps<'input'>, keyof SharedProps | 'type' | 'children' | 'aria-invalid'>;
 
 export type TextFieldProps = BoxProps | LineProps;
-
-export type TextFieldInputProps = Omit<
-  ComponentProps<'textarea'>,
-  keyof AccessibleName | 'children'
-> &
-  AccessibleName;
 
 function resizeTextarea(textarea: HTMLTextAreaElement) {
   const overflowY = textarea.style.overflowY;
@@ -214,7 +214,7 @@ export function TextField(props: TextFieldProps) {
         </div>
       )}
       {errorId && (
-        <p id={errorId} className={styles.error}>
+        <p id={errorId} className={styles.error} role="alert">
           {errorMessage}
         </p>
       )}

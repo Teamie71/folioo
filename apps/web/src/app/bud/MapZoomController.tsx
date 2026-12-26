@@ -1,37 +1,42 @@
+'use client';
+
 import { MapZoomInIcon, MapZoomOutIcon } from '@bud-design/icons';
+import { IconButton } from '@bud-design/ui';
+import { animate, useReducedMotion } from 'framer-motion';
 import {
   type ComponentProps,
   type KeyboardEvent,
   type PointerEvent,
-  useId,
+  useEffect,
   useRef,
   useState,
 } from 'react';
 
-import { cx } from '../../../utils/cx';
-import { ActionButton } from '../../Button/ActionButton/ActionButton';
-import { IconButton } from '../../Button/IconButton/IconButton';
-import * as styles from './InputFieldZoom.css';
+import { InputField } from '@/components/bud/TextField/InputField';
+
+import * as styles from './MapZoomController.css';
+import { easeMapZoom, interpolateZoomPercent } from './ExperienceViewMapLayout';
 
 const zoomStops = [25, 50, 100, 200] as const;
 const descendingStops = [...zoomStops].reverse();
 const minZoom = zoomStops[0];
 const maxZoom = zoomStops[zoomStops.length - 1];
-// Figma 150px 트랙에서 눈금·손잡이와 채움의 높이는 서로 다르다.
-const thumbStops = [5, 50, 101, 145];
-const fillStops = [5, 50, 104, styles.trackLength];
+const stepDurationMs = 250;
+const inputDurationMs = 300;
+// 중간 눈금의 위치를 유지하고 양 끝에서 전체 트랙을 사용한다.
+const thumbStops = [0, 50, 101, styles.trackLength];
+const fillStops = [0, 50, 104, styles.trackLength];
 
-export type InputFieldZoomProps = Pick<
+type MapZoomControllerProps = Pick<
   ComponentProps<'input'>,
   'id' | 'ref' | 'aria-describedby'
 > & {
-  appearance: 'zoom';
   label: string;
   className?: string;
   /** 표시 배율. 경험 맵의 실제 캔버스 배율로 변환하는 일은 호출 화면이 맡는다. */
   value?: number;
   defaultValue?: number;
-  onValueChange?: (value: number) => void;
+  onValueChange?: (value: number, durationMs: number) => void;
   disabled?: boolean;
 };
 
@@ -47,7 +52,8 @@ function positionForZoom(value: number, stops: readonly number[]) {
   const end = zoomStops[upperIndex];
   const fraction = (value - start) / (end - start);
   const startPosition = stops[upperIndex - 1];
-  const position = startPosition + (stops[upperIndex] - startPosition) * fraction;
+  const position =
+    startPosition + (stops[upperIndex] - startPosition) * fraction;
 
   return `${(position / styles.trackLength) * 100}%`;
 }
@@ -66,7 +72,7 @@ function zoomForPosition(position: number) {
   return Math.round(startZoom + (zoomStops[upperIndex] - startZoom) * fraction);
 }
 
-export function InputFieldZoom({
+export function MapZoomController({
   id,
   ref,
   'aria-describedby': describedBy,
@@ -76,27 +82,50 @@ export function InputFieldZoom({
   defaultValue = 100,
   onValueChange,
   disabled = false,
-}: InputFieldZoomProps) {
-  const generatedId = useId();
+}: MapZoomControllerProps) {
   const [uncontrolledValue, setUncontrolledValue] = useState(defaultValue);
   const sliderRef = useRef<HTMLDivElement>(null);
+  const animation = useRef<ReturnType<typeof animate> | null>(null);
+  const prefersReducedMotion = useReducedMotion();
   const [draft, setDraft] = useState<string | null>(null);
   const currentValue = value ?? uncontrolledValue;
   const zoom = Number.isFinite(currentValue) ? clampZoom(currentValue) : 100;
   const shownZoom = Math.floor(zoom + 1e-9);
   const parsedDraft = draft?.trim() ? Number(draft) : NaN;
 
+  useEffect(() => () => animation.current?.stop(), []);
+
   function applyDraft() {
-    if (Number.isFinite(parsedDraft)) updateZoom(Math.round(parsedDraft));
+    if (Number.isFinite(parsedDraft))
+      updateZoom(Math.round(parsedDraft), inputDurationMs);
     setDraft(null);
   }
 
-  function updateZoom(next: number) {
+  function updateZoom(next: number, durationMs = 0) {
     const clamped = clampZoom(next);
+    animation.current?.stop();
+    animation.current = null;
     if (clamped === zoom) return;
 
-    if (value === undefined) setUncontrolledValue(clamped);
-    onValueChange?.(clamped);
+    const duration = prefersReducedMotion ? 0 : durationMs;
+    if (value === undefined) {
+      if (duration === 0) setUncontrolledValue(clamped);
+      else {
+        animation.current = animate(0, 1, {
+          duration: duration / 1000,
+          ease: easeMapZoom,
+          onUpdate: (progress) =>
+            setUncontrolledValue(
+              interpolateZoomPercent(zoom, clamped, progress),
+            ),
+          onComplete: () => {
+            setUncontrolledValue(clamped);
+            animation.current = null;
+          },
+        });
+      }
+    }
+    onValueChange?.(clamped, duration);
   }
 
   function step(direction: -1 | 1) {
@@ -105,12 +134,13 @@ export function InputFieldZoom({
         ? (zoomStops.find((stop) => stop > zoom + 1e-9) ?? maxZoom)
         : (descendingStops.find((stop) => stop < zoom - 1e-9) ?? minZoom);
 
-    updateZoom(next);
+    updateZoom(next, stepDurationMs);
   }
 
   function updateFromPointer(event: PointerEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
-    if (rect.height > 0) updateZoom(zoomForPosition((rect.bottom - event.clientY) / rect.height));
+    if (rect.height > 0)
+      updateZoom(zoomForPosition((rect.bottom - event.clientY) / rect.height));
   }
 
   function handleSliderKey(event: KeyboardEvent<HTMLDivElement>) {
@@ -128,10 +158,10 @@ export function InputFieldZoom({
         step(-1);
         break;
       case 'Home':
-        updateZoom(minZoom);
+        updateZoom(minZoom, stepDurationMs);
         break;
       case 'End':
-        updateZoom(maxZoom);
+        updateZoom(maxZoom, stepDurationMs);
         break;
       default:
         return;
@@ -142,14 +172,20 @@ export function InputFieldZoom({
   }
 
   return (
-    <div className={cx(styles.root, className)}>
+    <div className={[styles.root, className].filter(Boolean).join(' ')}>
       <div
         className={styles.editor}
         onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setDraft(null);
+          if (!event.currentTarget.contains(event.relatedTarget))
+            setDraft(null);
         }}
         onKeyDown={(event) => {
-          if (event.key !== 'Escape' || event.nativeEvent.isComposing || draft === null) return;
+          if (
+            event.key !== 'Escape' ||
+            event.nativeEvent.isComposing ||
+            draft === null
+          )
+            return;
 
           event.preventDefault();
           event.stopPropagation();
@@ -161,15 +197,16 @@ export function InputFieldZoom({
           setDraft(null);
         }}
       >
-        <input
-          id={id ?? generatedId}
+        <InputField
+          id={id}
           ref={ref}
-          className={styles.percentInput}
-          aria-label={label}
+          className={`${styles.percentField} [&_label]:sr-only [&>div]:contents`}
+          label={label}
+          required={false}
           aria-describedby={describedBy}
           disabled={disabled}
-          inputMode="numeric"
-          enterKeyHint="done"
+          inputMode='numeric'
+          enterKeyHint='done'
           value={`${draft ?? shownZoom}%`}
           onFocus={(event) => {
             if (draft !== null) return;
@@ -178,7 +215,9 @@ export function InputFieldZoom({
             setDraft(digits);
             event.currentTarget.setSelectionRange(0, digits.length);
           }}
-          onChange={(event) => setDraft(event.currentTarget.value.replace(/%/g, ''))}
+          onChange={(event) =>
+            setDraft(event.currentTarget.value.replace(/%/g, ''))
+          }
           onKeyDown={(event) => {
             if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
 
@@ -188,42 +227,24 @@ export function InputFieldZoom({
             event.currentTarget.blur();
           }}
         />
-        {!disabled && Number.isFinite(parsedDraft) && draft !== String(shownZoom) && (
-          <ActionButton
-            variant="brandOutline"
-            size="s"
-            className={styles.applyButton}
-            aria-label={`${label} 적용`}
-            onPointerDown={(event) => {
-              // 버튼을 탭할 때 입력창 blur가 먼저 실행되면 적용할 초안이 사라진다.
-              if (event.isPrimary && event.button === 0) event.preventDefault();
-            }}
-            onClick={() => {
-              applyDraft();
-              sliderRef.current?.focus({ preventScroll: true });
-            }}
-          >
-            적용
-          </ActionButton>
-        )}
       </div>
       <div className={styles.controls}>
         <IconButton
           className={styles.zoomButton}
-          size="hug"
+          size='hug'
           aria-label={`${label} 늘리기`}
           icon={<MapZoomInIcon />}
-          disabled={disabled || zoom === maxZoom}
+          disabled={disabled}
           onClick={() => step(1)}
         />
         <div
           ref={sliderRef}
-          role="slider"
+          role='slider'
           className={styles.slider}
           tabIndex={disabled ? -1 : 0}
           aria-disabled={disabled || undefined}
           aria-label={`${label} 조절`}
-          aria-orientation="vertical"
+          aria-orientation='vertical'
           aria-valuemin={minZoom}
           aria-valuemax={maxZoom}
           aria-valuenow={shownZoom}
@@ -238,14 +259,20 @@ export function InputFieldZoom({
             updateFromPointer(event);
           }}
           onPointerMove={(event) => {
-            if (!disabled && event.currentTarget.hasPointerCapture(event.pointerId)) {
+            if (
+              !disabled &&
+              event.currentTarget.hasPointerCapture(event.pointerId)
+            ) {
               event.stopPropagation();
               updateFromPointer(event);
             }
           }}
         >
-          <div className={styles.rail} aria-hidden="true">
-            <div className={styles.fill} style={{ blockSize: positionForZoom(zoom, fillStops) }} />
+          <div className={styles.rail} aria-hidden='true'>
+            <div
+              className={styles.fill}
+              style={{ blockSize: positionForZoom(zoom, fillStops) }}
+            />
             {zoomStops.slice(1, -1).map((stop) => (
               <span
                 key={stop}
@@ -262,10 +289,10 @@ export function InputFieldZoom({
         </div>
         <IconButton
           className={styles.zoomButton}
-          size="hug"
+          size='hug'
           aria-label={`${label} 줄이기`}
           icon={<MapZoomOutIcon />}
-          disabled={disabled || zoom === minZoom}
+          disabled={disabled}
           onClick={() => step(-1)}
         />
       </div>

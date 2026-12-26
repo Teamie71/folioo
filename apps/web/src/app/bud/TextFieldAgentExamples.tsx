@@ -1,48 +1,56 @@
 'use client';
 
-import { useState, type ComponentProps } from 'react';
+import { useState } from 'react';
 import { color, text } from '@bud-design/tokens';
-import { AgentField, type AgentFieldSubmission } from '@bud-design/ui';
+import {
+  AgentAttachment,
+  AgentChatComposer,
+  type AgentChatComposerProps,
+  type AgentSubmission,
+} from './AgentChatComposer';
 import {
   TextFieldExampleCard as Card,
   TextFieldExampleGrid as Grid,
 } from './TextFieldExampleGrid';
 
 type AgentPreviewProps = Pick<
-  ComponentProps<typeof AgentField>,
-  'layout' | 'placeholder' | 'disabled'
+  AgentChatComposerProps,
+  'layout' | 'placeholder' | 'disabled' | 'className'
 > & {
   generating?: boolean;
-  className?: string;
 };
 
 function AgentPreview({ generating = false, ...props }: AgentPreviewProps) {
   const [isGenerating, setGenerating] = useState(generating);
-  const [lastSubmission, setLastSubmission] = useState<AgentFieldSubmission>();
+  const [lastSubmission, setLastSubmission] = useState<AgentSubmission>();
 
   return (
     <div className='flex min-w-0 flex-col gap-2'>
-      <AgentField
+      <AgentChatComposer
         {...props}
         isGenerating={isGenerating}
         onSend={(submission) => setLastSubmission(submission)}
         onStop={() => setGenerating(false)}
       />
       {lastSubmission && (
-        <p
-          role='status'
-          className={`wrap-anywhere whitespace-pre-wrap ${text.caption.caption1.regular} ${color.text.secondary}`}
-        >
-          {[lastSubmission.text, lastSubmission.attachment?.name]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
+        <div role='status' className='grid min-w-0 gap-2'>
+          {lastSubmission.attachment && (
+            <AgentAttachment file={lastSubmission.attachment} />
+          )}
+          {lastSubmission.text && (
+            <p
+              className={`wrap-anywhere whitespace-pre-wrap ${text.caption.caption1.regular} ${color.text.secondary}`}
+            >
+              {lastSubmission.text}
+            </p>
+          )}
+        </div>
       )}
     </div>
   );
 }
 
-export function AgentFieldExamples() {
+export function TextFieldAgentExamples() {
   return (
     <div className='flex flex-col gap-6'>
       <Grid title='경험 에이전트 · PC'>
@@ -74,11 +82,14 @@ export function AgentFieldExamples() {
 
       <Grid title='경험 에이전트 · 모바일'>
         <Card title='질문하세요'>
-          <AgentPreview className='max-w-[20.5625rem]' layout='sheet' />
+          <AgentPreview
+            className='-mx-4 max-w-[22.5rem] sm:mx-0'
+            layout='sheet'
+          />
         </Card>
         <Card title='준비 중'>
           <AgentPreview
-            className='max-w-[20.5625rem]'
+            className='-mx-4 max-w-[22.5rem] sm:mx-0'
             layout='sheet'
             placeholder='placeholder'
             disabled

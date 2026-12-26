@@ -1,14 +1,14 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { color, text, vars } from '@bud-design/tokens';
+import { color, radius, text, vars } from '@bud-design/tokens';
 import { Toast } from '@/components/bud/Alert/Toast';
 import { ActionButton } from '@/components/bud/Button/ActionButton';
-import { ChatAttachmentIcon, ChatSendArrowIcon } from '@/components/bud/Icons';
+import { FilePicker } from '@/components/bud/Files/FilePicker';
+import { ChatSendArrowIcon } from '@/components/bud/Icons';
+import { agentFileErrors, agentFilePolicy } from './fileExamplePolicies';
 
 const MAX_MESSAGE_LENGTH = 500;
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
-const ALLOWED_FILE_PATTERN = /\.(pdf|png|jpe?g|docx|pptx|txt)$/i;
 
 export function ToastExamples() {
   const [copyToast, setCopyToast] = useState<{ open: boolean; seq: number }>({
@@ -31,7 +31,6 @@ export function ToastExamples() {
   const [input, setInput] = useState('');
   const [lastAction, setLastAction] = useState<string>('없음');
   const composerRef = useRef<HTMLDivElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const showAnchorNotice = (message: string) => {
     setAnchorToast((prev) => ({ open: true, seq: prev.seq + 1, message }));
@@ -159,20 +158,14 @@ export function ToastExamples() {
           <ActionButton
             size='m'
             variant='neutralOutline'
-            onClick={() =>
-              showAnchorNotice(
-                'PDF, PNG, JPG/JPEG, DOCX, TXT 형식만 업로드 가능해요.',
-              )
-            }
+            onClick={() => showAnchorNotice(agentFileErrors.invalid_type)}
           >
             파일 형식 오류 (3.5초)
           </ActionButton>
           <ActionButton
             size='m'
             variant='neutralOutline'
-            onClick={() =>
-              showAnchorNotice('업로드 가능한 최대 용량(5MB)을 초과했어요.')
-            }
+            onClick={() => showAnchorNotice(agentFileErrors.too_large)}
           >
             용량 초과 (3.5초)
           </ActionButton>
@@ -182,9 +175,9 @@ export function ToastExamples() {
           {/* TODO: 공통 TextField(채팅 입력창) 컴포넌트가 준비되면 레거시 마크업을 교체한다. */}
           <div
             ref={composerRef}
-            className={`relative w-full max-w-[22.5rem] rounded-[20px] ${color.bg.default}`}
+            className={`relative w-full max-w-[22.5rem] ${radius['2xl']} ${color.bg.default}`}
             style={{
-              boxShadow: `0 1px 4px 0 ${vars.shadowColor.chatOut}`,
+              boxShadow: `0 1px 4px 0 ${vars.shadowColor.default}`,
             }}
           >
             <div className='relative flex min-h-12 w-full items-center pr-20'>
@@ -219,52 +212,25 @@ export function ToastExamples() {
                   className={`block min-h-[22px] w-full resize-none overflow-hidden bg-transparent py-[13px] outline-none ${text.body.body2.regular} ${color.text.default} placeholder:text-[color:var(--bud-color-text-placeholder)]`}
                 />
               </div>
-              <input
-                ref={fileInputRef}
-                type='file'
-                className='hidden'
-                accept='.pdf,.png,.jpg,.jpeg,.docx,.pptx,.txt'
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = '';
-                  if (!file) return;
-                  if (!ALLOWED_FILE_PATTERN.test(file.name)) {
-                    showAnchorNotice(
-                      'PDF, PNG, JPG/JPEG, DOCX, TXT 형식만 업로드 가능해요.',
-                    );
-                    return;
-                  }
-                  if (file.size > MAX_FILE_BYTES) {
-                    showAnchorNotice(
-                      '업로드 가능한 최대 용량(5MB)을 초과했어요.',
-                    );
-                    return;
-                  }
-                  setLastAction(`파일 첨부: ${file.name}`);
-                }}
-              />
             </div>
             <div
               aria-hidden
-              className='pointer-events-none absolute inset-0 rounded-[20px]'
+              className='pointer-events-none absolute inset-0 rounded-[inherit]'
               style={{
                 boxShadow: `inset 0 2px 4px 0 ${vars.shadowColor.chatInner}`,
               }}
             />
-            <div className='absolute right-0 bottom-2 z-10 flex items-center'>
-              <button
-                type='button'
-                onClick={() => fileInputRef.current?.click()}
-                aria-label='파일 첨부'
-                className='relative z-10 mr-2 flex size-7 shrink-0 cursor-pointer items-center justify-center'
-              >
-                <ChatAttachmentIcon
-                  color='default'
-                  aria-hidden='true'
-                  focusable={false}
-                  className='h-[23px] w-[20px]'
-                />
-              </button>
+            <div className='absolute right-0 bottom-2 z-10 flex items-center gap-2'>
+              <FilePicker
+                appearance='Icon'
+                policy={agentFilePolicy}
+                onFilesSelect={([file]) =>
+                  setLastAction('파일 첨부 · ' + file.name)
+                }
+                onValidationError={(error) =>
+                  showAnchorNotice(agentFileErrors[error])
+                }
+              />
               <button
                 type='button'
                 disabled={!canSend}

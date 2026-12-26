@@ -2,6 +2,7 @@ import { SearchIcon } from '@bud-design/icons';
 import type { ComponentProps } from 'react';
 
 import { cx } from '../../../utils/cx';
+import { IconButton } from '../../Button/IconButton/IconButton';
 import * as styles from './SearchField.css';
 
 type AccessibleName =
@@ -22,9 +23,18 @@ export function SearchField({
   return (
     <div className={cx(styles.field, className)}>
       <input {...inputProps} type="search" className={styles.input} placeholder={placeholder} />
-      <span className={styles.icon} aria-hidden="true">
-        <SearchIcon focusable={false} />
-      </span>
+      <IconButton
+        aria-label="검색"
+        className={styles.searchButton}
+        disabled={inputProps.disabled}
+        form={inputProps.form}
+        icon={<SearchIcon focusable={false} />}
+        size="hug"
+        type="submit"
+        onClick={({ currentTarget }) => {
+          if (!currentTarget.form) currentTarget.parentElement?.querySelector('input')?.focus();
+        }}
+      />
     </div>
   );
 }

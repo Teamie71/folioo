@@ -1,5 +1,6 @@
 import type { ConfirmModalProps } from '@/components/bud/Modal/ConfirmModal';
 import type { ModalProps } from '@/components/bud/Modal/Modal';
+import { experienceDeleteModalPanel } from './experienceDeleteModal.css';
 
 type ModalCopy = Pick<ModalProps, 'title' | 'description' | 'dismiss'>;
 type ConfirmCopy = Pick<
@@ -10,6 +11,7 @@ type ConfirmCopy = Pick<
   | 'confirmButtonColor'
   | 'cancelLabel'
   | 'showCloseButton'
+  | 'panelClassName'
 >;
 type ExampleGroup<T> = { title: string; examples: [label: string, props: T][] };
 
@@ -112,36 +114,77 @@ const logout = {
   confirmLabel: '로그아웃',
 };
 
-const deleteGroup = {
-  title: '{블록 내 텍스트} 그룹을 정말 삭제하시겠습니까?',
-  description: '이 그룹 아래의 활동은 미분류 그룹으로 이동해요.',
-  confirmLabel: '삭제',
-};
+export function getExperienceDeleteConfirm(
+  kind: 'group' | 'activity',
+  name: string,
+  mobile: boolean,
+) {
+  const subject = kind === 'group' ? '그룹을' : '활동을';
+  const description =
+    kind === 'group'
+      ? ['이 그룹 아래의 활동은', '미분류 그룹으로 이동해요.']
+      : ['이 활동의 모든 하위 블록이', '함께 삭제돼요.'];
+  const separator = mobile ? '\n' : ' ';
 
-const deleteActivity = {
-  title: '{블록 내 텍스트} 활동을 정말 삭제하시겠습니까?',
-  description: '이 활동의 모든 하위 블록이 함께 삭제돼요.',
-  confirmLabel: '삭제',
-};
+  return {
+    title: [
+      [name, subject].filter(Boolean).join(' '),
+      '정말 삭제하시겠습니까?',
+    ].join(separator),
+    description: description.join(separator),
+    confirmLabel: '삭제',
+    confirmButtonColor: 'default' as const,
+    showCloseButton: !mobile,
+    panelClassName: experienceDeleteModalPanel,
+  };
+}
 
-const deleteGroupMobile = {
-  ...deleteGroup,
-  title: '{블록 내 텍스트} 그룹을\n정말 삭제하시겠습니까?',
-  description: '이 그룹 아래의 활동은\n미분류 그룹으로 이동해요.',
-  showCloseButton: false,
-};
-
-const deleteActivityMobile = {
-  ...deleteActivity,
-  title: '{블록 내 텍스트} 활동을\n정말 삭제하시겠습니까?',
-  description: '이 활동의 모든 하위 블록이\n함께 삭제돼요.',
-  showCloseButton: false,
-};
+const deleteGroup = getExperienceDeleteConfirm(
+  'group',
+  '{블록 내 텍스트}',
+  false,
+);
+const deleteActivity = getExperienceDeleteConfirm(
+  'activity',
+  '{블록 내 텍스트}',
+  false,
+);
+const deleteGroupMobile = getExperienceDeleteConfirm(
+  'group',
+  '{블록 내 텍스트}',
+  true,
+);
+const deleteActivityMobile = getExperienceDeleteConfirm(
+  'activity',
+  '{블록 내 텍스트}',
+  true,
+);
 
 const deleteSelection = {
   title: '선택한 모든 블록을 정말 삭제하시겠습니까?',
   confirmLabel: '삭제',
+  panelClassName: experienceDeleteModalPanel,
 };
+
+export function getExperienceSelectionDeleteConfirm(
+  withGroup: boolean,
+  mobile: boolean,
+) {
+  const separator = mobile ? '\n' : ' ';
+  return {
+    ...deleteSelection,
+    title: mobile
+      ? '선택한 모든 블록을\n정말 삭제하시겠습니까?'
+      : deleteSelection.title,
+    description: withGroup
+      ? ['선택한 그룹 아래의 활동은', '미분류 그룹으로 이동해요.'].join(
+          separator,
+        )
+      : undefined,
+    confirmButtonColor: 'default' as const,
+    showCloseButton: !mobile,
+  };
+}
 
 const leaveGuest = {
   title:
@@ -237,7 +280,7 @@ export const confirmGroups: ExampleGroup<ConfirmCopy>[] = [
     title: '공통 컴포넌트 원본',
     examples: [
       ['PC · 캡션 있는 모달', stopCorrection],
-      ['모바일 · 설명형', deleteGroupMobile],
+      ['모바일 · 설명형', { ...deleteGroupMobile, panelClassName: undefined }],
       [
         '모바일 · 기본형',
         {

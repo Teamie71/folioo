@@ -1,7 +1,7 @@
-import { text, vars } from '@bud-design/tokens';
-import { style } from '@vanilla-extract/css';
+import { vars } from '@bud-design/tokens';
+import { globalStyle, style } from '@vanilla-extract/css';
 
-import { componentLayer } from '../../../layers.css';
+import { componentLayer } from '@/styles/layers.css';
 
 const markerSize = `calc(${vars.spacing['2xs']} + ${vars.spacing['3xs']})`;
 
@@ -26,38 +26,45 @@ export const editor = style({
   },
 });
 
-export const percentInput = style([
-  text.caption.caption1.regular,
-  {
-    '@layer': {
-      [componentLayer]: {
-        boxSizing: 'border-box',
-        inlineSize: '3.3125rem',
-        minInlineSize: 0,
-        paddingBlock: vars.spacing['3xs'],
-        paddingInline: vars.spacing.xs,
-        border: `1px solid ${vars.color.border.button}`,
-        borderRadius: vars.radius.xs,
-        backgroundColor: vars.color.bg.default,
-        color: vars.color.text.default,
-        textAlign: 'center',
-        selectors: {
-          '&:focus-visible': { outline: `2px solid ${vars.color.border.focus}` },
-          '&:disabled': { color: vars.color.text.unactive },
-        },
-      },
-    },
-  },
-]);
-
-export const applyButton = style({
+export const percentField = style({
   '@layer': {
     [componentLayer]: {
-      position: 'absolute',
-      insetInlineStart: 0,
-      insetBlockEnd: `calc(100% + ${vars.spacing.xs})`,
-      whiteSpace: 'nowrap',
+      inlineSize: '3.3125rem',
     },
+  },
+});
+
+const percentTypography = vars.typography.caption.caption1.regular;
+const percentBorder = `inset 0 0 0 1px ${vars.color.border.button}`;
+
+globalStyle(`${percentField} > input`, {
+  '@layer': {
+    [componentLayer]: {
+      fontSize: percentTypography.size,
+      fontWeight: percentTypography.weight,
+      lineHeight: percentTypography.lineHeight,
+      letterSpacing: percentTypography.letterSpacing,
+      minBlockSize: '1.6875rem',
+      paddingBlock: vars.spacing['3xs'],
+      paddingInline: vars.spacing.xs,
+      border: 0,
+      borderRadius: vars.radius.xs,
+      boxShadow: percentBorder,
+      textAlign: 'center',
+      outline: 'none',
+    },
+  },
+});
+
+globalStyle(`${percentField} > input:focus-visible`, {
+  '@layer': {
+    [componentLayer]: { boxShadow: percentBorder },
+  },
+});
+
+globalStyle(`${percentField} > input:disabled`, {
+  '@layer': {
+    [componentLayer]: { color: vars.color.text.unactive },
   },
 });
 
@@ -103,8 +110,8 @@ export const slider = style({
       borderRadius: vars.radius.full,
       cursor: 'pointer',
       touchAction: 'none',
+      outline: 'none',
       selectors: {
-        '&:focus-visible': { outline: `2px solid ${vars.color.border.focus}` },
         '&[aria-disabled="true"]': { cursor: 'not-allowed' },
       },
     },
