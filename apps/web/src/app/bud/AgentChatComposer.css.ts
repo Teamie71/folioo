@@ -1,18 +1,31 @@
 import { text, vars } from '@bud-design/tokens';
-import { style } from '@vanilla-extract/css';
+import { globalStyle, style } from '@vanilla-extract/css';
 
 import { componentLayer } from '@/styles/layers.css';
 
 const agentShadow = `0 1px 4px ${vars.shadowColor.default}, inset 0 2px 4px ${vars.shadowColor.chatInner}`;
+const attachmentButtonSize = `calc(${vars.spacing.xl} + ${vars.spacing['2xs']})`;
+const sendButtonSize = vars.spacing['2xl'];
+const actionGap = vars.spacing.xs;
+const maxComposerHeight = '12.75rem';
+const expandedBlockEnd = `calc(${sendButtonSize} + ${vars.spacing.md})`;
+const actionsWidth = `calc(${attachmentButtonSize} + ${actionGap} + ${sendButtonSize})`;
+
+export const composerMotion = {
+  duration: 220,
+  easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
+};
 
 export const composer = style({
   '@layer': {
     [componentLayer]: {
+      position: 'relative',
+      contain: 'layout',
       overflow: 'clip',
       borderRadius: vars.radius['2xl'],
       backgroundColor: vars.color.bg.default,
       boxShadow: agentShadow,
-      transition: 'height 220ms cubic-bezier(0.4, 0, 0.2, 1)',
+      transition: `height ${composerMotion.duration}ms ${composerMotion.easing}`,
       '@media': {
         '(prefers-reduced-motion: reduce)': { transition: 'none' },
       },
@@ -25,18 +38,18 @@ export const content = style({
     [componentLayer]: {
       position: 'relative',
       display: 'grid',
-      gridTemplateColumns: 'minmax(0, 1fr) auto',
-      alignItems: 'end',
-      rowGap: vars.spacing.xs,
+      gridTemplateColumns: `minmax(0, 1fr) ${actionsWidth}`,
+      alignItems: 'center',
       boxSizing: 'border-box',
       minInlineSize: 0,
       minBlockSize: '3rem',
+      maxBlockSize: maxComposerHeight,
       paddingBlock: vars.spacing.xs,
       paddingInlineEnd: vars.spacing.sm,
       selectors: {
         '&[data-expanded]': {
           paddingBlockStart: vars.spacing.md,
-          rowGap: vars.spacing['2xs'],
+          paddingBlockEnd: expandedBlockEnd,
         },
       },
     },
@@ -65,7 +78,7 @@ export const layout = {
   sheet: inset,
 };
 
-const inputTypography = vars.typography.body.body2.regular;
+const inputTypography = vars.typography.caption.caption1.regular;
 
 const messageText = style({
   '@layer': {
@@ -73,7 +86,7 @@ const messageText = style({
       fontFamily: 'inherit',
       fontSize: inputTypography.size,
       fontWeight: inputTypography.weight,
-      lineHeight: inputTypography.lineHeight,
+      lineHeight: '1.375rem',
       letterSpacing: inputTypography.letterSpacing,
       whiteSpace: 'pre-wrap',
       overflowWrap: 'anywhere',
@@ -81,19 +94,62 @@ const messageText = style({
   },
 });
 
+export const inputScroll = style({
+  '@layer': {
+    [componentLayer]: {
+      gridColumn: 1,
+      minBlockSize: 0,
+      '@supports': {
+        'not selector(::-webkit-scrollbar)': {
+          scrollbarWidth: 'thin',
+          scrollbarColor: `${vars.color.bg.unactive} transparent`,
+        },
+      },
+      selectors: {
+        [`${content}[data-expanded] > &`]: {
+          gridColumn: '1 / -1',
+          maxBlockSize: `calc(${maxComposerHeight} - ${vars.spacing.md} - ${expandedBlockEnd})`,
+          overflowY: 'auto',
+          paddingInlineEnd: vars.spacing.xs,
+        },
+        [`${inset}[data-expanded] > &`]: {
+          marginInlineStart: `calc(${vars.spacing.md} - ${vars.spacing.xl})`,
+        },
+      },
+    },
+  },
+});
+
+globalStyle(`${inputScroll}::-webkit-scrollbar`, {
+  '@layer': { [componentLayer]: { width: vars.spacing['2xs'] } },
+});
+
+globalStyle(`${inputScroll}::-webkit-scrollbar-thumb`, {
+  '@layer': {
+    [componentLayer]: {
+      backgroundColor: vars.color.bg.unactive,
+      borderRadius: vars.radius.full,
+    },
+  },
+});
+
+globalStyle(`${inputScroll}::-webkit-scrollbar-track`, {
+  '@layer': { [componentLayer]: { backgroundColor: 'transparent' } },
+});
+
+globalStyle(`${inputScroll}::-webkit-scrollbar-button`, {
+  '@layer': { [componentLayer]: { display: 'none' } },
+});
+
 export const input = style([
   messageText,
   {
     '@layer': {
       [componentLayer]: {
-        alignSelf: 'center',
-        gridColumn: 1,
-        maxBlockSize: '8rem',
-        overflowY: 'auto',
+        overflow: 'hidden',
         borderRadius: vars.radius.xs,
         selectors: {
           '&:focus-visible': { outline: 'none' },
-          [`${content}[data-expanded] > &`]: { gridColumn: '1 / -1' },
         },
       },
     },
@@ -119,11 +175,12 @@ export const measure = style([
 export const actions = style({
   '@layer': {
     [componentLayer]: {
+      position: 'absolute',
+      insetInlineEnd: vars.spacing.sm,
+      insetBlockEnd: vars.spacing.xs,
       display: 'flex',
-      gridColumn: 2,
-      justifySelf: 'end',
       alignItems: 'center',
-      gap: vars.spacing.xs,
+      gap: actionGap,
     },
   },
 });
@@ -143,10 +200,9 @@ export const stop = style({
 export const attachment = style({
   '@layer': {
     [componentLayer]: {
-      gridColumn: '1 / -1',
       minInlineSize: 0,
       maxInlineSize: '100%',
-      marginBlockEnd: vars.spacing['2xs'],
+      marginBlockEnd: vars.spacing.xs,
     },
   },
 });

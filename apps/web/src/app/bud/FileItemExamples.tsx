@@ -340,7 +340,6 @@ function AgentFileItemExample() {
   const [message, setMessage] = useState(initialAgentMessage);
   const [sentMessage, setSentMessage] = useState('');
   const composer = useRef<HTMLFormElement>(null);
-  const agentPicker = useRef<FilePickerHandle>(null);
   const hasDraft = state === 'draft' || state === 'ticketFailed';
   const hasSentAttachment = state === 'sent' || state === 'responseFailed';
 
@@ -393,16 +392,12 @@ function AgentFileItemExample() {
                 hasDraft && (
                   <AgentAttachment
                     file={file}
-                    onRemove={() => {
-                      setState('removed');
-                      agentPicker.current?.focus();
-                    }}
+                    onRemove={() => setState('removed')}
                   />
                 )
               }
             >
               <FilePicker
-                ref={agentPicker}
                 appearance='Icon'
                 policy={agentFilePolicy}
                 onFilesSelect={([nextFile]) => {

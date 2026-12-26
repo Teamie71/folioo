@@ -199,10 +199,7 @@ function AgentPickerExample({ mobile = false }: { mobile?: boolean }) {
             attachment && (
               <AgentAttachment
                 file={attachment}
-                onRemove={() => {
-                  setAttachment(undefined);
-                  picker.current?.focus();
-                }}
+                onRemove={() => setAttachment(undefined)}
               />
             )
           }

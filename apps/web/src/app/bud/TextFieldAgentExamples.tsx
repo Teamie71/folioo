@@ -82,11 +82,14 @@ export function TextFieldAgentExamples() {
 
       <Grid title='경험 에이전트 · 모바일'>
         <Card title='질문하세요'>
-          <AgentPreview className='max-w-[20.5625rem]' layout='sheet' />
+          <AgentPreview
+            className='-mx-4 max-w-[22.5rem] sm:mx-0'
+            layout='sheet'
+          />
         </Card>
         <Card title='준비 중'>
           <AgentPreview
-            className='max-w-[20.5625rem]'
+            className='-mx-4 max-w-[22.5rem] sm:mx-0'
             layout='sheet'
             placeholder='placeholder'
             disabled
