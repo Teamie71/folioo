@@ -16,6 +16,9 @@ export const hollandTraitsButton = style([
     cursor: 'pointer',
     ':hover': { backgroundColor: vars.color.bg.secondaryHover },
     ':active': { backgroundColor: vars.color.bg.secondaryPressed },
-    ':focus-visible': { outline: `1.5px solid ${vars.color.border.primary}` },
+    ':focus-visible': {
+      borderColor: vars.color.border.primary,
+      outline: 'none',
+    },
   },
 ]);
