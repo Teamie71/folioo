@@ -15,6 +15,7 @@ import {
 import { InputField } from '@/components/bud/TextField/InputField';
 
 import * as styles from './MapZoomController.css';
+import { easeMapZoom, interpolateZoomPercent } from './ExperienceViewMapLayout';
 
 const zoomStops = [25, 50, 100, 200] as const;
 const descendingStops = [...zoomStops].reverse();
@@ -22,9 +23,9 @@ const minZoom = zoomStops[0];
 const maxZoom = zoomStops[zoomStops.length - 1];
 const stepDurationMs = 250;
 const inputDurationMs = 300;
-// Figma 150px 트랙에서 눈금·손잡이와 채움의 높이는 서로 다르다.
-const thumbStops = [5, 50, 101, 145];
-const fillStops = [5, 50, 104, styles.trackLength];
+// 중간 눈금의 위치를 유지하고 양 끝에서 전체 트랙을 사용한다.
+const thumbStops = [0, 50, 101, styles.trackLength];
+const fillStops = [0, 50, 104, styles.trackLength];
 
 type MapZoomControllerProps = Pick<
   ComponentProps<'input'>,
@@ -110,11 +111,15 @@ export function MapZoomController({
     if (value === undefined) {
       if (duration === 0) setUncontrolledValue(clamped);
       else {
-        animation.current = animate(zoom, clamped, {
+        animation.current = animate(0, 1, {
           duration: duration / 1000,
-          ease: 'easeInOut',
-          onUpdate: setUncontrolledValue,
+          ease: easeMapZoom,
+          onUpdate: (progress) =>
+            setUncontrolledValue(
+              interpolateZoomPercent(zoom, clamped, progress),
+            ),
           onComplete: () => {
+            setUncontrolledValue(clamped);
             animation.current = null;
           },
         });
@@ -229,7 +234,7 @@ export function MapZoomController({
           size='hug'
           aria-label={`${label} 늘리기`}
           icon={<MapZoomInIcon />}
-          disabled={disabled || zoom === maxZoom}
+          disabled={disabled}
           onClick={() => step(1)}
         />
         <div
@@ -287,7 +292,7 @@ export function MapZoomController({
           size='hug'
           aria-label={`${label} 줄이기`}
           icon={<MapZoomOutIcon />}
-          disabled={disabled || zoom === minZoom}
+          disabled={disabled}
           onClick={() => step(-1)}
         />
       </div>

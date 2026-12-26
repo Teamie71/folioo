@@ -307,22 +307,6 @@ export const experienceMapActivityArea = style({
   backgroundColor: `color-mix(in srgb, ${color.bg.secondary} 40%, transparent)`,
 });
 
-export const experienceMapRoot = style([
-  text.caption.caption1.regular,
-  {
-    display: 'block',
-    inlineSize: '100%',
-    textAlign: 'start',
-    cursor: 'pointer',
-    padding: `calc(${vars.spacing.sm} / 2) ${vars.spacing.sm}`,
-    border: `1px solid ${color.bg.unselected}`,
-    borderRadius: vars.radius.md,
-    backgroundColor: color.bg.default,
-    boxShadow: `0 2px 8px ${shadowColor.mapblock}`,
-    color: color.text.default,
-  },
-]);
-
 export const experienceMapNode = style({
   position: 'absolute',
   touchAction: 'none',

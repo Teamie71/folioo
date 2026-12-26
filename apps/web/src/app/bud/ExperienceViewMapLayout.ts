@@ -37,6 +37,20 @@ export function percentForZoom(scale: number) {
   return 100 + ((scale - 0.7) / 1.3) * 100;
 }
 
+export function easeMapZoom(progress: number) {
+  return progress < 0.5 ? 4 * progress ** 3 : 1 - 4 * (1 - progress) ** 3;
+}
+
+export function interpolateZoomPercent(
+  from: number,
+  to: number,
+  progress: number,
+) {
+  const start = zoomForPercent(from);
+  const end = zoomForPercent(to);
+  return percentForZoom(start * (end / start) ** progress);
+}
+
 export function layoutExperiencePreview(
   roots: MapPreviewNode[],
   zoom: number,

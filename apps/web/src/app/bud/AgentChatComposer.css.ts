@@ -8,6 +8,21 @@ const agentShadow = `0 1px 4px ${vars.shadowColor.default}, inset 0 2px 4px ${va
 export const composer = style({
   '@layer': {
     [componentLayer]: {
+      overflow: 'clip',
+      borderRadius: vars.radius['2xl'],
+      backgroundColor: vars.color.bg.default,
+      boxShadow: agentShadow,
+      transition: 'height 220ms cubic-bezier(0.4, 0, 0.2, 1)',
+      '@media': {
+        '(prefers-reduced-motion: reduce)': { transition: 'none' },
+      },
+    },
+  },
+});
+
+export const content = style({
+  '@layer': {
+    [componentLayer]: {
       position: 'relative',
       display: 'grid',
       gridTemplateColumns: 'minmax(0, 1fr) auto',
@@ -18,11 +33,11 @@ export const composer = style({
       minBlockSize: '3rem',
       paddingBlock: vars.spacing.xs,
       paddingInlineEnd: vars.spacing.sm,
-      borderRadius: vars.radius['2xl'],
-      backgroundColor: vars.color.bg.default,
-      boxShadow: agentShadow,
       selectors: {
-        '&[data-expanded]': { paddingBlockStart: vars.spacing.md },
+        '&[data-expanded]': {
+          paddingBlockStart: vars.spacing.md,
+          rowGap: vars.spacing['2xs'],
+        },
       },
     },
   },
@@ -78,7 +93,7 @@ export const input = style([
         borderRadius: vars.radius.xs,
         selectors: {
           '&:focus-visible': { outline: 'none' },
-          [`${composer}[data-expanded] > &`]: { gridColumn: '1 / -1' },
+          [`${content}[data-expanded] > &`]: { gridColumn: '1 / -1' },
         },
       },
     },
@@ -131,6 +146,7 @@ export const attachment = style({
       gridColumn: '1 / -1',
       minInlineSize: 0,
       maxInlineSize: '100%',
+      marginBlockEnd: vars.spacing['2xs'],
     },
   },
 });

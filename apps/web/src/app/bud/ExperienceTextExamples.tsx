@@ -81,6 +81,8 @@ import {
   getExperienceSelectionDeleteConfirm,
 } from './modalExampleData';
 import {
+  easeMapZoom,
+  interpolateZoomPercent,
   layoutExperiencePreview,
   percentForZoom,
   zoomForPercent,
@@ -136,17 +138,17 @@ type EditorFocus = {
   future?: string[];
 };
 
-type ExperienceGroup = 'group' | 'unclassified';
+type PreviewGroup = { id: string; name: string };
 type PreviewActivity = {
   id: number;
-  group: ExperienceGroup;
+  group: string;
   name: string;
   blocks: ListBlock[];
 };
 type ExperienceSnapshot = {
   activities: PreviewActivity[];
   selectedActivityId: number | null;
-  groupDeleted: boolean;
+  groups: PreviewGroup[];
 };
 type BlockHistory = {
   present: ExperienceSnapshot;
@@ -155,7 +157,9 @@ type BlockHistory = {
 };
 
 const initialActivityName = '새로운 활동 1';
-const experienceGroupNames = { group: '새로운 그룹 1', unclassified: '미분류' };
+const unclassifiedGroup = { id: 'unclassified', name: '미분류' };
+const groupPlaceholder = '그룹명을 입력해 주세요.';
+const activityPlaceholder = '활동명을 입력해 주세요.';
 const emptyActivityBlocks: ListBlock[] = [];
 type MoveActivityBlock = (
   source: BlockSource,
@@ -352,22 +356,32 @@ function ActivityBlocks({
           },
         ],
         selectedActivityId: 1,
-        groupDeleted: false,
+        groups: [
+          { id: 'group', name: '새로운 그룹 1' },
+          { id: 'group-2', name: '새로운 그룹 2' },
+          { id: 'group-3', name: '새로운 그룹 3' },
+          unclassifiedGroup,
+        ],
       },
       past: [],
       future: [],
     }),
   );
-  const { activities, groupDeleted, selectedActivityId } = present;
+  const { activities, groups, selectedActivityId } = present;
   const selectedActivity = activities.find(
     ({ id }) => id === selectedActivityId,
   );
+  const currentGroup =
+    groups.find(({ id }) => id === selectedActivity?.group) ?? groups[0];
   const blocks = selectedActivity?.blocks ?? emptyActivityBlocks;
   const [selectedMapIds, setSelectedMapIds] = useState<Set<string> | null>(
     null,
   );
   const [deleteTarget, setDeleteTarget] = useState<
-    { kind: 'activity'; id: number } | { kind: 'group' | 'selection' } | null
+    | { kind: 'activity'; id: number }
+    | { kind: 'group'; id: string }
+    | { kind: 'selection' }
+    | null
   >(null);
   const [lastView, setLastView] = useState(workspace?.view);
   if (workspace?.view !== lastView) {
@@ -432,7 +446,7 @@ function ActivityBlocks({
     }));
   }
 
-  function addActivity(group: ExperienceGroup) {
+  function addActivity(group: string) {
     const id = ++activityCounter.current;
     commit((current) => ({
       ...current,
@@ -442,6 +456,50 @@ function ActivityBlocks({
         { id, group, name: '새로운 활동 ' + id, blocks: [] },
       ],
     }));
+  }
+
+  function renameMapTitle(node: MapPreviewNode, name: string) {
+    commit((current) => {
+      if (node.activityId !== undefined) {
+        return {
+          ...current,
+          activities: current.activities.map((activity) =>
+            activity.id === node.activityId ? { ...activity, name } : activity,
+          ),
+        };
+      }
+      return {
+        ...current,
+        groups: current.groups.map((group) =>
+          group.id === node.id ? { ...group, name } : group,
+        ),
+      };
+    });
+  }
+
+  function moveMapGroup(
+    sourceId: string,
+    targetId: string,
+    place: 'before' | 'after',
+  ) {
+    commit((current) => {
+      const sourceIndex = current.groups.findIndex(({ id }) => id === sourceId);
+      const targetIndex = current.groups.findIndex(({ id }) => id === targetId);
+      if (
+        sourceIndex < 0 ||
+        targetIndex < 0 ||
+        sourceId === unclassifiedGroup.id ||
+        targetId === unclassifiedGroup.id
+      )
+        return current;
+      const afterIndex = targetIndex + (place === 'after' ? 1 : 0);
+      const index = afterIndex - (sourceIndex < afterIndex ? 1 : 0);
+      if (index === sourceIndex) return current;
+      const groups = [...current.groups];
+      const [group] = groups.splice(sourceIndex, 1);
+      groups.splice(index, 0, group);
+      return { ...current, groups };
+    });
   }
 
   function moveMapActivity(
@@ -455,9 +513,8 @@ function ActivityBlocks({
         (activity) => activity.id === target.activityId,
       );
       const group =
-        target.id === 'group' || target.id === 'unclassified'
-          ? target.id
-          : destination?.group;
+        destination?.group ??
+        current.groups.find(({ id }) => id === target.id)?.id;
       if (!source || !group || (!destination && group === source.group))
         return current;
 
@@ -475,17 +532,20 @@ function ActivityBlocks({
 
   function removeActivitiesAndBlocks(ids: Set<string>) {
     commit((current) => {
-      const removeGroup = ids.has('group');
+      const isRemovedGroup = (id: string) =>
+        id !== unclassifiedGroup.id && ids.has(id);
       const remaining = current.activities
         .filter(({ id }) => !ids.has(activityMapId(id)))
         .map((activity) => ({
           ...activity,
-          group: removeGroup ? ('unclassified' as const) : activity.group,
+          group: isRemovedGroup(activity.group)
+            ? unclassifiedGroup.id
+            : activity.group,
           blocks: removeSelectedMapBlocks(activity.blocks, ids),
         }));
       return {
         activities: remaining,
-        groupDeleted: current.groupDeleted || removeGroup,
+        groups: current.groups.filter(({ id }) => !isRemovedGroup(id)),
         selectedActivityId: remaining.some(
           ({ id }) => id === current.selectedActivityId,
         )
@@ -722,7 +782,7 @@ function ActivityBlocks({
         <h6
           className={`${workspace ? `mb-5 hidden md:block ${text.header.h5}` : text.body.body2.semibold} ${color.text.default}`}
         >
-          {workspace ? selectedActivity.name : heading}
+          {workspace ? selectedActivity.name || activityPlaceholder : heading}
         </h6>
       )}
       <p id={instructionsId} className='sr-only'>
@@ -785,7 +845,7 @@ function ActivityBlocks({
                 className={styles.experienceSidebarEmptyAction}
                 icon={<PlusIcon />}
                 onClick={() => {
-                  addActivity(groupDeleted ? 'unclassified' : 'group');
+                  addActivity(currentGroup.id);
                   workspace?.onViewChange('list');
                 }}
               >
@@ -801,17 +861,21 @@ function ActivityBlocks({
   if (!workspace) return list;
 
   const selectedCount = selectedMapIds?.size ?? null;
-  const activityName = selectedActivity?.name ?? null;
+  const activityName = selectedActivity
+    ? selectedActivity.name || activityPlaceholder
+    : null;
   const deleteConfirm =
     deleteTarget?.kind === 'selection'
       ? getExperienceSelectionDeleteConfirm(
-          selectedMapIds?.has('group') ?? false,
+          groups.some(
+            ({ id }) => id !== unclassifiedGroup.id && selectedMapIds?.has(id),
+          ),
           workspace.mobile,
         )
       : deleteTarget?.kind === 'group'
         ? getExperienceDeleteConfirm(
             'group',
-            experienceGroupNames.group,
+            groups.find(({ id }) => id === deleteTarget.id)?.name ?? '',
             workspace.mobile,
           )
         : getExperienceDeleteConfirm(
@@ -825,9 +889,9 @@ function ActivityBlocks({
   const confirmSelection = () => setDeleteTarget({ kind: 'selection' });
 
   function requestMapDelete(node: MapPreviewNode) {
-    if (node.id === 'unclassified') return;
-    if (node.id === 'group') {
-      setDeleteTarget({ kind: 'group' });
+    if (node.id === unclassifiedGroup.id) return;
+    if (node.activityId === undefined) {
+      setDeleteTarget({ kind: 'group', id: node.id });
     } else if (node.activityId !== undefined) {
       if (node.blockId === undefined)
         setDeleteTarget({ kind: 'activity', id: node.activityId });
@@ -860,11 +924,7 @@ function ActivityBlocks({
       <ExperienceViewActions
         view={workspace.view}
         activityName={activityName}
-        groupName={
-          experienceGroupNames[
-            selectedActivity?.group ?? (groupDeleted ? 'unclassified' : 'group')
-          ]
-        }
+        groupName={currentGroup.name || groupPlaceholder}
         selectedCount={selectedCount}
         canUndo={past.length > 0 || Boolean(editRequest?.past?.length)}
         canRedo={future.length > 0 || Boolean(editRequest?.future?.length)}
@@ -905,11 +965,13 @@ function ActivityBlocks({
             <ExperienceMapPreview
               activities={activities}
               selectedActivityId={selectedActivityId}
-              groupDeleted={groupDeleted}
+              groups={groups}
               selectedMapIds={selectedMapIds}
               onSelectMapNode={(node) => {
                 const ids =
-                  node.id === 'group' ? [node.id] : collectMapIds(node);
+                  node.activityId === undefined
+                    ? [node.id]
+                    : collectMapIds(node);
                 setSelectedMapIds((current) => {
                   if (!current) return current;
                   const next = new Set(current);
@@ -923,6 +985,8 @@ function ActivityBlocks({
               onSelectActivity={selectActivity}
               onAddActivity={addActivity}
               onMoveActivity={moveMapActivity}
+              onMoveGroup={moveMapGroup}
+              onRenameMapTitle={renameMapTitle}
               onDeleteMapNode={requestMapDelete}
               updateBlocks={updateActivityBlocks}
               createId={() => nextId.current++}
@@ -950,7 +1014,7 @@ function ActivityBlocks({
               new Set([activityMapId(deleteTarget.id)]),
             );
           } else if (deleteTarget?.kind === 'group') {
-            removeActivitiesAndBlocks(new Set(['group']));
+            removeActivitiesAndBlocks(new Set([deleteTarget.id]));
           } else if (
             deleteTarget?.kind === 'selection' &&
             selectedMapIds?.size
@@ -1706,24 +1770,32 @@ function zoomMapViewport(
 function ExperienceMapPreview({
   activities,
   selectedActivityId,
-  groupDeleted,
+  groups,
   selectedMapIds,
   onSelectMapNode,
   onSelectActivity,
   onAddActivity,
   onMoveActivity,
+  onMoveGroup,
+  onRenameMapTitle,
   onDeleteMapNode,
   updateBlocks,
   createId,
 }: {
   activities: PreviewActivity[];
   selectedActivityId: number | null;
-  groupDeleted: boolean;
+  groups: PreviewGroup[];
   selectedMapIds: Set<string> | null;
   onSelectMapNode: (node: MapPreviewNode) => void;
   onSelectActivity: (id: number | null) => void;
-  onAddActivity: (group: ExperienceGroup) => void;
+  onAddActivity: (group: string) => void;
   onMoveActivity: (id: number, target: MapPreviewNode, place: DropKind) => void;
+  onMoveGroup: (
+    sourceId: string,
+    targetId: string,
+    place: 'before' | 'after',
+  ) => void;
+  onRenameMapTitle: (node: MapPreviewNode, name: string) => void;
   onDeleteMapNode: (node: MapPreviewNode) => void;
   updateBlocks: (id: number, update: Parameters<UpdateBlocks>[0]) => void;
   createId: () => number;
@@ -1746,10 +1818,9 @@ function ExperienceMapPreview({
     getPreviewMapId,
     () => null,
   );
-  const orderedActivities = [
-    ...activities.filter(({ group }) => group === 'group'),
-    ...activities.filter(({ group }) => group === 'unclassified'),
-  ];
+  const orderedActivities = groups.flatMap(({ id }) =>
+    activities.filter(({ group }) => group === id),
+  );
   const previewIndex = orderedActivities.findIndex(
     ({ id }) => activityMapId(id) === previewId,
   );
@@ -1768,18 +1839,19 @@ function ExperienceMapPreview({
         : document.createElement('canvas').getContext('2d');
     if (measure)
       measure.font = '400 14px ' + getComputedStyle(document.body).fontFamily;
-    const groups: ExperienceGroup[] = groupDeleted
-      ? ['unclassified']
-      : ['group', 'unclassified'];
     return layoutExperiencePreview(
-      groups.map((group) => ({
-        id: group,
-        label: experienceGroupNames[group],
+      groups.map(({ id, name }) => ({
+        id,
+        label: '그룹명',
+        value: name,
+        placeholder: id === unclassifiedGroup.id ? undefined : groupPlaceholder,
         children: activities
-          .filter((activity) => activity.group === group)
+          .filter((activity) => activity.group === id)
           .map((activity) => ({
             id: activityMapId(activity.id),
-            label: activity.name,
+            label: '활동명',
+            value: activity.name,
+            placeholder: activityPlaceholder,
             activityId: activity.id,
             children: activity.blocks.map((block) =>
               toMapPreviewNode(block, activity.id),
@@ -1789,7 +1861,7 @@ function ExperienceMapPreview({
       layoutZoom,
       (value) => measure?.measureText(value).width ?? value.length * 13.3,
     );
-  }, [activities, groupDeleted, layoutZoom]);
+  }, [activities, groups, layoutZoom]);
   const anchor = nodes.find(({ id }) => id === anchorId) ?? nodes[0];
   const scale = zoomForPercent(zoom);
 
@@ -1807,7 +1879,6 @@ function ExperienceMapPreview({
 
   function changeZoom(nextZoom: number, durationMs: number) {
     prepareZoom();
-    const nextScale = zoomForPercent(nextZoom);
     // Pan is relative to the initial activity anchor, 20% left of center.
     const center = {
       x: centerAnchor ? 0 : (canvasRef.current?.clientWidth ?? 0) * 0.2,
@@ -1822,10 +1893,11 @@ function ExperienceMapPreview({
       return;
     }
 
-    zoomAnimation.current = animate(scale, nextScale, {
+    zoomAnimation.current = animate(0, 1, {
       duration: durationMs / 1000,
-      ease: 'easeInOut',
-      onUpdate: (frameScale) => applyZoom(percentForZoom(frameScale)),
+      ease: easeMapZoom,
+      onUpdate: (progress) =>
+        applyZoom(interpolateZoomPercent(zoom, nextZoom, progress)),
       onComplete: () => {
         applyZoom(nextZoom);
         zoomAnimation.current = null;
@@ -1909,11 +1981,18 @@ function ExperienceMapPreview({
     if (!element) return null;
     const source = nodes.find(({ id }) => id === sourceId);
     const target = nodes.find(({ id }) => id === element.dataset.mapNode);
-    if (!source || !target || source === target || source.depth === 0)
-      return null;
+    if (!source || !target || source === target) return null;
 
     const rect = element.getBoundingClientRect();
     const relativeY = y - rect.top;
+    if (source.depth === 0) {
+      if (target.depth !== 0 || target.id === unclassifiedGroup.id) return null;
+      return {
+        id: target.id,
+        kind: relativeY < rect.height / 2 ? 'before' : 'after',
+        rect,
+      };
+    }
     if (source.depth === 1) {
       if (target.depth > 1) return null;
       const sourceGroup = activities.find(
@@ -1968,7 +2047,12 @@ function ExperienceMapPreview({
     (sourceId, destination) => {
       const source = nodes.find(({ id }) => id === sourceId);
       const target = nodes.find(({ id }) => id === destination.id);
-      if (!source || !target || source.activityId === undefined) return;
+      if (!source || !target) return;
+      if (source.depth === 0 && destination.kind !== 'inside') {
+        onMoveGroup(source.id, target.id, destination.kind);
+        return;
+      }
+      if (source.activityId === undefined) return;
       if (source.depth === 1) {
         onMoveActivity(source.activityId, target, destination.kind);
       } else if (source.blockId !== undefined && target.blockId !== undefined) {
@@ -2116,7 +2200,7 @@ function ExperienceMapPreview({
             const { blockId, activityId, id } = node;
             const selecting = selectedMapIds !== null;
             const canSelect = selecting && id !== 'unclassified';
-            const group = id === 'group' || id === 'unclassified' ? id : null;
+            const group = node.depth === 0 ? id : null;
             const handleAdd = items[0]?.onSelect;
             const fieldStyle = node.section
               ? styles.experienceMapSectionField
@@ -2184,14 +2268,6 @@ function ExperienceMapPreview({
                       {label}
                     </span>
                   </button>
-                ) : blockId === undefined || activityId === undefined ? (
-                  <button
-                    type='button'
-                    className={styles.experienceMapRoot}
-                    onClick={() => activateMapNode(node)}
-                  >
-                    {node.label}
-                  </button>
                 ) : (
                   <MapField
                     label={node.label}
@@ -2199,13 +2275,21 @@ function ExperienceMapPreview({
                     value={node.value}
                     width='100%'
                     className={fieldStyle}
-                    editable={!node.section || node.sectionKind === 'free'}
-                    onActivate={() => activateMapNode(node)}
-                    onSave={(value) =>
-                      updateBlocks(activityId, (current) =>
-                        renameMapBlock(current, blockId, value),
-                      )
+                    editable={
+                      id !== unclassifiedGroup.id &&
+                      (!node.section || node.sectionKind === 'free')
                     }
+                    limit={node.depth <= 1 ? nameLimit : bodyLimit}
+                    onActivate={() => activateMapNode(node)}
+                    onSave={(value) => {
+                      if (blockId === undefined || activityId === undefined) {
+                        onRenameMapTitle(node, value);
+                      } else {
+                        updateBlocks(activityId, (current) =>
+                          renameMapBlock(current, blockId, value),
+                        );
+                      }
+                    }}
                   />
                 )}
                 {!selecting &&
@@ -2360,7 +2444,7 @@ function ExperienceMapPreview({
       {previewActivity && (
         <ActivityPreview
           open
-          title={previewActivity.name}
+          title={previewActivity.name || activityPlaceholder}
           onOpenChange={(open) => {
             if (!open) {
               changeMapPreview(null);

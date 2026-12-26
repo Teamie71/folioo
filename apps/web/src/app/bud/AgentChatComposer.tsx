@@ -9,7 +9,7 @@ import {
   Toast,
   type TextFieldInputProps,
 } from '@bud-design/ui';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { agentFileErrors, agentFilePolicy } from './agentChatAttachmentPolicy';
 import * as agentStyles from './AgentChatComposer.css';
 
@@ -93,35 +93,59 @@ export function AgentComposerFields({
   onLengthExceeded: () => void;
   children: ReactNode;
 }) {
+  const shell = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const outer = shell.current;
+    const inner = content.current;
+    if (!outer || !inner) return;
+
+    const updateHeight = () => {
+      outer.style.height = inner.offsetHeight + 'px';
+    };
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(inner, { box: 'border-box' });
+    return () => observer.disconnect();
+  }, []);
+
   const measure = useRef<HTMLDivElement>(null);
   const [wraps, setWraps] = useState(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = measure.current;
     if (!element) return;
 
-    const observer = new ResizeObserver(([entry]) => {
+    const updateWraps = () => {
       const lineHeight = parseFloat(getComputedStyle(element).lineHeight);
-      setWraps(entry.contentRect.height > lineHeight + 1);
-    });
+      setWraps(element.offsetHeight > lineHeight + 1);
+    };
+    updateWraps();
+    const observer = new ResizeObserver(updateWraps);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [input.value]);
 
   const expanded = Boolean(attachment) || input.value.includes('\n') || wraps;
 
   return (
-    <div
-      className={`${agentStyles.composer} ${agentStyles.layout[layout]}`}
-      data-expanded={expanded ? '' : undefined}
-    >
-      <div ref={measure} aria-hidden='true' className={agentStyles.measure}>
-        {input.value || '\u00a0'}
-        {input.value.endsWith('\n') ? '\u200b' : ''}
+    <div ref={shell} className={agentStyles.composer}>
+      <div
+        ref={content}
+        className={`${agentStyles.content} ${agentStyles.layout[layout]}`}
+        data-expanded={expanded ? '' : undefined}
+      >
+        <div ref={measure} aria-hidden='true' className={agentStyles.measure}>
+          {input.value || '\u00a0'}
+          {input.value.endsWith('\n') ? '\u200b' : ''}
+        </div>
+        {attachment && (
+          <div className={agentStyles.attachment}>{attachment}</div>
+        )}
+        <AgentMessageInput {...input} onLengthExceeded={onLengthExceeded} />
+        <div className={agentStyles.actions}>{children}</div>
       </div>
-      {attachment && <div className={agentStyles.attachment}>{attachment}</div>}
-      <AgentMessageInput {...input} onLengthExceeded={onLengthExceeded} />
-      <div className={agentStyles.actions}>{children}</div>
     </div>
   );
 }
