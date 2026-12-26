@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { ActivityPreviewArrowIcon } from '@bud-design/icons';
+import { ActivityPreviewArrowIcon } from '@/components/bud/Icons';
 import { color, radius, text } from '@bud-design/tokens';
 import { ActionButton } from '@/components/bud/Button/ActionButton';
 import { IconButton } from '@/components/bud/Button/IconButton';

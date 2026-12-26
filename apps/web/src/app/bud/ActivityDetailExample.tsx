@@ -1,10 +1,15 @@
 'use client';
 
-import { useEffect, useId, useRef, useState } from 'react';
-import { color, radius, text } from '@bud-design/tokens';
+import { useRef, useState } from 'react';
+import { InlineTextEditor } from '@/components/bud/TextField/InlineTextEditor';
+import { ActionButton } from '@/components/bud/Button/ActionButton';
 import { IconButton } from '@/components/bud/Button/IconButton';
 import { KebabMenuIcon } from '@/components/bud/Icons';
 import { Accordion } from '@/components/bud/Select/Accordion';
+import {
+  ActionMenu,
+  type ActionMenuItem,
+} from '@/components/bud/Select/ActionMenu';
 import * as styles from './ActivityDetailExample.css';
 
 type Section = {
@@ -62,123 +67,79 @@ function SectionAction({
   onDelete,
 }: {
   section: Section;
-  onAdd: () => void;
+  onAdd?: () => void;
   onRename: (title: string) => void;
-  onDelete: () => void;
+  onDelete?: () => void;
 }) {
-  const id = useId();
-  const wrapper = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const popover = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<'menu' | 'rename' | null>(null);
+  const [editing, setEditing] = useState(false);
+  const items: ActionMenuItem[] = [
+    { value: 'add', label: '아래에 추가', onSelect: onAdd },
+  ];
 
-  function close() {
-    trigger.current?.focus();
-    setView(null);
+  if (section.editable) {
+    items.push({
+      value: 'rename',
+      label: '이름 변경',
+      onSelect: () => setEditing(true),
+    });
   }
-
-  useEffect(() => {
-    if (!view) return;
-
-    popover.current
-      ?.querySelector<HTMLElement>(view === 'rename' ? 'input' : 'button')
-      ?.focus();
-    function closeOnOutsidePress(event: PointerEvent) {
-      if (
-        event.target instanceof Node &&
-        !wrapper.current?.contains(event.target)
-      )
-        setView(null);
-    }
-    document.addEventListener('pointerdown', closeOnOutsidePress);
-    return () =>
-      document.removeEventListener('pointerdown', closeOnOutsidePress);
-  }, [view]);
+  items.push({ value: 'delete', label: '삭제', onSelect: onDelete });
 
   return (
-    <div
-      ref={wrapper}
-      className='relative'
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setView(null);
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && view) close();
-      }}
-    >
-      <IconButton
-        ref={trigger}
-        size='s'
-        className={styles.actionButton}
-        aria-label={`${section.title} 더보기`}
-        aria-controls={id}
-        aria-expanded={view !== null}
-        icon={<KebabMenuIcon color='default' className={styles.moreIcon} />}
-        onClick={() => setView((current) => (current ? null : 'menu'))}
-      />
-      <div
-        ref={popover}
-        id={id}
-        hidden={!view}
-        className={`absolute end-0 top-full z-10 border p-[0.5rem] ${radius.md} ${color.bg.default} ${color.border.divider} ${text.caption.caption1.regular} ${styles.popover}`}
-      >
-        {view === 'menu' && (
-          <div className='grid w-[7rem]'>
-            <button
-              type='button'
-              className={styles.option}
-              onClick={() => {
-                onAdd();
-                close();
-              }}
-            >
-              아래에 추가
-            </button>
-            {section.editable && (
-              <button
-                type='button'
-                className={styles.option}
-                onClick={() => setView('rename')}
-              >
-                이름 변경
-              </button>
-            )}
-            <button type='button' className={styles.option} onClick={onDelete}>
-              삭제
-            </button>
-          </div>
-        )}
-        {view === 'rename' && (
-          <form
-            className='flex gap-[0.5rem]'
-            onSubmit={(event) => {
-              event.preventDefault();
-              const title = new FormData(event.currentTarget)
-                .get('title')
-                ?.toString()
-                .trim();
-              if (title) onRename(title);
-              close();
+    <div className='relative'>
+      <ActionMenu
+        align='end'
+        submenuMode='inline'
+        items={items}
+        onOpenChange={(open) => {
+          if (open) setEditing(false);
+        }}
+        trigger={({ ref, ...props }) => (
+          <IconButton
+            {...props}
+            ref={(node) => {
+              ref(node);
+              trigger.current = node;
             }}
-          >
-            <input
-              name='title'
-              aria-label='섹션 이름'
-              maxLength={500}
-              defaultValue={section.title}
-              className={`w-[7rem] border px-[0.5rem] ${radius.sm} ${color.border.divider}`}
-            />
-            <button type='submit' className={`shrink-0 ${color.text.link}`}>
-              확인
-            </button>
-          </form>
+            size='s'
+            className={styles.actionButton}
+            aria-label={`${section.title} 더보기`}
+            icon={<KebabMenuIcon color='default' className={styles.moreIcon} />}
+          />
         )}
-      </div>
+      />
+      {editing && (
+        <div
+          className={styles.renamePanel}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget))
+              setEditing(false);
+          }}
+        >
+          <InlineTextEditor
+            label='섹션 이름'
+            mode='edit'
+            device='mobile'
+            value={section.title}
+            maxLength={500}
+            onSave={onRename}
+            onModeChange={() => {
+              trigger.current?.focus({ preventScroll: true });
+              setEditing(false);
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }
 
-export function ActivityDetailExample() {
+export function ActivityDetailExample({
+  previewOnly = false,
+}: {
+  previewOnly?: boolean;
+}) {
   const [sections, setSections] = useState(initialSections);
   const [open, setOpen] = useState<readonly string[]>(['detail']);
   const nextId = useRef(0);
@@ -220,13 +181,9 @@ export function ActivityDetailExample() {
   return (
     <div ref={container}>
       {sections.length === 0 ? (
-        <button
-          type='button'
-          className={styles.option}
-          onClick={() => insertSection()}
-        >
+        <ActionButton size='s' variant='ghost' onClick={() => insertSection()}>
           새로운 블록 추가
-        </button>
+        </ActionButton>
       ) : (
         <Accordion
           mode='multiple'
@@ -250,7 +207,9 @@ export function ActivityDetailExample() {
             headerAction: (
               <SectionAction
                 section={section}
-                onAdd={() => insertSection(section.value)}
+                onAdd={
+                  previewOnly ? undefined : () => insertSection(section.value)
+                }
                 onRename={(title) =>
                   setSections((current) =>
                     current.map((item) =>
@@ -258,7 +217,9 @@ export function ActivityDetailExample() {
                     ),
                   )
                 }
-                onDelete={() => deleteSection(section, index)}
+                onDelete={
+                  previewOnly ? undefined : () => deleteSection(section, index)
+                }
               />
             ),
           }))}

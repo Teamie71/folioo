@@ -42,6 +42,7 @@ Folioo 웹에는 패키지가 workspace로 연결되며 토큰과 UI의 스타�
 
 ```sh
 pnpm bud add ActionButton
+pnpm bud add Card
 pnpm bud add Modal
 pnpm bud add Icons
 # 이미 설치된 파일을 최신 템플릿으로 덮어쓸 때
