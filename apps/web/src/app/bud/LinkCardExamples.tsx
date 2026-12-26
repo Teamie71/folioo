@@ -1,13 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import { color, text, vars } from '@bud-design/tokens';
-import { SearchField } from '@bud-design/ui';
+import { SearchField } from '@/components/bud/TextField/SearchField';
 import { EmptyState } from '@/components/bud/Alert/EmptyState';
 import { ActionButton } from '@/components/bud/Button/ActionButton';
-import { TextButton } from '@/components/bud/Button/TextButton';
 import { CorrectionPortfolioIcon, PlusIcon } from '@/components/bud/Icons';
 import { LinkCard } from '@/components/bud/Card/LinkCard';
+import * as styles from './LinkCardExamples.css';
 
 const portfolioItems = [
   {
@@ -15,43 +15,36 @@ const portfolioItems = [
     title: '삼성SDI 포트폴리오',
     tag: '영업 마케팅',
     date: '2026-12-16',
-    description: '신규 거래처 발굴 과정과 영업 성과를 정리한 포트폴리오입니다.',
   },
   {
     id: 'renewal',
     title: '신규 고객의 첫 구매 전환율을 개선한 모바일 서비스 리뉴얼 프로젝트',
     tag: '프로덕트 디자인',
     date: '2026-12-10',
-    description:
-      '가입부터 결제까지 사용자가 이탈한 구간을 분석하고 구매 단계를 줄였습니다.',
   },
   {
     id: 'quality',
     title: '2023 삼성SDI 포트폴리오',
     tag: '품질',
     date: '2026-12-09',
-    description: '공정별 불량률을 분석하고 품질 관리 기준을 정리했습니다.',
   },
   {
     id: 'design',
     title: '새로운 포트폴리오 첨삭',
     tag: '디자인',
     date: '2026-12-08',
-    description: '모바일 앱 디자인 시스템을 구축한 과정을 정리했습니다.',
   },
   {
     id: 'memory',
     title: 'SK 하이닉스 2023 공채',
     tag: 'R&D',
     date: '2026-12-06',
-    description: '반도체 공정 연구와 실험 결과를 정리했습니다.',
   },
   {
     id: 'visual',
     title: '새로운 포트폴리오 첨삭',
     tag: '디자인',
     date: '2026-12-03',
-    description: '브랜드 아이덴티티와 캠페인 제작 사례를 정리했습니다.',
   },
 ];
 
@@ -61,20 +54,20 @@ const mobileItems = [
     title: '대중문화와 미디어 팀플',
     tag: '기획',
     date: '2026-12-08',
-    description:
-      '팀원들과 미디어 이용 습관을 조사하고 발표 자료를 구성했습니다.',
   },
   {
     id: 'research',
     title: '교내 중고 거래 서비스 사용자 인터뷰와 프로토타입 검증',
     tag: 'UX 리서치',
     date: '2026-12-02',
-    description:
-      '교내 거래 경험이 있는 대학생을 인터뷰하고 거래 단계를 줄였습니다.',
   },
 ];
 
 type Example = (typeof portfolioItems)[number];
+
+function preventNavigation(event: MouseEvent<HTMLAnchorElement>) {
+  event.preventDefault();
+}
 
 function ExampleLink({
   item,
@@ -87,7 +80,10 @@ function ExampleLink({
 }) {
   return (
     <LinkCard
-      href={`#link-card-${item.id}`}
+      href='#link-card-examples'
+      className={styles.previewLink}
+      onClick={preventNavigation}
+      onAuxClick={preventNavigation}
       title={item.title}
       tag={item.tag}
       date={item.date}
@@ -103,12 +99,20 @@ const grid = 'grid items-start gap-6 md:grid-cols-2';
 
 function CorrectionList() {
   const [query, setQuery] = useState('');
+  const [searchedQuery, setSearchedQuery] = useState('');
   const [created, setCreated] = useState<Example[]>([]);
+  const nextQuery = query.trim().toLowerCase();
+
+  useEffect(() => {
+    if (nextQuery === searchedQuery) return;
+
+    const timer = window.setTimeout(() => setSearchedQuery(nextQuery), 300);
+    return () => window.clearTimeout(timer);
+  }, [nextQuery, searchedQuery]);
+
   const entries = [...created, ...portfolioItems];
   const matches = entries.filter(({ title, tag }) =>
-    [title, tag].some((value) =>
-      value.toLowerCase().includes(query.trim().toLowerCase()),
-    ),
+    [title, tag].some((value) => value.toLowerCase().includes(searchedQuery)),
   );
   function addExample() {
     const number = created.length + 1;
@@ -120,14 +124,14 @@ function CorrectionList() {
         date: new Date().toLocaleDateString('sv-SE', {
           timeZone: 'Asia/Seoul',
         }),
-        description: '쇼케이스에서 추가한 첨삭 예시입니다.',
       },
       ...created,
     ]);
     setQuery('');
+    setSearchedQuery('');
   }
   return (
-    <section className='grid min-w-0 gap-6' aria-label='PC 첨삭 목록'>
+    <>
       <div className='flex flex-wrap items-center justify-between gap-5'>
         <div className='grid gap-3'>
           <h5 className={`flex items-center gap-4 ${text.header.h4}`}>
@@ -150,113 +154,137 @@ function CorrectionList() {
         </ActionButton>
       </div>
       <h5 className={text.header.h5}>나의 첨삭</h5>
-      <SearchField
-        aria-label='첨삭 제목 또는 직무 검색'
-        value={query}
-        onChange={(event) => setQuery(event.currentTarget.value)}
-      />
-      <div className={grid} style={{ gap: spacing.xl }}>
-        {matches.map((item) => (
-          <ExampleLink key={item.id} item={item} />
-        ))}
-      </div>
+      <form
+        role='search'
+        aria-label='첨삭 목록 검색'
+        onSubmit={(event) => {
+          event.preventDefault();
+          setSearchedQuery(nextQuery);
+        }}
+      >
+        <SearchField
+          aria-label='첨삭 제목 또는 직무 검색'
+          value={query}
+          onChange={(event) => setQuery(event.currentTarget.value)}
+        />
+      </form>
+      {matches.length > 0 && (
+        <div className={grid} style={{ gap: spacing.xl }}>
+          {matches.map((item) => (
+            <ExampleLink key={item.id} item={item} />
+          ))}
+        </div>
+      )}
       <div
         aria-live='polite'
         className={matches.length ? 'sr-only' : undefined}
       >
-        {!matches.length && (
-          <EmptyState type='section' message='검색 결과가 없습니다.' />
+        {matches.length ? (
+          searchedQuery && `검색 결과 ${matches.length}건`
+        ) : (
+          <EmptyState message='앗, 일치하는 결과가 없어요.' />
         )}
       </div>
-      <Details items={created} />
-    </section>
+    </>
   );
 }
 
 export function LinkCardExamples() {
   const sample = portfolioItems[0];
-  return (
-    <div className='flex w-full max-w-[66rem] flex-col gap-8'>
-      <h4 className={text.header.h5}>PC 첨삭 카드 · 상태 비교</h4>
-      <div className={grid}>
-        <div className='grid min-w-0 gap-3'>
-          <span className={text.body.body2.semibold}>기본</span>
-          <ExampleLink item={sample} />
-        </div>
-        <div className='grid min-w-0 gap-3'>
-          <span className={text.body.body2.semibold}>호버 미리보기</span>
-          <ExampleLink item={sample} style={{ boxShadow: hoverShadow }} />
-        </div>
-      </div>
-      <h4 className={text.header.h5}>Default · PC 첨삭 목록</h4>
-      <p className={`${text.caption.caption1.regular} ${color.text.secondary}`}>
-        제목이나 직무로 검색해 보세요. 새 첨삭은 이 예제에만 추가되며
-        새로고침하면 초기화됩니다.
-      </p>
-      <CorrectionList />
-      <h4 className={text.header.h5}>Compact · 모바일 경험정리 목록</h4>
-      <div className='grid max-w-[20.5rem] gap-4'>
-        {mobileItems.map(({ id, title, tag, date }) => (
-          <LinkCard
-            key={id}
-            size='compact'
-            href={`#link-card-${id}`}
-            title={title}
-            tag={tag}
-            date={date}
-          />
-        ))}
-      </div>
-      <h4 className={text.header.h5}>이전 시안 · 비교용</h4>
-      <p className={`${text.caption.caption1.regular} ${color.text.secondary}`}>
-        현재 LinkCard에는 선택 상태가 없으며 Compact에는 그림자를 적용하지
-        않습니다.
-      </p>
-      <div className={grid}>
-        <div className='grid min-w-0 gap-3'>
-          <span>PC 첨삭 카드 · 선택</span>
-          <ExampleLink
-            item={sample}
-            style={{
-              paddingBlock: '1.75rem',
-              backgroundColor: vars.color.bg.secondary,
-              boxShadow: `inset 0 0 0 2px ${vars.color.border.primary}, 0 4px 8px ${shadowColor.overlay}`,
-            }}
-          />
-        </div>
-        <div className='grid max-w-[20.5rem] min-w-0 gap-3'>
-          <span>모바일 첨삭 카드</span>
-          <ExampleLink
-            compact
-            item={mobileItems[0]}
-            style={{
-              boxShadow: `inset 0 0 0 1px ${vars.color.border.button}, 0 4px 8px ${shadowColor.overlay}`,
-            }}
-          />
-        </div>
-      </div>
-      <Details items={[...portfolioItems, ...mobileItems]} />
-    </div>
-  );
-}
 
-function Details({ items }: { items: Example[] }) {
   return (
-    <>
-      {items.map(({ id, title, description }) => (
-        <section
-          key={id}
-          id={`link-card-${id}`}
-          tabIndex={-1}
-          className='hidden scroll-mt-8 flex-col gap-3 target:flex'
-        >
-          <h4 className={text.header.h5}>{title}</h4>
-          <p className={text.body.body2.regular}>{description}</p>
-          <TextButton href='#link-card' underline className='self-start'>
-            LinkCard 목록으로 돌아가기
-          </TextButton>
-        </section>
-      ))}
-    </>
+    <div className='flex w-full max-w-[66rem] min-w-0 flex-col gap-8'>
+      <section
+        id='link-card-states'
+        aria-labelledby='link-card-states-title'
+        className='grid min-w-0 scroll-mt-8 gap-4'
+      >
+        <h4 id='link-card-states-title' className={text.header.h5}>
+          크기와 상태
+        </h4>
+        <div className={grid}>
+          <div className='grid min-w-0 gap-3'>
+            <h5 className={text.body.body2.semibold}>Default · 기본</h5>
+            <ExampleLink item={sample} />
+          </div>
+          <div className='grid min-w-0 gap-3'>
+            <h5 className={text.body.body2.semibold}>
+              Default · 호버 미리보기
+            </h5>
+            <ExampleLink item={sample} style={{ boxShadow: hoverShadow }} />
+          </div>
+          <div className='grid w-full max-w-[20.5rem] min-w-0 gap-3'>
+            <h5 className={text.body.body2.semibold}>Compact · 기본</h5>
+            <ExampleLink item={mobileItems[0]} compact />
+          </div>
+        </div>
+      </section>
+
+      <section
+        id='link-card-pc'
+        aria-labelledby='link-card-pc-title'
+        className='grid min-w-0 scroll-mt-8 gap-6'
+      >
+        <div className='grid gap-2'>
+          <h4 id='link-card-pc-title' className={text.header.h5}>
+            PC 첨삭 목록
+          </h4>
+          <p
+            className={`${text.caption.caption1.regular} ${color.text.secondary}`}
+          >
+            제목이나 직무로 검색해 보세요. 새 첨삭은 이 예제에만 추가되며
+            새로고침하면 초기화됩니다.
+          </p>
+        </div>
+        <CorrectionList />
+      </section>
+
+      <section
+        id='link-card-mobile'
+        aria-labelledby='link-card-mobile-title'
+        className='grid min-w-0 scroll-mt-8 gap-4'
+      >
+        <h4 id='link-card-mobile-title' className={text.header.h5}>
+          모바일 경험 정리 목록
+        </h4>
+        <div className='grid w-full max-w-[20.5rem] gap-4'>
+          {mobileItems.map((item) => (
+            <ExampleLink key={item.id} item={item} compact />
+          ))}
+        </div>
+      </section>
+
+      <section
+        aria-labelledby='link-card-archived-title'
+        className='grid min-w-0 gap-4'
+      >
+        <h4 id='link-card-archived-title' className={text.header.h5}>
+          이전 시안 · 비교용
+        </h4>
+        <div className={grid}>
+          <div className='grid min-w-0 gap-3'>
+            <h5 className={text.body.body2.semibold}>PC 첨삭 카드 · 선택</h5>
+            <ExampleLink
+              item={sample}
+              style={{
+                paddingBlock: '1.75rem',
+                backgroundColor: vars.color.bg.secondary,
+                boxShadow: `inset 0 0 0 2px ${vars.color.border.primary}, 0 4px 8px ${shadowColor.overlay}`,
+              }}
+            />
+          </div>
+          <div className='grid w-full max-w-[20.5rem] min-w-0 gap-3'>
+            <h5 className={text.body.body2.semibold}>모바일 첨삭 카드</h5>
+            <ExampleLink
+              compact
+              item={mobileItems[0]}
+              style={{
+                boxShadow: `inset 0 0 0 1px ${vars.color.border.button}, 0 4px 8px ${shadowColor.overlay}`,
+              }}
+            />
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }

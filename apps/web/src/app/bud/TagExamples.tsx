@@ -1,4 +1,4 @@
-import { LinkCard } from '@/components/bud/Card/LinkCard';
+import { TextButton } from '@/components/bud/Button/TextButton';
 import { Tag } from '@/components/bud/Card/Tag';
 
 export function TagExamples() {
@@ -12,22 +12,14 @@ export function TagExamples() {
           <Tag label='디지털 콘텐츠 기획 및 마케팅' />
         </div>
       </div>
-      <div className='grid items-start gap-6 lg:grid-cols-[minmax(0,32.25rem)_minmax(0,20.5rem)]'>
-        <LinkCard
-          href='#link-card-portfolio'
-          title='삼성SDI 포트폴리오'
-          tag='영업 마케팅'
-          date='2026-12-16'
-        />
-        <LinkCard
-          size='compact'
-          className='max-w-[20.5rem]'
-          href='#link-card-media'
-          title='대중문화와 미디어 팀플'
-          tag='기획'
-          date='2026-12-08'
-        />
-      </div>
+      <TextButton
+        href='#link-card-states'
+        size='s'
+        underline
+        className='self-start'
+      >
+        LinkCard 안에서 분류 태그 보기
+      </TextButton>
     </>
   );
 }

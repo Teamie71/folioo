@@ -16,6 +16,7 @@ import {
   type ActionButtonWidth,
 } from '@/components/bud/Button/ActionButton';
 import { Spinner, type SpinnerSize } from '@/components/bud/Alert/Spinner';
+import { TextButton } from '@/components/bud/Button/TextButton';
 import { color, text } from '@bud-design/tokens';
 import { PlusIcon, TrashIcon } from '@/components/bud/Icons';
 import { IconButtonExamples } from './IconButtonExamples';
@@ -30,7 +31,12 @@ import { SelectDropdownExamples } from './SelectDropdownExamples';
 import { RadioGroupExamples } from './RadioGroupExamples';
 import { LinkCardExamples } from './LinkCardExamples';
 import { TagExamples } from './TagExamples';
-import { CardExamples } from './CardExamples';
+import {
+  CardExamples,
+  CardHollandExamples,
+  CardReviewExamples,
+} from './CardExamples';
+import { CardCompositions } from './CardCompositions';
 import { ToggleExamples } from './ToggleExamples';
 import { TabsExamples } from './TabsExamples';
 import { AccordionExamples } from './AccordionExamples';
@@ -1823,8 +1829,39 @@ export function BudShowcase() {
             </a>
             <code>pnpm bud add Card</code>
           </div>
-          <Section id='card-examples' title='사용 조합'>
+          <nav aria-label='Card 사례 바로가기' className='flex flex-wrap gap-4'>
+            <TextButton href='#card-examples' color='secondary' underline>
+              외형과 크기
+            </TextButton>
+            <TextButton href='#card-review' color='secondary' underline>
+              첨삭 결과
+            </TextButton>
+            <TextButton href='#card-results' color='secondary' underline>
+              Holland 흥미 유형
+            </TextButton>
+            <TextButton href='#card-activities' color='secondary' underline>
+              활동 상세
+            </TextButton>
+          </nav>
+          <Section id='card-examples' title='외형과 크기'>
             <CardExamples />
+          </Section>
+          <Section id='card-review' title='첨삭 결과'>
+            <CardReviewExamples />
+          </Section>
+          <Section id='card-results' title='추천 결과 · Holland 흥미 유형'>
+            <CardHollandExamples />
+          </Section>
+          <Section id='card-compositions' title='화면별 참고 사례'>
+            <a
+              href='https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14843-501'
+              target='_blank'
+              rel='noreferrer'
+              className={`self-start underline ${text.caption.caption1.regular} ${color.text.link}`}
+            >
+              Figma 화면별 지원 조합
+            </a>
+            <CardCompositions />
           </Section>
         </article>
         <article
@@ -1846,7 +1883,7 @@ export function BudShowcase() {
           <Section
             id='link-card-examples'
             title='사용 조합'
-            description='Default에 마우스를 올려 그림자를 확인하세요. Tab으로 카드를 선택하고 Enter를 누르면 예시 상세가 열립니다.'
+            description='Default에 마우스를 올려 그림자를 확인하세요. 카드를 누르면 같은 화면에서 눌림 효과를 볼 수 있습니다.'
           >
             <LinkCardExamples />
           </Section>

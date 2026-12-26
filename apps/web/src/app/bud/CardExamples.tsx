@@ -1,14 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { text, vars } from '@bud-design/tokens';
-import { TextButton } from '@/components/bud/Button/TextButton';
 import { Card, CardContent } from '@/components/bud/Card/Card';
 import { RichText } from '@/components/bud/Content/RichText';
+import { InfoCircleIcon } from '@/components/bud/Icons';
+import { Dialog } from '@/components/bud/Modal/Dialog';
 import { Tabs } from '@/components/bud/Select/Tabs';
 import { Toggle } from '@/components/bud/Select/Toggle';
-
-import { CardCompositions } from './CardCompositions';
+import * as styles from './CardExamples.css';
+import { TypeTraitsContent } from './ShowcaseDialogContent';
 
 const options = [
   { value: 'reduce', label: '축소 또는 제외' },
@@ -124,155 +125,166 @@ function MarkdownCard({
   );
 }
 
-function ReviewExamples() {
+export function CardReviewExamples() {
+  const review = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const bodyStops = review.current?.querySelectorAll<HTMLElement>(
+      '[role="tabpanel"], [role="tabpanel"] input[type="radio"]',
+    );
+    bodyStops?.forEach((element) => {
+      element.tabIndex = -1;
+    });
+  }, []);
+
   return (
-    <Tabs
-      aria-label='첨삭 결과 카드'
-      items={[
-        {
-          value: 'summary',
-          label: '총평',
-          panel: (
-            <div className='pt-6'>
-              <MarkdownCard
-                title='총평'
-                markdown={
-                  '가입 과정에서 사용자가 이탈하는 원인을 찾고 개선한 경험이 잘 드러납니다. 특히 **회원 가입 단계를 5단계에서 3단계로 줄인 과정**이 구체적입니다.\n\n다음 두 가지를 보완하면 지원 직무와의 연관성이 더 분명해집니다.\n\n1. 이탈 로그에서 발견한 문제와 해결 방법을 연결해 주세요.\n2. 배포 전후의 가입 완료율과 측정 기간을 함께 적어 주세요.\n\n팀이 함께 내린 결정과 직접 구현한 기능을 구분하면 프로젝트에서 맡은 역할을 더 쉽게 파악할 수 있습니다.'
-                }
-              />
-            </div>
-          ),
-        },
-        {
-          value: 'application',
-          label: '지원 정보',
-          panel: (
-            <div className='flex flex-col gap-6 pt-6'>
-              <div className='grid gap-4 md:grid-cols-2'>
-                <Card size='compact' title='지원 기업명' body='삼성 SDI' />
-                <Card
-                  size='compact'
-                  title='지원 직무명'
-                  body='프론트엔드 개발자'
+    <div ref={review}>
+      <Tabs
+        aria-label='첨삭 결과 카드'
+        items={[
+          {
+            value: 'summary',
+            label: '총평',
+            panel: (
+              <div className='pt-6'>
+                <MarkdownCard
+                  title='총평'
+                  markdown={
+                    '가입 과정에서 사용자가 이탈하는 원인을 찾고 개선한 경험이 잘 드러납니다. 특히 **회원 가입 단계를 5단계에서 3단계로 줄인 과정**이 구체적입니다.\n\n다음 두 가지를 보완하면 지원 직무와의 연관성이 더 분명해집니다.\n\n1. 이탈 로그에서 발견한 문제와 해결 방법을 연결해 주세요.\n2. 배포 전후의 가입 완료율과 측정 기간을 함께 적어 주세요.\n\n팀이 함께 내린 결정과 직접 구현한 기능을 구분하면 프로젝트에서 맡은 역할을 더 쉽게 파악할 수 있습니다.'
+                  }
                 />
               </div>
-              <MarkdownCard
-                title='JD'
-                markdown={
-                  '**주요 업무**\n- 데이터 시각화 대시보드 개발\n- 공통 UI 컴포넌트 설계 및 유지보수'
-                }
-              />
-              <MarkdownCard
-                title='기업 분석 정보'
-                markdown={
-                  '**직무와 연결할 경험**\n복잡한 데이터를 사용자가 이해하기 쉽게 정리한 사례를 소개해 보세요. 여러 부서와 지표의 정의를 맞춘 경험도 좋습니다.'
-                }
-              />
-              <Card
-                title='강조 포인트'
-                body={
-                  '1. 사용자가 이탈한 지점을 어떻게 찾았는지 설명해 주세요.\n2. 개선 전후의 가입 완료율을 비교해 주세요.'
-                }
-              />
-            </div>
-          ),
-        },
-        {
-          value: 'activity',
-          label: '활동 상세',
-          panel: (
-            <div className='flex flex-col gap-8 pt-6'>
-              {activities.map((activity) => (
-                <ActivityCard key={activity.title} {...activity} />
-              ))}
-            </div>
-          ),
-        },
-      ]}
-    />
+            ),
+          },
+          {
+            value: 'application',
+            label: '지원 정보',
+            panel: (
+              <div className='flex flex-col gap-6 pt-6'>
+                <div className='grid gap-4 md:grid-cols-2'>
+                  <Card size='compact' title='지원 기업명' body='삼성 SDI' />
+                  <Card
+                    size='compact'
+                    title='지원 직무명'
+                    body='프론트엔드 개발자'
+                  />
+                </div>
+                <MarkdownCard
+                  title='JD'
+                  markdown={
+                    '**주요 업무**\n- 데이터 시각화 대시보드 개발\n- 공통 UI 컴포넌트 설계 및 유지보수'
+                  }
+                />
+                <MarkdownCard
+                  title='기업 분석 정보'
+                  markdown={
+                    '**직무와 연결할 경험**\n복잡한 데이터를 사용자가 이해하기 쉽게 정리한 사례를 소개해 보세요. 여러 부서와 지표의 정의를 맞춘 경험도 좋습니다.'
+                  }
+                />
+                <Card
+                  title='강조 포인트'
+                  body={
+                    '1. 사용자가 이탈한 지점을 어떻게 찾았는지 설명해 주세요.\n2. 개선 전후의 가입 완료율을 비교해 주세요.'
+                  }
+                />
+              </div>
+            ),
+          },
+          {
+            value: 'activity',
+            label: '활동 상세',
+            panel: (
+              <div className='flex flex-col gap-8 pt-6'>
+                {activities.map((activity) => (
+                  <ActivityCard key={activity.title} {...activity} />
+                ))}
+              </div>
+            ),
+          },
+        ]}
+      />
+    </div>
   );
 }
 
 export function CardExamples() {
-  const [multiple, setMultiple] = useState(true);
   return (
-    <div className='flex min-w-0 flex-col gap-8'>
-      <nav aria-label='Card 사례 바로가기' className='flex flex-wrap gap-4'>
-        <TextButton href='#card-panels' color='secondary' underline>
-          정보 패널
-        </TextButton>
-        <TextButton href='#card-review' color='secondary' underline>
-          첨삭 결과
-        </TextButton>
-        <TextButton href='#card-activities' color='secondary' underline>
-          원문과 의견
-        </TextButton>
-        <TextButton href='#card-results' color='secondary' underline>
-          추천 결과
-        </TextButton>
-        <TextButton href='#card-landing' color='secondary' underline>
-          랜딩
-        </TextButton>
-        <TextButton href='#card-prompts' color='secondary' underline>
-          프롬프트
-        </TextButton>
-        <TextButton href='#card-experience' color='secondary' underline>
-          경험 정리
-        </TextButton>
-      </nav>
-      <h4 id='card-panels' className={text.header.h5}>
-        정보 패널 · 기본형과 Compact
-      </h4>
-      <div className='grid items-start gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]'>
-        <Card
-          title='총평'
-          body='고객 문의를 유형별로 정리해 반복 문의를 줄인 과정이 잘 드러납니다. 분석한 문의 건수와 개선 전후의 수치를 함께 제시하면 성과가 더 분명해집니다.'
-        />
+    <div
+      id='card-panels'
+      className='grid scroll-mt-8 items-start gap-6 md:grid-cols-2'
+    >
+      <div className='grid min-w-0 gap-3'>
+        <h4 className={text.body.body2.semibold}>Outline · Default</h4>
+        <Card title='총평' body='성과를 수치로 표현해 보세요.' />
+      </div>
+      <div className='grid min-w-0 gap-3'>
+        <h4 className={text.body.body2.semibold}>Outline · Compact</h4>
         <Card size='compact' title='지원 기업명' body='삼성 SDI' />
       </div>
-      <h4 id='card-review' className={text.header.h5}>
-        첨삭 결과 · 총평, 지원 정보, 활동 상세
-      </h4>
-      <ReviewExamples />
-      <h4 id='card-activities' className={text.header.h5}>
-        활동 상세 · 원문과 의견
-      </h4>
-      <ActivityCard
-        title='상세정보'
-        original='고객 지원 업무를 맡았습니다.'
-        focus='고객 문의 200건을 분석해 자주 묻는 질문을 정리했고, 반복 문의를 30% 줄였습니다.'
-        suggestion='분석 기간과 문의 유형을 나눈 기준을 설명해 주세요.'
-      />
-      <h4 className={text.header.h5}>활동 상세 · 첨삭 없음</h4>
-      <ActivityCard title='배운 점' />
-      <h4 id='card-results' className={text.header.h5}>
-        추천 결과 · Holland 흥미 유형
-      </h4>
-      <div className='flex flex-col gap-4'>
-        <Toggle
-          label='추천 유형 여러 개 보기'
-          checked={multiple}
-          onCheckedChange={setMultiple}
+      <div className='grid w-full max-w-[20.5rem] min-w-0 gap-3'>
+        <h4 className={text.body.body2.semibold}>Elevated · Default</h4>
+        <Card
+          surface='elevated'
+          heading='체계형(C)'
+          body='자료를 정리하는 일을 좋아합니다.'
         />
-        <div
-          className='flex max-w-[20.5rem] flex-col'
-          style={{ gap: spacing.sm }}
-        >
-          <Card
-            surface='elevated'
-            heading='체계형(C)'
-            body='자료를 일정한 기준에 따라 정리하고 정확하게 관리하는 일을 좋아합니다. 복잡한 프로젝트를 맡았을 때는 작업 순서를 정하고 진행 상황을 기록하며, 팀원이 같은 기준으로 일할 수 있도록 점검표를 만드는 데 강점을 보입니다.'
-          />
-          {multiple && (
-            <Card
-              surface='elevated'
-              heading='탐구형(I)'
-              body='자료를 분석하고 가설을 검증하는 과정을 즐깁니다.'
-            />
-          )}
-        </div>
       </div>
-      <CardCompositions />
+    </div>
+  );
+}
+
+export function CardActivityExamples() {
+  return (
+    <div className='grid min-w-0 gap-6'>
+      <div className='grid min-w-0 gap-3'>
+        <h4 className={text.body.body2.semibold}>첨삭 있음 · 원문과 의견</h4>
+        <ActivityCard
+          title='상세정보'
+          original='고객 지원 업무를 맡았습니다.'
+          focus='고객 문의 200건을 분석해 자주 묻는 질문을 정리했고, 반복 문의를 30% 줄였습니다.'
+          suggestion='분석 기간과 문의 유형을 나눈 기준을 설명해 주세요.'
+        />
+      </div>
+      <div className='grid min-w-0 gap-3'>
+        <h4 className={text.body.body2.semibold}>첨삭 없음</h4>
+        <ActivityCard title='배운 점' />
+      </div>
+    </div>
+  );
+}
+
+export function CardHollandExamples() {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className='flex w-full max-w-[20.5rem] flex-col gap-4'>
+      <button
+        type='button'
+        className={styles.hollandTraitsButton}
+        aria-haspopup='dialog'
+        onClick={() => setOpen(true)}
+      >
+        <span
+          className='grid size-4 shrink-0 place-items-center'
+          aria-hidden='true'
+        >
+          <InfoCircleIcon color='default' focusable={false} />
+        </span>
+        전체 유형별 특성 보기
+      </button>
+      <Card
+        surface='elevated'
+        heading='체계형(C)'
+        body='정해진 원칙과 계획에 따라 자료를 기록, 정리, 조직하는 일을 좋아하고 체계적인 작업환경에서 사무적, 계산적 능력을 발휘하는 활동에 흥미가 있어요.'
+      />
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        layout='type-traits'
+        title='전체 유형별 특성'
+      >
+        <TypeTraitsContent />
+      </Dialog>
     </div>
   );
 }

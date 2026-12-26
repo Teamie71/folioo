@@ -1,7 +1,8 @@
 'use client';
 
-import { color, radius, text, vars } from '@bud-design/tokens';
-import { promptHover } from './FilesAgentSamples.css';
+import { color, text, vars } from '@bud-design/tokens';
+import { ActionButton } from '@/components/bud/Button/ActionButton';
+import * as styles from './FilesAgentSamples.css';
 
 const promptGroups = [
   {
@@ -23,38 +24,66 @@ const promptGroups = [
 ] as const;
 
 export function AgentPromptExamples({
+  className = 'max-w-[22.5rem] gap-2',
+  headingLevel = 4,
+  cardPreview = false,
   onSelect,
 }: {
-  onSelect: (prompt: string, kind: 'text' | 'file') => void;
+  className?: string;
+  headingLevel?: 4 | 5 | 6;
+  cardPreview?: boolean;
+  onSelect?: (prompt: string, kind: 'text' | 'file') => void;
 }) {
+  const Heading = `h${headingLevel}` as const;
+
+  const headingClass = cardPreview
+    ? styles.promptHeading
+    : 'flex items-center gap-[0.4375rem]';
+  const itemsClass = cardPreview
+    ? styles.promptItems
+    : `ms-1 grid gap-2 border-s ps-[0.4375rem] ${color.border.divider}`;
+  const buttonClass = cardPreview
+    ? styles.promptButton
+    : styles.inlinePromptButton;
+
   return (
-    <div className='grid w-full max-w-[22.5rem] gap-2'>
+    <div className={`grid w-full ${className}`}>
       {promptGroups.map(({ kind, label, prompts }) => (
-        <div key={kind} className='grid gap-1'>
-          <h4
-            className={`flex items-center gap-[0.4375rem] ${text.caption.caption1.regular} ${color.text.selected}`}
+        <div
+          key={kind}
+          className={`grid min-w-0 ${cardPreview ? 'gap-px' : 'gap-1'}`}
+        >
+          <Heading
+            className={`${headingClass} ${text.caption.caption1.regular} ${color.text.selected}`}
           >
-            <span
-              aria-hidden='true'
-              className='size-[0.5625rem] shrink-0 rounded-full opacity-60'
-              style={{
-                backgroundImage: `linear-gradient(180deg, ${vars.color.gradient.top}, ${vars.color.gradient.bottom})`,
-              }}
-            />
+            {!cardPreview && (
+              <span
+                aria-hidden='true'
+                className='size-[0.5625rem] shrink-0 rounded-full opacity-60'
+                style={{
+                  backgroundImage: `linear-gradient(180deg, ${vars.color.gradient.top}, ${vars.color.gradient.bottom})`,
+                }}
+              />
+            )}
             {label}
-          </h4>
-          <div
-            className={`ms-1 grid gap-2 border-s ps-[0.4375rem] ${color.border.divider}`}
-          >
+          </Heading>
+          <div className={itemsClass}>
             {prompts.map((prompt, index) => (
-              <button
+              <ActionButton
                 key={prompt}
-                type='button'
-                onClick={() => onSelect(prompt, kind)}
-                className={`${text.caption.caption1.regular} ${radius.lg} ${color.border.divider} ${color.text.default} cursor-pointer border p-[0.625rem] text-left ${promptHover} ${kind === 'text' && index === 0 ? color.bg.default : color.bg.hover}`}
+                size='s'
+                variant='neutralOutline'
+                width='fill'
+                className={buttonClass}
+                data-muted={
+                  !cardPreview && (kind === 'file' || index > 0)
+                    ? ''
+                    : undefined
+                }
+                onClick={onSelect && (() => onSelect(prompt, kind))}
               >
                 {prompt}
-              </button>
+              </ActionButton>
             ))}
           </div>
         </div>

@@ -33,6 +33,8 @@ export { ExperienceListIcon } from '@bud-design/icons';
 export { FeedbackIcon } from '@bud-design/icons';
 /** 파일 업로드 아이콘 */
 export { FileUploadIcon } from '@bud-design/icons';
+/** 보조 설명을 여는 원형 정보 아이콘 */
+export { InfoCircleIcon } from '@bud-design/icons';
 /** 푸터 SNS 링크용 인스타그램 아이콘 */
 export { InstagramIcon } from '@bud-design/icons';
 /** 직무 찾기 메뉴 아이콘 */

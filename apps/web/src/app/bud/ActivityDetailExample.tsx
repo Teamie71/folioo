@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { InlineTextEditor } from '@bud-design/ui';
+import { InlineTextEditor } from '@/components/bud/TextField/InlineTextEditor';
 import { ActionButton } from '@/components/bud/Button/ActionButton';
 import { IconButton } from '@/components/bud/Button/IconButton';
 import { KebabMenuIcon } from '@/components/bud/Icons';
@@ -67,9 +67,9 @@ function SectionAction({
   onDelete,
 }: {
   section: Section;
-  onAdd: () => void;
+  onAdd?: () => void;
   onRename: (title: string) => void;
-  onDelete: () => void;
+  onDelete?: () => void;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState(false);
@@ -135,7 +135,11 @@ function SectionAction({
   );
 }
 
-export function ActivityDetailExample() {
+export function ActivityDetailExample({
+  previewOnly = false,
+}: {
+  previewOnly?: boolean;
+}) {
   const [sections, setSections] = useState(initialSections);
   const [open, setOpen] = useState<readonly string[]>(['detail']);
   const nextId = useRef(0);
@@ -203,7 +207,9 @@ export function ActivityDetailExample() {
             headerAction: (
               <SectionAction
                 section={section}
-                onAdd={() => insertSection(section.value)}
+                onAdd={
+                  previewOnly ? undefined : () => insertSection(section.value)
+                }
                 onRename={(title) =>
                   setSections((current) =>
                     current.map((item) =>
@@ -211,7 +217,9 @@ export function ActivityDetailExample() {
                     ),
                   )
                 }
-                onDelete={() => deleteSection(section, index)}
+                onDelete={
+                  previewOnly ? undefined : () => deleteSection(section, index)
+                }
               />
             ),
           }))}
