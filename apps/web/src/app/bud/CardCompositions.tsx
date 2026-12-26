@@ -18,7 +18,7 @@ import { ActivityDetailExample } from './ActivityDetailExample';
 import { AgentPromptExamples } from './FilesAgentSamples';
 import { LandingFaqExample } from './LandingFaqExample';
 import { RecommendationResultExample } from './RecommendationResultExample';
-import { CardWalkthrough, ExperienceMapCard } from './CardScreenExamples';
+import { ExperienceMapCard } from './CardScreenExamples';
 import * as styles from './CardCompositions.css';
 
 const services = [
@@ -194,10 +194,6 @@ export function CardCompositions() {
             </Card>
           ))}
         </div>
-        <h5 id='card-how-it-works' className={`${text.header.h5} scroll-mt-8`}>
-          랜딩 How It Works 카드(신 모바일)
-        </h5>
-        <CardWalkthrough />
         <h5 className={text.header.h5}>FAQ · PC</h5>
         <div className='max-w-[66rem]'>
           <LandingFaqExample />
