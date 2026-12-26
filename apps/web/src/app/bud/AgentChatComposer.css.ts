@@ -11,11 +11,6 @@ const maxComposerHeight = '12.75rem';
 const expandedBlockEnd = `calc(${sendButtonSize} + ${vars.spacing.md})`;
 const actionsWidth = `calc(${attachmentButtonSize} + ${actionGap} + ${sendButtonSize})`;
 
-export const composerMotion = {
-  duration: 220,
-  easing: 'cubic-bezier(0.4, 0, 0.2, 1)',
-};
-
 export const composer = style({
   '@layer': {
     [componentLayer]: {
@@ -25,7 +20,7 @@ export const composer = style({
       borderRadius: vars.radius['2xl'],
       backgroundColor: vars.color.bg.default,
       boxShadow: agentShadow,
-      transition: `height ${composerMotion.duration}ms ${composerMotion.easing}`,
+      transition: 'height 220ms cubic-bezier(0.4, 0, 0.2, 1)',
       '@media': {
         '(prefers-reduced-motion: reduce)': { transition: 'none' },
       },

@@ -95,13 +95,6 @@ export function AgentComposerFields({
 }) {
   const shell = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const inputPosition = useRef<HTMLDivElement>(null);
-  const attachmentRow = useRef<HTMLDivElement>(null);
-  const inputMotion = useRef<Animation | null>(null);
-  const inputScrollTop = useRef(0);
-  const previousPosition = useRef<{ attached: boolean; x: number; y: number }>(
-    null,
-  );
   const attached = Boolean(attachment);
 
   useLayoutEffect(() => {
@@ -138,48 +131,6 @@ export function AgentComposerFields({
 
   const expanded = attached || input.value.includes('\n') || wraps;
 
-  useLayoutEffect(() => {
-    const inner = content.current;
-    const position = inputPosition.current;
-    const field = position?.firstElementChild;
-    if (!inner || !position || !field) return;
-
-    const previousScrollTop = inputScrollTop.current;
-    const origin = inner.getBoundingClientRect();
-    const target = position.getBoundingClientRect();
-    const scrollTop = position.parentElement?.scrollTop ?? 0;
-    inputScrollTop.current = scrollTop;
-    const next = {
-      attached,
-      x: target.left - origin.left,
-      y: target.top - origin.top + scrollTop,
-    };
-    const previous = previousPosition.current;
-    previousPosition.current = next;
-    if (!previous || previous.attached === attached) return;
-
-    inputMotion.current?.cancel();
-    // 첨부를 지울 때는 본문을 즉시 위로 옮겨 줄어드는 입력창에 가려지지 않게 한다.
-    if (
-      !attached ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    )
-      return;
-
-    const x = previous.x - next.x;
-    // 브라우저가 첨부 높이만큼 스크롤을 보정한 경우에는 그 이동을 다시 적용하지 않는다.
-    const y = previous.y - next.y + (scrollTop - previousScrollTop);
-    inputMotion.current = field.animate(
-      [{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }],
-      agentStyles.composerMotion,
-    );
-
-    attachmentRow.current?.animate(
-      [{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: 'inset(0)' }],
-      agentStyles.composerMotion,
-    );
-  }, [attached, expanded, layout]);
-
   return (
     <div ref={shell} className={agentStyles.composer}>
       <div
@@ -191,20 +142,11 @@ export function AgentComposerFields({
           {input.value || '\u00a0'}
           {input.value.endsWith('\n') ? '\u200b' : ''}
         </div>
-        <div
-          className={agentStyles.inputScroll}
-          onScroll={(event) => {
-            inputScrollTop.current = event.currentTarget.scrollTop;
-          }}
-        >
+        <div className={agentStyles.inputScroll}>
           {attachment && (
-            <div ref={attachmentRow} className={agentStyles.attachment}>
-              {attachment}
-            </div>
+            <div className={agentStyles.attachment}>{attachment}</div>
           )}
-          <div ref={inputPosition}>
-            <AgentMessageInput {...input} onLengthExceeded={onLengthExceeded} />
-          </div>
+          <AgentMessageInput {...input} onLengthExceeded={onLengthExceeded} />
         </div>
       </div>
       <div className={agentStyles.actions}>{children}</div>
