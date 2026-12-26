@@ -3,7 +3,6 @@ import { color, radius, text } from '@bud-design/tokens';
 import { ActionButton } from '@/components/bud/Button/ActionButton';
 import { Card } from '@/components/bud/Card/Card';
 import {
-  ChevronRightIcon,
   CorrectionPortfolioIcon,
   ExperienceIcon,
   JobSearchIcon,
@@ -168,7 +167,7 @@ export function CardCompositions() {
               className={styles.serviceCard}
             >
               <div className='flex min-h-[25.125rem] grow flex-col items-center justify-evenly gap-3 p-4 text-center'>
-                <h6 className={text.header.h3}>{service.title}</h6>
+                <h6 className={text.header.h2}>{service.title}</h6>
                 <div className='grid size-[7.5rem] place-items-center'>
                   <service.Icon
                     aria-hidden
@@ -183,12 +182,8 @@ export function CardCompositions() {
                 <p className={`whitespace-pre-line ${text.body.body2.regular}`}>
                   {service.body}
                 </p>
-                <ActionButton
-                  variant='brandOutline'
-                  icon={<ChevronRightIcon />}
-                  iconPosition='trailing'
-                >
-                  {service.action}
+                <ActionButton variant='brandOutline'>
+                  {service.action} <span aria-hidden='true'>→</span>
                 </ActionButton>
               </div>
             </Card>

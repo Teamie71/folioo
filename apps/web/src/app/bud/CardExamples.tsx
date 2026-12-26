@@ -145,66 +145,76 @@ export function CardReviewExamples() {
             value: 'summary',
             label: '총평',
             panel: (
-              <div className='pt-6'>
-                <MarkdownCard
-                  title='총평'
-                  markdown={
-                    '가입 과정에서 사용자가 이탈하는 원인을 찾고 개선한 경험이 잘 드러납니다. 특히 **회원 가입 단계를 5단계에서 3단계로 줄인 과정**이 구체적입니다.\n\n다음 두 가지를 보완하면 지원 직무와의 연관성이 더 분명해집니다.\n\n1. 이탈 로그에서 발견한 문제와 해결 방법을 연결해 주세요.\n2. 배포 전후의 가입 완료율과 측정 기간을 함께 적어 주세요.\n\n팀이 함께 내린 결정과 직접 구현한 기능을 구분하면 프로젝트에서 맡은 역할을 더 쉽게 파악할 수 있습니다.'
-                  }
-                />
-              </div>
+              <Card surface='elevated' className={styles.reviewPanel}>
+                <div className={styles.reviewPanelContent}>
+                  <MarkdownCard
+                    title='총평'
+                    markdown={
+                      '가입 과정에서 사용자가 이탈하는 원인을 찾고 개선한 경험이 잘 드러납니다. 특히 **회원 가입 단계를 5단계에서 3단계로 줄인 과정**이 구체적입니다.\n\n다음 두 가지를 보완하면 지원 직무와의 연관성이 더 분명해집니다.\n\n1. 이탈 로그에서 발견한 문제와 해결 방법을 연결해 주세요.\n2. 배포 전후의 가입 완료율과 측정 기간을 함께 적어 주세요.\n\n팀이 함께 내린 결정과 직접 구현한 기능을 구분하면 프로젝트에서 맡은 역할을 더 쉽게 파악할 수 있습니다.'
+                    }
+                  />
+                </div>
+              </Card>
             ),
           },
           {
             value: 'application',
             label: '지원 정보',
             panel: (
-              <div className='flex flex-col gap-6 pt-6'>
-                <div className='grid gap-4 md:grid-cols-2'>
-                  <Card
-                    surface='outline'
-                    size='compact'
-                    title='지원 기업명'
-                    body='삼성 SDI'
+              <Card surface='elevated' className={styles.reviewPanel}>
+                <div
+                  className={`${styles.reviewPanelContent} flex flex-col gap-6`}
+                >
+                  <div className='grid gap-4 md:grid-cols-2'>
+                    <Card
+                      surface='outline'
+                      size='compact'
+                      title='지원 기업명'
+                      body='삼성 SDI'
+                    />
+                    <Card
+                      surface='outline'
+                      size='compact'
+                      title='지원 직무명'
+                      body='프론트엔드 개발자'
+                    />
+                  </div>
+                  <MarkdownCard
+                    title='JD'
+                    markdown={
+                      '**주요 업무**\n- 데이터 시각화 대시보드 개발\n- 공통 UI 컴포넌트 설계 및 유지보수'
+                    }
+                  />
+                  <MarkdownCard
+                    title='기업 분석 정보'
+                    markdown={
+                      '**직무와 연결할 경험**\n복잡한 데이터를 사용자가 이해하기 쉽게 정리한 사례를 소개해 보세요. 여러 부서와 지표의 정의를 맞춘 경험도 좋습니다.'
+                    }
                   />
                   <Card
                     surface='outline'
-                    size='compact'
-                    title='지원 직무명'
-                    body='프론트엔드 개발자'
+                    title='강조 포인트'
+                    body={
+                      '1. 사용자가 이탈한 지점을 어떻게 찾았는지 설명해 주세요.\n2. 개선 전후의 가입 완료율을 비교해 주세요.'
+                    }
                   />
                 </div>
-                <MarkdownCard
-                  title='JD'
-                  markdown={
-                    '**주요 업무**\n- 데이터 시각화 대시보드 개발\n- 공통 UI 컴포넌트 설계 및 유지보수'
-                  }
-                />
-                <MarkdownCard
-                  title='기업 분석 정보'
-                  markdown={
-                    '**직무와 연결할 경험**\n복잡한 데이터를 사용자가 이해하기 쉽게 정리한 사례를 소개해 보세요. 여러 부서와 지표의 정의를 맞춘 경험도 좋습니다.'
-                  }
-                />
-                <Card
-                  surface='outline'
-                  title='강조 포인트'
-                  body={
-                    '1. 사용자가 이탈한 지점을 어떻게 찾았는지 설명해 주세요.\n2. 개선 전후의 가입 완료율을 비교해 주세요.'
-                  }
-                />
-              </div>
+              </Card>
             ),
           },
           {
             value: 'activity',
             label: '활동 상세',
             panel: (
-              <div className='flex flex-col gap-8 pt-6'>
-                {activities.map((activity) => (
-                  <ActivityCard key={activity.title} {...activity} />
-                ))}
-              </div>
+              <Card surface='elevated' className={styles.reviewPanel}>
+                <div
+                  className={`${styles.reviewPanelContent} flex flex-col gap-8`}
+                >
+                  {activities.map((activity) => (
+                    <ActivityCard key={activity.title} {...activity} />
+                  ))}
+                </div>
+              </Card>
             ),
           },
         ]}
