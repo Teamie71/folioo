@@ -8,9 +8,11 @@ export function SearchIcon({ color, style, ...props }: IconProps) {
       width={24}
       height={24}
       fill="none"
+      overflow="visible"
+      preserveAspectRatio="none"
       viewBox="0 0 24 24"
       {...props}
-      style={resolveIconStyle(color, style)}
+      style={resolveIconStyle(color, style, { display: 'block' })}
     >
       <path
         fill="currentColor"
