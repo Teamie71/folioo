@@ -357,7 +357,6 @@ function PdfTitle() {
   return (
     <InlineTextEditor
       label='PDF 첨삭 제목'
-      className={styles.pdfActionsOnHover}
       size='l'
       width='hug'
       value={title}
@@ -476,7 +475,6 @@ function PdfSelection() {
               {fileName ? (
                 <FileItem
                   appearance='Tile'
-                  className={styles.pdfActionsOnHover}
                   fileName={fileName}
                   removeButtonRef={removeButton}
                   showRemove

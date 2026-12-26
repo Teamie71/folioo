@@ -136,6 +136,8 @@ export const remove = style([
   },
 ]);
 
+const visibleTileRemove = { opacity: 1, pointerEvents: 'auto' } as const;
+
 export const removeFromTile = style({
   '@layer': {
     [componentLayer]: {
@@ -143,6 +145,19 @@ export const removeFromTile = style({
       insetInlineEnd: vars.spacing.sm,
       width: vars.spacing.xl,
       height: vars.spacing.xl,
+      '@media': {
+        '(hover: hover)': {
+          opacity: 0,
+          pointerEvents: 'none',
+          selectors: {
+            [`${tile}:hover > &`]: visibleTileRemove,
+            '&:focus-visible': visibleTileRemove,
+          },
+        },
+        '(hover: hover) and (prefers-reduced-motion: no-preference)': {
+          transition: `${pressTransition}, opacity 150ms cubic-bezier(0.4, 0, 0.2, 1)`,
+        },
+      },
     },
   },
 });

@@ -1,6 +1,7 @@
 import { text, vars } from '@bud-design/tokens';
 import { globalStyle, style, styleVariants } from '@vanilla-extract/css';
 
+import { pressTransition } from '../../../interactions/Press/Press.css';
 import { componentLayer } from '../../../layers.css';
 
 export const row = style({
@@ -152,10 +153,29 @@ export const button = styleVariants({
   },
 });
 
+const visibleEditButton = { opacity: 1, pointerEvents: 'auto' } as const;
+
 export const editButton = style({
   '@layer': {
     [componentLayer]: {
       selectors: { '&:enabled': { color: vars.color.icon.default } },
+      '@media': {
+        '(hover: hover)': {
+          opacity: 0,
+          pointerEvents: 'none',
+          selectors: {
+            [`${row}:hover > &`]: visibleEditButton,
+            '&:focus-visible': visibleEditButton,
+          },
+        },
+        '(hover: hover) and (prefers-reduced-motion: no-preference)': {
+          selectors: {
+            [`${row} > &`]: {
+              transition: `background-color 120ms ease-out, color 120ms ease-out, ${pressTransition}, opacity 150ms cubic-bezier(0.4, 0, 0.2, 1)`,
+            },
+          },
+        },
+      },
     },
   },
 });
