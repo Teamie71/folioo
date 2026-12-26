@@ -1,14 +1,10 @@
-"""프로그램 설명: 추출한 첨부파일 원문 읽기·검색
+"""프로그램 설명: 추출해 둔 파일 원문 읽기와 검색
+
+한 번에 돌려줄 양을 제한하고, 읽은 범위·출처·이어 읽을 위치를 함께 알려 준다.
+원문은 로그에 남기지 않는다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.18
-최근 수정일: 2026.12.18
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.18 | 최진혁 | 나눠 읽기·이어 읽기·범위 읽기·검색어 검색과 출처·읽은 범위 반환, 근거용 추출 ID·원문 문맥, 기본 3,000자·호출별 읽기 양 지정·integrations/files 패키지로 이동, 검색 발췌 최대 길이, 상태·원문 한 시점 읽기, 이어 읽기 위치 뒤 공백 처리, 발췌에 일치 전체가 들어간 검색어만 표시·잘린 일치 표시, 실패 위치 안내 문구 공통 접두어 [FO-248] |
 """
 
 import re
@@ -17,6 +13,7 @@ from dataclasses import dataclass, replace
 from uuid import UUID
 
 from features.experience_agent.integrations.files.catalog import FileAccessError
+from features.experience_agent.integrations.files.failures import record_file_result
 from features.experience_agent.integrations.files.flow import (
     FileExtractionFlow,
     FileSourceError,
@@ -331,6 +328,16 @@ class FileReader:
                 error_code=snapshot.error_code,
                 notices=(_UNREADABLE,),
             )
+        if not snapshot.has_text:
+            record_file_result(attachment_id, failed=True)
+            return SearchResult(
+                "failed",
+                info,
+                failed_units=snapshot.failed_units,
+                error_code="no_readable_content",
+                notices=(_UNREADABLE,),
+            )
+        record_file_result(attachment_id, failed=False)
         info = replace(info, total_units=snapshot.unit_count)
         failed = snapshot.failed_units
         units = snapshot.units
@@ -519,6 +526,8 @@ class FileReader:
             next_position = Position(read_end + 1)
         notices: list[str] = []
         if not passages and not snapshot.has_text:
+            # 추출은 끝났지만 읽을 글자가 없다. 화면에는 처리 실패 파일로 보여야 한다.
+            record_file_result(info.attachment_id, failed=True)
             return ReadResult(
                 "failed",
                 info,
@@ -526,6 +535,8 @@ class FileReader:
                 error_code="no_readable_content",
                 notices=(_UNREADABLE,),
             )
+        if snapshot.has_text:
+            record_file_result(info.attachment_id, failed=False)
         if next_position is not None:
             notices.append(MORE_NOTICE)
         notices.extend(
@@ -562,6 +573,16 @@ class FileReader:
         )
 
     async def _prepare(
+        self, user_id: int, activity_id: int, attachment_id: UUID, request_id: UUID
+    ) -> PreparedFile | _Unavailable:
+        """추출을 준비하고 결과를 실행별 실패 목록에 남긴다(진행 중은 남기지 않음)."""
+        prepared = await self._prepare_once(user_id, activity_id, attachment_id, request_id)
+        if isinstance(prepared, _Unavailable):
+            if prepared.status == "failed":
+                record_file_result(attachment_id, failed=True)
+        return prepared
+
+    async def _prepare_once(
         self, user_id: int, activity_id: int, attachment_id: UUID, request_id: UUID
     ) -> PreparedFile | _Unavailable:
         """추출 준비를 하고, 읽을 수 없으면 에이전트가 판단할 사유를 만든다."""

@@ -2,13 +2,6 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.17
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.17 | 최진혁 | 일회용 DB에서 최근 1턴·저장·소속·재전송·실행 관측·중단 정리·개발자 태그·입력 사용자/활동 선택 검증·실행권 만료·실패 저장 중 취소 및 ID 정규화 검증 [FO-247] |
 """
 
 import asyncio
@@ -26,10 +19,10 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import ValidationError
 
+from features.experience_agent.agent.graph import build_agent_graph
+from features.experience_agent.agent.runtime import AgentRuntime
 from features.experience_agent.errors import SessionNotFoundError
-from features.experience_agent.graph import build_agent_graph
-from features.experience_agent.integrations.map_reader import ExperienceMapRepository
-from features.experience_agent.runtime import AgentRuntime
+from features.experience_agent.integrations.map.map_reader import ExperienceMapRepository
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.studio import (
     StudioInput,
@@ -38,7 +31,7 @@ from features.experience_agent.studio import (
     build_studio_graph,
     open_studio_runtime,
 )
-from tests.test_features.test_experience_agent.test_agent_runtime import ScriptedModel
+from tests.test_features.test_experience_agent.test_agent.test_agent_runtime import ScriptedModel
 
 
 @pytest_asyncio.fixture
@@ -160,7 +153,7 @@ async def test_settings_require_explicit_scope_without_service_db_fallback(monke
 
 
 @pytest.mark.asyncio
-async def test_recent_one_turn_actual_activity_and_same_row_update(studio_factory, user_id):
+async def test_recent_turns_actual_activity_and_same_row_update(studio_factory, user_id):
     create, repository, pool = studio_factory
     model = ScriptedModel(
         [
@@ -170,7 +163,7 @@ async def test_recent_one_turn_actual_activity_and_same_row_update(studio_factor
         ]
     )
     graph = create(model)
-    # 표시용 thread가 바뀌어도 같은 활동의 DB 세션에서 직전 한 턴만 읽는다.
+    # 표시용 thread가 바뀌어도 같은 활동의 DB 세션에서 최근 대화를 읽는다.
     first = await graph.ainvoke({"user_message": "첫 요청"}, config())
     second = await graph.ainvoke({"user_message": "두 번째 요청"}, config())
     third = await create(model).ainvoke({"user_message": "세 번째 요청"}, config())
@@ -181,9 +174,9 @@ async def test_recent_one_turn_actual_activity_and_same_row_update(studio_factor
     assert first["request_id"] != second["request_id"]
     human_messages = [m.content for m in model.calls[2] if isinstance(m, HumanMessage)]
     assert "두 번째 요청" in str(human_messages) and "세 번째 요청" in str(human_messages)
-    assert "첫 요청" not in str(human_messages)
+    assert "첫 요청" in str(human_messages)
     assert "두 번째 답변" in str([m.content for m in model.calls[2] if isinstance(m, AIMessage)])
-    assert "첫 답변" not in str(model.calls[2])
+    assert "첫 답변" in str(model.calls[2])
     assert len(third["context_messages"]) == len(model.calls[2])
     for result in (first, second, third):
         message = await repository.messages.get_message(

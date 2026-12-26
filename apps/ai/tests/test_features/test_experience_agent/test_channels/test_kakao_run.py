@@ -1,0 +1,567 @@
+"""프로그램 설명: 카카오 턴의 실행·45초 안내·번호 선택·복구 검증
+
+실행기와 DB는 실제 코드를 쓰고 AI·맵 저장·카카오·메인 서버만 대역으로 바꾼다.
+
+작성자: 최진혁
+최초 작성일: 2026.12.23
+"""
+
+import asyncio
+import uuid
+from datetime import UTC, datetime, timedelta
+
+import httpx
+import pytest
+import pytest_asyncio
+from langchain_core.messages import AIMessage
+
+from features.experience_agent.agent.runtime import AgentRuntime
+from features.experience_agent.api.service import ExperienceMapService
+from features.experience_agent.channels.kakao import config
+from features.experience_agent.channels.kakao.schemas import KakaoTurnRequest
+from features.experience_agent.channels.kakao.service import KakaoTurnService
+from features.experience_agent.errors import (
+    IdempotencyKeyReusedError,
+    InvalidRequestError,
+    KakaoNotConfiguredError,
+    SessionNotFoundError,
+)
+from features.experience_agent.storage.kakao import KakaoTurnStore
+from features.experience_agent.tools import ToolRegistry
+from features.experience_agent.tools.experience_organize.handler import build_organize_handler
+from features.experience_agent.tools.intent import ChoiceReading
+from tests.test_features.test_experience_agent.fake_intent import FakeIntent
+from tests.test_features.test_experience_agent.test_agent.test_agent_commit import FakeCommitter
+from tests.test_features.test_experience_agent.test_agent.test_agent_runtime import (
+    MemoryMapReader,
+    ScriptedModel,
+)
+from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_experience_organize_entry import (
+    Candidates,
+)
+from tests.test_features.test_experience_agent.test_tools.test_experience_organize.test_selection.test_selection_resume import (
+    TWO,
+    Organized,
+)
+
+CALLBACK = "https://bot-api.kakao.com/v1/x"
+TWO_CANDIDATES = ("결제 오류를 해결했다.", "검수 업무를 자동화했다.")
+
+
+class Outside:
+    """카카오와 메인 서버 대역. 보낸 답장과 완료 통지를 남긴다."""
+
+    def __init__(self):
+        self.sent, self.notified, self.accepts = [], [], True
+
+    async def send(self, url, payload):
+        assert url == CALLBACK
+        self.sent.append(payload)
+        return "SUCCESS"
+
+    async def notify_turn_complete(self, *, user_id, request_id, outcome, delivery_status):
+        self.notified.append((request_id, outcome, delivery_status))
+        return self.accepts
+
+    def text(self, index=-1):
+        output = self.sent[index]["template"]["outputs"][0]
+        return (output.get("simpleText") or {}).get("text") or output["textCard"]["description"]
+
+
+class World:
+    """테스트 하나의 사용자·세션과 가짜 바깥 세계."""
+
+    def __init__(self, pool, repo, user_id, saver):
+        self.repo, self.user_id, self.saver = repo, user_id, saver
+        self.store, self.outside, self.committer = KakaoTurnStore(pool), Outside(), FakeCommitter()
+        self.pool, self.intent = pool, FakeIntent()
+        self.organized = Organized()
+
+    def service(self, responses, candidates=("검수 업무를 자동화했다.",)):
+        """같은 DB를 쓰는 새 서버."""
+        handler = build_organize_handler(self.organized, Candidates(*candidates))
+        runtime = AgentRuntime(
+            self.repo,
+            MemoryMapReader(self.user_id),
+            self.saver,
+            model=ScriptedModel(responses),
+            tools=ToolRegistry({"experience_organize": handler}),
+            committer=self.committer,
+            intent=self.intent,
+        )
+        return KakaoTurnService(
+            store=self.store,
+            experience=ExperienceMapService(self.repo, runtime),
+            notifier=self.outside,
+            send_callback=self.outside.send,
+        )
+
+    async def session(self):
+        return (await self.repo.sessions.get_or_create_session(self.user_id, "200")).session_id
+
+    def request(self, utterance, *, seconds=50.0, **changes):
+        data = {
+            "user_id": self.user_id,
+            "block_id": "200",
+            "request_id": str(uuid.uuid4()),
+            "utterance": utterance,
+            "callback_url": CALLBACK,
+            "expires_at": datetime.now(UTC) + timedelta(seconds=seconds),
+        }
+        return KakaoTurnRequest(**{**data, **changes})
+
+    def organize(self, request_id):
+        """AI가 정리 도구를 부르는 응답."""
+
+        async def choose():
+            message = await self.repo.messages.get_message(
+                self.user_id, await self.session(), request_id
+            )
+            args = {"instruction": "정리해줘", "source_refs": [f"message:{message.id}"]}
+            call = {"id": "organize", "name": "experience_organize", "args": args}
+            return AIMessage(content="", tool_calls=[call])
+
+        return choose
+
+    async def send(self, service, request):
+        """메시지를 보내고 뒤에서 도는 작업이 끝날 때까지 기다린다."""
+        await service.accept(await self.session(), request)
+        await finish(service)
+        return await self.store.get(request.request_id)
+
+    async def ask_two(self, **options):
+        """경험이 둘인 메시지를 보내 번호 목록까지 받는다."""
+        request = self.request(TWO, **options)
+        service = self.service([self.organize(request.request_id)], TWO_CANDIDATES)
+        return request, await self.send(service, request)
+
+    async def reply(self, utterance, responses=None):
+        answer = [AIMessage(content="정리했어요.")] if responses is None else responses
+        return await self.send(self.service(answer, TWO_CANDIDATES), self.request(utterance))
+
+    async def expire(self, *tables):
+        for table in tables:
+            column = "worker_lease_expires_at" if table == "ai_kakao_turn" else "lease_expires_at"
+            await self.pool.execute(
+                f"UPDATE {table} SET {column}=clock_timestamp()-interval '1 second'"
+                " WHERE user_id=$1",
+                int(self.user_id),
+            )
+
+
+async def finish(service):
+    while service._jobs:
+        await asyncio.wait_for(
+            asyncio.gather(*service._jobs.values(), return_exceptions=True), timeout=20
+        )
+
+
+@pytest_asyncio.fixture
+async def world(clean_db, repo, user_id, open_saver, monkeypatch):
+    monkeypatch.setenv("KAKAO_WEB_EXPERIENCE_URL", "https://folioo.example/map")
+    async with open_saver() as (_, saver):
+        yield World(clean_db, repo, user_id, saver)
+
+
+@pytest.mark.asyncio
+async def test_one_experience_is_saved_and_answered_once(world):
+    request = world.request("검수 업무를 자동화했다.")
+    service = world.service(
+        [world.organize(request.request_id), AIMessage(content="담당업무에 정리했어요.")]
+    )
+    row = await world.send(service, request)
+    assert (row.state, row.delivery_status, row.complete_notified) == ("SUCCEEDED", "SUCCESS", True)
+    assert row.callback_url is None and row.worker_token is None
+    assert len(world.committer.sent) == 1
+    assert len(world.outside.sent) == 1 and world.outside.text() == "담당업무에 정리했어요."
+    assert world.outside.notified == [(request.request_id, "SUCCEEDED", "SUCCESS")]
+    message = await world.repo.messages.get_message(
+        world.user_id, await world.session(), request.request_id
+    )
+    assert message.user_message == request.utterance
+
+    # 같은 요청이 다시 와도 실행하지 않고, 내용이 다르면 거절한다.
+    await world.send(service, request)
+    assert len(world.outside.sent) == 1
+    with pytest.raises(IdempotencyKeyReusedError):
+        await service.accept(
+            await world.session(), request.model_copy(update={"utterance": "다른 말"})
+        )
+    assert await world.store.list_recoverable() == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("changes", "error"),
+    [
+        ({"callback_url": "https://evil.example/v1/x"}, InvalidRequestError),
+        ({"block_id": "999"}, SessionNotFoundError),
+        ({"user_id": "abc"}, InvalidRequestError),
+    ],
+)
+async def test_wrong_request_is_rejected_before_it_is_saved(world, changes, error):
+    request = world.request("정리해줘", **changes)
+    service = world.service([])
+    with pytest.raises(error):
+        await service.accept(await world.session(), request)
+    assert await world.store.get(request.request_id) is None and not service._jobs
+
+
+@pytest.mark.asyncio
+async def test_missing_setting_is_rejected_so_usage_is_refunded(world, monkeypatch):
+    monkeypatch.delenv("KAKAO_WEB_EXPERIENCE_URL")
+    with pytest.raises(KakaoNotConfiguredError) as caught:
+        await world.service([]).accept(await world.session(), world.request("정리해줘"))
+    assert caught.value.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_slow_work_sends_notice_first_and_still_saves(world, monkeypatch):
+    monkeypatch.setattr(config, "INTERIM_MARGIN_SECONDS", 49.8)
+    request = world.request("검수 업무를 자동화했다.")
+    choose = world.organize(request.request_id)
+    states = []
+
+    async def slow():
+        while not world.outside.sent:
+            await asyncio.sleep(0.02)
+        states.append((await world.store.get(request.request_id)).state)
+        return await choose()
+
+    row = await world.send(world.service([slow, AIMessage(content="정리했어요.")]), request)
+    # 안내를 보낸 동안에도 진행 중이라 메인 서버가 끝난 것으로 보지 않는다.
+    assert states == ["RUNNING"]
+    assert len(world.outside.sent) == 1 and "아직 정리 중이에요" in world.outside.text()
+    assert row.state == "SUCCEEDED" and len(world.committer.sent) == 1
+    assert world.outside.notified == [(request.request_id, "SUCCEEDED", "SUCCESS")]
+
+
+@pytest.mark.asyncio
+async def test_too_long_work_is_stopped_without_saving(world, monkeypatch):
+    monkeypatch.setattr(config, "INTERIM_MARGIN_SECONDS", 49.9)
+    monkeypatch.setattr(config, "STOP_AFTER_EXPIRY_SECONDS", -49.5)
+    request = world.request("검수 업무를 자동화했다.")
+    choose = world.organize(request.request_id)
+
+    async def slow():
+        row = None
+        while row is None or not row.cancel_requested:
+            await asyncio.sleep(0.02)
+            row = await world.repo.requests.get_request(world.user_id, request.request_id)
+        return await choose()
+
+    row = await world.send(world.service([slow]), request)
+    assert row.state == "FAILED" and world.committer.sent == []
+    assert world.outside.notified == [(request.request_id, "FAILED", "SUCCESS")]
+
+
+@pytest.mark.asyncio
+async def test_work_that_ignores_the_stop_is_settled_later(world, monkeypatch):
+    monkeypatch.setattr(config, "INTERIM_MARGIN_SECONDS", 49.9)
+    monkeypatch.setattr(config, "STOP_AFTER_EXPIRY_SECONDS", -49.7)
+    monkeypatch.setattr(config, "STOP_GRACE_SECONDS", 0.1)
+    request = world.request("검수 업무를 자동화했다.")
+
+    async def stuck():
+        await asyncio.sleep(60)
+
+    row = await world.send(world.service([stuck]), request)
+    assert row.state == "RUNNING" and world.outside.notified == []
+    await world.expire("ai_experience_request")
+    later = world.service([])
+    await later.recover()
+    await finish(later)
+    assert world.outside.notified == [(request.request_id, "FAILED", "SUCCESS")]
+    assert world.committer.sent == []
+
+
+@pytest.mark.asyncio
+async def test_numbers_continue_the_waiting_request(world):
+    first, row = await world.ask_two()
+    assert row.state == "SUCCEEDED" and world.committer.sent == []
+    assert "1. 결제 오류를 해결했다.\n2. 검수 업무를 자동화했다." in world.outside.text()
+
+    answer = await world.reply("2번")
+    assert answer.state == "SUCCEEDED" and world.outside.text() == "정리했어요."
+    # 새 채팅이 아니라 기다리던 요청이 저장된다. 숫자는 AI에게 묻지 않는다.
+    assert [sent["request_id"] for sent in world.committer.sent] == [first.request_id]
+    assert world.intent.payloads == []
+    saved = await world.repo.requests.get_request(world.user_id, first.request_id)
+    chosen = saved.input_meta["selection_result"]
+    assert chosen["selected_candidate_ids"] == [chosen["candidates"][1]["candidate_id"]]
+    assert await world.repo.requests.get_request(world.user_id, answer.request_id) is None
+
+
+@pytest.mark.asyncio
+async def test_words_are_read_by_the_model(world):
+    await world.ask_two()
+    world.intent.choice = ChoiceReading(kind="choose", numbers=[1, 2])
+    row = await world.reply("둘 다 해줘")
+    assert row.state == "SUCCEEDED" and len(world.committer.sent) == 1
+    options = [option["summary"] for option in world.intent.payloads[0]["options"]]
+    assert options == list(TWO_CANDIDATES)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("utterance", ["3", "1, 5", "그거"])
+async def test_unclear_answer_shows_the_list_again_without_using_a_turn(world, utterance):
+    first, _ = await world.ask_two()
+    row = await world.reply(utterance, [])
+    assert row.state == "FAILED" and world.outside.text().startswith("어떤 경험인지")
+    waiting = await world.repo.requests.get_request(world.user_id, first.request_id)
+    assert waiting.status == "running"
+    assert (await world.reply("1")).state == "SUCCEEDED"
+
+
+@pytest.mark.asyncio
+async def test_new_request_closes_the_list_the_user_saw(world):
+    first, _ = await world.ask_two()
+    world.intent.choice = ChoiceReading(kind="other")
+    row = await world.reply("이 서비스는 어떻게 써?", [AIMessage(content="경험을 보내 주세요.")])
+    assert row.state == "SUCCEEDED" and world.outside.text() == "경험을 보내 주세요."
+    closed = await world.repo.requests.get_request(world.user_id, first.request_id)
+    assert closed.error["code"] == "selection_abandoned"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("utterance", ["1", "결제 오류 해결한 거"])
+async def test_list_hidden_by_the_notice_is_shown_before_any_answer_counts(
+    world, monkeypatch, utterance
+):
+    request = world.request(TWO)
+    choose = world.organize(request.request_id)
+
+    async def slow():
+        while not world.outside.sent:
+            await asyncio.sleep(0.02)
+        return await choose()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(config, "INTERIM_MARGIN_SECONDS", 49.8)
+        await world.send(world.service([slow], TWO_CANDIDATES), request)
+    assert "아직 정리 중이에요" in world.outside.text()
+
+    # 번호를 본 적이 없으므로 번호나 경험을 말해도 고른 것으로 보지 않는다.
+    world.intent.choice = ChoiceReading(kind="choose", numbers=[1])
+    row = await world.reply(utterance)
+    assert row.state == "FAILED" and world.outside.text().startswith("정리할 경험을 골라 주세요.")
+    assert world.committer.sent == []
+    waiting = await world.repo.requests.get_request(world.user_id, request.request_id)
+    assert waiting.status == "running"
+
+    # 목록을 본 뒤의 답은 그대로 이어 간다.
+    assert (await world.reply("1")).state == "SUCCEEDED"
+    assert len(world.committer.sent) == 1
+
+
+@pytest.mark.asyncio
+async def test_list_that_expires_while_the_answer_is_read_is_not_called_unconfirmed(
+    world, monkeypatch
+):
+    from features.experience_agent.tools.experience_organize import handler
+
+    monkeypatch.setattr(handler, "SELECTION_TTL", timedelta(seconds=1))
+    first, _ = await world.ask_two()
+
+    async def slow_reading(_payload):
+        await asyncio.sleep(1.1)
+        await world.expire("ai_experience_request")
+        return ChoiceReading(kind="choose", numbers=[1, 2])
+
+    monkeypatch.setattr(world.intent, "read_choice", slow_reading)
+    row = await world.reply("둘 다", [])
+    assert row.state == "FAILED" and "고르는 시간이 지났어요" in world.outside.text()
+    assert world.outside.notified[-1] == (row.request_id, "FAILED", "SUCCESS")
+    closed = await world.repo.requests.get_request(world.user_id, first.request_id)
+    assert closed.status == "failed" and world.committer.sent == []
+
+
+@pytest.mark.asyncio
+async def test_restart_after_choosing_does_not_organize_again(world, monkeypatch):
+    first, _ = await world.ask_two()
+    chosen = asyncio.Event()
+
+    async def stuck(*_args, **_kwargs):
+        chosen.set()
+        await asyncio.sleep(60)
+
+    service = world.service([], TWO_CANDIDATES)
+    monkeypatch.setattr(service.experience.runtime, "_continue_selection", stuck)
+    answer = world.request("1")
+    await service.accept(await world.session(), answer)
+    await asyncio.wait_for(chosen.wait(), 10)
+    await service.shutdown()
+
+    await world.expire("ai_experience_request")
+    later = world.service([AIMessage(content="정리했어요.")], TWO_CANDIDATES)
+    await later.recover()
+    await finish(later)
+    assert world.committer.sent == []
+    assert world.outside.notified[-1] == (answer.request_id, "FAILED", "SUCCESS")
+    stopped = await world.repo.requests.get_request(world.user_id, first.request_id)
+    assert stopped.error["code"] == "execution_interrupted"
+
+
+@pytest.mark.asyncio
+async def test_restart_keeps_the_turn_that_made_the_list_successful(world, monkeypatch):
+    made = asyncio.Event()
+
+    async def stuck(*_args, **_kwargs):
+        made.set()
+        await asyncio.sleep(60)
+
+    request = world.request(TWO)
+    service = world.service([world.organize(request.request_id)], TWO_CANDIDATES)
+    with monkeypatch.context() as patch:
+        patch.setattr(world.store, "record_outcome", stuck)
+        await service.accept(await world.session(), request)
+        await asyncio.wait_for(made.wait(), 10)
+        await service.shutdown()
+
+    later = world.service([], TWO_CANDIDATES)
+    await later.recover()
+    await finish(later)
+    assert world.outside.notified == [(request.request_id, "SUCCEEDED", "SUCCESS")]
+    assert "1. 결제 오류를 해결했다." in world.outside.text()
+
+
+@pytest.mark.asyncio
+async def test_restart_keeps_an_unclear_answer_free(world, monkeypatch):
+    first, _ = await world.ask_two()
+    linked = asyncio.Event()
+
+    async def stuck(*_args, **_kwargs):
+        linked.set()
+        await asyncio.sleep(60)
+
+    service = world.service([], TWO_CANDIDATES)
+    answer = world.request("3")
+    with monkeypatch.context() as patch:
+        patch.setattr(world.store, "record_outcome", stuck)
+        await service.accept(await world.session(), answer)
+        await asyncio.wait_for(linked.wait(), 10)
+        await service.shutdown()
+
+    later = world.service([], TWO_CANDIDATES)
+    await later.recover()
+    await finish(later)
+    assert world.outside.notified[-1] == (answer.request_id, "FAILED", "SUCCESS")
+    waiting = await world.repo.requests.get_request(world.user_id, first.request_id)
+    assert waiting.status == "running"
+
+
+@pytest.mark.asyncio
+async def test_number_after_the_list_expired_is_not_run_as_a_chat(world, monkeypatch):
+    from features.experience_agent.tools.experience_organize import handler
+
+    monkeypatch.setattr(handler, "SELECTION_TTL", timedelta(seconds=1))
+    first, _ = await world.ask_two()
+    await asyncio.sleep(1.1)
+    await world.expire("ai_experience_request")
+    row = await world.reply("1", [])
+    assert row.state == "FAILED" and "고르는 시간이 지났어요" in world.outside.text()
+    assert (
+        await world.repo.requests.get_request(world.user_id, first.request_id)
+    ).status == "failed"
+
+
+@pytest.mark.asyncio
+async def test_message_during_web_work_is_refused_and_refunded(world):
+    session = await world.session()
+    claim = await world.repo.requests.claim_request(
+        world.user_id, session, str(uuid.uuid4()), "a" * 64
+    )
+    assert claim.request.status == "running"
+    row = await world.reply("정리해줘", [])
+    assert row.state == "FAILED" and "웹에서 보낸 다른 요청" in world.outside.text()
+
+
+@pytest.mark.asyncio
+async def test_failure_message_is_delivered(world):
+    row = await world.reply("정리해줘", [RuntimeError("모델 오류")])
+    assert row.state == "FAILED" and len(world.outside.sent) == 1
+    assert world.outside.notified[-1][1] == "FAILED"
+
+
+@pytest.mark.asyncio
+async def test_unconfirmed_save_is_not_called_success_until_checked(world):
+    world.committer = FakeCommitter(commit=httpx.ReadTimeout("유실"), found=RuntimeError("실패"))
+    request = world.request("검수 업무를 자동화했다.")
+    service = world.service([world.organize(request.request_id), AIMessage(content="정리했어요.")])
+    row = await world.send(service, request)
+    assert row.state == "COMMIT_UNKNOWN" and world.outside.notified == []
+    assert "처리 결과를 확인하고 있어요" in world.outside.text()
+
+    world.committer = FakeCommitter(found=True)
+    await world.expire("ai_experience_request")
+    later = world.service([])
+    await later.recover()
+    await finish(later)
+    assert (await world.store.get(request.request_id)).state == "SUCCEEDED"
+    assert world.outside.notified == [(request.request_id, "SUCCEEDED", "SUCCESS")]
+    assert world.committer.sent == [] and len(world.outside.sent) == 1
+
+
+@pytest.mark.asyncio
+async def test_restart_never_runs_a_started_request_again(world):
+    request = world.request("검수 업무를 자동화했다.")
+    started = asyncio.Event()
+
+    async def stuck():
+        started.set()
+        await asyncio.sleep(60)
+
+    service = world.service([stuck])
+    await service.accept(await world.session(), request)
+    await asyncio.wait_for(started.wait(), 10)
+    await service.shutdown()
+
+    # 다시 켜지면 바로 이어받아 안내를 보내고, 실행권이 끝나면 실패로 정리해 사용량을 돌려준다.
+    later = world.service([])
+    await later.recover()
+    await finish(later)
+    assert "아직 정리 중이에요" in world.outside.text() and world.outside.notified == []
+    await world.expire("ai_experience_request")
+    await later.recover()
+    await finish(later)
+    assert world.outside.notified == [(request.request_id, "FAILED", "SUCCESS")]
+    assert len(world.outside.sent) == 1 and world.committer.sent == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("seconds", "outcome"), [(50, "SUCCEEDED"), (3, "FAILED")])
+async def test_accepted_but_not_started_request_runs_only_in_time(world, seconds, outcome):
+    request = world.request("안녕?", seconds=seconds)
+    await world.store.accept(
+        session_id=await world.session(), request_hash="h", **request.model_dump()
+    )
+    service = world.service([AIMessage(content="안녕하세요.")])
+    await asyncio.gather(service.recover(), service.recover())
+    await finish(service)
+    assert (await world.store.get(request.request_id)).state == outcome
+    assert len(world.outside.sent) == 1
+
+
+@pytest.mark.asyncio
+async def test_two_servers_run_one_request_once(world):
+    request = world.request("안녕?")
+    await world.store.accept(
+        session_id=await world.session(), request_hash="h", **request.model_dump()
+    )
+    servers = [world.service([AIMessage(content="안녕하세요.")]) for _ in range(2)]
+    await asyncio.gather(*(server.recover() for server in servers))
+    await asyncio.gather(*(finish(server) for server in servers))
+    assert len(world.outside.sent) == 1 and len(world.outside.notified) == 1
+
+
+@pytest.mark.asyncio
+async def test_failed_notification_is_sent_again_without_a_second_answer(world):
+    world.outside.accepts = False
+    service = world.service([AIMessage(content="안녕하세요.")])
+    row = await world.send(service, world.request("안녕?"))
+    assert row.state == "SUCCEEDED" and not row.complete_notified
+    world.outside.accepts = True
+    await service.recover()
+    await finish(service)
+    assert (await world.store.get(row.request_id)).complete_notified
+    assert len(world.outside.sent) == 1 and len(world.outside.notified) == 2

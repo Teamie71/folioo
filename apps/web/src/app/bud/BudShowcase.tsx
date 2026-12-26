@@ -57,7 +57,6 @@ import { InputFieldExamples } from './InputFieldExamples';
 import { TextFieldExamples } from './TextFieldExamples';
 import { SearchFieldExamples } from './SearchFieldExamples';
 import { InlineTextEditorExamples } from './InlineTextEditorExamples';
-import { AgentFieldExamples } from './AgentFieldExamples';
 import * as showcaseStyles from './BudShowcase.css';
 
 const FIGMA_NAVIGATION_ITEM =
@@ -92,6 +91,8 @@ const FIGMA_TOOLTIP =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14888-280';
 const FIGMA_SNACKBAR =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14888-635';
+import { FileItemExamples } from './FileItemExamples';
+import { FilePickerExamples } from './FilePickerExamples';
 
 const FIGMA_ACTION_BUTTON =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14655-1213';
@@ -790,12 +791,6 @@ const textFieldShowcaseItems = [
     Examples: TextFieldExamples,
   },
   {
-    id: 'agent-field',
-    label: 'AgentField',
-    figmaNode: '14598-1256',
-    Examples: AgentFieldExamples,
-  },
-  {
     id: 'search-field',
     label: 'SearchField',
     figmaNode: '14599-241',
@@ -810,6 +805,11 @@ const textFieldShowcaseItems = [
 ] as const;
 
 // Figma 카테고리 페이지 순서. 아직 만들지 않은 카테고리는 비활성으로 표시한다.
+const fileShowcaseItems = [
+  { id: 'file-picker', label: 'FilePicker' },
+  { id: 'file-item', label: 'FileItem' },
+];
+
 const nav = [
   {
     category: 'Alert',
@@ -852,7 +852,10 @@ const nav = [
       { id: 'rich-text', label: 'RichText' },
     ],
   },
-  { category: 'Files', items: [] },
+  {
+    category: 'Files',
+    items: fileShowcaseItems,
+  },
   { category: 'Modal', items: modalShowcaseItems },
   {
     category: 'Navigation',
@@ -1275,18 +1278,20 @@ export function BudShowcase() {
             마우스로, Focus visible은 Tab 키로 확인한다.
           </p>
           <nav
-            aria-label='Modal 쇼케이스 바로가기'
+            aria-label='Files · Modal 쇼케이스 바로가기'
             className='flex flex-wrap gap-x-3 gap-y-2 lg:hidden'
           >
-            {modalShowcaseItems.map(({ id, label }) => (
-              <a
-                key={id}
-                href={`#${id}`}
-                className={`${text.caption.caption1.regular} ${color.text.link} underline`}
-              >
-                {label}
-              </a>
-            ))}
+            {[...fileShowcaseItems, ...modalShowcaseItems].map(
+              ({ id, label }) => (
+                <a
+                  key={id}
+                  href={`#${id}`}
+                  className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+                >
+                  {label}
+                </a>
+              ),
+            )}
           </nav>
           <nav
             aria-label='TextField 쇼케이스 바로가기'
@@ -1452,7 +1457,7 @@ export function BudShowcase() {
           <Section
             id='inline-notice-examples'
             title='Callout · Text Error · 폼 오류'
-            description='Callout·Info(모바일 PC 전용 안내 · 흰 면/연보라 면), Text·Error(16px PDF 오류 · 14px 폼 오류), 선택 아이콘·TextButton 액션을 지원한다.'
+            description='Callout·Info(모바일 PC 전용 안내 · 흰 면/연보라 면), Text·Error(14px PDF·폼 오류 · 16px 아이콘과 액션 조합), 선택 아이콘·TextButton 액션을 지원한다.'
           >
             <InlineNoticeExamples />
           </Section>
@@ -1914,6 +1919,52 @@ export function BudShowcase() {
           >
             <RichTextExamples />
           </Section>
+        </article>
+
+        <article
+          id='file-picker'
+          className='flex scroll-mt-[2rem] flex-col gap-[1rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Files
+            </span>
+            <h2 className={text.header.h3}>FilePicker</h2>
+            <a
+              href='https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14792-282'
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma FilePicker
+            </a>
+          </div>
+          <FilePickerExamples />
+        </article>
+
+        <article
+          id='file-item'
+          className='flex scroll-mt-[2rem] flex-col gap-[1rem]'
+        >
+          <div className='flex flex-col gap-[0.25rem]'>
+            <span
+              className={`${text.caption.caption1.semibold} ${color.text.secondary}`}
+            >
+              Files
+            </span>
+            <h2 className={text.header.h3}>FileItem</h2>
+            <a
+              href='https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14792-308'
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma FileItem
+            </a>
+          </div>
+          <FileItemExamples />
         </article>
 
         {modalShowcaseItems.map(({ id, label, figmaNode, Examples }) => (

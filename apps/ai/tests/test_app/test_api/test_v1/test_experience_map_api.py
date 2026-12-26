@@ -1,19 +1,20 @@
-"""프로그램 설명: 경험정리 API 인증·기존 조회·실행 차단 통합 검증
+"""프로그램 설명: 경험정리 API 인증·기존 조회·재시도 차단 통합 검증
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.16
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.21 | 최진혁 | 채팅 실행 연결에 따라 차단 검증을 재시도로 한정 [FO-252] |
+| 2026.12.21 | 최진혁 | 재시도 실행 연결: 없는 요청 재시도는 접수 없이 JSON 거절 [FO-252] |
 | 2026.12.16 | 최진혁 | 조회 API 이관·활동 버전 응답 호환 검증 [FO-246] |
 | 2026.12.15 | 최진혁 | 역할별 기록 저장소 연결 검증 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 옛 엔진·업로드 참조 제거, 조회·실행 차단 검증 |
 """
 
-import json
 import time
 import uuid
 from unittest.mock import AsyncMock
@@ -25,8 +26,8 @@ import pytest_asyncio
 from fastapi import FastAPI
 
 from app.middleware.experience_map_ticket import ExperienceMapTicketMiddleware
-from features.experience_agent import service as service_module
-from features.experience_agent.service import ExperienceMapService
+from features.experience_agent.api import service as service_module
+from features.experience_agent.api.service import ExperienceMapService
 from features.experience_agent.storage import ExperienceRepository
 
 SECRET = "experience-map-api-test-secret-32bytes"
@@ -87,24 +88,20 @@ async def client(service, monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("operation", ["chat", "retry"])
-async def test_disabled_execution_does_not_claim_or_save_message(
-    client, service, user_id, monkeypatch, operation
+async def test_retry_of_unknown_request_does_not_claim_or_save_message(
+    client, service, user_id, monkeypatch
 ):
     sid, _ = await service.create_session(user_id, "200")
     rid = str(uuid.uuid4())
     claim = AsyncMock(side_effect=AssertionError("요청을 접수하면 안 됨"))
     monkeypatch.setattr(service.repository.requests, "claim_request", claim)
-    kwargs = {"headers": turn_headers(user_id, sid, rid)}
-    if operation == "chat":
-        kwargs["data"] = {"request": json.dumps({"user_message": "경험 정리해줘"})}
-        kwargs["files"] = [("files", ("보고서.txt", b"private text", "text/plain"))]
     response = await client.post(
-        f"/api/v1/experience-map/sessions/{sid}/{operation}/stream", **kwargs
+        f"/api/v1/experience-map/sessions/{sid}/retry/stream",
+        headers=turn_headers(user_id, sid, rid),
     )
-    assert response.status_code == 503
+    assert response.status_code == 404
     assert response.headers["content-type"].startswith("application/json")
-    assert response.json()["code"] == "experience_agent_unavailable"
+    assert response.json()["code"] == "request_not_found"
     assert await service.repository.requests.get_request(user_id, rid) is None
     claim.assert_not_awaited()
     assert (await service.get_messages(user_id, sid, cursor=None, limit=50)).messages == []

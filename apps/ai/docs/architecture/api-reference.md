@@ -8,14 +8,17 @@
 
 | 날짜 | 수정자 | 수정 내용 |
 |---|---|---|
+| 2026-12-21 | 최진혁 | 웹 채팅 스트림 실행·경험 선택 제출 스트림 반영, 프론트 변경 요청 문서 연결 [FO-252] |
+| 2026-12-21 | 최진혁 | 처리 실패 첨부 표시 [FO-252] |
+| 2026-12-21 | 최진혁 | 재시도 스트림 실행 연결(24시간·마지막 요청) [FO-252] |
 | 2026-12-16 | 최진혁 | 테스트 대역 이관 경로 반영 [FO-246] |
 | 2026-12-15 | 최진혁 | FO-245: 옛 데모·엔진·업로드·사용량 복구 제거 및 유지 계약 정리 |
 | 2026-10-30 | 최진혁 | 최초 작성 |
 
-> 기준일: 2026-12-16 · 현재 브랜치의 라우터·미들웨어·클라이언트 구현 기준입니다. 실제 배포 환경의 등록 여부는 설정에 따라 다릅니다.
+> 기준일: 2026-12-21 · 현재 브랜치의 라우터·미들웨어·클라이언트 구현 기준입니다. 실제 배포 환경의 등록 여부는 설정에 따라 다릅니다.
 
-**엔진 재개발 중:** 경험맵 채팅·재시도·카카오 턴 접수 경로는 인증 후 `503 experience_agent_unavailable`로 거절합니다.
-기존 기록은 조회할 수 있으며, 과거 실행을 자동 복구하거나 새 요청·파일을 저장하지 않습니다. 첨삭은 기존대로 제공합니다.
+**새 에이전트 연결 중:** 웹 경험맵 채팅·경험 선택 제출·재시도는 새 에이전트로 실행합니다(SSE). 카카오 턴은 `202`로 접수한 뒤 뒤에서 실행하고, 45초가 넘으면 안내 콜백을 먼저 보낸 뒤 완료 결과를 메인 서버에 알립니다.
+기존 기록은 조회할 수 있으며, 새 요청의 원문과 첨부 참조를 저장합니다. 과거 실행의 자동 복구와 파일 원본 저장은 별개입니다. 첨삭은 기존대로 제공합니다.
 
 ## 범위와 인증
 
@@ -54,21 +57,22 @@ PDF의 활동 설명·담당 업무·문제 해결·배운 점 정리와, 기업
 | HTTP | 경로 | 기능 | 인증 |
 |---|---|---|---|
 | POST | `/sessions` | 사용자·블록에 대응하는 경험맵 세션 생성 | AI 서비스 API 키 |
-| POST | `/sessions/{session_id}/chat/stream` | 새 엔진 연결 전까지 503 JSON 반환. 요청·파일 저장 없음 | 경험맵 turn 티켓 |
-| POST | `/sessions/{session_id}/retry/stream` | 새 엔진 연결 전까지 503 JSON 반환. 재실행 없음 | 해당 요청의 경험맵 turn 티켓 |
+| POST | `/sessions/{session_id}/chat/stream` | 채팅 실행 SSE. multipart `request` part JSON, 첨부는 티켓 `aids`(`files` part는 422) | 경험맵 turn 티켓 |
+| POST | `/sessions/{session_id}/requests/{request_id}/selection/stream` | 선택을 기다리는 요청에 고른 경험을 넘겨 정리·저장까지 이어 실행하는 SSE. JSON `{selection_id, candidate_ids}` | 경험맵 티켓(turn·read) |
+| POST | `/sessions/{session_id}/retry/stream` | 티켓 `rid`의 실패 요청을 다시 실행하는 SSE(마지막 요청·재시도 가능 실패·24시간 안). 저장 기록이 있으면 재실행 없이 완료. 거절은 409 `retry_not_allowed`·410 `retry_expired` JSON | 해당 요청의 경험맵 turn 티켓 |
 | GET | `/sessions/{session_id}/messages` | 저장된 대화 내역 조회, cursor·limit 지원 | 경험맵 티켓 |
 | GET | `/sessions/{session_id}/state` | 재접속 시 세션 상태 조회 | 경험맵 티켓 |
-| GET | `/sessions/{session_id}/requests/{request_id}` | 해당 세션의 기존 요청 상태·결과 조회. 자동 복구 없음 | 경험맵 티켓 |
+| GET | `/sessions/{session_id}/requests/{request_id}` | 요청 상태·결과·대기 중 선택·선택 결과 조회. 실행권이 만료된 요청은 먼저 정리 | 경험맵 티켓 |
 | POST | `/sessions/{session_id}/requests/{request_id}/cancel` | 기존 요청에 취소 플래그 기록, 성공 시 `204`. 실제 종료 확인은 아님 | 경험맵 티켓 |
 
 `POST /sessions`는 정식 `POST /api/v1/experience-map/sessions`와 같은 핸들러를 사용하는
 메인 백엔드 호환 별칭입니다. 기능이 추가된 것이 아니며 Swagger에서는 숨깁니다.
 
-과거 실패 기록은 읽을 수 있으나 새 엔진 연결 전에는 응답의 `retryable`을 `false`로 제공합니다. 기존 DB 값은 변경하지 않습니다.
+`retryable`은 재시도 가능한 실패이고 기간(실패 후 24시간)이 남았을 때만 `true`입니다.
+읽지 못한 첨부는 `processing_complete.failed_attachment_ids`와 대화 기록 첨부의 `failed`로 알립니다.
 기존 경험맵 파일 추출 엔진은 제거했습니다. 첨삭용 PDF 추출 기능은 별도로 유지합니다.
-AI 직접 업로드·추출 후 원본 삭제·임시 파일 만료 정리도 제거했습니다. 새 원본 조회 연동은 아직 구현하지 않았습니다.
-채팅의 기존 multipart 입력 형식은 유지하되, 파일을 GCS·서버 보관 경로에 저장하지 않고 `503`을 반환합니다.
-티켓의 세션·사용자·scope·요청 ID 검증과 자세한 SSE 이벤트는 [경험맵 계약](experience-map-api-spec.md)을 참고하세요.
+AI 직접 업로드·추출 후 원본 삭제·임시 파일 만료 정리도 제거했습니다. 채팅 첨부는 메인 서버에 올린 뒤 턴 티켓 `aids`로 받고 메인 서버 resolve로 확인합니다.
+스트림 전 오류는 JSON, 스트림 중 오류는 `error` 이벤트입니다. 프론트가 바꿔야 할 점은 [프론트 변경 요청](experience-map-frontend-changes.md)에 정리했습니다. 현재 이벤트·오류 코드는 [에이전트 README](../../features/experience_agent/README.md)의 화면 이벤트·HTTP 스트림 절과 [경험 선택 계약](experience-selection-contract.md)을, 티켓 검증은 [경험맵 계약](experience-map-api-spec.md)을 참고하세요.
 
 ## 3. 카카오: 2개
 
@@ -76,10 +80,10 @@ AI 직접 업로드·추출 후 원본 삭제·임시 파일 만료 정리도 �
 
 | HTTP | 전체 경로 | 기능 |
 |---|---|---|
-| POST | `/sessions/{session_id}/kakao/turns` | 새 엔진 연결 전까지 503 JSON 반환. 작업 미접수 |
+| POST | `/sessions/{session_id}/kakao/turns` | 접수 후 202. 실행과 답변 콜백은 뒤에서 진행 |
 | GET | `/kakao/turns/{request_id}` | 턴 상태·결과 조회, `user_id` 쿼리 필요 |
 
-기존 카카오 실행·복구 루프는 제거했습니다. 콜백·완료 보고 클라이언트와 상태 저장소는 유지하지만 자동 호출하지 않습니다.
+서버가 켜지면 끝내지 못한 턴을 이어받습니다. `KAKAO_WEB_EXPERIENCE_URL`이 없으면 400으로 접수하지 않습니다. 시간 규칙은 에이전트 README의 카카오 채널에 있습니다.
 
 ## 4. 상태 확인: 1개
 

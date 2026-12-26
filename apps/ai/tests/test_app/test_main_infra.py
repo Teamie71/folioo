@@ -13,6 +13,7 @@
 | 2026.12.17 | 최진혁 | FastAPI 지연 라우터 등록에 맞춰 실제 HTTP 경로 검증 [FO-247] |
 """
 
+import asyncio
 from contextlib import asynccontextmanager
 from unittest.mock import AsyncMock, MagicMock
 
@@ -404,3 +405,26 @@ def test_rate_limit_falls_back_to_default_in_app(monkeypatch, clean_experience_m
     experience_map_config.reset_settings()
 
     assert _ticket_rate_limiter(main.create_app())._max_requests == 20
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("configured", [True, False])
+async def test_kakao_recovery_starts_only_when_configured(monkeypatch, configured):
+    """카카오 설정이 없는 서버는 남은 카카오 요청을 이어받지 않는다."""
+    from features.experience_agent.channels.kakao import KakaoTurnService, set_kakao_service
+
+    store = MagicMock(list_recoverable=AsyncMock(return_value=[]))
+    service = KakaoTurnService(store=store)
+    set_kakao_service(service)
+    monkeypatch.delenv("KAKAO_WEB_EXPERIENCE_URL", raising=False)
+    if configured:
+        monkeypatch.setenv("KAKAO_WEB_EXPERIENCE_URL", "https://folioo.example/map")
+    try:
+        started = main._start_kakao()
+        assert (started is service) == configured
+        await asyncio.sleep(0)
+        assert store.list_recoverable.await_count == int(configured)
+        await service.shutdown()
+        assert service._recovery is None
+    finally:
+        set_kakao_service(None)

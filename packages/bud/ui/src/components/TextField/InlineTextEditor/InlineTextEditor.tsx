@@ -122,16 +122,22 @@ function EditControl({
 
   return (
     <div ref={rowRef} className={className} data-mode="edit" aria-busy={isSaving || undefined}>
-      <div className={cx(styles.field, !hug && styles.fill)}>
-        {hug && (
-          <span className={styles.measure} aria-hidden="true">
-            {draft || '\u00a0'}
+      <div
+        className={cx(styles.field, device === 'mobile' && styles.mobileField, !hug && styles.fill)}
+        data-editing=""
+      >
+        {device !== 'mobile' && (
+          <span
+            className={cx(styles.value, styles.measure, hug && styles.singleLineValue)}
+            aria-hidden="true"
+          >
+            {(hug ? draft : value) || '\u00a0'}
           </span>
         )}
         <input
           ref={inputRef}
           type="text"
-          className={cx(styles.input, hug && styles.hugInput)}
+          className={styles.input}
           aria-label={label}
           value={draft}
           maxLength={maxLength}
@@ -217,7 +223,11 @@ export function InlineTextEditor({
 
   return (
     <div className={rowClassName} data-mode="display">
-      <span className={cx(styles.value, hug ? styles.hugValue : styles.fill)}>{value}</span>
+      <div
+        className={cx(styles.field, device === 'mobile' && styles.mobileField, !hug && styles.fill)}
+      >
+        <span className={cx(styles.value, hug && styles.singleLineValue)}>{value || '\u00a0'}</span>
+      </div>
       <IconButton
         ref={editButtonRef}
         size="hug"

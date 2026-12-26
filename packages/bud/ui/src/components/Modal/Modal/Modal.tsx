@@ -52,7 +52,7 @@ export function Modal({
             {...(!hasDescription && { 'aria-describedby': undefined })}
             onPointerDownOutside={(event) => {
               const isBackdrop = event.detail.originalEvent.target === overlayRef.current;
-              if (isAuto || !isBackdrop || !window.matchMedia(styles.mobile).matches) {
+              if (isAuto || !isBackdrop) {
                 event.preventDefault();
               }
             }}

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { color, text } from '@bud-design/tokens';
 
 import { ActionButton } from '@/components/bud/Button/ActionButton';
@@ -7,6 +7,11 @@ import {
   ActivityPreview,
   ActivityPreviewSection,
 } from '@/components/bud/Modal/ActivityPreview';
+import {
+  AgentAttachment,
+  AgentChatComposer,
+  type AgentSubmission,
+} from './AgentChatComposer';
 import {
   BottomSheet,
   type BottomSheetHeight,
@@ -424,12 +429,18 @@ function AgentSheetExample({
 }) {
   const [height, setHeight] = useState(initialHeight);
   const [messages, setMessages] = useState(initialMessages);
-  const attachment = useRef<HTMLInputElement>(null);
 
-  function addMessage(message: string) {
+  function addMessage({ text, attachment }: AgentSubmission) {
     setMessages((current) => [
       ...current,
-      { id: `message-${current.length}`, sender: 'user', text: message },
+      {
+        id: `message-${current.length}`,
+        sender: 'user',
+        text,
+        attachment: attachment ? (
+          <AgentAttachment file={attachment} />
+        ) : undefined,
+      },
     ]);
   }
 
@@ -454,25 +465,12 @@ function AgentSheetExample({
   }
 
   return (
-    <>
-      <input
-        ref={attachment}
-        type='file'
-        hidden
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (file) addMessage(file.name);
-          event.target.value = '';
-        }}
-      />
-      <BottomSheet
-        {...sheetProps}
-        content={content}
-        messages={messages}
-        onSendMessage={addMessage}
-        onAttach={() => attachment.current?.click()}
-      />
-    </>
+    <BottomSheet
+      {...sheetProps}
+      content={content}
+      messages={messages}
+      composer={<AgentChatComposer layout='sheet' onSend={addMessage} />}
+    />
   );
 }
 

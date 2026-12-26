@@ -1,15 +1,9 @@
-"""프로그램 설명: 백엔드 첨부파일 resolve 계약과 클라이언트
+"""프로그램 설명: 첨부 ID로 메인 서버에 파일 정보와 읽기 주소를 요청
+
+읽기 주소는 임시 비밀 값이라 메모리에서만 쓰고 로그에 남기지 않는다. 자동으로 다시 요청하지 않는다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.18
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.17 | 최진혁 | 요청별 첨부 목록·파일별 결과 조회 [FO-248] |
-| 2026.12.18 | 최진혁 | integrations/files 패키지로 이동 [FO-248] |
 """
 
 from collections.abc import Awaitable, Callable
@@ -24,6 +18,8 @@ from common.http_client import MainServerError, get_http_client
 from features.experience_agent.integrations.contracts import BigintId
 
 RESOLVE_PATH = "/internal/attachments/resolve"
+# 화면설계서 파일 제한: 1건당 최대 100MB. 메인 서버 업로드 제한과 같아야 한다.
+ATTACHMENT_MAX_BYTES = 100 * 1024 * 1024
 HttpRequest = Callable[..., Awaitable[httpx.Response]]
 
 

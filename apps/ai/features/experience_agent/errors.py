@@ -1,28 +1,19 @@
-"""프로그램 설명: 경험정리 인증·조회·저장소 오류와 실행 불가 응답
+"""프로그램 설명: 경험정리에서 쓰는 오류와 화면에 보내는 형식
+
+같은 오류라도 언제 났는지에 따라 나가는 형식이 달라 한곳에서 정의한다(API 명세 2-3).
+
+- 스트림 **시작 전** 오류 → JSON 응답 (`to_response()`)
+- 스트림 **시작 후** 오류 → `error` SSE 이벤트 (`to_sse_error()`)
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.16
+최근 수정일: 2026.12.23
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.15 | 최진혁 | 기존 오류 형식 이관 [FO-246] |
-| 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
-| 2026.12.15 | 최진혁 | FO-245: 옛 엔진·업로드 전용 미사용 오류 제거, 유지 계약 분리 |
-
-이관 원본: experience_map/errors.py (작성 정보 미확인).
-
-경험정리 오류 정의와 HTTP/SSE 매핑
-
-두 경로가 있다 (API 명세 2-3).
-
-- 스트림 **시작 전** 오류 → JSON 응답 (`to_response()`)
-- 스트림 **시작 후** 오류 → `error` SSE 이벤트 (`to_sse_error()`)
-
-같은 예외가 시점에 따라 다른 형태로 나가므로 한 곳에서 정의한다.
-
+| 2026.12.23 | 최진혁 | 카카오 미설정 오류 추가, 재개발 중 오류 제거 [FO-258] |
 """
 
 from typing import Literal
@@ -223,6 +214,38 @@ class InvalidRequestError(ExperienceMapError):
     message = "요청 형식이 올바르지 않습니다."
 
 
+class KakaoNotConfiguredError(ExperienceMapError):
+    """카카오 답변에 필요한 설정이 없다. 메인 서버가 미접수로 보고 사용량을 돌려주도록 400을 쓴다."""
+
+    status_code = 400
+    code = "kakao_not_configured"
+    message = "카카오톡 대화 설정이 완료되지 않았습니다."
+
+
+class AttachmentUnavailableError(ExperienceMapError):
+    """티켓의 첨부를 읽을 수 없다(조회 결과 누락·파일별 실패)."""
+
+    status_code = 422
+    code = "attachment_unavailable"
+    message = "첨부파일을 읽을 수 없어요. 파일을 다시 첨부해 주세요."
+
+
+class AttachmentResolveFailedError(ExperienceMapError):
+    """메인 서버 첨부 조회가 실패했다. 잠시 뒤 다시 시도할 수 있다."""
+
+    status_code = 503
+    code = "attachment_resolve_failed"
+    message = "첨부파일을 확인하지 못했어요. 잠시 후 다시 시도해 주세요."
+
+
+class AttachmentTooLargeError(ExperienceMapError):
+    """첨부 한 건이 100MB를 넘는다(화면설계서 파일 제한)."""
+
+    status_code = 422
+    code = "attachment_too_large"
+    message = "100MB를 넘는 파일은 첨부할 수 없어요."
+
+
 # ===== 스트림 진행 중 실패 (SSE error 이벤트) =====
 
 
@@ -260,11 +283,3 @@ class UnknownSlotIdError(ExperienceMapError):
     status_code = 422
     code = "unknown_slot_id"
     message = "템플릿 카탈로그가 최신 상태가 아닙니다."
-
-
-class AgentUnavailableError(ExperienceMapError):
-    """경험정리 엔진 제거 후 신규 엔진 연결 전까지 실행을 차단한다."""
-
-    status_code = 503
-    code = "experience_agent_unavailable"
-    message = "경험정리 에이전트를 재개발 중이어서 현재 실행할 수 없습니다."

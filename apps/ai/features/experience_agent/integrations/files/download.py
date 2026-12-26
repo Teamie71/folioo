@@ -1,15 +1,9 @@
-"""프로그램 설명: 첨부파일 서명 URL 다운로드
+"""프로그램 설명: 첨부 원본을 임시 파일로 내려받기
+
+메인 서버가 준 주소로 받고, 주소가 만료되면 한 번만 새로 받는다. 임시 파일은 끝나거나 취소돼도 닫힌다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.18
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.17 | 최진혁 | 첨부 원본 스트리밍 다운로드·URL 갱신(만료 400·임박 시 선갱신) [FO-248] |
-| 2026.12.18 | 최진혁 | integrations/files 패키지로 이동, 임시 파일·URL 갱신 오류의 파일 단위 실패 변환, 다운로드 전체 120초 기한 [FO-248] |
 """
 
 import asyncio
@@ -25,6 +19,7 @@ from uuid import UUID
 import httpx
 
 from features.experience_agent.integrations.files.attachments import (
+    ATTACHMENT_MAX_BYTES,
     AttachmentResolveClient,
     AttachmentResolveError,
     FailedAttachment,
@@ -81,6 +76,9 @@ class AttachmentDownloader:
         self, *, user_id: str, request_id: str, attachment: ResolvedAttachment
     ) -> AsyncIterator[tuple[ResolvedAttachment, BinaryIO]]:
         """임시 파일은 호출이 끝나거나 취소돼도 닫히며 만료·거절 시 한 번만 URL을 갱신한다."""
+        if attachment.size_bytes > ATTACHMENT_MAX_BYTES:
+            # 제한 전에 올라간 파일도 읽지 않는다. 다시 시도해도 같으므로 재시도하지 않는다.
+            raise AttachmentDownloadError("file_too_large", retryable=False)
         current = attachment
         refreshed = False
         deadline = time.monotonic() + self._timeout_seconds

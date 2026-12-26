@@ -35,6 +35,7 @@ export { NumberBadge3Icon } from './icons/NumberBadge3Icon';
 export { NumberBadge4Icon } from './icons/NumberBadge4Icon';
 export { NumberBadge5Icon } from './icons/NumberBadge5Icon';
 export { PauseIcon } from './icons/PauseIcon';
+export { PdfFileIcon } from './icons/PdfFileIcon';
 export { PlayIcon } from './icons/PlayIcon';
 export { PlusIcon } from './icons/PlusIcon';
 export { ProfileIcon } from './icons/ProfileIcon';

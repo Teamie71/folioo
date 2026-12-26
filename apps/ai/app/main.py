@@ -2,12 +2,13 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.16
+최근 수정일: 2026.12.23
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.23 | 최진혁 | 카카오 요청 이어받기 시작·종료 연결 [FO-258] |
 | 2026.12.16 | 최진혁 | 인증·저장소 초기화 연결 이관 [FO-246] |
 | 2026.12.15 | 최진혁 | 인증·저장소 초기화 연결 이관 [FO-246] |
 | 2026.12.15 | 최진혁 | FO-245: 옛 테스트 화면·메모리 실행기 등록 및 기존 카카오 복구 루프 제거 |
@@ -32,7 +33,7 @@ from app.middleware.experience_map_ticket import ExperienceMapTicketMiddleware
 from common.checkpointer.factory import get_checkpointer, setup_checkpointer
 from common.db.connection import get_pool_status
 from common.logging import setup_logging
-from features.experience_agent.auth import SlidingWindowRateLimiter
+from features.experience_agent.api.auth import SlidingWindowRateLimiter
 from features.experience_agent.config import get_settings as get_experience_map_settings
 
 # ===== 로깅 초기화 (uvicorn보다 먼저 설정) =====
@@ -150,6 +151,21 @@ def get_health() -> dict[str, str]:
     }
 
 
+def _start_kakao():
+    """카카오 설정과 DB가 준비됐을 때만 끝내지 못한 요청의 이어받기를 시작한다."""
+    from features.experience_agent.channels.kakao import get_kakao_service
+    from features.experience_agent.channels.kakao.config import get_web_experience_url
+
+    service = get_kakao_service()
+    try:
+        get_web_experience_url()
+        _ = service.store
+    except (ValueError, RuntimeError):
+        return None
+    service.start()
+    return service
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
@@ -187,7 +203,6 @@ async def lifespan(app: FastAPI):
         if get_experience_map_settings().enabled:
             from features.experience_agent.storage.kakao import init_store as init_kakao_store
 
-            # 기존 카카오 상태 조회를 위한 저장소만 연결한다. 실행·복구 작업은 시작하지 않는다.
             init_kakao_store(pool)
     except ValueError:
         logger.warning("DATABASE_URL이 설정되지 않음 - 경험 맵 DB 비활성화")
@@ -226,7 +241,13 @@ async def lifespan(app: FastAPI):
     # ===== Checkpointer 초기화 =====
     try:
         async with setup_checkpointer():
-            yield
+            kakao = _start_kakao()
+            try:
+                yield
+            finally:
+                # DB·HTTP 연결을 닫기 전에 멈춰 실행권을 돌려놓는다.
+                if kakao is not None:
+                    await kakao.shutdown()
     finally:
         # ===== 종료 시: 리소스 정리 (예외 발생 시에도 실행) =====
         try:

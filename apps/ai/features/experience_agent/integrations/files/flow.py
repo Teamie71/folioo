@@ -1,15 +1,10 @@
-"""프로그램 설명: 활동 첨부파일 추출 준비 흐름
+"""프로그램 설명: 첨부파일을 읽을 수 있는 상태로 준비
+
+저장된 추출본이 있으면 다시 쓰고, 없으면 원본을 받아 형식에 맞게 추출한 뒤 저장한다.
+추출 규칙이나 모델이 바뀌면 같은 파일도 새로 추출한다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.18
-최근 수정일: 2026.12.19
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.18 | 최진혁 | 권한 확인·저장 결과 재사용·다운로드·형식별(TXT·MD·PDF·이미지·DOCX·PPTX) 추출·저장 연결·PPTX 규칙 버전·integrations/files 패키지로 이동, 다운로드 오류 재시도 여부 전달, 부분 결과 보존, 실패 기록 실패·실행권 상실 시 상태 재확인 [FO-248] |
-| 2026.12.19 | 최진혁 | 시각 결과 검증 규칙 버전을 추출 버전에 반영 [FO-248] |
 """
 
 import asyncio
@@ -21,6 +16,7 @@ from typing import BinaryIO, Literal
 from uuid import UUID
 
 from features.experience_agent.integrations.files.attachments import (
+    ATTACHMENT_MAX_BYTES,
     AttachmentResolveClient,
     AttachmentResolveError,
     FailedAttachment,
@@ -194,6 +190,8 @@ class FileExtractionFlow:
     ) -> PreparedFile:
         """저장된 추출이 있으면 재사용하고 없으면 원본을 받아 추출·저장한다."""
         file = await self._access(user_id, activity_id, attachment_id, request_id)
+        if file.size_bytes > ATTACHMENT_MAX_BYTES:
+            return PreparedFile(file, "failed", error_code="file_too_large")
         kind = _kind(file.content_type)
         if kind is None:
             return PreparedFile(file, "failed", error_code="unsupported_file_type")

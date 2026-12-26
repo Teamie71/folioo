@@ -1,26 +1,18 @@
-"""프로그램 설명: 신규 경험정리 도구 패키지
+"""프로그램 설명: 여섯 도구의 설명·입력 형식과 실행 연결
+
+모델에 보여 줄 도구 설명을 정의하고, 모델이 부른 도구를 검사해 실행한다.
+도구마다 폴더 하나를 쓰며 입력 형식은 `<도구>/tool.py`에 둔다.
+ToolRegistry()는 비어 있고, 실제 도구 등록은 assembly.build_tool_registry가 한다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.19
+최근 수정일: 2026.12.22
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
-| 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
-| 2026.12.17 | 최진혁 | 여섯 도구의 SDK 스키마·실행 핸들러 등록과 입력 검증 [FO-247] |
-| 2026.12.18 | 최진혁 | 입력 오류에 잘못된 항목·사유 안내(입력값 제외), file_lookup 호출 예시, 기본 등록 위치(assembly) 안내 [FO-248] |
-| 2026.12.18 | 최진혁 | experience_lookup 설명에 기능별 호출 예시·활동 범위 검색·이어 읽기 안내 추가 [FO-250] |
-| 2026.12.19 | 최진혁 | 숫자 ID 칸에 이름을 넣은 오류에 이름 입력 항목 안내, experience_lookup 설명에 그룹·활동 이름 입력 추가 [FO-250] |
-
-## 역할
-
-여섯 도구의 설명·입력 규칙을 정의하고 준비된 핸들러만 모델에 노출한다.
-
-## 구현 상태
-
-ToolRegistry()는 비어 있다. 실제 기능이 구현된 도구는 assembly.build_tool_registry에서 등록한다.
+| 2026.12.22 | 최진혁 | 정리 도구는 저장을 요청했을 때만 부르도록 설명 수정, 잘못된 출처·카테고리 이름을 고칠 방법과 문장 일부 수정·이동·되살리기 방법, 이력에 바뀐 내용이 있음을 안내 [FO-256] |
 """
 
 from collections.abc import Awaitable, Callable, Mapping
@@ -30,18 +22,21 @@ from langchain_core.utils.function_calling import convert_to_openai_tool
 from pydantic import ValidationError
 
 from features.experience_agent.integrations.contracts import BIGINT_ID_PATTERN
-from features.experience_agent.tools.block_edit import BlockEditInput
+from features.experience_agent.tools.block_edit.tool import BlockEditInput
 from features.experience_agent.tools.contracts import (
     ToolDispatchError,
     ToolExecutionContext,
     ToolInput,
     ToolResult,
 )
-from features.experience_agent.tools.conversation_lookup import ConversationLookupInput
-from features.experience_agent.tools.experience_lookup import ExperienceLookupInput
-from features.experience_agent.tools.experience_organize import ExperienceOrganizeInput
-from features.experience_agent.tools.file_lookup import FileLookupInput
-from features.experience_agent.tools.map_change_lookup import MapChangeLookupInput
+from features.experience_agent.tools.conversation_lookup.tool import ConversationLookupInput
+from features.experience_agent.tools.experience_lookup.tool import ExperienceLookupInput
+from features.experience_agent.tools.experience_organize.tool import (
+    ExperienceOrganizeInput,
+    file_id_ref,
+)
+from features.experience_agent.tools.file_lookup.tool import FileLookupInput
+from features.experience_agent.tools.map_change_lookup.tool import MapChangeLookupInput
 
 ToolHandler = Callable[[ToolInput, ToolExecutionContext], Awaitable[ToolResult]]
 
@@ -64,7 +59,7 @@ class ToolDefinition:
 TOOL_DEFINITIONS = (
     ToolDefinition(
         "experience_lookup",
-        "현재 저장된 경험 검색·활동 읽기·블록 읽기. 저장 전 변경안은 읽지 않습니다. "
+        "경험 맵에 저장된 내용 검색·활동 읽기·블록 읽기. 사용자의 과거 발언은 conversation_lookup. "
         "단어 찾기는 search(활동 안이면 activity_id, 이름으로 말한 그룹·활동은 group_name·activity_name), "
         "has_more가 true면 next_cursor로 이어 읽기. "
         '예: {"action": "search", "query": "결제 오류"} '
@@ -74,7 +69,12 @@ TOOL_DEFINITIONS = (
     ),
     ToolDefinition(
         "conversation_lookup",
-        "과거 사용자 발언 검색·구간 읽기. AI 응답은 사실 근거로 쓰지 않습니다.",
+        "사용자가 전에 채팅에서 말한 내용 검색·앞뒤 대화 읽기(맵 저장 내용은 experience_lookup). "
+        "query는 원문에 있을 짧은 단어 몇 개(단어별로 찾고 많이 맞는 발언부터). 과거 AI 응답은 사실 근거가 아닙니다. "
+        "범위는 scope current(현재 활동, 기본)·activity(activity_id 필요)·all(본인 전체 활동), "
+        "has_more가 true면 같은 입력의 cursor에 next_cursor 값을 넣어 이어 읽기. "
+        '예: {"action": "search", "query": "주문 처리 시간"} '
+        '→ {"action": "read", "message_id": <검색 결과 message_id>, "before_turns": 1, "after_turns": 1}',
         ConversationLookupInput,
     ),
     ToolDefinition(
@@ -86,19 +86,50 @@ TOOL_DEFINITIONS = (
     ),
     ToolDefinition(
         "experience_organize",
-        "확보한 원문 참조와 현재 활동·템플릿으로 저장 전 변경안 작성. 실제 맵 저장은 하지 않습니다.",
+        "새 경험을 활동에 정리하는 변경안 작성. 변경안은 답변 뒤 자동 저장되므로 사용자가 정리·추가·저장을 "
+        "요청했을 때만 부릅니다. 묻는 말이나 '나중에 물어볼게' 같은 말에는 부르지 않습니다. "
+        "이미 저장된 문장의 수정·삭제·이동은 block_edit을 씁니다. "
+        "새 사용자 카테고리 생성과 그 아래 정리를 함께 요청했다면 먼저 block_edit의 "
+        "create_category로 생성안을 만들고, 그 결과 item_id를 정리 대상에 넣으세요. "
+        "이번 사용자 발언은 서버 실행 정보의 current_message_source_id, "
+        "이전 사용자 발언·파일은 조회 결과의 source_id를 source_refs에 사용합니다. "
+        "첨부파일 전체를 정리하려면 file_id를 source_refs에 넣습니다. 서버가 파일 전체를 읽으므로 "
+        "file_lookup으로 먼저 나눠 읽지 않아도 됩니다. "
+        "검색 발췌에 source_id가 없으면 먼저 해당 대화를 read로 읽습니다. "
+        "이번 변경안에서 만든 사용자 카테고리는 target_category_item_id에 생성 작업 ID를, "
+        "이전에 저장된 사용자 카테고리는 experience_lookup으로 확인한 블록 ID를 "
+        "target_category_id에 전달합니다.",
         ExperienceOrganizeInput,
         True,
     ),
     ToolDefinition(
         "block_edit",
-        "현재 활동의 명시적 편집·변경안 보정. 삭제·이동·이름 변경 등은 사용자 원문 근거가 필요합니다.",
+        "현재 활동의 활동명 변경·블록 수정·삭제·이동·카테고리 생성안을 준비합니다. "
+        "대상이 모호하면 먼저 사용자에게 묻고, 수정 문장은 직접 완성하세요. "
+        "삭제·이동·활동명 변경·카테고리 생성의 explicit_request에는 서버의 current_message_id와 "
+        "사용자 원문에서 그대로 인용한 quote를 넣습니다. 이동은 first·last·after와 after_id를 사용합니다. "
+        "create_category의 content에는 설명이 아니라 사용자가 말한 카테고리 이름만 그대로 넣습니다. "
+        "블록 내용은 update, 활동 이름은 rename_activity. 문장 일부만 바꾸면 old_text에 바꿀 부분만 최대한 짧게, "
+        "content에 새 표현만 넣습니다. 사용자가 말하지 않은 앞뒤 말은 old_text에 넣지 않습니다. "
+        '예: "정확도 90%를 정확도 95%로 바꿔줘" → {"action": "update", "target_id": "<block_id>", '
+        '"old_text": "정확도 90%", "content": "정확도 95%"} '
+        "저장된 문장을 다른 카테고리로 옮기는 요청은 move입니다. target_id는 그 문장, parent_id는 도착 카테고리의 "
+        "block_id이며 모르면 experience_lookup search로 카테고리 이름을 찾습니다. staged는 답변 뒤 자동 저장됩니다. "
+        "restore는 삭제한 문장을 원문 그대로 되살립니다. target_id는 map_change_lookup history의 "
+        "deleted_block_ids 값이고 content와 parent_id는 넣지 않습니다. "
+        "사용자가 같은 메시지에서 취소한 요청은 넣지 않고, 이미 넣었으면 revise_draft로 뺍니다. "
+        "revise_draft는 이번 요청 변경안 작업을 빼거나 고칠 때만: expected_draft_version=직전 결과의 "
+        "draft.version(맵 버전 아님), reason, remove_item_ids 또는 replace_item_ids·"
+        "replacement_items(같은 순서, content·placement·after_id만).",
         BlockEditInput,
         True,
     ),
     ToolDefinition(
         "map_change_lookup",
-        "실제 반영 이력·특정 요청의 저장 결과 조회. 과거 결과를 현재 상태로 단정하지 않습니다.",
+        "실제 저장 이력과 특정 요청의 저장 결과를 조회합니다. history는 현재 활동이 기본이며 "
+        "activity_id로 다른 본인 활동을 선택할 수 있습니다. history의 changes에 바뀐 내용이 있고, "
+        "더 필요하면 request_id를 read_result로 읽습니다. has_more면 next_cursor로 이어 읽습니다. "
+        "과거 결과를 현재 맵 상태나 되돌리기 가능 여부로 단정하지 않습니다.",
         MapChangeLookupInput,
     ),
 )
@@ -154,6 +185,42 @@ class ToolRegistry:
         if name not in self._definitions or name not in self._handlers:
             raise ToolDispatchError("tool_unavailable", "현재 사용할 수 없는 도구입니다.")
         definition = self._definitions[name]
+        arguments = dict(arguments)
+        if name == "block_edit" and arguments.get("action") == "create_category":
+            if arguments.get("parent_id") is None:
+                arguments["parent_id"] = context.request.activity_id
+        if name == "experience_organize" and (
+            arguments.get("source_refs") is None or arguments.get("source_refs") in ([], ())
+        ):
+            current_ref = f"message:{context.request.message_id}"
+            original = context.request.user_message or ""
+            # 과거 발언이나 파일을 지칭하면 현재 지시문을 원문으로 대체하지 않는다.
+            refers_elsewhere = any(
+                word in original
+                for word in (
+                    "이전",
+                    "지난",
+                    "앞서",
+                    "아까",
+                    "전에",
+                    "위에서",
+                    "파일",
+                    "첨부",
+                    "대화",
+                    "기록",
+                )
+            )
+            if (
+                original
+                and not refers_elsewhere
+                and any(
+                    source.source_id == current_ref
+                    and source.kind == "message"
+                    and source.text == original
+                    for source in context.sources
+                )
+            ):
+                arguments["source_refs"] = [current_ref]
         try:
             arguments = definition.input_model.model_validate(arguments)
         except ValidationError as error:
@@ -164,9 +231,22 @@ class ToolRegistry:
             ) from None
         if isinstance(arguments, ExperienceOrganizeInput):
             known = {source.source_id for source in context.sources}
-            if not set(arguments.source_refs).issubset(known):
+            # 파일 ID(UUID)는 핸들러가 현재 활동 첨부인지 확인하고 파일 전체를 읽는다.
+            if any(ref not in known and file_id_ref(ref) is None for ref in arguments.source_refs):
+                if any(ref.isdigit() for ref in arguments.source_refs):
+                    raise ToolDispatchError(
+                        "unknown_source",
+                        "맵 블록 ID는 source_refs에 쓸 수 없습니다. 저장된 문장을 옮기거나 고치려는 것이면 사용자에게 "
+                        "원문을 묻지 말고 block_edit을 호출하세요. 옮기기: action=move, target_id=그 블록 ID, "
+                        "parent_id=도착 카테고리의 block_id(모르면 experience_lookup search로 카테고리 이름 검색). "
+                        "새 경험을 정리하는 중이면 activity_files의 file_id나 conversation_lookup read 결과의 "
+                        "source_id를 넣으세요.",
+                    )
                 raise ToolDispatchError(
-                    "unknown_source", "먼저 원문을 조회해 유효한 source_refs를 확보해주세요."
+                    "unknown_source",
+                    "source_refs에 쓸 수 없는 값이 있습니다. 맵 블록 ID는 원문이 아니며 다시 조회해도 쓸 수 "
+                    "없습니다. 첨부파일의 경험이면 activity_files의 file_id를, 대화의 경험이면 "
+                    "conversation_lookup read 결과의 source_id를 넣어 다시 호출하세요.",
                 )
         if isinstance(arguments, BlockEditInput):
             proof = arguments.explicit_request
@@ -176,7 +256,12 @@ class ToolRegistry:
             ):
                 raise ToolDispatchError(
                     "invalid_request_evidence",
-                    "현재 사용자 원문과 일치하는 요청 근거가 필요합니다.",
+                    "현재 사용자 원문과 일치하는 요청 근거가 필요합니다."
+                    + (
+                        " update에는 필수가 아니니 explicit_request를 빼고 다시 호출하세요. 사용자에게 묻지 않습니다."
+                        if arguments.action == "update"
+                        else ""
+                    ),
                 )
             if (
                 arguments.action == "rename_activity"

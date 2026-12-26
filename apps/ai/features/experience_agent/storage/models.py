@@ -1,31 +1,13 @@
-"""프로그램 설명: 세션·메시지·요청 데이터 형식
+"""프로그램 설명: DB에서 읽은 세션·메시지·요청 기록의 형식
+
+활동 버전처럼 과거 기록에 없는 값도 읽을 수 있다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.16
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
-| 2026.12.15 | 최진혁 | 세션·대화·요청 자료형 이관 [FO-246] |
-| 2026.12.16 | 최진혁 | 활동 버전과 선저장 메시지 상태 반영 [FO-247] |
-
-## 역할
-
-기존 세션·요청·메시지 행을 Python 자료형으로 변환한다.
-
-## 구현 상태
-
-기존 기록 형식과 선택적 활동 버전·선저장 메시지 상태를 읽는다.
-
-이관 출처: experience_map/repository.py. 원본 작성자·최초 작성일은 미확인이다.
-원본 FO-245 정리 및 FO-246 인증 참조 전환 이력을 유지한 기반이다.
 """
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
@@ -155,6 +137,12 @@ class MessageRow:
     channel: str = "WEB"
     """메시지를 남긴 채널. `WEB` 또는 `KAKAO`."""
 
+    selection_result: dict[str, Any] | None = None
+    """경험 선택이 끝난 요청의 화면용 선택 결과. 대화 기록 조회에서만 채운다."""
+
+    failed_attachment_ids: list[str] = field(default_factory=list)
+    """이 요청에서 읽지 못한 첨부 ID. 대화 기록 조회에서만 채운다."""
+
     @classmethod
     def from_record(cls, record: asyncpg.Record) -> "MessageRow":
         return cls(
@@ -167,4 +155,10 @@ class MessageRow:
             can_revert=record["can_revert"],
             created_at=record["created_at"],
             channel=record["channel"],
+            selection_result=_as_dict(record["selection_result"])
+            if "selection_result" in record.keys()
+            else None,
+            failed_attachment_ids=[str(item) for item in _as_list(record["failed_attachment_ids"])]
+            if "failed_attachment_ids" in record.keys()
+            else [],
         )

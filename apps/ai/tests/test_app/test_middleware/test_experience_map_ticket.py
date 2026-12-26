@@ -2,13 +2,14 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.15
+최근 수정일: 2026.12.21
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.15 | 최진혁 | 티켓 검증 참조 전환 [FO-246] |
+| 2026.12.21 | 최진혁 | 턴 티켓 첨부 ID 전달·잘못된 첨부 claim 거절 [FO-252] |
 
 """
 
@@ -28,7 +29,7 @@ from app.middleware.experience_map_ticket import (
     extract_session_id,
     requires_ticket,
 )
-from features.experience_agent.auth import SlidingWindowRateLimiter
+from features.experience_agent.api.auth import SlidingWindowRateLimiter
 
 SECRET = "ticket-signing-secret-with-32plus-bytes"
 SESSION_ID = "d9428888-122b-11e1-b85c-61cd3cbb3210"
@@ -45,6 +46,7 @@ def make_ticket(
     rid="550e8400-e29b-41d4-a716-446655440000",
     secret=SECRET,
     expires_in=300,
+    aids=None,
 ) -> str:
     now = int(time.time())
     claims = {
@@ -57,6 +59,8 @@ def make_ticket(
     }
     if scope == "turn" and rid is not None:
         claims["rid"] = rid
+    if aids is not None:
+        claims["aids"] = aids
     return jwt.encode(claims, secret, algorithm="HS256")
 
 
@@ -66,6 +70,7 @@ async def _echo(request: Request) -> JSONResponse:
     return JSONResponse(
         {
             "user_id": request.scope["state"]["experience_map_user_id"],
+            "attachment_ids": list(request.scope["state"]["experience_map_attachment_ids"]),
             "body_size": len(body),
         }
     )
@@ -131,7 +136,7 @@ def test_valid_ticket_passes_and_exposes_user_id():
     )
 
     assert response.status_code == 200
-    assert response.json() == {"user_id": "123", "body_size": 7}
+    assert response.json() == {"user_id": "123", "attachment_ids": [], "body_size": 7}
 
 
 @pytest.mark.parametrize(
@@ -329,3 +334,40 @@ def test_invalid_ticket_does_not_consume_rate_limit():
     )
 
     assert response.status_code == 200
+
+
+# ===== 첨부 ID =====
+
+A1 = "11111111-1111-4111-8111-111111111111"
+A2 = "22222222-2222-4222-8222-222222222222"
+
+
+def test_turn_ticket_attachment_ids_keep_user_order():
+    response = build_client().post(
+        STREAM_PATH,
+        headers={"Authorization": f"Bearer {make_ticket(aids=[A2, A1])}"},
+        content=b"x",
+    )
+    assert response.status_code == 200
+    assert response.json()["attachment_ids"] == [A2, A1]
+    plain = build_client().post(
+        STREAM_PATH, headers={"Authorization": f"Bearer {make_ticket()}"}, content=b"x"
+    )
+    assert plain.json()["attachment_ids"] == []
+
+
+@pytest.mark.parametrize(
+    "ticket",
+    [
+        {"aids": [A1, A1]},
+        {"aids": ["not-a-uuid"]},
+        {"aids": [f"{i:08d}-1111-4111-8111-111111111111" for i in range(6)]},
+        {"scope": "read", "rid": None, "aids": [A1]},
+    ],
+)
+def test_rejects_invalid_attachment_claims(ticket):
+    response = build_client().post(
+        STREAM_PATH, headers={"Authorization": f"Bearer {make_ticket(**ticket)}"}, content=b"x"
+    )
+    assert response.status_code == 401
+    assert response.json()["code"] == "ticket_invalid"

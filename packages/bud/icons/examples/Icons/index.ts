@@ -71,6 +71,8 @@ export { NumberBadge4Icon } from '@bud-design/icons';
 export { NumberBadge5Icon } from '@bud-design/icons';
 /** 영상 일시정지 아이콘 */
 export { PauseIcon } from '@bud-design/icons';
+/** 첨부 파일 Row(40px)와 Tile(64px)에 사용하는 PDF 아이콘 */
+export { PdfFileIcon } from '@bud-design/icons';
 /** 영상 재생 아이콘 */
 export { PlayIcon } from '@bud-design/icons';
 /** 항목 추가(+) 아이콘 */

@@ -19,17 +19,25 @@ export function TextFieldExampleGrid({
 export function TextFieldExampleCard({
   title,
   wide,
+  compact = false,
   children,
 }: {
   title: string;
   wide?: boolean;
+  compact?: boolean;
   children: ReactNode;
 }) {
   return (
     <div
-      className={`flex min-w-0 flex-col gap-4 border p-4 ${radius.md} ${color.bg.default} ${color.border.divider} ${wide ? 'md:col-span-2' : ''}`}
+      className={`flex min-w-0 flex-col border p-4 ${compact ? 'gap-2' : 'gap-4'} ${radius.md} ${color.bg.default} ${color.border.divider} ${wide ? 'md:col-span-2' : ''}`}
     >
-      <h5 className={`${text.body.body2.semibold} ${color.text.secondary}`}>
+      <h5
+        className={
+          compact
+            ? `${text.caption.caption1.semibold} ${color.text.default}`
+            : `${text.body.body2.semibold} ${color.text.secondary}`
+        }
+      >
         {title}
       </h5>
       {children}

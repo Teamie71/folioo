@@ -1,25 +1,7 @@
 """프로그램 설명: 경험정리 에이전트 설정
 
-작성자: 최진혁
-최초 작성일: 2026.12.15
-최근 수정일: 2026.12.18
-
-## 수정 이력
-
-| 날짜 | 수정자 | 수정 내용 |
-| --- | --- | --- |
-| 2026.12.15 | 최진혁 | 기존 설정 이관 [FO-246] |
-| 2026.12.17 | 최진혁 | 메인 기본 모델 GPT-4.1 mini·Context 설정과 임의 호출/시간 제한 제거 [FO-247] |
-| 2026.12.18 | 최진혁 | 기본 Context 예산 128,000으로 상향(첨부 원문 읽기) [FO-248] |
-| 2026.12.15 | 최진혁 | FO-245: 신규 경험정리 에이전트 폴더 구조 준비 |
-| 2026.12.15 | 최진혁 | FO-245: 옛 데모·엔진·업로드 및 요청 기록의 30일 삭제 설정 제거 |
-
-이관 원본: experience_map/config.py (작성 정보 미확인).
-
-## 상세 설명
-
 환경변수는 API 명세 8절을 따른다. DB 연결(`DATABASE_URL`·`CHECKPOINT_DATABASE_URL`)은
-`common/db`·`common/checkpointer`가 소유하므로 여기서 다루지 않는다.
+`common/db`·`common/checkpointer`가 맡으므로 여기서 다루지 않는다.
 
 **서버 간 인증 키는 방향마다 다르다** (명세 2-1).
 
@@ -31,6 +13,16 @@
 여기 있는 두 키 값은 **HTTP 호출에 쓰이지 않는다.** 티켓 서명 키가 둘 중 어느
 쪽과도 겹치지 않는지 확인하는 용도뿐이다 (`ticket_secret_is_distinct`).
 아웃바운드 헤더는 `common/http_client` 가 직접 환경변수를 읽어 붙인다.
+
+작성자: 최진혁
+최초 작성일: 2026.12.15
+최근 수정일: 2026.12.22
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.22 | 최진혁 | 말뜻 판단 모델 설정 추가 [FO-256] |
 """
 
 import logging
@@ -42,7 +34,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # 한도 기본값의 출처는 auth의 limiter 하나로 둔다. auth는 이 모듈을 import 하지
 # 않으므로 순환하지 않는다.
-from features.experience_agent.auth import DEFAULT_MAX_REQUESTS
+from features.experience_agent.api.auth import DEFAULT_MAX_REQUESTS
 
 logger = logging.getLogger(__name__)
 
@@ -182,6 +174,8 @@ class AgentExecutionSettings(BaseModel):
     # GPT-4.1 mini의 실제 Context보다 충분히 작게 두어 비용을 제한한다.
     context_tokens: int = Field(default=DEFAULT_CONTEXT_TOKENS, ge=1, strict=True)
     output_tokens: int = Field(default=4096, ge=1, strict=True)
+    # 사용자의 말뜻만 짧게 판단하는 모델. 없으면 model과 같다.
+    intent_model: str | None = None
 
     @model_validator(mode="after")
     def require_input_room(self) -> Self:
@@ -197,6 +191,7 @@ def load_execution_settings() -> AgentExecutionSettings:
         model=os.getenv("EXPMAP_AGENT_MODEL")
         or os.getenv("LLM_MODEL_NAME")
         or "openai/gpt-4.1-mini",
+        intent_model=os.getenv("EXPMAP_INTENT_MODEL") or None,
         **{
             name: _env_positive_int(env, default)
             for name, env, default in (

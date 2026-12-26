@@ -18,7 +18,7 @@ output "prod_instance_zone" {
   value       = google_compute_instance.server["prod"].zone
 }
 
-output "vm_service_account_email" {
-  description = "VM runtime service account email"
-  value       = google_service_account.vm_runtime.email
+output "vm_service_account_emails" {
+  description = "VM runtime service account emails by environment (dev, prod, test)"
+  value       = { for env, sa in google_service_account.vm_runtime : env => sa.email }
 }
