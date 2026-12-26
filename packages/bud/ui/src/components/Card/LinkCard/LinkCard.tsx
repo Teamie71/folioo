@@ -1,4 +1,5 @@
 import { useId, type ComponentPropsWithoutRef } from 'react';
+import { pressEvents } from '../../../interactions/Press/PressEvents';
 import { cx } from '../../../utils/cx';
 import { Tag } from '../Tag/Tag';
 import * as styles from './LinkCard.css';
@@ -30,6 +31,7 @@ export function LinkCard({
   return (
     <a
       {...props}
+      {...pressEvents(props)}
       href={href}
       aria-labelledby={titleId}
       className={cx(styles.root, styles.size[size], className)}

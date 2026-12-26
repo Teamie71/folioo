@@ -1,39 +1,45 @@
 import { text, vars } from '@bud-design/tokens';
 import { style, styleVariants } from '@vanilla-extract/css';
+import { pressable, pressTransition } from '../../../interactions/Press/Press.css';
 import { componentLayer } from '../../../layers.css';
 
 const { color, radius, spacing, shadowColor } = vars;
 const outline = `inset 0 0 0 1px ${color.border.button}`;
 
-export const root = style({
-  '@layer': {
-    [componentLayer]: {
-      display: 'flex',
-      alignItems: 'flex-end',
-      gap: spacing.md,
-      boxSizing: 'border-box',
-      minWidth: 0,
-      borderRadius: radius.xl,
-      color: color.text.default,
-      backgroundColor: color.bg.default,
-      textDecoration: 'none',
-      position: 'relative',
-      ':focus-visible': {
-        outline: 'none',
-      },
-      selectors: {
-        '&:focus-visible::after': {
-          content: '""',
-          position: 'absolute',
-          inset: 0,
-          border: `2px solid ${color.border.primary}`,
-          borderRadius: 'inherit',
-          pointerEvents: 'none',
+export const root = style([
+  pressable,
+  {
+    '@layer': {
+      [componentLayer]: {
+        display: 'flex',
+        alignItems: 'flex-end',
+        gap: spacing.md,
+        boxSizing: 'border-box',
+        minWidth: 0,
+        borderRadius: radius.xl,
+        color: color.text.default,
+        backgroundColor: color.bg.default,
+        textDecoration: 'none',
+        position: 'relative',
+        cursor: 'pointer',
+        transition: `box-shadow 150ms cubic-bezier(0.4, 0, 0.2, 1), ${pressTransition}`,
+        ':focus-visible': {
+          outline: 'none',
+        },
+        selectors: {
+          '&:focus-visible::after': {
+            content: '""',
+            position: 'absolute',
+            inset: 0,
+            border: `2px solid ${color.border.primary}`,
+            borderRadius: 'inherit',
+            pointerEvents: 'none',
+          },
         },
       },
     },
   },
-});
+]);
 
 export const size = styleVariants({
   default: {

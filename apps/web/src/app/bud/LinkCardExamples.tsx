@@ -7,7 +7,6 @@ import { EmptyState } from '@/components/bud/Alert/EmptyState';
 import { ActionButton } from '@/components/bud/Button/ActionButton';
 import { CorrectionPortfolioIcon, PlusIcon } from '@/components/bud/Icons';
 import { LinkCard, type LinkCardSize } from '@/components/bud/Card/LinkCard';
-import * as styles from './LinkCardExamples.css';
 
 const portfolioItems = [
   {
@@ -81,7 +80,6 @@ function ExampleLink({
   return (
     <LinkCard
       href='#link-card-examples'
-      className={styles.previewLink}
       onClick={preventNavigation}
       onAuxClick={preventNavigation}
       title={item.title}

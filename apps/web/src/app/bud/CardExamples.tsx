@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from 'react';
 import { text, vars } from '@bud-design/tokens';
+import { ActionButton } from '@/components/bud/Button/ActionButton';
 import { Card, CardContent } from '@/components/bud/Card/Card';
 import { RichText } from '@/components/bud/Content/RichText';
 import { InfoCircleIcon } from '@/components/bud/Icons';
@@ -284,20 +285,23 @@ export function CardHollandExamples() {
 
   return (
     <div className='flex w-full max-w-[20.5rem] flex-col gap-4'>
-      <button
-        type='button'
+      <ActionButton
+        size='s'
+        variant='neutralOutline'
         className={styles.hollandTraitsButton}
+        icon={
+          <InfoCircleIcon
+            width={16}
+            height={16}
+            style={{ color: color.text.secondary }}
+            focusable={false}
+          />
+        }
         aria-haspopup='dialog'
         onClick={() => setOpen(true)}
       >
-        <span
-          className='grid size-4 shrink-0 place-items-center'
-          aria-hidden='true'
-        >
-          <InfoCircleIcon color='default' focusable={false} />
-        </span>
         전체 유형별 특성 보기
-      </button>
+      </ActionButton>
       <Card
         surface='elevated'
         heading='체계형(C)'
