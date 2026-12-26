@@ -149,15 +149,35 @@ export function ExperienceViewActions({
           </div>
         ) : view === 'map' || activityName ? (
           <div className='hidden md:block'>
-            <ActionButton
-              size='m'
-              variant='neutralOutline'
-              className={styles.experienceToolbarAction}
-              icon={<TrashIcon width={20} height={20} color='default' />}
-              onClick={view === 'map' ? onStartSelection : onDeleteActivity}
-            >
-              {view === 'map' ? '블록 선택 삭제' : '이 활동 삭제'}
-            </ActionButton>
+            {view === 'map' ? (
+              <ActionButton
+                size='m'
+                variant='neutralOutline'
+                className={styles.experienceToolbarAction}
+                icon={<TrashIcon width={20} height={20} color='default' />}
+                onClick={onStartSelection}
+              >
+                블록 선택 삭제
+              </ActionButton>
+            ) : (
+              <Tooltip
+                label='클릭하여 이 활동 삭제'
+                placement='bottom'
+                align='end'
+                trigger={(props) => (
+                  <ActionButton
+                    {...props}
+                    size='m'
+                    variant='neutralOutline'
+                    className={styles.experienceToolbarAction}
+                    icon={<TrashIcon width={20} height={20} color='default' />}
+                    onClick={onDeleteActivity}
+                  >
+                    이 활동 삭제
+                  </ActionButton>
+                )}
+              />
+            )}
           </div>
         ) : null}
       </div>

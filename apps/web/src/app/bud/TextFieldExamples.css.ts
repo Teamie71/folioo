@@ -3,6 +3,32 @@ import { globalStyle, style } from '@vanilla-extract/css';
 
 const { color, typography, shadowColor } = vars;
 
+export const pdfActionsOnHover = style({});
+
+const pdfHoverSurface = `${pdfActionsOnHover}:not([data-mode="edit"])`;
+
+globalStyle(`${pdfHoverSurface} > button`, {
+  '@media': {
+    '(hover: hover)': {
+      opacity: 0,
+      pointerEvents: 'none',
+      transition: 'opacity 150ms',
+    },
+  },
+});
+
+globalStyle(
+  `${pdfHoverSurface}:hover > button, ${pdfHoverSurface} > button:focus-visible`,
+  {
+    '@media': {
+      '(hover: hover)': {
+        opacity: 1,
+        pointerEvents: 'auto',
+      },
+    },
+  },
+);
+
 export const legacyField = style({});
 
 globalStyle(`${legacyField} input`, {

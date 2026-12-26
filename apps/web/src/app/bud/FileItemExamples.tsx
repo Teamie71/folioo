@@ -26,6 +26,7 @@ import {
   PdfExtractionExample,
   type PdfExtractionStage,
 } from './PdfExtractionExample';
+import { pdfActionsOnHover } from './TextFieldExamples.css';
 import {
   fileExampleCell,
   fileExampleGrid,
@@ -135,6 +136,7 @@ export function CorrectionPdfExample({
     ) : (
       <FileItem
         appearance='Tile'
+        className={pdfActionsOnHover}
         fileName={fileName}
         removeButtonRef={removeButton}
         showRemove
