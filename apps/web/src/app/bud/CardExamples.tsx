@@ -129,11 +129,10 @@ export function CardReviewExamples() {
   const review = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
-    const bodyStops = review.current?.querySelectorAll<HTMLElement>(
-      '[role="tabpanel"], [role="tabpanel"] input[type="radio"]',
-    );
-    bodyStops?.forEach((element) => {
-      element.tabIndex = -1;
+    const panels =
+      review.current?.querySelectorAll<HTMLElement>('[role="tabpanel"]');
+    panels?.forEach((panel) => {
+      panel.tabIndex = -1;
     });
   }, []);
 
