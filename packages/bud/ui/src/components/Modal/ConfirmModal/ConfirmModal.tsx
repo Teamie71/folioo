@@ -43,6 +43,7 @@ export function ConfirmModal({
   onCancel,
 }: ConfirmModalProps) {
   const contentRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const confirming = useRef(false);
   const [isPending, setIsPending] = useState(false);
@@ -71,13 +72,18 @@ export function ConfirmModal({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className={styles.overlay}>
+        <Dialog.Overlay ref={overlayRef} className={styles.overlay}>
           <Dialog.Content
             ref={contentRef}
             className={cx(styles.panel, panelClassName)}
             aria-busy={isPending || undefined}
             {...(!hasDescription && { 'aria-describedby': undefined })}
-            onInteractOutside={(event) => event.preventDefault()}
+            onPointerDownOutside={(event) => {
+              const isBackdrop = event.detail.originalEvent.target === overlayRef.current;
+              if (!isBackdrop || (confirming.current && lockWhilePending)) {
+                event.preventDefault();
+              }
+            }}
             onOpenAutoFocus={() => {
               const active = document.activeElement;
               previousFocus.current = active instanceof HTMLElement ? active : null;

@@ -18,6 +18,10 @@
  * - errorMessage       : string
  * - lockWhilePending   : boolean                                              (기본 false)
  *
+ * PC에서 바깥 배경을 클릭하거나 모바일에서 터치하면 `onOpenChange(false)`로
+ * 닫기 요청을 전달합니다. 이때 `onConfirm`은 호출되지 않습니다.
+ * `lockWhilePending`이 켜져 있으면 확인 작업이 끝날 때까지 배경을 눌러도 열린 상태를 유지합니다.
+ *
  * @example 조합
  * ```tsx
  * <ConfirmModal open={open} onOpenChange={setOpen} title="PDF를 추출할까요?" confirmLabel="추출" onConfirm={handleExtract} />
