@@ -599,11 +599,11 @@ function SparkleIcon() {
 }
 
 function ExampleCard({
-  command,
+  exampleProps,
   title,
   children,
 }: {
-  command: string;
+  exampleProps: string;
   title: string;
   children: ReactNode;
 }) {
@@ -614,7 +614,7 @@ function ExampleCard({
         <code
           className={`${text.caption.caption1.regular} ${color.text.secondary}`}
         >
-          {command}
+          {exampleProps}
         </code>
       </div>
       <div>{children}</div>
@@ -687,15 +687,12 @@ function Examples() {
   return (
     <div className='grid gap-[1rem] xl:grid-cols-2'>
       <ExampleCard
-        command='pnpm bud add ActionButton · size="l" variant="primary" loading'
+        exampleProps='size="l" variant="primary" loading'
         title='실행 CTA'
       >
         <CtaDemo />
       </ExampleCard>
-      <ExampleCard
-        command='pnpm bud add ActionButton · href="..."'
-        title='이동 링크'
-      >
+      <ExampleCard exampleProps='href="..."' title='이동 링크'>
         <div className='flex flex-wrap items-center gap-4'>
           <ActionButton
             href='#examples'
@@ -710,10 +707,7 @@ function Examples() {
           </ActionButton>
         </div>
       </ExampleCard>
-      <ExampleCard
-        command='pnpm bud add ActionButton · size="modal" width="fill"'
-        title='모달 하단'
-      >
+      <ExampleCard exampleProps='size="modal" width="fill"' title='모달 하단'>
         <ModalFooterDemo />
       </ExampleCard>
     </div>
@@ -1724,17 +1718,7 @@ export function BudShowcase() {
             <Playground />
           </Section>
 
-          <Section
-            id='examples'
-            title='사용 조합'
-            description={
-              <>
-                <code>pnpm bud add ActionButton</code>으로 설치한{' '}
-                <code>src/components/bud/Button/ActionButton.tsx</code> 하나로
-                Props를 조합해 사용한다.
-              </>
-            }
-          >
+          <Section id='examples' title='사용 조합'>
             <Examples />
           </Section>
         </article>
@@ -1827,7 +1811,6 @@ export function BudShowcase() {
             >
               Figma Card
             </a>
-            <code>pnpm bud add Card</code>
           </div>
           <nav aria-label='Card 사례 바로가기' className='flex flex-wrap gap-4'>
             <TextButton href='#card-examples' color='secondary' underline>
@@ -1878,7 +1861,6 @@ export function BudShowcase() {
             >
               Figma LinkCard
             </a>
-            <code>pnpm bud add LinkCard</code>
           </div>
           <Section
             id='link-card-examples'
@@ -1899,7 +1881,6 @@ export function BudShowcase() {
             >
               Figma Tag
             </a>
-            <code>pnpm bud add Tag</code>
           </div>
           <Section
             id='tag-examples'

@@ -53,7 +53,7 @@ function ActivityCard({
   const target = reduce ? original : suggestion && focus;
   const empty = `flex flex-1 items-center justify-center text-center ${text.body.body2.regular}`;
   return (
-    <Card title={title}>
+    <Card surface='outline' title={title}>
       <div
         className='grid min-h-[15.375rem] min-w-0 md:grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)]'
         style={{
@@ -115,7 +115,7 @@ function MarkdownCard({
   markdown: string;
 }) {
   return (
-    <Card title={title}>
+    <Card surface='outline' title={title}>
       <CardContent>
         <div className='whitespace-normal'>
           <RichText markdown={markdown} headingLevel={5} />
@@ -161,8 +161,14 @@ export function CardReviewExamples() {
             panel: (
               <div className='flex flex-col gap-6 pt-6'>
                 <div className='grid gap-4 md:grid-cols-2'>
-                  <Card size='compact' title='지원 기업명' body='삼성 SDI' />
                   <Card
+                    surface='outline'
+                    size='compact'
+                    title='지원 기업명'
+                    body='삼성 SDI'
+                  />
+                  <Card
+                    surface='outline'
                     size='compact'
                     title='지원 직무명'
                     body='프론트엔드 개발자'
@@ -181,6 +187,7 @@ export function CardReviewExamples() {
                   }
                 />
                 <Card
+                  surface='outline'
                   title='강조 포인트'
                   body={
                     '1. 사용자가 이탈한 지점을 어떻게 찾았는지 설명해 주세요.\n2. 개선 전후의 가입 완료율을 비교해 주세요.'
@@ -214,11 +221,20 @@ export function CardExamples() {
     >
       <div className='grid min-w-0 gap-3'>
         <h4 className={text.body.body2.semibold}>Outline · Default</h4>
-        <Card title='총평' body='성과를 수치로 표현해 보세요.' />
+        <Card
+          surface='outline'
+          title='총평'
+          body='성과를 수치로 표현해 보세요.'
+        />
       </div>
       <div className='grid min-w-0 gap-3'>
         <h4 className={text.body.body2.semibold}>Outline · Compact</h4>
-        <Card size='compact' title='지원 기업명' body='삼성 SDI' />
+        <Card
+          surface='outline'
+          size='compact'
+          title='지원 기업명'
+          body='삼성 SDI'
+        />
       </div>
       <div className='grid w-full max-w-[20.5rem] min-w-0 gap-3'>
         <h4 className={text.body.body2.semibold}>Elevated · Default</h4>

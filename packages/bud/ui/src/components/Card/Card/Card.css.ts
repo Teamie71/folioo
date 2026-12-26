@@ -59,6 +59,7 @@ export const surface = styleVariants({
 export const content = styleVariants({
   default: { '@layer': { [componentLayer]: { padding: `${spacing.lg} ${spacing.xl}` } } },
   compact: { '@layer': { [componentLayer]: { padding: `${spacing.sm} ${spacing.lg}` } } },
+  heading: { '@layer': { [componentLayer]: { padding: spacing.md } } },
 });
 
 export const withHeading = style({
@@ -67,7 +68,6 @@ export const withHeading = style({
       display: 'flex',
       flexDirection: 'column',
       gap: spacing['2xs'],
-      padding: spacing.md,
     },
   },
 });

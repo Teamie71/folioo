@@ -10,7 +10,7 @@ export type LinkCardProps = Omit<
   'children' | 'aria-label' | 'aria-labelledby' | 'dangerouslySetInnerHTML'
 > & {
   href: string;
-  size?: LinkCardSize;
+  size: LinkCardSize;
   title: string;
   tag: string;
   date: string;

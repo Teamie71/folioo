@@ -5,7 +5,7 @@ import * as styles from './Card.css';
 export type CardSize = 'default' | 'compact';
 
 export type CardSurface =
-  | { surface?: 'outline'; size?: CardSize; title?: ReactNode }
+  | { surface: 'outline'; size?: CardSize; title?: ReactNode }
   | { surface: 'elevated'; size?: 'default'; title?: never };
 
 export type CardContentOptions =
@@ -24,9 +24,10 @@ export type CardContentProps = {
 
 export function CardContent({ size = 'default', heading, children }: CardContentProps) {
   const hasHeading = heading != null;
+  const contentSize = hasHeading && size === 'default' ? 'heading' : size;
 
   return (
-    <div className={cx(styles.content[size], hasHeading && styles.withHeading)}>
+    <div className={cx(styles.content[contentSize], hasHeading && styles.withHeading)}>
       {hasHeading && <div className={styles.heading}>{heading}</div>}
       <div className={styles.body[hasHeading ? 'description' : size]}>{children}</div>
     </div>

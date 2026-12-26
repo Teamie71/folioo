@@ -6,7 +6,7 @@ import { SearchField } from '@/components/bud/TextField/SearchField';
 import { EmptyState } from '@/components/bud/Alert/EmptyState';
 import { ActionButton } from '@/components/bud/Button/ActionButton';
 import { CorrectionPortfolioIcon, PlusIcon } from '@/components/bud/Icons';
-import { LinkCard } from '@/components/bud/Card/LinkCard';
+import { LinkCard, type LinkCardSize } from '@/components/bud/Card/LinkCard';
 import * as styles from './LinkCardExamples.css';
 
 const portfolioItems = [
@@ -71,11 +71,11 @@ function preventNavigation(event: MouseEvent<HTMLAnchorElement>) {
 
 function ExampleLink({
   item,
-  compact = false,
+  size,
   style,
 }: {
   item: Example;
-  compact?: boolean;
+  size: LinkCardSize;
   style?: React.CSSProperties;
 }) {
   return (
@@ -87,7 +87,7 @@ function ExampleLink({
       title={item.title}
       tag={item.tag}
       date={item.date}
-      size={compact ? 'compact' : 'default'}
+      size={size}
       style={style}
     />
   );
@@ -171,7 +171,7 @@ function CorrectionList() {
       {matches.length > 0 && (
         <div className={grid} style={{ gap: spacing.xl }}>
           {matches.map((item) => (
-            <ExampleLink key={item.id} item={item} />
+            <ExampleLink key={item.id} item={item} size='default' />
           ))}
         </div>
       )}
@@ -205,17 +205,21 @@ export function LinkCardExamples() {
         <div className={grid}>
           <div className='grid min-w-0 gap-3'>
             <h5 className={text.body.body2.semibold}>Default · 기본</h5>
-            <ExampleLink item={sample} />
+            <ExampleLink item={sample} size='default' />
           </div>
           <div className='grid min-w-0 gap-3'>
             <h5 className={text.body.body2.semibold}>
               Default · 호버 미리보기
             </h5>
-            <ExampleLink item={sample} style={{ boxShadow: hoverShadow }} />
+            <ExampleLink
+              item={sample}
+              size='default'
+              style={{ boxShadow: hoverShadow }}
+            />
           </div>
           <div className='grid w-full max-w-[20.5rem] min-w-0 gap-3'>
             <h5 className={text.body.body2.semibold}>Compact · 기본</h5>
-            <ExampleLink item={mobileItems[0]} compact />
+            <ExampleLink item={mobileItems[0]} size='compact' />
           </div>
         </div>
       </section>
@@ -249,7 +253,7 @@ export function LinkCardExamples() {
         </h4>
         <div className='grid w-full max-w-[20.5rem] gap-4'>
           {mobileItems.map((item) => (
-            <ExampleLink key={item.id} item={item} compact />
+            <ExampleLink key={item.id} item={item} size='compact' />
           ))}
         </div>
       </section>
@@ -266,6 +270,7 @@ export function LinkCardExamples() {
             <h5 className={text.body.body2.semibold}>PC 첨삭 카드 · 선택</h5>
             <ExampleLink
               item={sample}
+              size='default'
               style={{
                 paddingBlock: '1.75rem',
                 backgroundColor: vars.color.bg.secondary,
@@ -276,8 +281,8 @@ export function LinkCardExamples() {
           <div className='grid w-full max-w-[20.5rem] min-w-0 gap-3'>
             <h5 className={text.body.body2.semibold}>모바일 첨삭 카드</h5>
             <ExampleLink
-              compact
               item={mobileItems[0]}
+              size='compact'
               style={{
                 boxShadow: `inset 0 0 0 1px ${vars.color.border.button}, 0 4px 8px ${shadowColor.overlay}`,
               }}
