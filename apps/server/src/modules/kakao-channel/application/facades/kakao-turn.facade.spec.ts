@@ -141,6 +141,17 @@ describe('Kakao turn contract', () => {
         }
     );
 
+    it('500자를 넘으면 받은 글자 수만 로그로 남긴다', async () => {
+        const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+        await facade.submit(
+            1,
+            '12',
+            { userRequest: { ...payload.userRequest, utterance: '가'.repeat(1504) } },
+            Date.now()
+        );
+        expect(log.mock.calls).toEqual([['Kakao utterance over limit: length=1504']]);
+    });
+
     it('이모지 500개는 코드포인트 500자로 접수한다', async () => {
         const response = await facade.submit(
             1,
