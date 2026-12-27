@@ -226,6 +226,7 @@ function AgentPickerExample({ mobile = false }: { mobile?: boolean }) {
       {!mobile && (
         <div className='mt-4 grid gap-3'>
           <AgentPromptExamples
+            cardPreview
             onSelect={(prompt, kind) => {
               setInput(prompt);
               if (kind === 'file') picker.current?.open();

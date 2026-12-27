@@ -1,7 +1,7 @@
 'use client';
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { PlusIcon, RemoveCircleIcon } from '@bud-design/icons';
+import { PlusIcon, RemoveCircleIcon } from '@/components/bud/Icons';
 import { color, radius, text } from '@bud-design/tokens';
 import { Tabs } from '@/components/bud/Select/Tabs';
 import { ActionButton } from '@/components/bud/Button/ActionButton';

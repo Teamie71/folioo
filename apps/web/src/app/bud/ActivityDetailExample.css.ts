@@ -32,14 +32,15 @@ export const moreIcon = style({
   inlineSize: '0.1875rem',
   blockSize: '0.9375rem',
 });
-export const popover = style({ boxShadow: shadow.dropdown });
-
-export const option = style({
-  padding: `${spacing['2xs']} ${spacing.xs}`,
-  borderRadius: radius.sm,
-  cursor: 'pointer',
-  textAlign: 'start',
-  selectors: {
-    '&:hover, &:focus-visible': { backgroundColor: color.bg.hover },
-  },
+export const renamePanel = style({
+  position: 'absolute',
+  insetInlineEnd: 0,
+  insetBlockStart: '100%',
+  zIndex: 10,
+  inlineSize: 'min(14rem, calc(100vw - 3rem))',
+  padding: spacing.xs,
+  border: `1px solid ${color.border.divider}`,
+  borderRadius: radius.md,
+  backgroundColor: color.bg.default,
+  boxShadow: shadow.dropdown,
 });

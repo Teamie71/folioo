@@ -16,6 +16,7 @@ import {
   type ActionButtonWidth,
 } from '@/components/bud/Button/ActionButton';
 import { Spinner, type SpinnerSize } from '@/components/bud/Alert/Spinner';
+import { TextButton } from '@/components/bud/Button/TextButton';
 import { color, text } from '@bud-design/tokens';
 import { PlusIcon, TrashIcon } from '@/components/bud/Icons';
 import { IconButtonExamples } from './IconButtonExamples';
@@ -28,6 +29,14 @@ import {
 import { CheckboxExamples, CheckboxStateTable } from './CheckboxExamples';
 import { SelectDropdownExamples } from './SelectDropdownExamples';
 import { RadioGroupExamples } from './RadioGroupExamples';
+import { LinkCardExamples } from './LinkCardExamples';
+import { TagExamples } from './TagExamples';
+import {
+  CardExamples,
+  CardHollandExamples,
+  CardReviewExamples,
+} from './CardExamples';
+import { CardCompositions } from './CardCompositions';
 import { ToggleExamples } from './ToggleExamples';
 import { TabsExamples } from './TabsExamples';
 import { AccordionExamples } from './AccordionExamples';
@@ -590,11 +599,11 @@ function SparkleIcon() {
 }
 
 function ExampleCard({
-  command,
+  exampleProps,
   title,
   children,
 }: {
-  command: string;
+  exampleProps: string;
   title: string;
   children: ReactNode;
 }) {
@@ -605,7 +614,7 @@ function ExampleCard({
         <code
           className={`${text.caption.caption1.regular} ${color.text.secondary}`}
         >
-          {command}
+          {exampleProps}
         </code>
       </div>
       <div>{children}</div>
@@ -678,15 +687,12 @@ function Examples() {
   return (
     <div className='grid gap-[1rem] xl:grid-cols-2'>
       <ExampleCard
-        command='pnpm bud add ActionButton · size="l" variant="primary" loading'
+        exampleProps='size="l" variant="primary" loading'
         title='실행 CTA'
       >
         <CtaDemo />
       </ExampleCard>
-      <ExampleCard
-        command='pnpm bud add ActionButton · href="..."'
-        title='이동 링크'
-      >
+      <ExampleCard exampleProps='href="..."' title='이동 링크'>
         <div className='flex flex-wrap items-center gap-4'>
           <ActionButton
             href='#examples'
@@ -701,10 +707,7 @@ function Examples() {
           </ActionButton>
         </div>
       </ExampleCard>
-      <ExampleCard
-        command='pnpm bud add ActionButton · size="modal" width="fill"'
-        title='모달 하단'
-      >
+      <ExampleCard exampleProps='size="modal" width="fill"' title='모달 하단'>
         <ModalFooterDemo />
       </ExampleCard>
     </div>
@@ -834,7 +837,14 @@ const nav = [
       { id: 'social-login-button', label: 'SocialLoginButton' },
     ],
   },
-  { category: 'Card', items: [] },
+  {
+    category: 'Card',
+    items: [
+      { id: 'card', label: 'Card' },
+      { id: 'link-card', label: 'LinkCard' },
+      { id: 'tag', label: 'Tag' },
+    ],
+  },
   {
     category: 'Content',
     items: [
@@ -1708,17 +1718,7 @@ export function BudShowcase() {
             <Playground />
           </Section>
 
-          <Section
-            id='examples'
-            title='사용 조합'
-            description={
-              <>
-                <code>pnpm bud add ActionButton</code>으로 설치한{' '}
-                <code>src/components/bud/Button/ActionButton.tsx</code> 하나로
-                Props를 조합해 사용한다.
-              </>
-            }
-          >
+          <Section id='examples' title='사용 조합'>
             <Examples />
           </Section>
         </article>
@@ -1794,6 +1794,100 @@ export function BudShowcase() {
           </Section>
           <Section id='social-login-button-examples' title='사용 조합'>
             <SocialLoginButtonExamples />
+          </Section>
+        </article>
+
+        <article
+          id='card'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-1'>
+            <h2 className={text.header.h3}>Card</h2>
+            <a
+              href='https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14956-624'
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Card
+            </a>
+          </div>
+          <nav aria-label='Card 사례 바로가기' className='flex flex-wrap gap-4'>
+            <TextButton href='#card-examples' color='secondary' underline>
+              외형과 크기
+            </TextButton>
+            <TextButton href='#card-review' color='secondary' underline>
+              첨삭 결과
+            </TextButton>
+            <TextButton href='#card-results' color='secondary' underline>
+              Holland 흥미 유형
+            </TextButton>
+            <TextButton href='#card-activities' color='secondary' underline>
+              활동 상세
+            </TextButton>
+          </nav>
+          <Section id='card-examples' title='외형과 크기'>
+            <CardExamples />
+          </Section>
+          <Section id='card-review' title='첨삭 결과'>
+            <CardReviewExamples />
+          </Section>
+          <Section id='card-results' title='추천 결과 · Holland 흥미 유형'>
+            <CardHollandExamples />
+          </Section>
+          <Section id='card-compositions' title='화면별 참고 사례'>
+            <a
+              href='https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14843-501'
+              target='_blank'
+              rel='noreferrer'
+              className={`self-start underline ${text.caption.caption1.regular} ${color.text.link}`}
+            >
+              Figma 화면별 지원 조합
+            </a>
+            <CardCompositions />
+          </Section>
+        </article>
+        <article
+          id='link-card'
+          className='flex scroll-mt-[2rem] flex-col gap-[2rem]'
+        >
+          <div className='flex flex-col gap-1'>
+            <h2 className={text.header.h3}>LinkCard</h2>
+            <a
+              href='https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14954-601'
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma LinkCard
+            </a>
+          </div>
+          <Section
+            id='link-card-examples'
+            title='사용 조합'
+            description='Default에 마우스를 올려 그림자를 확인하세요. 카드를 누르면 같은 화면에서 눌림 효과를 볼 수 있습니다.'
+          >
+            <LinkCardExamples />
+          </Section>
+        </article>
+        <article id='tag' className='flex scroll-mt-[2rem] flex-col gap-[2rem]'>
+          <div className='flex flex-col gap-1'>
+            <h2 className={text.header.h3}>Tag</h2>
+            <a
+              href='https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14953-582'
+              target='_blank'
+              rel='noreferrer'
+              className={`${text.caption.caption1.regular} ${color.text.link} underline`}
+            >
+              Figma Tag
+            </a>
+          </div>
+          <Section
+            id='tag-examples'
+            title='Neutral outline'
+            description='직무나 활동 분류를 한 줄로 표시합니다. 마지막 예시는 너비를 140px로 제한해 긴 문구가 어떻게 줄어드는지 보여 줍니다.'
+          >
+            <TagExamples />
           </Section>
         </article>
 

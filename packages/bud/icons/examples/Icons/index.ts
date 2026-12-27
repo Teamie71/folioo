@@ -33,6 +33,8 @@ export { ExperienceListIcon } from '@bud-design/icons';
 export { FeedbackIcon } from '@bud-design/icons';
 /** 파일 업로드 아이콘 */
 export { FileUploadIcon } from '@bud-design/icons';
+/** 보조 설명을 여는 원형 정보 아이콘 */
+export { InfoCircleIcon } from '@bud-design/icons';
 /** 푸터 SNS 링크용 인스타그램 아이콘 */
 export { InstagramIcon } from '@bud-design/icons';
 /** 직무 찾기 메뉴 아이콘 */
@@ -87,12 +89,14 @@ export { RemoveCircleIcon } from '@bud-design/icons';
 export { ReplayIcon } from '@bud-design/icons';
 /** 보상·완료 체크 배지 아이콘 */
 export { RewardCheckIcon } from '@bud-design/icons';
-/** SearchIcon 아이콘 */
+/** 목록 검색 돋보기 아이콘 */
 export { SearchIcon } from '@bud-design/icons';
 /** 공유하기 아이콘 */
 export { ShareIcon } from '@bud-design/icons';
 /** 앱 사이드바 열기·닫기 아이콘 */
 export { SidebarPanelIcon } from '@bud-design/icons';
+/** 근무조건 순위의 1위를 강조하는 별 아이콘 */
+export { StarIcon } from '@bud-design/icons';
 /** 항목 삭제 아이콘 */
 export { TrashIcon } from '@bud-design/icons';
 /** 실행 취소 아이콘 */
