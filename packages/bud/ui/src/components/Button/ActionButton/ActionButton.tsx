@@ -4,7 +4,7 @@ import { Spinner, type SpinnerTone } from '../../Alert';
 import { pressEvents } from '../../../interactions/Press/PressEvents';
 import * as styles from './ActionButton.css';
 
-export type ActionButtonSize = 's' | 'm' | 'l' | 'xl' | 'modal';
+export type ActionButtonSize = 'xs' | 's' | 'm' | 'l' | 'xl' | 'modal';
 
 export type ActionButtonVariant =
   | 'primary'
@@ -53,8 +53,9 @@ export type ActionButtonAsLinkProps = ActionButtonOwnProps &
 
 export type ActionButtonProps = ActionButtonAsButtonProps | ActionButtonAsLinkProps;
 
-/** S·M·Modal은 Loading 중 라벨을 숨기고 스피너만 보인다. L·XL은 앞 아이콘 자리에 스피너를 둔다. */
+/** XS·S·M·Modal은 Loading 중 라벨을 숨기고 스피너만 보인다. L·XL은 앞 아이콘 자리에 스피너를 둔다. */
 const spinnerReplacesLabel: Record<ActionButtonSize, boolean> = {
+  xs: true,
   s: true,
   m: true,
   l: false,
