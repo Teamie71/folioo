@@ -38,27 +38,22 @@ export const hollandTraitsButton = style({
   fontWeight: traitsLabel.weight,
   lineHeight: traitsLabel.lineHeight,
   letterSpacing: traitsLabel.letterSpacing,
-  ':active': { backgroundColor: vars.color.bg.secondaryPressed },
-  selectors: {
-    '&:hover:not(:active)': { backgroundColor: vars.color.bg.secondary },
-  },
   '@media': {
     '(hover: hover) and (pointer: fine)': {
       selectors: {
-        // Hover has its own layer so ActionButton keeps its press transition.
         '&::before': {
           content: '""',
           position: 'absolute',
           inset: 0,
           zIndex: -1,
           borderRadius: `calc(${vars.radius.md} - 1px)`,
-          backgroundColor: vars.color.bg.secondaryHover,
-          opacity: 0,
+          backgroundColor: vars.color.bg.secondary,
           pointerEvents: 'none',
-          transition: 'opacity 150ms cubic-bezier(0.4, 0, 0.2, 1)',
+          transition: 'background-color 150ms cubic-bezier(0.4, 0, 0.2, 1)',
         },
-        '&:hover:not(:active)::before': { opacity: 1 },
-        '&:active::before': { transition: 'none' },
+        '&:hover::before': {
+          backgroundColor: vars.color.bg.secondaryHover,
+        },
       },
     },
   },
