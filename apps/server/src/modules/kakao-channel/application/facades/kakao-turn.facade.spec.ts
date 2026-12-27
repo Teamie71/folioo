@@ -129,7 +129,7 @@ describe('Kakao turn contract', () => {
         );
     });
 
-    it.each(['', ' ', '😀'.repeat(501), undefined, 42])(
+    it.each(['', ' ', undefined, 42])(
         '잘못된 입력은 차감/AI 호출 없이 거부한다',
         async (utterance) => {
             const input = { userRequest: { ...payload.userRequest, utterance } };
@@ -141,25 +141,20 @@ describe('Kakao turn contract', () => {
         }
     );
 
-    it('500자를 넘으면 받은 글자 수만 로그로 남긴다', async () => {
-        const log = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
-        await facade.submit(
-            1,
-            '12',
-            { userRequest: { ...payload.userRequest, utterance: '가'.repeat(1504) } },
-            Date.now()
-        );
-        expect(log.mock.calls).toEqual([['Kakao utterance over limit: length=1504']]);
-    });
-
-    it('이모지 500개는 코드포인트 500자로 접수한다', async () => {
+    it('500자가 넘는 메시지도 자르지 않고 AI 서버에 전달한다', async () => {
+        const utterance = '가'.repeat(1504);
         const response = await facade.submit(
             1,
             '12',
-            { userRequest: { ...payload.userRequest, utterance: '😀'.repeat(500) } },
+            { userRequest: { ...payload.userRequest, utterance } },
             Date.now()
         );
         expect(response).toMatchObject({ useCallback: true });
+        expect(relay.postJson).toHaveBeenCalledWith(
+            expect.objectContaining({
+                body: expect.objectContaining({ utterance }) as unknown,
+            })
+        );
     });
 
     it.each([
