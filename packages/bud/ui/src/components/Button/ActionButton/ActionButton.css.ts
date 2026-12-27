@@ -90,6 +90,18 @@ const typography = (token: {
 });
 
 export const size = styleVariants({
+  xs: {
+    '@layer': {
+      [componentLayer]: {
+        // Figma: 좌우 xs (8) · 상하 2xs (4) · 높이 29
+        padding: insetPadding(vars.spacing['2xs'], vars.spacing.xs),
+        borderRadius: vars.radius.sm,
+        // Figma 컴포넌트: 아이콘·라벨 간격 spacing-xs (8)
+        gap: vars.spacing.xs,
+        ...typography(vars.typography.caption.caption1.regular),
+      },
+    },
+  },
   s: {
     '@layer': {
       [componentLayer]: {
@@ -266,7 +278,7 @@ export const label = style({
 });
 
 /**
- * S·M·Modal의 Loading은 라벨 자리를 유지한 채 숨기고 스피너를 가운데 둔다.
+ * XS·S·M·Modal의 Loading은 라벨 자리를 유지한 채 숨기고 스피너를 가운데 둔다.
  * 접근성 이름이 남도록 visibility 대신 opacity를 쓴다.
  */
 export const labelHidden = style({
@@ -286,7 +298,8 @@ export const icon = style({
 });
 
 export const iconSize = styleVariants({
-  // S의 방향 아이콘은 기존 SVG 크기를 그대로 쓴다.
+  // XS·S의 방향 아이콘은 기존 SVG 크기를 그대로 쓴다.
+  xs: {},
   s: {},
   m: { '@layer': { [componentLayer]: { width: vars.spacing.lg, height: vars.spacing.lg } } },
   l: { '@layer': { [componentLayer]: { width: vars.spacing.xl, height: vars.spacing.xl } } },
@@ -312,7 +325,7 @@ export const contentPullEnd = styleVariants({
   xl: { '@layer': { [componentLayer]: { marginRight: loadingShiftXL } } },
 });
 
-/** S·M·Modal Loading: 숨긴 라벨 위 가운데에 스피너를 둔다. */
+/** XS·S·M·Modal Loading: 숨긴 라벨 위 가운데에 스피너를 둔다. */
 export const spinnerCentered = style({
   '@layer': {
     [componentLayer]: {

@@ -18,7 +18,7 @@ import {
 import { Spinner, type SpinnerSize } from '@/components/bud/Alert/Spinner';
 import { TextButton } from '@/components/bud/Button/TextButton';
 import { color, text } from '@bud-design/tokens';
-import { PlusIcon, TrashIcon } from '@/components/bud/Icons';
+import { InfoCircleIcon, PlusIcon, TrashIcon } from '@/components/bud/Icons';
 import { IconButtonExamples } from './IconButtonExamples';
 import { modalShowcaseItems } from './ModalExamples';
 import { TextButtonExamples, TextButtonStateTable } from './TextButtonExamples';
@@ -127,7 +127,7 @@ const FIGMA_VIDEO =
 const FIGMA_RICH_TEXT =
   'https://www.figma.com/design/5k4lh10K3sV1fq297cQviV/?node-id=14974-936';
 
-const sizes: ActionButtonSize[] = ['s', 'm', 'l', 'xl', 'modal'];
+const sizes: ActionButtonSize[] = ['xs', 's', 'm', 'l', 'xl', 'modal'];
 const variants: ActionButtonVariant[] = [
   'primary',
   'brandOutline',
@@ -139,6 +139,7 @@ const variants: ActionButtonVariant[] = [
 ];
 
 const sizeLabel: Record<ActionButtonSize, string> = {
+  xs: 'XS',
   s: 'S',
   m: 'M',
   l: 'L',
@@ -167,6 +168,7 @@ const sizeStateRows: {
   label: string;
   height: number;
 }[] = [
+  { size: 'xs', variant: 'neutralOutline', label: '다시 시도', height: 29 },
   { size: 's', variant: 'brandOutline', label: '버튼 텍스트', height: 37 },
   {
     size: 'm',
@@ -686,6 +688,18 @@ function ModalFooterDemo() {
 function Examples() {
   return (
     <div className='grid gap-[1rem] xl:grid-cols-2'>
+      <ExampleCard
+        exampleProps='size="xs" variant="neutralOutline" icon={<InfoCircleIcon />}'
+        title='직무 추천 결과 전체 유형 보기'
+      >
+        <ActionButton
+          size='xs'
+          variant='neutralOutline'
+          icon={<InfoCircleIcon aria-hidden focusable={false} />}
+        >
+          전체 유형 보기
+        </ActionButton>
+      </ExampleCard>
       <ExampleCard
         exampleProps='size="l" variant="primary" loading'
         title='실행 CTA'

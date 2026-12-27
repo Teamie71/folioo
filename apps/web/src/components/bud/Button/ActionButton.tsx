@@ -3,7 +3,7 @@
  * 수정은 @bud-design/ui 패키지에서 진행합니다.
  *
  * Props:
- * - size         : 's' | 'm' | 'l' | 'xl' | 'modal'                           (기본 'l')
+ * - size         : 'xs' | 's' | 'm' | 'l' | 'xl' | 'modal'                    (기본 'l')
  * - variant      : 'primary' | 'brandOutline' | 'neutralOutline' | 'ghost'
  *                  | 'elevated' | 'gradient' | 'criticalSubtle'               (기본 'primary')
  * - icon         : ReactNode
@@ -15,6 +15,9 @@
  *
  * @example 조합
  * ```tsx
+ * // XS
+ * <ActionButton size="xs" variant="neutralOutline" icon={<Icon />}>전체 유형 보기</ActionButton>
+ *
  * // S
  * <ActionButton size="s" variant="brandOutline" icon={<Icon />} iconPosition="trailing">다음 단계</ActionButton>
  * <ActionButton size="s" variant="ghost" icon={<Icon />}>이전 문항</ActionButton>
