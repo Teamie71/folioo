@@ -286,21 +286,14 @@ export function CardHollandExamples() {
   return (
     <div className='flex w-full max-w-[20.5rem] flex-col gap-4'>
       <ActionButton
-        size='s'
+        size='xs'
         variant='neutralOutline'
-        className={styles.hollandTraitsButton}
-        icon={
-          <InfoCircleIcon
-            width={16}
-            height={16}
-            style={{ color: color.text.secondary }}
-            focusable={false}
-          />
-        }
+        className='self-end'
+        icon={<InfoCircleIcon aria-hidden focusable={false} />}
         aria-haspopup='dialog'
         onClick={() => setOpen(true)}
       >
-        전체 유형별 특성 보기
+        전체 유형 보기
       </ActionButton>
       <Card
         surface='elevated'
