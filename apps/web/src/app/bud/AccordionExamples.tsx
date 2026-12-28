@@ -17,9 +17,15 @@ const agentSelectedExperiences = [
 
 function AgentSelectedExperienceCard({
   defaultOpen = false,
+  timedOut = false,
 }: {
   defaultOpen?: boolean;
+  timedOut?: boolean;
 }) {
+  const items = timedOut
+    ? agentSelectedExperiences.map((item) => ({ ...item, selected: true }))
+    : agentSelectedExperiences;
+
   return (
     <div
       className={`flex w-full max-w-[25rem] flex-col gap-[0.5rem] border px-[1.25rem] py-[2rem] ${radius.lg} ${color.border.button} ${color.bg.subtle}`}
@@ -33,39 +39,50 @@ function AgentSelectedExperienceCard({
             value: 'selected',
             title: '선택된 경험',
             content: (
-              <ul className='flex flex-col'>
-                {agentSelectedExperiences.map(({ summary, selected }) => (
-                  <li
-                    key={summary}
-                    className={`flex items-center gap-[0.5rem] ${selected ? color.text.default : color.text.secondary}`}
+              <div className='flex flex-col gap-[0.5rem]'>
+                {timedOut && (
+                  <p
+                    className={`${text.caption.caption2} ${color.text.default}`}
                   >
-                    {selected ? (
-                      <CheckCircleIcon
-                        width={16}
-                        height={16}
-                        color='strong'
-                        className='shrink-0'
-                        aria-hidden
-                      />
-                    ) : (
-                      <MinusIcon
-                        width={16}
-                        height={16}
-                        color='default'
-                        className='shrink-0'
-                        aria-hidden
-                      />
-                    )}
-                    <span>{summary}</span>
-                  </li>
-                ))}
-              </ul>
+                    대기 시간이 만료되어 모든 경험이 선택되었어요.
+                  </p>
+                )}
+                <ul className='flex flex-col'>
+                  {items.map(({ summary, selected }) => (
+                    <li
+                      key={summary}
+                      className={`flex items-center gap-[0.5rem] ${selected ? color.text.default : color.text.secondary}`}
+                    >
+                      {selected ? (
+                        <CheckCircleIcon
+                          width={16}
+                          height={16}
+                          color='strong'
+                          className='shrink-0'
+                          aria-hidden
+                        />
+                      ) : (
+                        <MinusIcon
+                          width={16}
+                          height={16}
+                          color='default'
+                          className='shrink-0'
+                          aria-hidden
+                        />
+                      )}
+                      <span>{summary}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ),
           },
         ]}
       />
       <p className={`${text.body.body2.regular} ${color.text.default}`}>
-        선택하신 두 가지 경험을 바탕으로 핵심 성과 문장을 먼저 정리해 볼게요.
+        {timedOut
+          ? '파일 내의 모든 경험을 바탕으로 핵심 성과 문장을 정리해 볼게요.'
+          : '선택하신 두 가지 경험을 바탕으로 핵심 성과 문장을 먼저 정리해 볼게요.'}
       </p>
     </div>
   );
@@ -110,6 +127,7 @@ export function AccordionExamples() {
         <div className='flex flex-wrap items-start gap-[1.5rem]'>
           <AgentSelectedExperienceCard />
           <AgentSelectedExperienceCard defaultOpen />
+          <AgentSelectedExperienceCard defaultOpen timedOut />
         </div>
       </Example>
     </div>

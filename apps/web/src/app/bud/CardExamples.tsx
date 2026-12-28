@@ -410,7 +410,7 @@ export function CardAgentExamples() {
               className={`absolute top-full right-0 z-10 flex items-center pt-1 transition-opacity ${
                 copied
                   ? 'pointer-events-auto opacity-100'
-                  : 'pointer-events-none opacity-0 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100'
+                  : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100'
               }`}
             >
               <span className='sr-only' role='status' aria-live='polite'>
