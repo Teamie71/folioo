@@ -20,10 +20,7 @@ export const root = style({
       boxSizing: 'border-box',
       display: 'inline-flex',
       alignItems: 'center',
-      justifyContent: 'center',
       gap: vars.spacing.xs,
-      padding: insetPadding(vars.spacing.md, vars.spacing['2xl']),
-      border: `${borderWidth} solid ${vars.color.border.divider}`,
       borderRadius: vars.radius.lg,
       backgroundColor: vars.color.bg.secondary,
       color: vars.color.text.default,
@@ -32,7 +29,30 @@ export const root = style({
   },
 });
 
-const floating = style({
+export const appearance = styleVariants({
+  floating: {
+    '@layer': {
+      [componentLayer]: {
+        justifyContent: 'center',
+        padding: insetPadding(vars.spacing.md, vars.spacing['2xl']),
+        border: `${borderWidth} solid ${vars.color.border.divider}`,
+      },
+    },
+  },
+  agent: {
+    '@layer': {
+      [componentLayer]: {
+        justifyContent: 'flex-start',
+        width: '100%',
+        maxWidth: '22.5rem',
+        padding: vars.spacing.sm,
+        border: 0,
+      },
+    },
+  },
+});
+
+const floatingPosition = style({
   '@layer': {
     [componentLayer]: {
       position: 'fixed',
@@ -50,7 +70,7 @@ export const placement = styleVariants({
     },
   },
   bottomRight: [
-    floating,
+    floatingPosition,
     {
       '@layer': {
         [componentLayer]: {
@@ -62,7 +82,7 @@ export const placement = styleVariants({
     },
   ],
   anchor: [
-    floating,
+    floatingPosition,
     {
       '@layer': {
         [componentLayer]: {
@@ -71,6 +91,15 @@ export const placement = styleVariants({
       },
     },
   ],
+});
+
+/** Agent 토스트는 inline 배치에서도 최대 360px 규격을 유지한다. */
+export const agentInline = style({
+  '@layer': {
+    [componentLayer]: {
+      maxWidth: 'min(22.5rem, 100%)',
+    },
+  },
 });
 
 /** 액션이 없거나 사라지는 중인 부유 토스트는 뒤쪽 클릭을 가로막지 않는다. */
@@ -98,11 +127,19 @@ export const content = style({
   '@layer': {
     [componentLayer]: {
       display: 'flex',
+      flex: 1,
       alignItems: 'center',
-      flexWrap: 'wrap',
+      flexWrap: 'nowrap',
       columnGap: vars.spacing.xl,
-      rowGap: vars.spacing.xs,
       minWidth: 0,
+    },
+  },
+});
+
+export const contentAgent = style({
+  '@layer': {
+    [componentLayer]: {
+      columnGap: vars.spacing.lg,
     },
   },
 });
@@ -113,8 +150,10 @@ export const message = style([
     '@layer': {
       [componentLayer]: {
         margin: 0,
+        flex: 1,
         minWidth: 0,
         color: vars.color.text.default,
+        whiteSpace: 'pre-line',
         overflowWrap: 'anywhere',
         wordBreak: 'keep-all',
       },
