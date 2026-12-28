@@ -92,7 +92,7 @@ export const placement = styleVariants({
   ],
 });
 
-/** Agent 토스트는 inline 배치에서도 최대 360px 규격을 유지한다. */
+/** Agent 토스트는 inline 배치에서 최대 360px 규격을 유지한다. */
 export const agentInline = style({
   '@layer': {
     [componentLayer]: {

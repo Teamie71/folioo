@@ -182,13 +182,13 @@ export function ToastExamples() {
       >
         <div className='flex flex-col gap-1'>
           <h4 className={text.body.body2.semibold}>
-            채팅 입력창 기준 배치 (Agent · anchor · 입력창 폭 360px / 위 20px)
+            채팅 입력창 기준 배치 (Agent · anchor · 앵커 폭 추종 / 위 20px)
           </h4>
           <p
             className={`${text.caption.caption1.regular} ${color.text.secondary}`}
           >
-            appearance=&quot;agent&quot;로 입력창 폭(max 360px)에 맞춰 20px 위에
-            2초 표시되며 role=&quot;alert&quot;로 알립니다. 아래 버튼이나
+            appearance=&quot;agent&quot;로 앵커 폭과 뷰포트 가용 폭에 맞춰 20px
+            위에 2초 표시되며 role=&quot;alert&quot;로 알립니다. 아래 버튼이나
             입력창으로 직접 확인할 수 있어요.
           </p>
         </div>

@@ -2,7 +2,7 @@
  * Toast (BUD: @bud-design/ui)
  * 수정은 @bud-design/ui 패키지에서 진행합니다.
  *
- * 외부 활동 알림은 appearance="floating"(기본), 에이전트 채팅 입력·첨부 오류는 appearance="agent"(360px)를 쓴다.
+ * 외부 활동 알림은 appearance="floating"(기본), 에이전트 채팅 입력·첨부 오류는 appearance="agent"(anchor 배치 시 앵커 폭 · 뷰포트 가용 폭 추종, inline 배치 시 max 360px)를 쓴다.
  *
  * Props:
  * - appearance   : 'floating' | 'agent'                       (기본 'floating')
@@ -12,7 +12,7 @@
  * - showIcon     : boolean                                    (주의 아이콘, 기본 false)
  * - action       : { label, onClick } | { label, href }       (선택 · 밑줄 TextButton, 우측 세로 중앙 고정)
  * - placement    : 'bottomRight' | 'anchor' | 'inline'        (기본 'bottomRight' · 우 20 / 하 24)
- * - anchor       : RefObject<HTMLElement | null>              (placement="anchor" 필수 · 우측 정렬 / 위 20, agent는 입력창 폭 max 360px 맞춤)
+ * - anchor       : RefObject<HTMLElement | null>              (placement="anchor" 필수 · 우측 정렬 / 위 20, agent는 앵커 폭과 뷰포트 가용 폭에 맞춤)
  * - duration     : number | null                              (자동 닫힘 ms, 기본 null)
  * - role         : 'status' | 'alert'                         (기본 showIcon ? 'alert' : 'status')
  *
@@ -21,7 +21,7 @@
  * // 플로팅 공유 알림 (Floating · 메시지만 · 우하단 2초)
  * <Toast open={open} onOpenChange={setOpen} message="공유 링크가 복사되었어요." duration={2000} />
  *
- * // 에이전트 채팅 첨부 오류 (Agent · 주의 아이콘 · 입력창 기준 360px · 2초)
+ * // 에이전트 채팅 첨부 오류 (Agent · 주의 아이콘 · 입력창 폭 추종 · 2초)
  * <Toast
  *   appearance="agent"
  *   open={open}

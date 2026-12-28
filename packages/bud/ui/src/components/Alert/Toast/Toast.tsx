@@ -44,7 +44,7 @@ type ToastOwnProps = {
   /**
    * 외형 규격.
    * - `'floating'`: 화면 전역·외부 활동 알림 (패딩 16/32, `border.divider`, 액션 간격 24)
-   * - `'agent'`: 에이전트 채팅 입력창 등 좁은 영역 알림 (패딩 12, `max-width 360px`, 테두리 없음, 액션 간격 20)
+   * - `'agent'`: 에이전트 채팅 입력창 영역 알림 (패딩 12, 테두리 없음, 액션 간격 20 · `anchor` 배치 시 앵커 폭과 뷰포트 가용 폭 추종, `inline` 배치 시 최대 360px)
    * @default 'floating'
    */
   appearance?: ToastAppearance;
@@ -79,7 +79,7 @@ type ToastPlacementProps =
       anchor?: never;
     }
   | {
-      /** 기준 요소(채팅 입력창 등) 우측 정렬 · 상단 20px 배치 */
+      /** 기준 요소(채팅 입력창 등) 우측 정렬 · 상단 20px 배치 (`agent`는 앵커 폭과 뷰포트 가용 폭을 따름) */
       placement: 'anchor';
       anchor: RefObject<HTMLElement | null>;
     };
