@@ -1,12 +1,20 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState } from 'react';
-import { text, vars } from '@bud-design/tokens';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { color as colorClass, radius, text, vars } from '@bud-design/tokens';
 import { ActionButton } from '@/components/bud/Button/ActionButton';
+import { IconButton } from '@/components/bud/Button/IconButton';
 import { Card, CardContent } from '@/components/bud/Card/Card';
 import { RichText } from '@/components/bud/Content/RichText';
-import { InfoCircleIcon } from '@/components/bud/Icons';
+import { FileItem } from '@/components/bud/Files/FileItem';
+import {
+  CheckIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  InfoCircleIcon,
+} from '@/components/bud/Icons';
 import { Dialog } from '@/components/bud/Modal/Dialog';
+import { Checkbox } from '@/components/bud/Select/Checkbox';
 import { Tabs } from '@/components/bud/Select/Tabs';
 import { Toggle } from '@/components/bud/Select/Toggle';
 import * as styles from './CardExamples.css';
@@ -256,6 +264,25 @@ export function CardExamples() {
           body='자료를 정리하는 일을 좋아합니다.'
         />
       </div>
+      <div className='grid w-full max-w-[25rem] min-w-0 gap-3'>
+        <h4 className={text.body.body2.semibold}>Bubble</h4>
+        <div
+          className={`flex justify-end border p-5 ${radius.lg} ${colorClass.border.divider} ${colorClass.bg.subtle}`}
+        >
+          <Card
+            surface='bubble'
+            body='말풍선 좌우 spacing-sm(12) 최대 넓이(320)'
+          />
+        </div>
+      </div>
+      <div className='grid w-full max-w-[22.5rem] min-w-0 gap-3'>
+        <h4 className={text.body.body2.semibold}>Inset</h4>
+        <Card
+          surface='inset'
+          heading='어떤 경험을 정리할까요?'
+          body='여러 개의 경험을 선택할 수 있어요.'
+        />
+      </div>
     </div>
   );
 }
@@ -308,6 +335,259 @@ export function CardHollandExamples() {
       >
         <TypeTraitsContent />
       </Dialog>
+    </div>
+  );
+}
+
+const experienceOptions = [
+  '사용자 문의 200건 분석 및 안내 개선',
+  '디자인 시스템 컴포넌트 토큰 통합',
+  '온보딩 설문 문항 초안 정리',
+  '주간 스프린트 회고 프로세스 도입',
+] as const;
+
+const activityOptions = [
+  '교내 IT 동아리 기획팀',
+  '디자인 시스템 구축 프로젝트',
+  '스타트업 여름 인턴십',
+  '졸업 전시 운영위원회',
+] as const;
+
+export function CardAgentExamples() {
+  const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null)
+        window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+  const [multiSelected, setMultiSelected] = useState<readonly string[]>([
+    experienceOptions[1],
+    experienceOptions[2],
+  ]);
+  const [singleSelected, setSingleSelected] = useState<string | null>(
+    activityOptions[1],
+  );
+  const [submitting, setSubmitting] = useState<'multi' | 'single' | null>(null);
+  const [submittedNote, setSubmittedNote] = useState<string | null>(null);
+
+  function toggleMulti(option: string, checked: boolean) {
+    setMultiSelected((prev) =>
+      checked ? [...prev, option] : prev.filter((item) => item !== option),
+    );
+  }
+
+  function submitQuestion(kind: 'multi' | 'single', note: string) {
+    setSubmitting(kind);
+    window.setTimeout(() => {
+      setSubmitting(null);
+      setSubmittedNote(note);
+    }, 600);
+  }
+
+  return (
+    <div className='flex flex-wrap items-start gap-8'>
+      <div className='grid w-full max-w-[25rem] min-w-0 gap-3'>
+        <h4 className={text.body.body2.semibold}>
+          사용자 말풍선 · Bubble (Default · Hover 복사 · 카카오톡 · 파일 첨부)
+        </h4>
+        <div
+          className={`flex flex-col items-end border p-5 ${radius.lg} ${colorClass.border.divider} ${colorClass.bg.subtle}`}
+          style={{ gap: spacing['2xl'] }}
+        >
+          <Card
+            surface='bubble'
+            body='고객 문의 200건을 분석해서 자주 묻는 질문을 정리했어.'
+          />
+          <div className='group relative flex flex-col items-end'>
+            <Card
+              surface='bubble'
+              body='반복 문의가 30% 줄어든 결과도 같이 정리해줘.'
+            />
+            <div
+              className={`absolute top-full right-0 z-10 flex items-center pt-1 transition-opacity ${
+                copied
+                  ? 'pointer-events-auto opacity-100'
+                  : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100'
+              }`}
+            >
+              <span className='sr-only' role='status' aria-live='polite'>
+                {copied ? '복사되었어요.' : ''}
+              </span>
+              <IconButton
+                size='s'
+                surface='transparent'
+                tone='muted'
+                hoverTone='strong'
+                aria-label={copied ? '복사 완료' : '메시지 복사'}
+                icon={
+                  copied ? (
+                    <CheckIcon aria-hidden focusable={false} />
+                  ) : (
+                    <CopyIcon aria-hidden focusable={false} />
+                  )
+                }
+                onClick={() => {
+                  setCopied(true);
+                  if (copyTimerRef.current !== null)
+                    window.clearTimeout(copyTimerRef.current);
+                  copyTimerRef.current = window.setTimeout(
+                    () => setCopied(false),
+                    2000,
+                  );
+                }}
+              />
+            </div>
+          </div>
+          <Card
+            surface='bubble'
+            body='오늘 발표한 디자인 시스템 토큰 정리 내용 저장해줘.'
+            footer='카카오톡에서 전송'
+          />
+          <div className='flex flex-col items-end gap-2'>
+            <FileItem fileName='포트폴리오_초안.pdf' fileSize='1.2 MB' />
+            <Card
+              surface='bubble'
+              body='이 파일에서 핵심 성과만 뽑아서 정리해줘.'
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className='grid min-w-0 flex-1 gap-3'>
+        <h4 className={text.body.body2.semibold}>
+          경험 선택 질문 카드 · Inset (복수 선택 · 단일 선택[보류])
+        </h4>
+        <div
+          className={`flex flex-wrap items-start gap-6 border p-6 ${radius.lg} ${colorClass.border.divider} ${colorClass.bg.subtle}`}
+        >
+          <div className='flex w-full max-w-[22.5rem] flex-col gap-2'>
+            <span
+              className={`${text.caption.caption2} ${colorClass.text.secondary}`}
+            >
+              복수 선택
+            </span>
+            <Card surface='inset' className='w-full'>
+              <div className='flex flex-col gap-5 px-5 py-4'>
+                <div className='flex flex-col gap-0.5'>
+                  <p
+                    className={`whitespace-pre-line ${text.body.body2.semibold}`}
+                  >
+                    {
+                      '여러 개의 경험을 찾았어요.\n어떤 경험을 {활동명}에 정리할까요?'
+                    }
+                  </p>
+                  <p
+                    className={`${text.caption.caption1.regular} ${colorClass.text.secondary}`}
+                  >
+                    여러 개의 경험을 선택할 수 있어요.
+                  </p>
+                </div>
+                <div className='flex items-end justify-between gap-3'>
+                  <div className='flex min-w-0 flex-col gap-2'>
+                    {experienceOptions.map((option) => (
+                      <Checkbox
+                        key={option}
+                        size='compact'
+                        label={option}
+                        checked={multiSelected.includes(option)}
+                        onCheckedChange={(checked) =>
+                          toggleMulti(option, checked)
+                        }
+                      />
+                    ))}
+                  </div>
+                  <ActionButton
+                    size='xs'
+                    variant='neutralOutline'
+                    className='shrink-0'
+                    disabled={multiSelected.length === 0}
+                    loading={submitting === 'multi'}
+                    icon={<ChevronRightIcon aria-hidden focusable={false} />}
+                    iconPosition='trailing'
+                    onClick={() =>
+                      submitQuestion(
+                        'multi',
+                        `복수 선택 완료: ${multiSelected.length}개 경험`,
+                      )
+                    }
+                  >
+                    완료
+                  </ActionButton>
+                </div>
+              </div>
+            </Card>
+          </div>
+
+          <div className='flex w-full max-w-[22.5rem] flex-col gap-2'>
+            <span
+              className={`${text.caption.caption2} ${colorClass.text.secondary}`}
+            >
+              단일 선택 · 보류(미정)
+            </span>
+            <Card surface='inset' className='w-full'>
+              <div className='flex flex-col gap-5 px-5 py-4'>
+                <div className='flex flex-col gap-0.5'>
+                  <p
+                    className={`whitespace-pre-line ${text.body.body2.semibold}`}
+                  >
+                    {
+                      '남은 경험은 어디에 정리할까요?\n원하시는 {활동명}을 선택해주세요.'
+                    }
+                  </p>
+                  <p
+                    className={`${text.caption.caption1.regular} ${colorClass.text.secondary}`}
+                  >
+                    하나의 활동만 선택할 수 있어요.
+                  </p>
+                </div>
+                <div className='flex items-end justify-between gap-3'>
+                  <div className='flex min-w-0 flex-col gap-2'>
+                    {activityOptions.map((option) => (
+                      <Checkbox
+                        key={option}
+                        size='compact'
+                        label={option}
+                        checked={singleSelected === option}
+                        onCheckedChange={(checked) =>
+                          setSingleSelected(checked ? option : null)
+                        }
+                      />
+                    ))}
+                  </div>
+                  <ActionButton
+                    size='xs'
+                    variant='neutralOutline'
+                    className='shrink-0'
+                    disabled={singleSelected === null}
+                    loading={submitting === 'single'}
+                    icon={<ChevronRightIcon aria-hidden focusable={false} />}
+                    iconPosition='trailing'
+                    onClick={() =>
+                      submitQuestion(
+                        'single',
+                        `단일 선택 완료: ${singleSelected}`,
+                      )
+                    }
+                  >
+                    완료
+                  </ActionButton>
+                </div>
+              </div>
+            </Card>
+          </div>
+        </div>
+        {submittedNote && (
+          <p
+            aria-live='polite'
+            className={`${text.caption.caption1.regular} ${colorClass.text.secondary}`}
+          >
+            {submittedNote}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

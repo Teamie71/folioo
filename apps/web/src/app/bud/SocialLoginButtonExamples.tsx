@@ -63,18 +63,31 @@ export function SocialLoginButtonStateTable() {
   );
 }
 
-/** 로그인 화면 버튼 그룹. 너비 304는 화면이 정하고, 인증 시작 주소는 링크로 연다. */
+/** 로그인 화면 및 카카오톡 이동 모달 버튼 예시. */
 export function SocialLoginButtonExamples() {
   return (
-    <section
-      aria-label='로그인 화면'
-      className={`flex flex-col items-start gap-3 rounded-lg border p-4 ${color.bg.default} ${color.border.divider}`}
-    >
-      <h4 className={text.body.body2.semibold}>로그인 화면</h4>
-      <div className='flex w-full max-w-[19rem] flex-col gap-[0.75rem]'>
-        <SocialLoginButton socialType='kakao' href='#social-login-button' />
-        <SocialLoginButton socialType='naver' href='#social-login-button' />
-      </div>
-    </section>
+    <div className='flex flex-wrap items-start gap-6'>
+      <section
+        aria-label='로그인 화면'
+        className={`flex flex-col items-start gap-3 rounded-lg border p-4 ${color.bg.default} ${color.border.divider}`}
+      >
+        <h4 className={text.body.body2.semibold}>로그인 화면</h4>
+        <div className='flex w-[19rem] max-w-full flex-col gap-[0.75rem]'>
+          <SocialLoginButton socialType='kakao' href='#social-login-button' />
+          <SocialLoginButton socialType='naver' href='#social-login-button' />
+        </div>
+      </section>
+      <section
+        aria-label='카카오톡 이동 모달'
+        className={`flex flex-col items-start gap-3 rounded-lg border p-4 ${color.bg.default} ${color.border.divider}`}
+      >
+        <h4 className={text.body.body2.semibold}>카카오톡 이동 모달 (v.3A)</h4>
+        <div className='flex w-[19rem] max-w-full flex-col gap-[0.75rem]'>
+          <SocialLoginButton socialType='kakao'>
+            카카오톡에서 정리하기
+          </SocialLoginButton>
+        </div>
+      </section>
+    </div>
   );
 }

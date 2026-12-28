@@ -128,6 +128,7 @@ export function ActionButton(props: ActionButtonProps) {
           styles.icon,
           styles.iconSize[size],
           position === 'leading' && size === 'l' && styles.leadingGapL,
+          position === 'trailing' && size === 'xs' && styles.trailingGapXs,
           position === 'trailing' && pullEnd,
           hideLabel && styles.labelHidden,
         )}

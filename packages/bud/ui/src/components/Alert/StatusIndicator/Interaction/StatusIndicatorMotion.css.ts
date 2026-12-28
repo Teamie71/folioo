@@ -23,3 +23,39 @@ export const breathing = style({
     },
   },
 });
+
+/**
+ * 진행 중(Active) 브랜드 그라데이션 점이 12px ↔ 4px 크기를 2.8초 주기로 반복한다.
+ * Figma 디자인 v.3A 원 애니메이션(80:333)의 키프레임(0% · 46.66% · 93.2% · 100%)과 곡선(ease-in)을 따른다.
+ * 모션 줄이기 설정에서는 12px 정적 원으로 멈춘다.
+ */
+const pulse = keyframes({
+  '0%': {
+    transform: 'scale(1)',
+    animationTimingFunction: 'ease-in',
+  },
+  '46.66%': {
+    transform: 'scale(0.3333)',
+    animationTimingFunction: 'ease-in',
+  },
+  '93.2%': {
+    transform: 'scale(1)',
+    animationTimingFunction: 'linear',
+  },
+  '100%': {
+    transform: 'scale(1)',
+  },
+});
+
+export const pulsing = style({
+  '@layer': {
+    [componentLayer]: {
+      transformOrigin: '50% 50%',
+      '@media': {
+        '(prefers-reduced-motion: no-preference)': {
+          animation: `${pulse} 2.8s infinite`,
+        },
+      },
+    },
+  },
+});

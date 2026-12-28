@@ -14,11 +14,17 @@ import {
 
 const statusLabels: Record<StatusIndicatorStatus, string> = {
   working: '작업 진행 중',
+  active: '응답 생성 중',
   success: '성공 응답 수신',
   error: '실패 응답 수신',
 };
 
-const statuses: StatusIndicatorStatus[] = ['working', 'success', 'error'];
+const statuses: StatusIndicatorStatus[] = [
+  'working',
+  'active',
+  'success',
+  'error',
+];
 
 const activities: { title: string; status?: StatusIndicatorStatus }[] = [
   { title: '새로운 활동 1', status: 'working' },
@@ -105,8 +111,25 @@ export function StatusIndicatorExamples() {
       <ExampleCard title='에이전트 활동 행'>
         <AgentList />
       </ExampleCard>
+      <ExampleCard title='에이전트 응답 대기 (active)'>
+        <div
+          className={`flex w-full max-w-[25rem] flex-col gap-[1.5rem] border p-[1.25rem] ${radius.lg} ${color.border.divider} ${color.bg.subtle}`}
+        >
+          <StatusIndicator
+            status='active'
+            label='경험 내용을 정리하고 있어요...'
+            showLabel
+          />
+          <StatusIndicator
+            status='active'
+            label='업로드한 포트폴리오에서 핵심 성과와 역할을 추출하고 있어요...'
+            showLabel
+            description='AI 에이전트의 작업이 끝날 때까지 이 활동의 편집이 잠시 제한돼요.'
+          />
+        </div>
+      </ExampleCard>
       <ExampleCard title='상태 문구 함께 표시 (showLabel)'>
-        <div className='flex flex-wrap gap-x-[2rem] gap-y-[0.5rem]'>
+        <div className='flex flex-wrap items-center gap-x-[2rem] gap-y-[0.5rem]'>
           {statuses.map((status) => (
             <StatusIndicator
               key={status}

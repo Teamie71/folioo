@@ -3,7 +3,7 @@
  * 수정은 @bud-design/ui 패키지에서 진행합니다.
  *
  * - appearance: 'plain' | 'faq' | 'resultCard' (기본 'plain')
- * - plainLayout: 'default' | 'terms' | 'activity' (기본 'default'). 'plain' 외형에서만 지정한다.
+ * - plainLayout: 'default' | 'terms' | 'activity' | 'inline' (기본 'default'). 'plain' 외형에서만 지정한다.
  * - mode: 'single' | 'multiple' (기본 'single'). 열린 항목을 다시 누르면 닫힌다.
  * - value와 onValueChange로 펼침을 제어하거나 defaultValue로 비제어 초기값을 지정한다.
  *   Single은 항목 값 또는 null, Multiple은 항목 값의 배열을 쓴다. 초기값을 생략하면 모두 닫힌다.
@@ -49,6 +49,9 @@
  *
  * // 모바일 경험. 화면에서 초기 항목을 선택하고 편집·더보기는 headerAction으로 연결한다.
  * <Accordion plainLayout="activity" mode="multiple" defaultValue={['overview']} items={sections} />
+ *
+ * // 인라인 토글. 배경·구분선 없이 제목 폭만큼 트리거를 배치한다 (예: 에이전트 선택된 경험).
+ * <Accordion plainLayout="inline" items={[{ value: 'selected', title: '선택된 경험', content }]} />
  * ```
  */
 export { Accordion } from '@bud-design/ui';

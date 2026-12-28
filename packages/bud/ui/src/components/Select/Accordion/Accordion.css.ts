@@ -40,6 +40,7 @@ export const plainLayout = styleVariants({
   default: {},
   terms: {},
   activity: layer({ gap: spacing.xs }),
+  inline: {},
 });
 
 export const root = style(
@@ -59,10 +60,11 @@ export const item = style(
     minInlineSize: 0,
     selectors: {
       [`${plainLayout.terms} > &:not(:last-child)`]: { marginBlockEnd: spacing.xl },
-      [`${appearance.plain}:not(${plainLayout.activity}, ${plainLayout.terms}) > &`]: {
-        borderRadius: radius.none,
-        borderBlockEnd: `1px solid ${color.border.divider}`,
-      },
+      [`${appearance.plain}:not(${plainLayout.activity}, ${plainLayout.terms}, ${plainLayout.inline}) > &`]:
+        {
+          borderRadius: radius.none,
+          borderBlockEnd: `1px solid ${color.border.divider}`,
+        },
       [`${appearance.faq} > &`]: {
         position: 'relative',
         isolation: 'isolate',
@@ -146,9 +148,10 @@ export const header = style(
     '@media': {
       [hoverMedia]: {
         selectors: {
-          [`${appearance.plain}:not(${plainLayout.activity}, ${plainLayout.terms}) &:hover`]: {
-            backgroundColor: color.bg.hover,
-          },
+          [`${appearance.plain}:not(${plainLayout.activity}, ${plainLayout.terms}, ${plainLayout.inline}) &:hover`]:
+            {
+              backgroundColor: color.bg.hover,
+            },
         },
       },
     },
@@ -201,6 +204,16 @@ export const trigger = style(
         gap: spacing['2xs'],
       },
       [`${plainLayout.activity} &[aria-expanded="true"]`]: font(body2.semibold),
+      [`${plainLayout.inline} &`]: {
+        ...font(caption1.regular),
+        inlineSize: 'fit-content',
+        maxInlineSize: '100%',
+        padding: 0,
+        gap: spacing.xs,
+        color: color.text.secondary,
+      },
+      [`${plainLayout.inline} &:disabled`]: { color: color.text.unactive },
+      [`${plainLayout.inline} &:focus-visible`]: { outlineOffset: spacing['3xs'] },
       [`${appearance.faq} &`]: {
         ...font(body2.bold),
         alignItems: 'flex-start',
@@ -211,6 +224,15 @@ export const trigger = style(
         ...font(body2.regular),
         padding: spacing.sm,
         gap: spacing.sm,
+      },
+    },
+    '@media': {
+      [hoverMedia]: {
+        selectors: {
+          [`${plainLayout.inline} &:hover:not(:disabled)`]: {
+            color: color.text.default,
+          },
+        },
       },
     },
     '@container': {
@@ -250,6 +272,7 @@ export const label = style(
         textOverflow: 'ellipsis',
         whiteSpace: 'nowrap',
       },
+      [`${plainLayout.inline} &`]: { flex: '0 1 auto' },
       [`${appearance.resultCard} &`]: { gap: spacing['3xs'] },
     },
     '@container': {
@@ -318,6 +341,15 @@ export const chevron = style(
       [`${plainLayout.activity} ${trigger}[aria-expanded="true"] > &`]: {
         transform: 'rotate(0deg)',
       },
+      [`${plainLayout.inline} &`]: {
+        inlineSize: spacing.md,
+        blockSize: spacing.md,
+        color: color.icon.default,
+        transform: 'rotate(0deg)',
+      },
+      [`${plainLayout.inline} ${trigger}[aria-expanded="true"] > &`]: {
+        transform: 'rotate(90deg)',
+      },
       [`${appearance.faq} &`]: { color: color.icon.default },
       [`${appearance.resultCard} &`]: {
         inlineSize: compactChevron,
@@ -325,7 +357,16 @@ export const chevron = style(
       },
       [`${trigger}:disabled > &`]: { color: 'inherit' },
     },
-    '@media': { [motionMedia]: { transition: `transform ${motion}` } },
+    '@media': {
+      [motionMedia]: { transition: `transform ${motion}` },
+      [hoverMedia]: {
+        selectors: {
+          [`${plainLayout.inline} ${trigger}:hover:not(:disabled) > &`]: {
+            color: color.icon.defaultHover,
+          },
+        },
+      },
+    },
     '@container': {
       [wide]: {
         selectors: {
@@ -373,6 +414,12 @@ export const content = style(
         borderRadius: radius.lg,
         backgroundColor: color.bg.default,
         boxShadow: `inset 0 0 0 1px ${color.border.placeholder}`,
+      },
+      [`${plainLayout.inline} &`]: {
+        ...font(caption1.regular),
+        color: color.text.default,
+        paddingBlockStart: spacing.xs,
+        paddingBlockEnd: 0,
       },
       [`${appearance.faq} &`]: {
         ...font(caption1.regular),

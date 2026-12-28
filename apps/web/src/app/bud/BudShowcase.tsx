@@ -32,6 +32,7 @@ import { RadioGroupExamples } from './RadioGroupExamples';
 import { LinkCardExamples } from './LinkCardExamples';
 import { TagExamples } from './TagExamples';
 import {
+  CardAgentExamples,
   CardExamples,
   CardHollandExamples,
   CardReviewExamples,
@@ -1839,6 +1840,9 @@ export function BudShowcase() {
             <TextButton href='#card-activities' color='secondary' underline>
               활동 상세
             </TextButton>
+            <TextButton href='#card-agent' color='secondary' underline>
+              에이전트 채팅
+            </TextButton>
           </nav>
           <Section id='card-examples' title='외형과 크기'>
             <CardExamples />
@@ -1848,6 +1852,9 @@ export function BudShowcase() {
           </Section>
           <Section id='card-results' title='추천 결과 · Holland 흥미 유형'>
             <CardHollandExamples />
+          </Section>
+          <Section id='card-agent' title='에이전트 채팅'>
+            <CardAgentExamples />
           </Section>
           <Section id='card-compositions' title='화면별 참고 사례'>
             <a

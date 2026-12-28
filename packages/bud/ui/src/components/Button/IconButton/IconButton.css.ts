@@ -102,18 +102,17 @@ export const surface = {
   outline,
 };
 
-/**
- * M · Transparent 아이콘 색. Figma 시안(앱 사이드바·경험 목록)은 icon/default이고
- * Hover에서 bg/hover 배경과 icon/default-hover로 진해진다. S · Transparent(닫기)는 icon/strong을 유지한다.
- */
-export const transparentMuted = style({
-  '@layer': {
-    [componentLayer]: {
-      color: vars.color.icon.default,
-      ...hover(vars.color.bg.hover, vars.color.icon.defaultHover),
+export const transparentMuted = styleVariants(
+  { default: vars.color.icon.defaultHover, strong: vars.color.icon.strong },
+  (hoverColor) => ({
+    '@layer': {
+      [componentLayer]: {
+        color: vars.color.icon.default,
+        ...hover(vars.color.bg.hover, hoverColor),
+      },
     },
-  },
-});
+  }),
+);
 
 export const preset = {
   compactOutline: style([

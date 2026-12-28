@@ -284,7 +284,7 @@ function AgentPickerExample({ mobile = false }: { mobile?: boolean }) {
         onOpenChange={(open) => setNotice((current) => ({ ...current, open }))}
         message={notice.message}
         showIcon
-        duration={3500}
+        duration={2000}
       />
     </div>
   );

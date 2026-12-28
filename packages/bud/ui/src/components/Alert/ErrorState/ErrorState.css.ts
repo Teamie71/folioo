@@ -48,6 +48,12 @@ export const root = styleVariants(
       textAlign: 'left' as const,
       gap: vars.spacing.xs,
     },
+    chatCenter: {
+      alignItems: 'center' as const,
+      justifyContent: 'center' as const,
+      textAlign: 'center' as const,
+      gap: vars.spacing.sm,
+    },
     pageDesktop: {
       alignItems: 'center' as const,
       justifyContent: 'center' as const,
@@ -114,6 +120,31 @@ export const defaultLogo = styleVariants(
   ],
 );
 
+export const defaultChatIcon = style({
+  '@layer': {
+    [componentLayer]: {
+      display: 'inline-flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      flexShrink: 0,
+      width: vars.spacing.xl,
+      height: vars.spacing.xl,
+    },
+  },
+});
+
+export const inlineHeader = style({
+  '@layer': {
+    [componentLayer]: {
+      display: 'inline-flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: vars.spacing.xs,
+      maxWidth: '100%',
+    },
+  },
+});
+
 const sectionTextGroupBase = style({
   '@layer': {
     [componentLayer]: {
@@ -169,6 +200,7 @@ export const message = styleVariants(
     sectionS: caption.caption1.regular,
     sectionM: header.h5,
     chat: body.body2.regular,
+    chatCenter: body.body2.semibold,
     pageDesktop: display,
     pageMobile: header.h4,
   },
@@ -227,6 +259,7 @@ export const description = styleVariants(
     sectionS: caption.caption1.regular,
     sectionM: body.body2.regular,
     chat: body.body2.regular,
+    chatCenter: body.body2.semibold,
     pageDesktop: body.body1.regular,
     pageMobile: caption.caption1.regular,
   },

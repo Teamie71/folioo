@@ -1,14 +1,17 @@
 // 이 파일은 scripts/generate-icons.mjs가 svg/에서 생성했습니다. 직접 수정하지 마세요.
 export { ICON_COLOR, type IconColor, type IconProps } from './icon';
 export { ActivityPreviewArrowIcon } from './icons/ActivityPreviewArrowIcon';
+export { AgentSymbolIcon } from './icons/AgentSymbolIcon';
 export { ChatAttachmentIcon } from './icons/ChatAttachmentIcon';
 export { ChatSendArrowIcon } from './icons/ChatSendArrowIcon';
+export { CheckCircleIcon } from './icons/CheckCircleIcon';
 export { CheckIcon } from './icons/CheckIcon';
 export { ChevronDownIcon } from './icons/ChevronDownIcon';
 export { ChevronDownSmallIcon } from './icons/ChevronDownSmallIcon';
 export { ChevronLeftIcon } from './icons/ChevronLeftIcon';
 export { ChevronRightIcon } from './icons/ChevronRightIcon';
 export { CloseIcon } from './icons/CloseIcon';
+export { CopyIcon } from './icons/CopyIcon';
 export { CorrectionPortfolioIcon } from './icons/CorrectionPortfolioIcon';
 export { EditIcon } from './icons/EditIcon';
 export { ErrorIcon } from './icons/ErrorIcon';
@@ -29,6 +32,7 @@ export { MainLogoSymbolIcon } from './icons/MainLogoSymbolIcon';
 export { MapZoomInIcon } from './icons/MapZoomInIcon';
 export { MapZoomOutIcon } from './icons/MapZoomOutIcon';
 export { MenuIcon } from './icons/MenuIcon';
+export { MinusIcon } from './icons/MinusIcon';
 export { NaverIcon } from './icons/NaverIcon';
 export { NumberBadge1Icon } from './icons/NumberBadge1Icon';
 export { NumberBadge2Icon } from './icons/NumberBadge2Icon';

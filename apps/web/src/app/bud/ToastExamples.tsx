@@ -41,24 +41,72 @@ export function ToastExamples() {
   return (
     <div className='flex flex-col gap-6'>
       <div
-        className={`flex flex-col gap-4 rounded-xl border p-6 ${color.bg.default} ${color.border.divider}`}
+        className={`flex flex-col gap-5 rounded-xl border p-6 ${color.bg.default} ${color.border.divider}`}
       >
-        <h4 className={text.body.body2.semibold}>외형 조합 (Inline)</h4>
-        <div className='flex flex-col items-start gap-4'>
-          <Toast placement='inline' message='공유 링크가 복사되었어요.' />
-          <Toast
-            placement='inline'
-            showIcon
-            message='입력 가능한 최대 글자수(500자)를 초과했어요.'
-          />
-          <Toast
-            placement='inline'
-            message='경험 정리 에이전트가 작업을 완료했어요!'
-            action={{
-              label: '확인하기',
-              onClick: () => setLastAction('Inline 확인하기 클릭'),
-            }}
-          />
+        <div className='flex flex-col gap-3'>
+          <h4 className={text.body.body2.semibold}>
+            Floating · 플로팅 토스트 (Inline · 기본)
+          </h4>
+          <div className='flex flex-col items-start gap-4'>
+            <Toast placement='inline' message='공유 링크가 복사되었어요.' />
+            <Toast
+              placement='inline'
+              showIcon
+              message='AI 에이전트가 작업 중인 활동은 편집할 수 없어요.'
+            />
+            <Toast
+              placement='inline'
+              message='{활동명} 에이전트가 작업을 완료했어요.'
+              action={{
+                label: '확인하기',
+                onClick: () => setLastAction('Floating 완료 확인하기 클릭'),
+              }}
+            />
+            <Toast
+              placement='inline'
+              message='{활동명} 에이전트가 경험 선택을 기다리고 있어요.'
+              action={{
+                label: '확인하기',
+                onClick: () =>
+                  setLastAction('Floating 경험 선택 확인하기 클릭'),
+              }}
+            />
+          </div>
+        </div>
+        <div
+          className={`flex flex-col gap-3 border-t pt-5 ${color.border.divider}`}
+        >
+          <h4 className={text.body.body2.semibold}>
+            Agent · 에이전트용 토스트 (Inline · 360px)
+          </h4>
+          <div className='flex flex-col items-start gap-4'>
+            <Toast
+              appearance='agent'
+              placement='inline'
+              showIcon
+              message='첨부할 수 없는 파일 형식이에요.'
+            />
+            <Toast
+              appearance='agent'
+              placement='inline'
+              showIcon
+              message='파일은 한 번에 최대 5개까지만 첨부할 수 있어요.'
+            />
+            <Toast
+              appearance='agent'
+              placement='inline'
+              showIcon
+              message='파일당 최대 100MB까지 첨부할 수 있어요.'
+            />
+            <Toast
+              appearance='agent'
+              placement='inline'
+              showIcon
+              message={
+                '{작업} 중 문제가 발생했어요.\n잠시 후 다시 시도해 주세요.'
+              }
+            />
+          </div>
         </div>
         <p
           className={`${text.caption.caption1.regular} ${color.text.secondary}`}
@@ -101,7 +149,7 @@ export function ToastExamples() {
               setCompleteToast((prev) => ({ open: true, seq: prev.seq + 1 }));
             }}
           >
-            에이전트 작업 완료 (6초 · 확인하기)
+            에이전트 작업 완료 (2초 · 확인하기)
           </ActionButton>
         </div>
         <Toast
@@ -125,7 +173,7 @@ export function ToastExamples() {
               setCompleteToast((prev) => ({ ...prev, open: false }));
             },
           }}
-          duration={6000}
+          duration={2000}
         />
       </div>
 
@@ -134,40 +182,54 @@ export function ToastExamples() {
       >
         <div className='flex flex-col gap-1'>
           <h4 className={text.body.body2.semibold}>
-            채팅 입력창 기준 배치 (anchor · 우측 정렬 / 하단 간격 20px)
+            채팅 입력창 기준 배치 (Agent · anchor · 앵커 폭 추종 / 위 20px)
           </h4>
           <p
             className={`${text.caption.caption1.regular} ${color.text.secondary}`}
           >
-            주의 아이콘(ErrorIcon color=&quot;primary&quot;)과 함께 채팅 입력창
-            우측 끝을 맞춰 20px 위에 3.5초 표시되며 role=&quot;alert&quot;로
-            알립니다. 아래 버튼이나 입력창(500자 초과 · 파일 첨부)으로 직접
-            확인할 수 있어요.
+            appearance=&quot;agent&quot;로 앵커 폭과 뷰포트 가용 폭에 맞춰 20px
+            위에 2초 표시되며 role=&quot;alert&quot;로 알립니다. 아래 버튼이나
+            입력창으로 직접 확인할 수 있어요.
           </p>
         </div>
         <div className='flex flex-wrap gap-3'>
           <ActionButton
             size='m'
             variant='neutralOutline'
+            onClick={() => showAnchorNotice('첨부할 수 없는 파일 형식이에요.')}
+          >
+            파일 형식 오류 (2초)
+          </ActionButton>
+          <ActionButton
+            size='m'
+            variant='neutralOutline'
             onClick={() =>
-              showAnchorNotice('입력 가능한 최대 글자수(500자)를 초과했어요.')
+              showAnchorNotice(
+                '파일은 한 번에 최대 5개까지만 첨부할 수 있어요.',
+              )
             }
           >
-            글자 수 초과 (3.5초)
+            최대 5개 초과 (2초)
           </ActionButton>
           <ActionButton
             size='m'
             variant='neutralOutline'
-            onClick={() => showAnchorNotice(agentFileErrors.invalid_type)}
+            onClick={() =>
+              showAnchorNotice('파일당 최대 100MB까지 첨부할 수 있어요.')
+            }
           >
-            파일 형식 오류 (3.5초)
+            100MB 초과 (2초)
           </ActionButton>
           <ActionButton
             size='m'
             variant='neutralOutline'
-            onClick={() => showAnchorNotice(agentFileErrors.too_large)}
+            onClick={() =>
+              showAnchorNotice(
+                '{작업} 중 문제가 발생했어요.\n잠시 후 다시 시도해 주세요.',
+              )
+            }
           >
-            용량 초과 (3.5초)
+            작업 중 오류 (2줄 · 2초)
           </ActionButton>
         </div>
 
@@ -254,6 +316,7 @@ export function ToastExamples() {
         </div>
 
         <Toast
+          appearance='agent'
           key={`anchor-${anchorToast.seq}`}
           open={anchorToast.open}
           onOpenChange={(open) => setAnchorToast((prev) => ({ ...prev, open }))}
@@ -261,7 +324,7 @@ export function ToastExamples() {
           showIcon
           placement='anchor'
           anchor={composerRef}
-          duration={3500}
+          duration={2000}
         />
       </div>
     </div>

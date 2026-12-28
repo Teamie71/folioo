@@ -4,6 +4,7 @@
  *
  * Props:
  * - shape          : 'square' | 'circle'          (기본 'square', 약관·맵은 'circle')
+ * - size           : 'default' | 'compact'        (기본 'default' body2/24px, 'compact' caption1/21px)
  * - preset         : 'agreement'                  (가입 약관의 28px 원형 표시)
  * - checked        : boolean | 'mixed'            (제어, 'mixed'는 묶음의 일부만 선택)
  * - defaultChecked : boolean                      (비제어 초기값)
@@ -45,4 +46,5 @@ export type {
   CheckboxProps,
   CheckboxSelectArea,
   CheckboxShape,
+  CheckboxSize,
 } from '@bud-design/ui';

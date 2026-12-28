@@ -1,6 +1,7 @@
 import type { FilePickerError, FilePickerPolicy } from '@bud-design/ui';
 
-const agentLimit = 5;
+const agentMaxFiles = 5;
+const agentMaxSizeMiB = 100;
 const bytesPerMiB = 1024 ** 2;
 
 const agentFormats = [
@@ -10,19 +11,17 @@ const agentFormats = [
   { label: 'DOCX', extensions: ['.docx'] },
   { label: 'PPTX', extensions: ['.pptx'] },
   { label: 'TXT', extensions: ['.txt'] },
+  { label: 'MD', extensions: ['.md'] },
 ];
 
 export const agentFilePolicy = {
   accept: agentFormats.flatMap(({ extensions }) => extensions).join(','),
-  maxFiles: 1,
-  maxSizeBytes: agentLimit * bytesPerMiB,
+  maxFiles: agentMaxFiles,
+  maxSizeBytes: agentMaxSizeMiB * bytesPerMiB,
 } satisfies FilePickerPolicy;
 
 export const agentFileErrors: Record<FilePickerError, string> = {
-  too_many:
-    '첨부 파일은 ' + agentFilePolicy.maxFiles + '개만 업로드할 수 있어요.',
-  invalid_type:
-    agentFormats.map(({ label }) => label).join(', ') +
-    ' 형식만 업로드 가능해요.',
-  too_large: '업로드 가능한 최대 용량(' + agentLimit + 'MB)을 초과했어요.',
+  too_many: `파일은 한 번에 최대 ${agentMaxFiles}개까지만 첨부할 수 있어요.`,
+  invalid_type: '첨부할 수 없는 파일 형식이에요.',
+  too_large: `파일당 최대 ${agentMaxSizeMiB}MB까지 첨부할 수 있어요.`,
 };
