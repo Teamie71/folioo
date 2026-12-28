@@ -102,18 +102,17 @@ export const surface = {
   outline,
 };
 
-/**
- * Transparent · Muted 아이콘 색 (M 기본, S는 `tone="muted"` 선택).
- * 기본은 icon/default이고 Hover에서 bg/hover 배경과 icon/default-hover로 진해진다.
- */
-export const transparentMuted = style({
-  '@layer': {
-    [componentLayer]: {
-      color: vars.color.icon.default,
-      ...hover(vars.color.bg.hover, vars.color.icon.defaultHover),
+export const transparentMuted = styleVariants(
+  { default: vars.color.icon.defaultHover, strong: vars.color.icon.strong },
+  (hoverColor) => ({
+    '@layer': {
+      [componentLayer]: {
+        color: vars.color.icon.default,
+        ...hover(vars.color.bg.hover, hoverColor),
+      },
     },
-  },
-});
+  }),
+);
 
 export const preset = {
   compactOutline: style([

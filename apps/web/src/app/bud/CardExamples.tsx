@@ -409,6 +409,7 @@ export function CardAgentExamples() {
                 size='s'
                 surface='transparent'
                 tone='muted'
+                hoverTone='strong'
                 aria-label='메시지 복사'
                 icon={<CopyIcon aria-hidden focusable={false} />}
                 onClick={() => {

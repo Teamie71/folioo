@@ -31,11 +31,12 @@ function CopyExample() {
   const [copiedCount, setCopiedCount] = useState(0);
 
   return (
-    <Example title='응답 복사 (S · Transparent · Muted)'>
+    <Example title='응답 복사 (S · Transparent · Muted · Hover tone Strong)'>
       <div className='flex items-center gap-2'>
         <IconButton
           size='s'
           tone='muted'
+          hoverTone='strong'
           icon={<CopyIcon />}
           aria-label='복사'
           onClick={() => setCopiedCount((count) => count + 1)}
@@ -45,7 +46,7 @@ function CopyExample() {
         >
           {copiedCount > 0
             ? `복사됨 (${copiedCount}회)`
-            : 'Hover 시 icon/default → icon/default-hover'}
+            : 'Hover 시 icon/default → icon/strong'}
         </output>
       </div>
     </Example>

@@ -18,15 +18,25 @@ type IconButtonAppearance =
        * - `'muted'`: `color/icon/default` → Hover 시 `color/icon/default-hover` (`size="m"` 기본)
        */
       tone?: IconButtonTone;
+      hoverTone?: never;
+      preset?: never;
+    }
+  | {
+      size: 's';
+      surface?: 'transparent';
+      tone: 'muted';
+      /** Hover에서 아이콘 색만 `color/icon/strong`으로 바꾼다. */
+      hoverTone: 'strong';
       preset?: never;
     }
   | {
       size?: IconButtonSize;
       surface: 'filled' | 'outline';
       tone?: never;
+      hoverTone?: never;
       preset?: never;
     }
-  | { preset: IconButtonPreset; size?: never; surface?: never; tone?: never };
+  | { preset: IconButtonPreset; size?: never; surface?: never; tone?: never; hoverTone?: never };
 
 type IconButtonName =
   | { 'aria-label': string; 'aria-labelledby'?: string }
@@ -47,6 +57,7 @@ export function IconButton({
   size = 'm',
   surface = 'transparent',
   tone,
+  hoverTone,
   preset,
   type = 'button',
   className,
@@ -55,13 +66,14 @@ export function IconButton({
   const resolvedTone: IconButtonTone = tone ?? (size === 'm' ? 'muted' : 'strong');
   const isMutedTransparent =
     surface === 'transparent' && size !== 'hug' && resolvedTone === 'muted';
+  const mutedHoverTone = size === 's' && hoverTone === 'strong' ? 'strong' : 'default';
 
   const appearance = preset
     ? styles.preset[preset]
     : cx(
         styles.size[size],
         size === 'hug' && surface === 'transparent' ? styles.assetSurface : styles.surface[surface],
-        isMutedTransparent && styles.transparentMuted,
+        isMutedTransparent && styles.transparentMuted[mutedHoverTone],
       );
 
   return (
