@@ -180,7 +180,6 @@ def test_request_accepts_spec_example():
     [
         {"utterance": ""},
         {"utterance": "   "},
-        {"utterance": "가" * 501},
         {"request_id": "not-a-uuid"},
         {"expires_at": "2026-09-30T12:00:50"},  # 시간대 없음
     ],
@@ -190,5 +189,6 @@ def test_request_rejects_invalid(overrides):
         KakaoTurnRequest.model_validate(_request(**overrides))
 
 
-def test_request_allows_500_chars():
-    KakaoTurnRequest.model_validate(_request(utterance="가" * 500))
+def test_request_has_no_length_limit():
+    text = "가" * 10_000
+    assert KakaoTurnRequest.model_validate(_request(utterance=text)).utterance == text

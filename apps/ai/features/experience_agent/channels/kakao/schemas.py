@@ -2,6 +2,13 @@
 
 작성자: 미확인
 최초 작성일: 미확인
+최근 수정일: 2026.12.28
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.28 | 최진혁 | 사용자 메시지의 글자 수 제한 제거 [FO-265] |
 """
 
 import uuid
@@ -9,8 +16,6 @@ from datetime import UTC, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
-
-MAX_UTTERANCE_CHARS = 500
 
 TurnState = Literal["ACCEPTED", "RUNNING", "SUCCEEDED", "FAILED", "EXPIRED", "COMMIT_UNKNOWN"]
 DeliveryStatus = Literal["SUCCESS", "FAIL", "UNKNOWN", "NOT_ATTEMPTED"]
@@ -23,7 +28,7 @@ class KakaoTurnRequest(BaseModel):
     user_id: str = Field(..., min_length=1)
     block_id: str = Field(..., min_length=1)
     request_id: str = Field(..., description="이번 턴 식별자 (UUID)")
-    utterance: str = Field(..., description="사용자 발화 (500자 이내)")
+    utterance: str = Field(..., description="사용자 발화 (비어 있을 수 없음)")
     callback_url: str = Field(..., min_length=1, description="카카오 1회용 콜백 URL")
     expires_at: datetime = Field(..., description="실행·콜백 준비 기한 (UTC)")
 
@@ -37,12 +42,10 @@ class KakaoTurnRequest(BaseModel):
 
     @field_validator("utterance")
     @classmethod
-    def _utterance_length(cls, value: str) -> str:
+    def _utterance_not_blank(cls, value: str) -> str:
         stripped = value.strip()
         if not stripped:
             raise ValueError("utterance 가 비어 있습니다.")
-        if len(stripped) > MAX_UTTERANCE_CHARS:
-            raise ValueError(f"utterance 는 {MAX_UTTERANCE_CHARS}자 이내여야 합니다.")
         return stripped
 
     @field_validator("expires_at")

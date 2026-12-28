@@ -115,7 +115,7 @@ def test_accept_rejects_before_creating_work(client, stub):
     assert "callback" in response.json()["message"]
 
 
-@pytest.mark.parametrize("overrides", [{"utterance": "가" * 501}, {"request_id": "x"}])
+@pytest.mark.parametrize("overrides", [{"utterance": "   "}, {"request_id": "x"}])
 def test_accept_validates_body(client, stub, overrides):
     response = client.post(f"/sessions/{SESSION_ID}/kakao/turns", json=_body(**overrides))
 
