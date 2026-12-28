@@ -5,6 +5,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.23
+최근 수정일: 2026.12.28
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.28 | 최진혁 | 아주 긴 답도 번호를 바로 읽고, 너무 긴 숫자는 목록에 없는 번호로 처리 [FO-265] |
 """
 
 import re
@@ -24,7 +31,11 @@ GUIDE = "{minutes}분 안에 번호로 답해 주세요. 예: 1, 2"
 UNCLEAR = "어떤 경험인지 알 수 없었어요."
 MIN_SUMMARY_CHARS = 20
 
-_NUMBERS_ONLY = re.compile(r"[\d\s,번]*\d[\d\s,번]*")
+# 답 길이에 제한이 없어, 반복을 겹치지 않게 두어 한 번만 훑고 끝낸다.
+_NUMBERS_ONLY = re.compile(r"[\d\s,번]+")
+# 이보다 긴 숫자는 정수로 바꾸지 않는다. 0은 목록에 없는 번호다.
+MAX_NUMBER_DIGITS = 4
+NOT_LISTED = 0
 
 
 @dataclass(frozen=True)
@@ -39,7 +50,11 @@ def read_numbers(utterance: str) -> tuple[int, ...] | None:
     """숫자만 적은 답이면 번호를 순서대로 돌려준다. 다른 말이 섞이면 None."""
     if not _NUMBERS_ONLY.fullmatch(utterance):
         return None
-    return tuple(dict.fromkeys(int(value) for value in re.findall(r"\d+", utterance)))
+    numbers = (
+        int(value) if len(value) <= MAX_NUMBER_DIGITS else NOT_LISTED
+        for value in re.findall(r"\d+", utterance)
+    )
+    return tuple(dict.fromkeys(numbers)) or None
 
 
 def _pick(numbers: Sequence[int], event: SelectionRequiredEvent) -> SelectionReply:

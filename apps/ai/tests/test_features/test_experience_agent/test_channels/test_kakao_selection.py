@@ -4,6 +4,7 @@
 최초 작성일: 2026.12.23
 """
 
+import time
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -50,10 +51,19 @@ def event(*summaries, seconds=300, **options):
         ("1번만 빼고", None),
         ("1.5시간", None),
         ("2023년 경험 추가해줘", None),
+        (", ,", None),
+        ("1" * 5000, (0,)),
     ],
 )
 def test_only_plain_numbers_are_read_by_code(text, expected):
     assert read_numbers(text) == expected
+
+
+@pytest.mark.parametrize("text", ["1" * 100_000 + "x", "1, " * 50_000 + "x", " " * 100_000 + "x"])
+def test_long_reply_does_not_block_the_server(text):
+    started = time.perf_counter()
+    assert read_numbers(text) is None
+    assert time.perf_counter() - started < 1
 
 
 @pytest.mark.asyncio
@@ -63,6 +73,7 @@ def test_only_plain_numbers_are_read_by_code(text, expected):
         ("2", None, "choose", ("c2",)),
         ("0", None, "unclear", ()),
         ("1, 3", None, "unclear", ()),
+        ("1" * 5000, None, "unclear", ()),
         ("둘 다", ChoiceReading(kind="choose", numbers=[2, 1]), "choose", ("c2", "c1")),
         # 판단이 실패했거나 없는 번호를 돌려주면 아무것도 고르지 않는다.
         ("둘 다", None, "unclear", ()),
