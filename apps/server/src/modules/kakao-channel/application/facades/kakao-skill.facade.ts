@@ -29,6 +29,9 @@ import {
 } from '../kakao-skill-response';
 import type { KakaoButton } from '../dtos/kakao-skill.dto';
 
+const MIN_SESSION_TIMEOUT_MS = 1000;
+const TURN_ACCEPT_RESERVE_MS = 1000;
+
 export type ResolvedKakaoUser =
     | { kind: 'LINKED'; userId: number; link: KakaoChannelLink }
     | { kind: 'UNLINKED' }
@@ -291,6 +294,13 @@ export class KakaoSkillFacade {
         return Math.max(0, Math.min(cap, 3800 - (Date.now() - startedAt)));
     }
 
+    private sessionTimeout(startedAt: number): number {
+        return Math.max(
+            this.remaining(startedAt, MIN_SESSION_TIMEOUT_MS),
+            this.remaining(startedAt) - TURN_ACCEPT_RESERVE_MS
+        );
+    }
+
     failureResponse(): KakaoSkillResDTO {
         return textCardResponse(KAKAO_MESSAGES.AI_FAILED, [
             {
@@ -324,6 +334,7 @@ export class KakaoSkillFacade {
         const callbackUrl = payload.userRequest?.callbackUrl;
         if (!this.turns.isValidCallbackUrl(callbackUrl)) return this.failureResponse();
         const requestId = randomUUID();
+        let step: 'RECOVER' | 'SESSION' | 'RESERVE' | 'ACCEPT' = 'RECOVER';
         try {
             // 만료된 잠금은 새 요청으로 덮기 전에 기존 결과를 한 번 확인한다.
             const previous = await this.kakaoChannelLinkService.findByUserId(userId);
@@ -344,14 +355,17 @@ export class KakaoSkillFacade {
                     });
                 }
             }
-            const sessionTimeout = this.remaining(startedAt, 1000);
+            step = 'SESSION';
+            const sessionTimeout = this.sessionTimeout(startedAt);
             if (!sessionTimeout) return this.failureResponse();
             const session = await this.sessions.getOrCreate(userId, blockId, sessionTimeout);
+            step = 'RESERVE';
             const reservationTimeout = this.remaining(startedAt);
             if (!reservationTimeout) return this.failureResponse();
             const reserved = await this.reserve(userId, blockId, requestId, reservationTimeout);
             if (!reserved) return textResponse(KAKAO_MESSAGES.TURN_IN_PROGRESS);
 
+            step = 'ACCEPT';
             const timeoutMs = this.remaining(startedAt);
             if (!timeoutMs) {
                 await this.compensate(userId, requestId, this.remaining(startedAt, 500));
@@ -375,7 +389,10 @@ export class KakaoSkillFacade {
             }
             return { version: '2.0', useCallback: true, data: { text: KAKAO_MESSAGES.ACCEPTED } };
         } catch {
-            this.logger.error('Kakao turn preparation failed');
+            this.logger.error('Kakao turn preparation failed', {
+                step,
+                elapsedMs: Date.now() - startedAt,
+            });
             return this.failureResponse();
         }
     }

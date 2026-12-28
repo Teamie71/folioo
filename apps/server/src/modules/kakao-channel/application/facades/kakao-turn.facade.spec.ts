@@ -185,6 +185,17 @@ describe('Kakao turn contract', () => {
         expect(relay.postJson).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ['SESSION', sessions.getOrCreate],
+        ['RESERVE', usage.consume],
+    ])('%s 단계 실패는 단계와 경과 시간만 로그로 남긴다', async (step, failingCall) => {
+        failingCall.mockRejectedValue(new Error(payload.userRequest.callbackUrl));
+        await facade.submit(1, '12', payload, Date.now());
+        expect((Logger.prototype.error as jest.Mock).mock.calls).toEqual([
+            ['Kakao turn preparation failed', { step, elapsedMs: expect.any(Number) as number }],
+        ]);
+    });
+
     it('세션 선확보 실패는 선택 후 안내를 막지 않는다', async () => {
         sessions.getOrCreate.mockRejectedValue(new Error('AI unavailable'));
         await expect(facade.prewarm(1, '12', Date.now())).resolves.toBeUndefined();
@@ -215,6 +226,20 @@ describe('Kakao turn contract', () => {
         await facade.submit(1, '12', payload, startedAt);
         expect((relay.postJson.mock.calls as unknown[][])[0][0]).toMatchObject({ timeoutMs: 600 });
     });
+
+    it.each([
+        [0, 2000],
+        [1300, 1500],
+        [2500, 1000],
+        [3200, 600],
+    ])(
+        '%dms가 지났으면 세션 확보에 %dms를 주고 접수 시간을 남긴다',
+        async (elapsedMs, expectedTimeoutMs) => {
+            jest.useFakeTimers();
+            await facade.submit(1, '12', payload, Date.now() - elapsedMs);
+            expect(sessions.getOrCreate).toHaveBeenCalledWith(1, '12', expectedTimeoutMs);
+        }
+    );
 
     it('시간 예산 소진 후에는 새 외부 호출을 시작하지 않는다', async () => {
         expect(await facade.submit(1, '12', payload, Date.now() - 4000)).toEqual(
