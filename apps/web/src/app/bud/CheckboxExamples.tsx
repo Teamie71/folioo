@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { color, text } from '@bud-design/tokens';
+import { ChevronDownIcon } from '@/components/bud/Icons';
 import {
   Checkbox,
   type CheckboxChecked,
@@ -152,9 +153,9 @@ function TermsExample() {
     count === terms.length ? true : count > 0 ? 'mixed' : false;
 
   return (
-    <div className='flex w-full max-w-[32rem] flex-col gap-[1rem]'>
+    <div className='flex w-full max-w-[32rem] flex-col gap-[1.75rem]'>
       <Checkbox
-        shape='circle'
+        preset='agreement'
         label={<span className={text.header.h4}>전체 동의하기</span>}
         checked={all}
         onCheckedChange={(next) =>
@@ -162,24 +163,31 @@ function TermsExample() {
         }
         className={`w-full rounded-[0.75rem] p-[1.25rem] ${color.bg.secondary}`}
       />
-      <div className='flex flex-col gap-[1rem] px-[1.25rem]'>
+      <div className='flex flex-col gap-[1.75rem] px-[1.25rem]'>
         {terms.map(({ id, title, required }) => (
-          <Checkbox
-            key={id}
-            shape='circle'
-            label={
-              <>
-                <span className='font-bold'>{title}</span>{' '}
-                <span className={color.text.secondary}>
-                  ({required ? '필수' : '선택'})
+          <div key={id} className='flex items-center gap-[0.5rem]'>
+            <Checkbox
+              preset='agreement'
+              label={
+                <span className='inline-flex items-baseline gap-[0.375rem]'>
+                  <span className={text.header.h4}>{title}</span>
+                  <span className={`${text.header.h5} ${color.text.secondary}`}>
+                    ({required ? '필수' : '선택'})
+                  </span>
                 </span>
-              </>
-            }
-            checked={agreed[id]}
-            onCheckedChange={(next) =>
-              setAgreed((prev) => ({ ...prev, [id]: next }))
-            }
-          />
+              }
+              checked={agreed[id]}
+              onCheckedChange={(next) =>
+                setAgreed((prev) => ({ ...prev, [id]: next }))
+              }
+            />
+            <ChevronDownIcon
+              color='strong'
+              aria-hidden='true'
+              focusable={false}
+              className='shrink-0'
+            />
+          </div>
         ))}
       </div>
     </div>
@@ -250,7 +258,7 @@ export function CheckboxExamples() {
     <div className='grid gap-4'>
       <ExampleCard
         title='약관 동의'
-        meta="shape='circle' · 전체 동의는 일부만 동의하면 checked='mixed'"
+        meta="preset='agreement' · 28px CheckCircleIcon · 전체 동의는 일부만 동의하면 checked='mixed'"
       >
         <TermsExample />
       </ExampleCard>

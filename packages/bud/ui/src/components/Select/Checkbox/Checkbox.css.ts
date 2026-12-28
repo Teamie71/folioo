@@ -1,5 +1,5 @@
 import { vars } from '@bud-design/tokens';
-import { createVar, style, styleVariants } from '@vanilla-extract/css';
+import { createVar, globalStyle, style, styleVariants } from '@vanilla-extract/css';
 import { componentLayer } from '../../../layers.css';
 import {
   pressedAttribute,
@@ -220,6 +220,7 @@ export const shape = styleVariants({
   circle: {
     '@layer': {
       [componentLayer]: {
+        position: 'relative',
         vars: {
           [fillColor]: vars.color.bg.default,
           [borderColor]: vars.color.border.button,
@@ -270,13 +271,27 @@ export const agreementIndicator = style({
   },
 });
 
-export const svg = style({
+/** 원형 체크박스(20px Circle · 28px 약관 동의)는 @bud-design/icons의 CheckCircleIcon을 사용한다. */
+export const circleIcon = style({
   '@layer': {
-    [componentLayer]: { display: 'block', width: '100%', height: '100%', overflow: 'visible' },
+    [componentLayer]: {
+      display: 'block',
+      width: '100%',
+      height: '100%',
+      overflow: 'visible',
+    },
   },
 });
 
-export const circleShape = style({
+globalStyle(`${circleIcon} > path`, {
+  '@layer': {
+    [componentLayer]: {
+      vectorEffect: 'non-scaling-stroke',
+    },
+  },
+});
+
+globalStyle(`${circleIcon} > path:first-of-type`, {
   '@layer': {
     [componentLayer]: {
       fill: fillColor,
@@ -287,6 +302,48 @@ export const circleShape = style({
   },
 });
 
+globalStyle(`${circleIcon} > path:nth-of-type(2)`, {
+  '@layer': {
+    [componentLayer]: {
+      stroke: markColor,
+    },
+  },
+});
+
+globalStyle(`${input}:indeterminate ~ ${indicator} ${circleIcon} > path:nth-of-type(2)`, {
+  '@layer': {
+    [componentLayer]: {
+      display: 'none',
+    },
+  },
+});
+
+/** 원형 Mixed 가로선. 20px(8.67px)·28px(11.33px) 모두 기존 1/3 + 양끝 캡(2px) 비율을 유지한다. */
+export const circleDash = style({
+  '@layer': {
+    [componentLayer]: {
+      display: 'none',
+      position: 'absolute',
+      inset: 0,
+      margin: 'auto',
+      width: 'calc(100% / 3 + 2px)',
+      height: '2px',
+      borderRadius: vars.radius.full,
+      backgroundColor: markColor,
+      pointerEvents: 'none',
+      selectors: {
+        [`${input}:indeterminate ~ ${indicator} &`]: { display: 'block' },
+      },
+    },
+  },
+});
+
+export const svg = style({
+  '@layer': {
+    [componentLayer]: { display: 'block', width: '100%', height: '100%', overflow: 'visible' },
+  },
+});
+
 /** 사각형 체크는 Checked에서만 보인다. */
 export const squareCheck = style({
   '@layer': {
@@ -294,17 +351,6 @@ export const squareCheck = style({
       display: 'none',
       selectors: {
         [`${input}:checked:not(:indeterminate) ~ ${indicator} &`]: { display: 'inline' },
-      },
-    },
-  },
-});
-
-/** 원형 체크는 Unchecked에서도 윤곽색으로 보이고, Mixed에서만 가로선으로 바뀐다. */
-export const circleCheck = style({
-  '@layer': {
-    [componentLayer]: {
-      selectors: {
-        [`${input}:indeterminate ~ ${indicator} &`]: { display: 'none' },
       },
     },
   },

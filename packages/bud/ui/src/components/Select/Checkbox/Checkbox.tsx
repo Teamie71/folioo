@@ -1,3 +1,4 @@
+import { CheckCircleIcon } from '@bud-design/icons';
 import { useEffect, useId, useRef } from 'react';
 import type { ChangeEvent, CSSProperties, InputHTMLAttributes, ReactNode, Ref } from 'react';
 import { cx } from '../../../utils/cx';
@@ -75,38 +76,13 @@ export type CheckboxProps = CheckboxControlProps | CheckboxLabelProps | Checkbox
 const squareCheckPath =
   'M16.1394 4.89832C16.2279 4.97377 16.3006 5.06583 16.3533 5.16923C16.406 5.27264 16.4377 5.38537 16.4466 5.50097C16.4555 5.61657 16.4414 5.73279 16.4052 5.84297C16.3689 5.95315 16.3111 6.05515 16.2352 6.14312L9.13865 14.379C9.05908 14.4714 8.96119 14.5463 8.85111 14.5993C8.74103 14.6522 8.62115 14.6819 8.49898 14.6865C8.37681 14.6912 8.255 14.6706 8.14119 14.6262C8.02737 14.5818 7.92402 14.5145 7.83761 14.4284L3.69794 10.3105C3.53643 10.144 3.44713 9.92104 3.44926 9.68967C3.45139 9.45831 3.54478 9.23703 3.70933 9.0735C3.87388 8.90997 4.09641 8.81727 4.329 8.81537C4.56159 8.81347 4.78563 8.90251 4.95285 9.06333L8.41598 12.5071L14.8892 4.9948C15.0424 4.81735 15.2601 4.70765 15.4945 4.68978C15.7289 4.67191 15.9609 4.74616 16.1394 4.89832Z';
 
-function Marks({ shape, agreement }: { shape: CheckboxShape; agreement: boolean }) {
+function Marks({ shape }: { shape: CheckboxShape }) {
   if (shape === 'circle') {
-    // icon-park check-one 원형 에셋(Figma Circle Checkbox)
-    const vectorEffect = agreement ? 'non-scaling-stroke' : undefined;
     return (
-      <svg viewBox="0 0 20 20" fill="none" className={styles.svg}>
-        <circle
-          cx="10"
-          cy="10"
-          r="8.333"
-          strokeWidth="2"
-          vectorEffect={vectorEffect}
-          className={styles.circleShape}
-        />
-        <path
-          d="M6.667 10L9.167 12.5L14.167 7.5"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          vectorEffect={vectorEffect}
-          className={styles.circleCheck}
-        />
-        <path
-          d="M6.667 10H13.333"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          vectorEffect={vectorEffect}
-          className={styles.dash}
-        />
-      </svg>
+      <>
+        <CheckCircleIcon aria-hidden="true" focusable={false} className={styles.circleIcon} />
+        <span aria-hidden="true" className={styles.circleDash} />
+      </>
     );
   }
   return (
@@ -217,7 +193,7 @@ export function Checkbox(props: CheckboxProps) {
         {input}
         {children}
         <span aria-hidden className={cx(indicatorClass, styles.blockIndicator)}>
-          <Marks shape={shape} agreement={agreement} />
+          <Marks shape={shape} />
         </span>
       </label>
     );
@@ -225,7 +201,7 @@ export function Checkbox(props: CheckboxProps) {
 
   const indicator = (
     <span aria-hidden className={indicatorClass}>
-      <Marks shape={shape} agreement={agreement} />
+      <Marks shape={shape} />
     </span>
   );
   const labelText = hasLabel && (
