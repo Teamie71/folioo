@@ -118,8 +118,6 @@ function exitFallbackTime(element: HTMLElement) {
   return Math.max(motion.EXIT_FALLBACK, Math.max(...endTimes) + 50);
 }
 
-const AGENT_MAX_WIDTH = 360;
-
 type AnchorPosition = {
   right: number;
   bottom: number;
@@ -223,7 +221,7 @@ function ToastSurface(props: ToastProps & { isOpen: boolean; onExited?: () => vo
       const bottom = viewportHeight - rect.top + gap;
       const viewportMaxWidth = Math.max(0, viewportWidth - right - edge);
       if (isAgent) {
-        const agentWidth = Math.min(rect.width, AGENT_MAX_WIDTH, viewportMaxWidth);
+        const agentWidth = Math.min(rect.width, viewportMaxWidth);
         setAnchorPos({ right, bottom, width: agentWidth, maxWidth: agentWidth });
       } else {
         setAnchorPos({ right, bottom, maxWidth: viewportMaxWidth });

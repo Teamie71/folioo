@@ -44,7 +44,6 @@ export const appearance = styleVariants({
       [componentLayer]: {
         justifyContent: 'flex-start',
         width: '100%',
-        maxWidth: '22.5rem',
         padding: vars.spacing.sm,
         border: 0,
       },

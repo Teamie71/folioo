@@ -98,6 +98,14 @@ export function ToastExamples() {
               showIcon
               message='파일당 최대 100MB까지 첨부할 수 있어요.'
             />
+            <Toast
+              appearance='agent'
+              placement='inline'
+              showIcon
+              message={
+                '{작업} 중 문제가 발생했어요.\n잠시 후 다시 시도해 주세요.'
+              }
+            />
           </div>
         </div>
         <p
@@ -211,6 +219,17 @@ export function ToastExamples() {
             }
           >
             100MB 초과 (2초)
+          </ActionButton>
+          <ActionButton
+            size='m'
+            variant='neutralOutline'
+            onClick={() =>
+              showAnchorNotice(
+                '{작업} 중 문제가 발생했어요.\n잠시 후 다시 시도해 주세요.',
+              )
+            }
+          >
+            작업 중 오류 (2줄 · 2초)
           </ActionButton>
         </div>
 
