@@ -1,4 +1,4 @@
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, MouseEvent, Ref } from 'react';
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, MouseEvent, ReactNode, Ref } from 'react';
 import { KakaoIcon, NaverIcon } from '@bud-design/icons';
 import { cx } from '../../../utils/cx';
 import { pressEvents } from '../../../interactions/Press/PressEvents';
@@ -15,11 +15,13 @@ const services = {
 type SocialLoginButtonOwnProps = {
   /** 인증 제공자. Figma Service 속성에 대응한다. */
   socialType: SocialLoginButtonSocialType;
+  /** 라벨. 생략하면 서비스 기본 문구("카카오로 로그인" · "네이버로 로그인")를 사용한다. */
+  children?: ReactNode;
   /** 누를 수 없다. 링크도 이동하지 않는다. */
   disabled?: boolean;
 };
 
-type OwnKeys = keyof SocialLoginButtonOwnProps | 'children';
+type OwnKeys = keyof SocialLoginButtonOwnProps;
 
 export type SocialLoginButtonAsButtonProps = SocialLoginButtonOwnProps &
   Omit<ButtonHTMLAttributes<HTMLButtonElement>, OwnKeys> & {
@@ -37,7 +39,7 @@ export type SocialLoginButtonAsLinkProps = SocialLoginButtonOwnProps &
 export type SocialLoginButtonProps = SocialLoginButtonAsButtonProps | SocialLoginButtonAsLinkProps;
 
 export function SocialLoginButton(props: SocialLoginButtonProps) {
-  const { socialType, disabled = false, className, onClick, ...rest } = props;
+  const { socialType, children, disabled = false, className, onClick, ...rest } = props;
   const { label, Logo } = services[socialType];
 
   const content = (
@@ -45,7 +47,7 @@ export function SocialLoginButton(props: SocialLoginButtonProps) {
       <span aria-hidden className={styles.logo}>
         <Logo />
       </span>
-      {label}
+      {children ?? label}
     </>
   );
 
