@@ -216,6 +216,20 @@ describe('Kakao turn contract', () => {
         expect((relay.postJson.mock.calls as unknown[][])[0][0]).toMatchObject({ timeoutMs: 600 });
     });
 
+    it.each([
+        [0, 2000],
+        [1300, 1500],
+        [2500, 1000],
+        [3200, 600],
+    ])(
+        '%dms가 지났으면 세션 확보에 %dms를 주고 접수 시간을 남긴다',
+        async (elapsedMs, expectedTimeoutMs) => {
+            jest.useFakeTimers();
+            await facade.submit(1, '12', payload, Date.now() - elapsedMs);
+            expect(sessions.getOrCreate).toHaveBeenCalledWith(1, '12', expectedTimeoutMs);
+        }
+    );
+
     it('시간 예산 소진 후에는 새 외부 호출을 시작하지 않는다', async () => {
         expect(await facade.submit(1, '12', payload, Date.now() - 4000)).toEqual(
             facade.failureResponse()

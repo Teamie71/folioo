@@ -29,6 +29,9 @@ import {
 } from '../kakao-skill-response';
 import type { KakaoButton } from '../dtos/kakao-skill.dto';
 
+const MIN_SESSION_TIMEOUT_MS = 1000;
+const TURN_ACCEPT_RESERVE_MS = 1000;
+
 export type ResolvedKakaoUser =
     | { kind: 'LINKED'; userId: number; link: KakaoChannelLink }
     | { kind: 'UNLINKED' }
@@ -291,6 +294,13 @@ export class KakaoSkillFacade {
         return Math.max(0, Math.min(cap, 3800 - (Date.now() - startedAt)));
     }
 
+    private sessionTimeout(startedAt: number): number {
+        return Math.max(
+            this.remaining(startedAt, MIN_SESSION_TIMEOUT_MS),
+            this.remaining(startedAt) - TURN_ACCEPT_RESERVE_MS
+        );
+    }
+
     failureResponse(): KakaoSkillResDTO {
         return textCardResponse(KAKAO_MESSAGES.AI_FAILED, [
             {
@@ -344,7 +354,7 @@ export class KakaoSkillFacade {
                     });
                 }
             }
-            const sessionTimeout = this.remaining(startedAt, 1000);
+            const sessionTimeout = this.sessionTimeout(startedAt);
             if (!sessionTimeout) return this.failureResponse();
             const session = await this.sessions.getOrCreate(userId, blockId, sessionTimeout);
             const reservationTimeout = this.remaining(startedAt);
