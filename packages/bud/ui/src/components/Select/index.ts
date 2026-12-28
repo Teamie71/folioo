@@ -24,6 +24,7 @@ export type {
   CheckboxProps,
   CheckboxSelectArea,
   CheckboxShape,
+  CheckboxSize,
 } from './Checkbox/Checkbox';
 export { RadioGroup } from './RadioGroup/RadioGroup';
 export type {

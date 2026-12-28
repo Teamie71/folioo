@@ -7,6 +7,9 @@ import * as styles from './Checkbox.css';
 
 export type CheckboxShape = 'square' | 'circle';
 
+/** 라벨 크기. `'compact'`는 caption1/regular(21px 줄높이)로 좁은 질문 카드·목록에 사용한다. */
+export type CheckboxSize = 'default' | 'compact';
+
 /** `'mixed'`는 묶음의 일부만 선택된 상태다. 누르면 묶음 전체를 선택(`true`)으로 알린다. */
 export type CheckboxChecked = boolean | 'mixed';
 
@@ -28,6 +31,8 @@ type CheckboxAppearance =
 
 type CheckboxBaseProps = InputAttributes &
   CheckboxAppearance & {
+    /** 라벨 크기(`'default'`는 body2/regular, `'compact'`는 caption1/regular). @default 'default' */
+    size?: CheckboxSize;
     /** 제어 상태. 지정하면 `onCheckedChange`로 바꾼다. */
     checked?: CheckboxChecked;
     /** 비제어 초기 상태. */
@@ -109,6 +114,7 @@ export function Checkbox(props: CheckboxProps) {
   const {
     preset,
     shape = preset === 'agreement' ? 'circle' : 'square',
+    size = 'default',
     checked,
     defaultChecked,
     onCheckedChange,
@@ -131,8 +137,13 @@ export function Checkbox(props: CheckboxProps) {
   const labelId = useId();
   const isMixed = checked === 'mixed';
   const agreement = preset === 'agreement';
+  const compact = !agreement && size === 'compact';
   const rowClass = cx(styles.row, agreement && styles.agreementRow);
-  const controlClass = cx(styles.control, agreement && styles.agreementControl);
+  const controlClass = cx(
+    styles.control,
+    compact && styles.compactControl,
+    agreement && styles.agreementControl,
+  );
   const indicatorClass = cx(
     styles.indicator,
     styles.shape[shape],
@@ -205,7 +216,7 @@ export function Checkbox(props: CheckboxProps) {
     </span>
   );
   const labelText = hasLabel && (
-    <span id={labelId} className={styles.labelText}>
+    <span id={labelId} className={cx(styles.labelText, compact && styles.compactLabelText)}>
       {label}
     </span>
   );

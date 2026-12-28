@@ -164,6 +164,15 @@ export const leadingGapL = style({
   '@layer': { [componentLayer]: { marginRight: `calc(${vars.spacing.sm} - ${vars.spacing.xs})` } },
 });
 
+/** XS 크기의 뒤 방향 아이콘(16px ChevronRightIcon, 좌우 6px 광학 여백)을 보정해 시안(8px·총 폭 53px)과 맞춘다. */
+export const trailingGapXs = style({
+  '@layer': {
+    [componentLayer]: {
+      marginInline: `calc(-1 * (${vars.spacing['2xs']} + ${vars.spacing['3xs']}))`,
+    },
+  },
+});
+
 /** Modal 크기의 Primary 라벨은 semibold */
 export const modalPrimaryLabel = style({
   '@layer': { [componentLayer]: { fontWeight: vars.typography.body.body2.semibold.weight } },
@@ -207,8 +216,9 @@ export const variant = styleVariants({
         selectors: {
           [hover]: { background: vars.color.bg.hover },
           [pressed]: { background: vars.color.bg.pressed },
-          // Loading 중에도 테두리를 유지한다.
+          // Loading 중에도 테두리를 유지한다. 단, XS Loading(Figma 80:536)은 테두리 없이 bg/unactive로 채운다.
           '&[aria-busy="true"]': { borderColor: vars.color.border.button },
+          [`${size.xs}&[aria-busy="true"]`]: { borderColor: 'transparent' },
         },
       },
     },

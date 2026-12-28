@@ -102,6 +102,14 @@ export const control = style({
   },
 });
 
+export const compactControl = style({
+  '@layer': {
+    [componentLayer]: {
+      marginBlock: `calc((${description.lineHeight} - ${vars.spacing.lg}) / 2)`,
+    },
+  },
+});
+
 export const labelText = style({
   '@layer': {
     [componentLayer]: {
@@ -113,6 +121,17 @@ export const labelText = style({
         // 비활성화 라벨은 color/text/unactive
         '[data-disabled] &': { color: vars.color.text.unactive },
       },
+    },
+  },
+});
+
+export const compactLabelText = style({
+  '@layer': {
+    [componentLayer]: {
+      fontSize: description.size,
+      fontWeight: description.weight,
+      lineHeight: description.lineHeight,
+      letterSpacing: description.letterSpacing,
     },
   },
 });
