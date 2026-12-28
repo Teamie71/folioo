@@ -47,6 +47,14 @@ export const row = style({
   },
 });
 
+export const rowError = style({
+  '@layer': {
+    [componentLayer]: {
+      boxShadow: `inset 0 0 0 1px ${vars.color.border.error}`,
+    },
+  },
+});
+
 export const rowWithRemove = style({
   '@layer': {
     [componentLayer]: {
@@ -110,6 +118,24 @@ export const fileSize = style([
   text.caption.caption2,
   { '@layer': { [componentLayer]: { display: 'block', color: vars.color.text.secondary } } },
 ]);
+
+export const statusError = style({
+  '@layer': {
+    [componentLayer]: {
+      color: vars.color.text.error,
+    },
+  },
+});
+
+export const action = style({
+  '@layer': {
+    [componentLayer]: {
+      display: 'inline-flex',
+      alignItems: 'center',
+      flexShrink: 0,
+    },
+  },
+});
 
 export const remove = style([
   pressable,

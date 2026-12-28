@@ -519,9 +519,14 @@ function AgentFileItemExample() {
 
 export function FileItemExamples() {
   const [draftAttached, setDraftAttached] = useState(true);
+  const [uploadingAttached, setUploadingAttached] = useState(true);
+  const [retryState, setRetryState] = useState<'error' | 'uploading' | 'sent'>(
+    'error',
+  );
   const draftRemoveButton = useRef<HTMLButtonElement>(null);
   const draftRestoreButton = useRef<HTMLButtonElement>(null);
   const shouldFocusDraftControl = useRef(false);
+  const retryTimer = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     if (!shouldFocusDraftControl.current) return;
@@ -530,9 +535,28 @@ export function FileItemExamples() {
     button.current?.focus({ preventScroll: true });
   }, [draftAttached]);
 
+  useEffect(() => {
+    return () => {
+      if (retryTimer.current !== null) {
+        window.clearTimeout(retryTimer.current);
+      }
+    };
+  }, []);
+
   function changeDraftAttachment(attached: boolean) {
     shouldFocusDraftControl.current = true;
     setDraftAttached(attached);
+  }
+
+  function handleRetryFailedFile() {
+    setRetryState('uploading');
+    if (retryTimer.current !== null) {
+      window.clearTimeout(retryTimer.current);
+    }
+    retryTimer.current = window.setTimeout(() => {
+      retryTimer.current = null;
+      setRetryState('sent');
+    }, 900);
   }
 
   return (
@@ -580,6 +604,74 @@ export function FileItemExamples() {
             >
               예시 첨부 복원
             </TextButton>
+          )}
+        </div>
+      </div>
+      <div className={`${fileExamplePanel} ${fileExampleGrid} md:grid-cols-2`}>
+        <div className={`${fileExampleCell} flex flex-col items-start gap-3`}>
+          <h3
+            className={`${text.body.body2.semibold} ${fileExampleHeading} w-full`}
+          >
+            Row · 업로드 중
+          </h3>
+          {uploadingAttached ? (
+            <FileItem
+              fileName='제목.pdf'
+              fileSize='1.2 MB'
+              status='uploading'
+              showRemove
+              onRemove={() => setUploadingAttached(false)}
+            />
+          ) : (
+            <TextButton onClick={() => setUploadingAttached(true)}>
+              업로드 중 예시 복원
+            </TextButton>
+          )}
+        </div>
+        <div className={`${fileExampleCell} flex flex-col items-start gap-3`}>
+          <h3
+            className={`${text.body.body2.semibold} ${fileExampleHeading} w-full`}
+          >
+            Row · 전달 실패
+          </h3>
+          {retryState === 'error' && (
+            <FileItem
+              fileName='제목.pdf'
+              status='error'
+              statusText='전달 안 됨'
+              action={
+                <ActionButton
+                  size='xs'
+                  variant='neutralOutline'
+                  onClick={handleRetryFailedFile}
+                >
+                  다시 시도
+                </ActionButton>
+              }
+            />
+          )}
+          {retryState === 'uploading' && (
+            <FileItem
+              fileName='제목.pdf'
+              fileSize='1.2 MB'
+              status='uploading'
+              showRemove
+              onRemove={() => {
+                if (retryTimer.current !== null) {
+                  window.clearTimeout(retryTimer.current);
+                  retryTimer.current = null;
+                }
+                setRetryState('error');
+              }}
+            />
+          )}
+          {retryState === 'sent' && (
+            <>
+              <FileItem fileName='제목.pdf' fileSize='1.2 MB' />
+              <TextButton onClick={() => setRetryState('error')}>
+                전달 실패 상태 보기
+              </TextButton>
+            </>
           )}
         </div>
       </div>
