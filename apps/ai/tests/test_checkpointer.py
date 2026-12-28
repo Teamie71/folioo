@@ -227,6 +227,7 @@ async def test_blank_checkpoint_url_never_opens_pool(monkeypatch, url):
 class FakeConnection(SimpleNamespace):
     """연결 하나의 테스트 대역"""
 
+    __eq__ = object.__eq__
     __hash__ = object.__hash__
 
 
@@ -280,9 +281,9 @@ async def test_pool_replaces_connection_lost_while_idle(db_pool, monkeypatch):
     clock = SimpleNamespace(now=1000.0)
     monkeypatch.setattr(factory, "time", SimpleNamespace(monotonic=lambda: clock.now))
     async with AsyncConnectionPool(
-        conninfo=os.environ["EXPMAP_TEST_DATABASE_URL"],
+        conninfo=os.environ["EXPMAP_TEST_DATABASE_URL"].strip(),
         min_size=1,
-        max_size=2,
+        max_size=1,
         check=factory.IdleConnectionCheck(),
         kwargs={"autocommit": True},
     ) as pool:
