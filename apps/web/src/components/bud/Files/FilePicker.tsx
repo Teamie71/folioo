@@ -16,7 +16,11 @@
  * <FilePicker policy={pdfPolicy} onFilesSelect={selectPdf} onValidationError={showPdfError} />
  * <FilePicker appearance="Icon" ref={pickerRef} policy={agentPolicy} currentCount={files.length} partialSelection onFilesSelect={appendAttachments} onValidationError={showAgentToast} />
  */
-export { FilePicker, partitionFileSelection, validateFileSelection } from '@bud-design/ui';
+export {
+  FilePicker,
+  partitionFileSelection,
+  validateFileSelection,
+} from '@bud-design/ui';
 export type {
   FilePickerError,
   FilePickerHandle,

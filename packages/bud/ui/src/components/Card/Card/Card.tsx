@@ -75,7 +75,10 @@ export function Card({
   }
 
   return (
-    <div {...props} className={cx(styles.root, surface === 'bubble' && styles.bubbleRoot, className)}>
+    <div
+      {...props}
+      className={cx(styles.root, surface === 'bubble' && styles.bubbleRoot, className)}
+    >
       {surface === 'outline' && title != null && <div className={styles.title}>{title}</div>}
       <div className={styles.surface[surfaceKey]}>{inner}</div>
       {surface === 'bubble' && footer != null && <div className={styles.footer}>{footer}</div>}

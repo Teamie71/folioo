@@ -44,4 +44,10 @@
  * ```
  */
 export { Toast } from '@bud-design/ui';
-export type { ToastAction, ToastAppearance, ToastPlacement, ToastProps, ToastRole } from '@bud-design/ui';
+export type {
+  ToastAction,
+  ToastAppearance,
+  ToastPlacement,
+  ToastProps,
+  ToastRole,
+} from '@bud-design/ui';

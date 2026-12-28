@@ -60,10 +60,11 @@ export const item = style(
     minInlineSize: 0,
     selectors: {
       [`${plainLayout.terms} > &:not(:last-child)`]: { marginBlockEnd: spacing.xl },
-      [`${appearance.plain}:not(${plainLayout.activity}, ${plainLayout.terms}, ${plainLayout.inline}) > &`]: {
-        borderRadius: radius.none,
-        borderBlockEnd: `1px solid ${color.border.divider}`,
-      },
+      [`${appearance.plain}:not(${plainLayout.activity}, ${plainLayout.terms}, ${plainLayout.inline}) > &`]:
+        {
+          borderRadius: radius.none,
+          borderBlockEnd: `1px solid ${color.border.divider}`,
+        },
       [`${appearance.faq} > &`]: {
         position: 'relative',
         isolation: 'isolate',
@@ -147,9 +148,10 @@ export const header = style(
     '@media': {
       [hoverMedia]: {
         selectors: {
-          [`${appearance.plain}:not(${plainLayout.activity}, ${plainLayout.terms}, ${plainLayout.inline}) &:hover`]: {
-            backgroundColor: color.bg.hover,
-          },
+          [`${appearance.plain}:not(${plainLayout.activity}, ${plainLayout.terms}, ${plainLayout.inline}) &:hover`]:
+            {
+              backgroundColor: color.bg.hover,
+            },
         },
       },
     },

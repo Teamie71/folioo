@@ -103,10 +103,10 @@ const dotBase = style({
 });
 
 export const dot = {
-  ...styleVariants(
-    { success: c.bg.success, error: c.bg.error },
-    (backgroundColor) => [dotBase, { '@layer': { [componentLayer]: { backgroundColor } } }],
-  ),
+  ...styleVariants({ success: c.bg.success, error: c.bg.error }, (backgroundColor) => [
+    dotBase,
+    { '@layer': { [componentLayer]: { backgroundColor } } },
+  ]),
   active: style({
     '@layer': {
       [componentLayer]: {

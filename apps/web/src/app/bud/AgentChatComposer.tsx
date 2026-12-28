@@ -47,7 +47,10 @@ function AgentMessageInput({
       {...props}
       className={`${agentStyles.input} ${className ?? ''}`}
       onChange={(event) => {
-        if (onLengthExceeded && event.currentTarget.value.length > agentMaxLength) {
+        if (
+          onLengthExceeded &&
+          event.currentTarget.value.length > agentMaxLength
+        ) {
           onLengthExceeded();
           return;
         }

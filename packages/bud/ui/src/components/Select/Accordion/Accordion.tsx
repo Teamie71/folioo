@@ -1,8 +1,4 @@
-import {
-  ChevronDownIcon,
-  ChevronDownSmallIcon,
-  ChevronRightIcon,
-} from '@bud-design/icons';
+import { ChevronDownIcon, ChevronDownSmallIcon, ChevronRightIcon } from '@bud-design/icons';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cx } from '../../../utils/cx';
 import * as styles from './Accordion.css';

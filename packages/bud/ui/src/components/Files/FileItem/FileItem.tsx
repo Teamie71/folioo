@@ -62,8 +62,14 @@ export function FileItem({
   const isError = !isTile && status === 'error';
   const pdfIconSize = isTile ? 64 : 40;
   const subtext = statusText ?? fileSize;
-  const showSubtext = !isTile && subtext !== undefined && subtext !== null && typeof subtext !== 'boolean';
-  const showAction = !isTile && !showRemove && action !== undefined && action !== null && typeof action !== 'boolean';
+  const showSubtext =
+    !isTile && subtext !== undefined && subtext !== null && typeof subtext !== 'boolean';
+  const showAction =
+    !isTile &&
+    !showRemove &&
+    action !== undefined &&
+    action !== null &&
+    typeof action !== 'boolean';
 
   return (
     <div

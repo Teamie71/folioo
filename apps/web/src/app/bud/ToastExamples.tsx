@@ -196,7 +196,9 @@ export function ToastExamples() {
             size='m'
             variant='neutralOutline'
             onClick={() =>
-              showAnchorNotice('파일은 한 번에 최대 5개까지만 첨부할 수 있어요.')
+              showAnchorNotice(
+                '파일은 한 번에 최대 5개까지만 첨부할 수 있어요.',
+              )
             }
           >
             최대 5개 초과 (2초)
