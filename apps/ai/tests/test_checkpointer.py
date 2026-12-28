@@ -11,10 +11,14 @@
 | 2026.12.17 | 최진혁 | 자동 DDL 금지·누락 스키마 시작 차단 검증 [FO-247] |
 """
 
+import os
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
 
 import pytest
+from psycopg import OperationalError
 from psycopg.errors import UndefinedColumn, UndefinedTable
+from psycopg_pool import AsyncConnectionPool
 
 from common.checkpointer import factory
 
@@ -218,3 +222,95 @@ async def test_blank_checkpoint_url_never_opens_pool(monkeypatch, url):
         async with factory.setup_checkpointer():
             pass
     assert "conninfo" not in captured
+
+
+class FakeConnection(SimpleNamespace):
+    """연결 하나의 테스트 대역"""
+
+    __eq__ = object.__eq__
+    __hash__ = object.__hash__
+
+
+@pytest.fixture
+def checked(monkeypatch):
+    """실제로 확인한 연결을 기록하고 시각을 직접 움직인다."""
+    state = SimpleNamespace(connections=[], now=1000.0)
+
+    async def check(conn):
+        state.connections.append(conn)
+        if conn.closed:
+            raise OperationalError("끊긴 연결")
+
+    monkeypatch.setattr(factory, "_CHECK_CONNECTION", check)
+    monkeypatch.setattr(factory, "time", SimpleNamespace(monotonic=lambda: state.now))
+    return state
+
+
+@pytest.mark.asyncio
+async def test_only_new_or_idle_connection_is_checked(checked):
+    """방금 쓴 연결은 바로 쓰고, 처음이거나 30초를 쉰 연결은 확인한다."""
+    check, first, second = (
+        factory.IdleConnectionCheck(),
+        FakeConnection(closed=False),
+        FakeConnection(closed=False),
+    )
+    await check(first)
+    for _ in range(5):
+        checked.now += 29
+        await check(first)
+    assert checked.connections == [first]
+    # 쉰 시간은 연결마다 따로 잰다.
+    await check(second)
+    checked.now += 30
+    await check(first)
+    assert checked.connections == [first, second, first]
+
+
+@pytest.mark.asyncio
+async def test_closed_connection_is_reported_even_if_just_used(checked):
+    check, conn = factory.IdleConnectionCheck(), FakeConnection(closed=False)
+    await check(conn)
+    conn.closed = True
+    with pytest.raises(OperationalError):
+        await check(conn)
+
+
+@pytest.mark.asyncio
+async def test_pool_replaces_connection_lost_while_idle(db_pool, monkeypatch):
+    """쉬는 동안 서버가 끊은 연결은 오류 없이 새 연결로 바뀐다."""
+    clock = SimpleNamespace(now=1000.0)
+    monkeypatch.setattr(factory, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    async with AsyncConnectionPool(
+        conninfo=os.environ["EXPMAP_TEST_DATABASE_URL"].strip(),
+        min_size=1,
+        max_size=1,
+        check=factory.IdleConnectionCheck(),
+        kwargs={"autocommit": True},
+    ) as pool:
+
+        async def backend_pid() -> int:
+            async with pool.connection() as conn:
+                return (await (await conn.execute("SELECT pg_backend_pid()")).fetchone())[0]
+
+        lost = await backend_pid()
+        assert await db_pool.fetchval("SELECT pg_terminate_backend($1)", lost)
+        clock.now += 60
+        assert await backend_pid() != lost
+
+
+@pytest.mark.asyncio
+async def test_setup_checkpointer_checks_only_idle_connections(monkeypatch):
+    captured: dict[str, object] = {}
+
+    @asynccontextmanager
+    async def pool_factory(**kwargs):
+        captured.update(kwargs)
+        yield DummyPool()
+
+    monkeypatch.setenv("CHECKPOINT_DATABASE_URL", "postgresql://checkpoint-db")
+    monkeypatch.setattr(factory, "AsyncConnectionPool", pool_factory)
+    monkeypatch.setattr(factory, "AsyncPostgresSaver", _mock_saver(captured))
+    async with factory.setup_checkpointer():
+        pass
+    assert isinstance(captured["check"], factory.IdleConnectionCheck)
+    assert captured["min_size"] == 1
