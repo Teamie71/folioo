@@ -224,6 +224,33 @@ function AgentConversationFailure() {
   );
 }
 
+function AgentLoadFailure() {
+  const retry = useSimulatedRetry();
+
+  return (
+    <div
+      className={`flex h-[15rem] w-[25rem] max-w-full flex-col items-center justify-center border p-[1.25rem] ${radius.md} ${color.bg.subtle} ${color.border.divider}`}
+    >
+      <ErrorState
+        appearance='chat'
+        align='center'
+        message='정보를 불러오지 못했어요.'
+        retrying={retry.retrying}
+        actions={
+          <ActionButton
+            size='s'
+            variant='neutralOutline'
+            loading={retry.retrying}
+            onClick={retry.trigger}
+          >
+            다시 시도하기
+          </ActionButton>
+        }
+      />
+    </div>
+  );
+}
+
 function CommonErrorPageExamples() {
   const [lastAction, setLastAction] = useState<string | null>(null);
 
@@ -314,8 +341,11 @@ export function ErrorStateExamples() {
       <ExampleCard title='첨삭 생성 실패 (section · size="m" · header/h5 · brandOutline)'>
         <CorrectionFailure />
       </ExampleCard>
-      <ExampleCard title='에이전트 응답 실패 (chat · body2/regular · spacing/xs · retryError)'>
+      <ExampleCard title='에이전트 응답 실패 (chat · align="start" · body2/regular · spacing/xs · retryError)'>
         <AgentConversationFailure />
+      </ExampleCard>
+      <ExampleCard title='에이전트 채팅 · 리스트 조회 실패 (chat · align="center" · ErrorIcon 24px · body2/semibold · spacing/sm)'>
+        <AgentLoadFailure />
       </ExampleCard>
       <ExampleCard title='공통 오류 · 페이지 없음 (page · desktop · mobile)'>
         <CommonErrorPageExamples />

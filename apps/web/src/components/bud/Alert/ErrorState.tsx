@@ -9,16 +9,16 @@
  * - message     : ReactNode                   (필수. \n은 줄바꿈으로 보인다)
  * - appearance  : 'section' | 'chat' | 'page' (기본 'section')
  *     'section': 일반 실패 영역 (color/text/secondary, 간격 spacing/xl)
- *     'chat'   : 에이전트 응답 실패 (body2/regular, color/text/default, 좌측 정렬, 간격 spacing/xs)
+ *     'chat'   : 에이전트 실패 (align='start' 응답 실패 body2/regular · align='center' 조회 실패 ErrorIcon 24px + body2/semibold)
  *     'page'   : 전체 오류 · 페이지 없음 (color/bg/default, color/text/default)
  * - size        : 's' | 'm'                   (section 전용, 기본 's')
  *     's': 작은 실패 영역 (caption1/regular)
  *     'm': 큰 실패 영역 (header/h5 + body2/regular · 첨삭 생성 실패)
- * - align       : 'center' | 'start'          (section 전용, 기본 'center')
+ * - align       : 'center' | 'start'          (section 기본 'center' · chat 기본 'start')
  * - actionAlign : 'center' | 'start'          (section 전용, 생략 시 align을 따름)
  * - layout      : 'desktop' | 'mobile'        (page 전용, 기본 'desktop')
  * - description : ReactNode                   (선택. 내부 <a>는 color/text/link 밑줄 적용)
- * - visual      : ReactNode                   (선택. page에서 생략 시 기본 심볼 표시, null로 숨김)
+ * - visual      : ReactNode                   (선택. page 기본 심볼 · chat center 기본 ErrorIcon 24px, null로 숨김)
  * - actions     : ReactNode                   (선택. ActionButton 조합, 간격 spacing/xs)
  * - retrying    : boolean                     (선택, 기본 false. aria-busy 반영)
  * - retryError  : ReactNode                   (선택. 재시도 실패 추가 안내, role="alert")
@@ -63,6 +63,21 @@
  *     </ActionButton>
  *   }
  *   retryError={retryFailed ? '다시 시도하지 못했어요. 잠시 후 다시 시도해 주세요.' : undefined}
+ * />
+ * ```
+ *
+ * @example 에이전트 채팅 · 리스트 조회 실패 (Chat · align="center" · ErrorIcon 24px · body2/semibold · 간격 spacing/sm)
+ * ```tsx
+ * <ErrorState
+ *   appearance="chat"
+ *   align="center"
+ *   message="정보를 불러오지 못했어요."
+ *   retrying={retrying}
+ *   actions={
+ *     <ActionButton size="s" variant="neutralOutline" loading={retrying} onClick={retry}>
+ *       다시 시도하기
+ *     </ActionButton>
+ *   }
  * />
  * ```
  *

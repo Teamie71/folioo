@@ -1,4 +1,4 @@
-import { MainLogoSymbolIcon } from '@bud-design/icons';
+import { ErrorIcon, MainLogoSymbolIcon } from '@bud-design/icons';
 import type { HTMLAttributes, ReactNode, Ref } from 'react';
 import { cx } from '../../../utils/cx';
 import * as styles from './ErrorState.css';
@@ -14,8 +14,9 @@ type ErrorStateOwnProps = {
   /** 추가 안내 문구나 문의 링크. 내부 `<a>`는 `color/text/link` 밑줄 스타일이 자동 적용된다. */
   description?: ReactNode;
   /**
-   * 상단 시각 요소.
-   * `appearance="page"`에서 생략(`undefined`)하면 `MainLogoSymbolIcon`(PC 150px · 모바일 80px, opacity 0.2)을 기본 표시한다.
+   * 시각 요소.
+   * - `appearance="page"`에서 생략(`undefined`)하면 `MainLogoSymbolIcon`(PC 150px · 모바일 80px, opacity 0.2)을 상단에 기본 표시한다.
+   * - `appearance="chat"` + `align="center"`에서 생략(`undefined`)하면 `ErrorIcon`(24px, `color/icon/primary`)을 문구 왼쪽에 인라인 기본 표시한다.
    * 숨기려면 `visual={null}`을 넘긴다.
    */
   visual?: ReactNode;
@@ -49,10 +50,15 @@ type ErrorStateVariantProps =
       layout?: never;
     }
   | {
-      /** 에이전트 대화 안의 응답 실패(Chat · `body2/regular`, `color/text/default`, 좌측 정렬, 간격 `spacing/xs`) */
+      /**
+       * 에이전트 패널 안의 실패(Chat · `color/text/default`).
+       * - `align="start"`(기본): 대화 내 응답 실패 (`body2/regular`, 간격 `spacing/xs`)
+       * - `align="center"`: 채팅 · 리스트 조회 실패 (인라인 `ErrorIcon` 24px + `body2/semibold`, 간격 `spacing/sm`)
+       */
       appearance: 'chat';
       size?: never;
-      align?: never;
+      /** 가로 정렬. `'start'`는 대화 내 응답 실패, `'center'`는 패널 중앙 조회 실패. @default 'start' */
+      align?: ErrorStateAlign;
       actionAlign?: never;
       layout?: never;
     }
@@ -108,11 +114,16 @@ export function ErrorState(props: ErrorStateProps) {
   const isChat = appearance === 'chat';
   const layout: ErrorStateLayout = isPage ? (layoutProp ?? 'desktop') : 'desktop';
   const size: ErrorStateSectionSize = appearance === 'section' ? (sizeProp ?? 's') : 's';
-  const align: ErrorStateAlign = isPage ? 'center' : isChat ? 'start' : (alignProp ?? 'center');
+  const align: ErrorStateAlign = isPage
+    ? 'center'
+    : isChat
+      ? (alignProp ?? 'start')
+      : (alignProp ?? 'center');
+  const isChatCenter = isChat && align === 'center';
   const resolvedActionAlign: ErrorStateAlign = isPage
     ? 'center'
     : isChat
-      ? 'start'
+      ? align
       : (actionAlignProp ?? align);
   const resolvedTone = isPage || isChat ? 'default' : 'secondary';
 
@@ -120,21 +131,25 @@ export function ErrorState(props: ErrorStateProps) {
     ? layout === 'mobile'
       ? styles.root.pageMobile
       : styles.root.pageDesktop
-    : isChat
-      ? styles.root.chat
-      : align === 'start'
-        ? styles.root.sectionStart
-        : styles.root.sectionCenter;
+    : isChatCenter
+      ? styles.root.chatCenter
+      : isChat
+        ? styles.root.chat
+        : align === 'start'
+          ? styles.root.sectionStart
+          : styles.root.sectionCenter;
 
   const messageStyle = isPage
     ? layout === 'mobile'
       ? styles.message.pageMobile
       : styles.message.pageDesktop
-    : isChat
-      ? styles.message.chat
-      : size === 'm'
-        ? styles.message.sectionM
-        : styles.message.sectionS;
+    : isChatCenter
+      ? styles.message.chatCenter
+      : isChat
+        ? styles.message.chat
+        : size === 'm'
+          ? styles.message.sectionM
+          : styles.message.sectionS;
 
   const descriptionStyle = isPage
     ? layout === 'mobile'
@@ -153,6 +168,10 @@ export function ErrorState(props: ErrorStateProps) {
       <span className={styles.defaultLogo[layout]} aria-hidden="true">
         <MainLogoSymbolIcon color="primary" width="100%" height="100%" focusable={false} />
       </span>
+    ) : isChatCenter ? (
+      <span className={styles.defaultChatIcon} aria-hidden="true">
+        <ErrorIcon color="primary" width="100%" height="100%" focusable={false} />
+      </span>
     ) : null;
 
   const showVisual = hasRenderable(resolvedVisual);
@@ -166,13 +185,21 @@ export function ErrorState(props: ErrorStateProps) {
 
   return (
     <div {...rest} ref={ref} aria-busy={retrying || undefined} className={cx(rootStyle, className)}>
-      {showVisual && <div className={styles.visual}>{resolvedVisual}</div>}
+      {showVisual && !isChatCenter && <div className={styles.visual}>{resolvedVisual}</div>}
 
       {isPage ? (
         <>
           <h1 className={messageClass}>{message}</h1>
           {showDescription && <div className={descriptionClass}>{description}</div>}
         </>
+      ) : isChatCenter ? (
+        <div className={styles.sectionTextGroup.center}>
+          <div className={styles.inlineHeader}>
+            {showVisual && <div className={styles.visual}>{resolvedVisual}</div>}
+            <p className={messageClass}>{message}</p>
+          </div>
+          {showDescription && <div className={descriptionClass}>{description}</div>}
+        </div>
       ) : (
         <div className={styles.sectionTextGroup[align]}>
           <p className={messageClass}>{message}</p>
