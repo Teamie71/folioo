@@ -3,10 +3,14 @@ export type { IconColor, IconProps } from '@bud-design/icons';
 
 /** 활동 미리보기 이동 화살표 아이콘 */
 export { ActivityPreviewArrowIcon } from '@bud-design/icons';
+/** AI 에이전트 빈 상태·진입 화면용 심볼 아이콘 */
+export { AgentSymbolIcon } from '@bud-design/icons';
 /** 채팅 첨부파일 추가 아이콘 */
 export { ChatAttachmentIcon } from '@bud-design/icons';
 /** 채팅 메시지 전송 화살표 아이콘 */
 export { ChatSendArrowIcon } from '@bud-design/icons';
+/** 선택·완료 항목을 표시하는 원형 체크(outline) 아이콘 */
+export { CheckCircleIcon } from '@bud-design/icons';
 /** 완료 상태를 표시하는 체크 아이콘 */
 export { CheckIcon } from '@bud-design/icons';
 /** 드롭다운 열림 표시 아래 꺾쇠 아이콘 */
@@ -19,6 +23,8 @@ export { ChevronLeftIcon } from '@bud-design/icons';
 export { ChevronRightIcon } from '@bud-design/icons';
 /** 모달·시트 닫기(X) 아이콘 */
 export { CloseIcon } from '@bud-design/icons';
+/** 텍스트·메시지 복사 아이콘 */
+export { CopyIcon } from '@bud-design/icons';
 /** 포트폴리오 첨삭 메뉴/카드 아이콘 */
 export { CorrectionPortfolioIcon } from '@bud-design/icons';
 /** EditIcon 아이콘 */
@@ -59,6 +65,8 @@ export { MapZoomInIcon } from '@bud-design/icons';
 export { MapZoomOutIcon } from '@bud-design/icons';
 /** 모바일 상단바 메뉴 열기(햄버거) 아이콘 */
 export { MenuIcon } from '@bud-design/icons';
+/** 미선택·축소 등을 표시하는 하이픈(-) 아이콘 */
+export { MinusIcon } from '@bud-design/icons';
 /** 네이버 소셜 로그인 아이콘 */
 export { NaverIcon } from '@bud-design/icons';
 /** 원형 숫자 1 배지 */
