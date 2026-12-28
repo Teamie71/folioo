@@ -1,10 +1,14 @@
-import { ChevronDownIcon, ChevronDownSmallIcon } from '@bud-design/icons';
+import {
+  ChevronDownIcon,
+  ChevronDownSmallIcon,
+  ChevronRightIcon,
+} from '@bud-design/icons';
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cx } from '../../../utils/cx';
 import * as styles from './Accordion.css';
 
 export type AccordionAppearance = 'plain' | 'faq' | 'resultCard';
-export type AccordionPlainLayout = 'default' | 'terms' | 'activity';
+export type AccordionPlainLayout = 'default' | 'terms' | 'activity' | 'inline';
 
 export type AccordionItem<Value extends string = string> = {
   /** 항목을 구분하는 고유 값이다. 순서가 바뀌어도 같은 값을 유지한다. */
@@ -120,7 +124,10 @@ function AccordionRow<Value extends string>({
                 {label}
               </>
             )}
-            {plainLayout !== 'activity' && (
+            {plainLayout === 'inline' && (
+              <ChevronRightIcon className={styles.chevron} aria-hidden="true" />
+            )}
+            {plainLayout !== 'activity' && plainLayout !== 'inline' && (
               <ChevronDownIcon className={styles.chevron} aria-hidden="true" />
             )}
           </button>
