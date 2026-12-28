@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { color as colorClass, radius, text, vars } from '@bud-design/tokens';
 import { ActionButton } from '@/components/bud/Button/ActionButton';
 import { IconButton } from '@/components/bud/Button/IconButton';
@@ -8,6 +8,7 @@ import { Card, CardContent } from '@/components/bud/Card/Card';
 import { RichText } from '@/components/bud/Content/RichText';
 import { FileItem } from '@/components/bud/Files/FileItem';
 import {
+  CheckIcon,
   ChevronRightIcon,
   CopyIcon,
   InfoCircleIcon,
@@ -354,6 +355,14 @@ const activityOptions = [
 
 export function CardAgentExamples() {
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null)
+        window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
   const [multiSelected, setMultiSelected] = useState<readonly string[]>([
     experienceOptions[1],
     experienceOptions[2],
@@ -397,24 +406,37 @@ export function CardAgentExamples() {
               surface='bubble'
               body='반복 문의가 30% 줄어든 결과도 같이 정리해줘.'
             />
-            <div className='pointer-events-none absolute top-full right-0 z-10 flex items-center gap-1 pt-1 opacity-0 transition-opacity group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100'>
-              {copied && (
-                <span
-                  className={`${text.caption.caption2} ${colorClass.text.secondary}`}
-                >
-                  복사됨
-                </span>
-              )}
+            <div
+              className={`absolute top-full right-0 z-10 flex items-center pt-1 transition-opacity ${
+                copied
+                  ? 'pointer-events-auto opacity-100'
+                  : 'pointer-events-none opacity-0 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100'
+              }`}
+            >
+              <span className='sr-only' role='status' aria-live='polite'>
+                {copied ? '복사되었어요.' : ''}
+              </span>
               <IconButton
                 size='s'
                 surface='transparent'
                 tone='muted'
                 hoverTone='strong'
-                aria-label='메시지 복사'
-                icon={<CopyIcon aria-hidden focusable={false} />}
+                aria-label={copied ? '복사 완료' : '메시지 복사'}
+                icon={
+                  copied ? (
+                    <CheckIcon aria-hidden focusable={false} />
+                  ) : (
+                    <CopyIcon aria-hidden focusable={false} />
+                  )
+                }
                 onClick={() => {
                   setCopied(true);
-                  window.setTimeout(() => setCopied(false), 1500);
+                  if (copyTimerRef.current !== null)
+                    window.clearTimeout(copyTimerRef.current);
+                  copyTimerRef.current = window.setTimeout(
+                    () => setCopied(false),
+                    2000,
+                  );
                 }}
               />
             </div>
