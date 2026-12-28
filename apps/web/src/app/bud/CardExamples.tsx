@@ -385,7 +385,8 @@ export function CardAgentExamples() {
           사용자 말풍선 · Bubble (Default · Hover 복사 · 카카오톡 · 파일 첨부)
         </h4>
         <div
-          className={`flex flex-col items-end gap-5 border p-5 ${radius.lg} ${colorClass.border.divider} ${colorClass.bg.subtle}`}
+          className={`flex flex-col items-end border p-5 ${radius.lg} ${colorClass.border.divider} ${colorClass.bg.subtle}`}
+          style={{ gap: spacing['2xl'] }}
         >
           <Card
             surface='bubble'
