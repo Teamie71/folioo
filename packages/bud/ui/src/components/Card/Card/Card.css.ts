@@ -17,6 +17,32 @@ export const root = style({
   },
 });
 
+export const bubbleRoot = style({
+  '@layer': {
+    [componentLayer]: {
+      width: 'fit-content',
+      maxWidth: '20rem',
+      gap: spacing['2xs'],
+      alignItems: 'flex-end',
+    },
+  },
+});
+
+export const footer = style([
+  text.caption.caption2,
+  {
+    '@layer': {
+      [componentLayer]: {
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
+        gap: spacing['2xs'],
+        color: color.text.default,
+      },
+    },
+  },
+]);
+
 export const title = text.header.h5;
 export const heading = text.body.body2.semibold;
 
@@ -54,12 +80,37 @@ export const surface = styleVariants({
       },
     },
   ],
+  bubble: [
+    panel,
+    {
+      '@layer': {
+        [componentLayer]: {
+          width: 'fit-content',
+          maxWidth: '100%',
+          borderRadius: `${radius.md} ${radius.md} ${radius.xs} ${radius.md}`,
+        },
+      },
+    },
+  ],
+  inset: [
+    panel,
+    {
+      '@layer': {
+        [componentLayer]: {
+          borderRadius: radius['2xl'],
+          boxShadow: `0 1px 4px ${vars.shadowColor.default}, inset 0 2px 4px ${vars.shadowColor.chatInner}`,
+        },
+      },
+    },
+  ],
 });
 
 export const content = styleVariants({
   default: { '@layer': { [componentLayer]: { padding: `${spacing.lg} ${spacing.xl}` } } },
   compact: { '@layer': { [componentLayer]: { padding: `${spacing.sm} ${spacing.lg}` } } },
   heading: { '@layer': { [componentLayer]: { padding: spacing.md } } },
+  bubble: { '@layer': { [componentLayer]: { padding: `${spacing['2xs']} ${spacing.sm}` } } },
+  inset: { '@layer': { [componentLayer]: { padding: `${spacing.md} ${spacing.lg}` } } },
 });
 
 export const withHeading = style({
@@ -72,8 +123,23 @@ export const withHeading = style({
   },
 });
 
+export const insetWithHeading = style({
+  '@layer': {
+    [componentLayer]: {
+      display: 'flex',
+      flexDirection: 'column',
+      gap: spacing['3xs'],
+    },
+  },
+});
+
 export const body = styleVariants({
   default: [text.textfield, { '@layer': { [componentLayer]: { whiteSpace: 'pre-line' } } }],
   compact: [text.body.body2.regular, {}],
+  bubble: [text.body.body2.regular, { '@layer': { [componentLayer]: { whiteSpace: 'pre-line' } } }],
   description: [text.caption.caption1.regular, {}],
+  insetDescription: [
+    text.caption.caption1.regular,
+    { '@layer': { [componentLayer]: { color: color.text.secondary } } },
+  ],
 });
