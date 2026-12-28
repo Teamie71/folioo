@@ -94,7 +94,7 @@ class FakeCommitter:
         return CommitRecoveryResult(False)
 
 
-async def run_with(repo, user_id, open_saver, committer):
+async def run_with(repo, user_id, open_saver, committer, maps=None):
     turn = await new_turn(repo, user_id, "정산 검수 자동화 경험을 정리해줘")
 
     async def organize(args, context):
@@ -119,7 +119,7 @@ async def run_with(repo, user_id, open_saver, committer):
     async with open_saver() as (_, saver):
         runtime = AgentRuntime(
             repo,
-            MemoryMapReader(user_id),
+            maps or MemoryMapReader(user_id),
             saver,
             model=model,
             tools=ToolRegistry({"experience_organize": organize}),
@@ -292,6 +292,31 @@ async def test_cancel_while_commit_is_in_flight_waits_for_check_instead_of_faili
     assert settled.request.committed_version == 43
     assert "이미 맵에 반영" in settled.message.ai_responses[0]
     assert confirmed.sent == [] and confirmed.checked == [str(turn.request_id)]
+
+
+@pytest.mark.asyncio
+async def test_cancel_before_commit_is_not_left_waiting_for_check(open_saver, repo, user_id):
+    """마지막 AI 답 뒤에 중지되면 저장 요청을 checkpoint에 남기지 않고 바로 닫는다."""
+
+    class StopAfterLastAnswer(MemoryMapReader):
+        async def check_execution(self, requests, **kwargs):
+            result = await super().check_execution(requests, **kwargs)
+            # AI 앞뒤, 도구 앞뒤, AI 앞뒤를 확인한 다음이다.
+            if self.checks == 6:
+                await requests.request_cancellation(user_id, kwargs["request_id"])
+            return result
+
+    committer = FakeCommitter()
+    maps = StopAfterLastAnswer(user_id)
+    turn, result = await run_with(repo, user_id, open_saver, committer, maps)
+    assert result.status == "failed" and result.request.error["code"] == "cancelled"
+    assert committer.sent == [] and maps.checks == 7
+    thread = f"experience-agent:v1:{user_id}:200:{turn.session_id}:{turn.request_id}"
+    async with open_saver() as (_, saver):
+        saved = await AgentRuntime(
+            repo, maps, saver, model=ScriptedModel([]), committer=committer
+        ).graph.aget_state({"configurable": {"thread_id": thread, "checkpoint_ns": ""}})
+    assert saved.values["final_responses"] and saved.values.get("commit_request") is None
 
 
 @pytest.mark.asyncio

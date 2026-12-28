@@ -40,6 +40,7 @@ from features.experience_agent.agent.commit import CommitUnknownError, MapCommit
 from features.experience_agent.agent.context import (
     AgentContext,
     ContextBudgetExceededError,
+    SessionLinkError,
     TokenCounter,
     build_agent_context,
     conservative_token_count,
@@ -109,6 +110,12 @@ class AgentRunResult:
     context: AgentContext | None = None
     # 거절 사유의 추가 정보. 예: 함께 골라야 하는 후보 ID.
     detail: dict[str, JsonValue] | None = None
+
+
+def _activity_deleted() -> ExecutionStoppedError:
+    return ExecutionStoppedError(
+        "activity_deleted", "활동이 삭제되었거나 요청 연결이 변경되어 중단했습니다."
+    )
 
 
 class AgentRuntime:
@@ -756,9 +763,7 @@ class AgentRuntime:
                 activity_id=request.activity_id,
             )
         if check.session_activity_id != request.activity_id:
-            raise ExecutionStoppedError(
-                "activity_deleted", "활동이 삭제되었거나 요청 연결이 변경되어 중단했습니다."
-            )
+            raise _activity_deleted()
         if not check.renewed:
             raise ExecutionStoppedError(
                 "ownership_lost", "실행권이 만료되었거나 변경되어 중단했습니다."
@@ -820,7 +825,10 @@ class AgentRuntime:
         if not finalize_only:
             # 실행 확인은 graph가 AI·도구를 부르기 직전에 한다.
             with measure("recent_turns"):
-                recent = await load_recent_turns(self.repository, state.request)
+                try:
+                    recent = await load_recent_turns(self.repository, state.request)
+                except SessionLinkError:
+                    raise _activity_deleted() from None
             # Context 구성·모델 생성에 실패해도 원문은 이미 저장돼 있다.
             raw_model = (
                 self._model

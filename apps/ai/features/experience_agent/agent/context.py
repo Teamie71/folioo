@@ -6,7 +6,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.23
+최근 수정일: 2026.12.28
 
 ## 수정 이력
 
@@ -14,6 +14,7 @@
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 최근 대화를 5개까지 길이를 제한해 전달하도록 변경 [FO-256] |
 | 2026.12.23 | 최진혁 | 도구 결과가 많아 한도를 넘을 때도 오래된 대화부터 제외 [FO-256] |
+| 2026.12.28 | 최진혁 | 세션 연결이 끊긴 오류를 따로 구분 [FO-280] |
 """
 
 import json
@@ -153,13 +154,17 @@ class ContextBudgetExceededError(ValueError):
         super().__init__(f"Context 입력 한도 초과: {input_tokens} > {input_limit}")
 
 
+class SessionLinkError(ValueError):
+    """요청의 세션이 없어졌거나 다른 활동에 연결돼 있다."""
+
+
 async def load_recent_turns(
     repository: ExperienceRepository, request: ContextRequest
 ) -> list[RecentTurn]:
     """소유 활동을 확인하고 현재 메시지보다 앞서 끝난 최근 대화를 오래된 순서로 읽는다."""
     session = await repository.sessions.get_session(request.user_id, str(request.session_id))
     if session is None or session.block_id != request.activity_id:
-        raise ValueError("현재 요청의 사용자·세션·활동 연결이 일치하지 않습니다.")
+        raise SessionLinkError("현재 요청의 사용자·세션·활동 연결이 일치하지 않습니다.")
     rows = await repository.messages.get_recent_turns(
         request.user_id,
         str(request.session_id),

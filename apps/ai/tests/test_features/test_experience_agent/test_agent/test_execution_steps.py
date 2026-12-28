@@ -139,3 +139,45 @@ async def test_step_times_are_logged_once_without_user_text(
     assert "/2회" in line.split("model=")[1].split(",")[0]
     assert "experience_lookup=" in line and "check=" in line
     assert "비밀 문장" not in line and "만든 답변" not in line
+
+
+@pytest.mark.asyncio
+async def test_unregistered_tool_name_is_not_logged(open_saver, repo, user_id, caplog):
+    """도구 이름은 모델이 지으므로 사용자 글이 섞여도 로그에 남기지 않는다."""
+    call = AIMessage(content="", tool_calls=[{"id": "call_1", "name": "비밀 문장", "args": {}}])
+    async with open_saver() as (_, saver):
+        runtime = AgentRuntime(
+            repo,
+            MemoryMapReader(user_id),
+            saver,
+            model=ScriptedModel([call, AIMessage(content="답변")]),
+            tools=lookup_tools(),
+        )
+        with caplog.at_level(logging.INFO, logger="features.experience_agent.agent.timing"):
+            result = await runtime.run(await new_turn(repo, user_id))
+    assert result.status == "completed"
+    assert "unknown_tool=" in caplog.text and "비밀 문장" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_session_removed_at_start_keeps_deleted_reason(
+    open_saver, repo, user_id, monkeypatch
+):
+    """시작 직후 세션이 없어지면 일반 오류가 아니라 활동 삭제로 알리고 AI를 부르지 않는다."""
+    turn = await new_turn(repo, user_id)
+    original = repo.requests.set_base_versions
+
+    async def no_session(*args, **kwargs):
+        return None
+
+    async def remove_after_start(*args, **kwargs):
+        saved = await original(*args, **kwargs)
+        monkeypatch.setattr(repo.sessions, "get_session", no_session)
+        return saved
+
+    monkeypatch.setattr(repo.requests, "set_base_versions", remove_after_start)
+    model = ScriptedModel([])
+    async with open_saver() as (_, saver):
+        result = await AgentRuntime(repo, MemoryMapReader(user_id), saver, model=model).run(turn)
+    assert result.status == "failed" and result.code == "activity_deleted"
+    assert model.calls == []

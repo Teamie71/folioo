@@ -142,9 +142,11 @@ async def tool_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) 
         fits=fits,
         recent_turns=execution.recent_turns,
     )
+    # 도구 이름은 모델이 지으므로 등록된 이름만 로그에 남긴다.
+    step_name = call["name"] if call["name"] in execution.tools.enabled_names else "unknown_tool"
     try:
         async with step(execution.progress, call["name"]):
-            with measure(call["name"]):
+            with measure(step_name):
                 result = await execution.tools.execute(call["name"], call["args"], context)
     except ToolDispatchError as error:
         await execution.guard()
@@ -293,7 +295,7 @@ def _unfinished_category_content(state: AgentState) -> bool:
 async def finalize(state: AgentState, runtime: Runtime[AgentExecutionContext]) -> dict:
     """답변을 확인하고, 변경안이 있으면 보낼 저장 요청을 먼저 checkpoint에 남긴다.
 
-    실행 확인은 바로 뒤의 저장 직전(commit) 또는 완료 직전(실행기)에 한다.
+    저장할 것이 없으면 실행 확인은 완료 직전에 실행기가 한다.
     """
     if pending_tool_calls(state) or not state.final_responses:
         raise ExecutionStoppedError("incomplete_response", "처리 결과를 확인하지 못했습니다.")
@@ -311,6 +313,8 @@ async def finalize(state: AgentState, runtime: Runtime[AgentExecutionContext]) -
             "commit_not_connected",
             "변경안은 준비됐지만 저장 기능이 연결되지 않아 맵에 반영하지 않았습니다.",
         )
+    # 이미 중지된 요청을 저장 대기로 남기면 보내지 않았는데도 저장 여부를 계속 확인하게 된다.
+    await runtime.context.guard()
     request = build_commit_request(state)
     return {"commit_request": request.model_dump(mode="json"), "phase": "commit_pending"}
 
