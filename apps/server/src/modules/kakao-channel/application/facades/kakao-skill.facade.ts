@@ -321,11 +321,6 @@ export class KakaoSkillFacade {
         if (typeof utterance !== 'string' || !utterance.trim()) {
             return textResponse(KAKAO_MESSAGES.INVALID_INPUT);
         }
-        const utteranceLength = [...utterance].length;
-        if (utteranceLength > 500) {
-            this.logger.log(`Kakao utterance over limit: length=${utteranceLength}`);
-            return textResponse(KAKAO_MESSAGES.INVALID_INPUT);
-        }
         const callbackUrl = payload.userRequest?.callbackUrl;
         if (!this.turns.isValidCallbackUrl(callbackUrl)) return this.failureResponse();
         const requestId = randomUUID();
