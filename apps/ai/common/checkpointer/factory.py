@@ -2,20 +2,24 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.17
+최근 수정일: 2026.12.28
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.17 | 최진혁 | 자동 DDL을 읽기 전용 스키마 검사로 전환 [FO-247] |
+| 2026.12.28 | 최진혁 | 한동안 쉰 연결만 생존을 확인해 중간 저장 시간 단축 [FO-280] |
 """
 
 import os
+import time
 from contextlib import asynccontextmanager
+from weakref import WeakKeyDictionary
 
 from dotenv import load_dotenv
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+from psycopg import AsyncConnection
 from psycopg.errors import UndefinedColumn, UndefinedTable
 from psycopg_pool import AsyncConnectionPool
 
@@ -24,9 +28,25 @@ load_dotenv()
 # 체크아웃 시 연결 생존을 능동 검증하는 함수 (mock 패치와 분리하기 위해 미리 캡처)
 _CHECK_CONNECTION = AsyncConnectionPool.check_connection
 
+# 확인에도 DB 왕복이 들어, 마지막으로 꺼낸 지 이 시간이 지난 연결만 다시 확인한다.
+CHECK_AFTER_SECONDS = 30.0
+
 # 모듈 레벨 싱글톤
 _checkpointer: AsyncPostgresSaver | None = None
 _SCHEMA_VERSIONS = list(range(len(AsyncPostgresSaver.MIGRATIONS)))
+
+
+class IdleConnectionCheck:
+    """처음 꺼내거나 한동안 쉰 연결만 확인한다. 끊겼으면 오류를 내 풀이 새로 연결하게 한다."""
+
+    def __init__(self) -> None:
+        self._last_used: WeakKeyDictionary[AsyncConnection, float] = WeakKeyDictionary()
+
+    async def __call__(self, conn: AsyncConnection) -> None:
+        last_used = self._last_used.get(conn)
+        if conn.closed or last_used is None or time.monotonic() - last_used >= CHECK_AFTER_SECONDS:
+            await _CHECK_CONNECTION(conn)
+        self._last_used[conn] = time.monotonic()
 
 
 async def _validate_schema(pool: AsyncConnectionPool) -> None:
@@ -75,9 +95,11 @@ async def setup_checkpointer():
 
     async with AsyncConnectionPool(
         conninfo=db_url,
+        # checkpointer는 한 번에 연결 하나만 쓴다. 여러 개를 돌려 쓰면 연결마다 확인하게 된다.
+        min_size=1,
         max_size=20,
         max_idle=240,
-        check=_CHECK_CONNECTION,
+        check=IdleConnectionCheck(),
         kwargs={"autocommit": True, "prepare_threshold": 0},
     ) as pool:
         await _validate_schema(pool)
