@@ -14,6 +14,7 @@ export type {
   IconButtonProps,
   IconButtonSize,
   IconButtonSurface,
+  IconButtonTone,
 } from './IconButton/IconButton';
 export { TextButton } from './TextButton/TextButton';
 export type {

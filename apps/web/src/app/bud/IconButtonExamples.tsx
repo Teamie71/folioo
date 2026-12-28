@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react';
 import {
   ChatSendArrowIcon,
   CloseIcon,
+  CopyIcon,
   ExperienceListIcon,
   RedoIcon,
   SidebarPanelIcon,
@@ -23,6 +24,31 @@ function Example({ title, children }: { title: string; children: ReactNode }) {
       <h4 className={text.body.body2.semibold}>{title}</h4>
       {children}
     </section>
+  );
+}
+
+function CopyExample() {
+  const [copiedCount, setCopiedCount] = useState(0);
+
+  return (
+    <Example title='응답 복사 (S · Transparent · Muted)'>
+      <div className='flex items-center gap-2'>
+        <IconButton
+          size='s'
+          tone='muted'
+          icon={<CopyIcon />}
+          aria-label='복사'
+          onClick={() => setCopiedCount((count) => count + 1)}
+        />
+        <output
+          className={`${text.caption.caption1.regular} ${color.text.secondary}`}
+        >
+          {copiedCount > 0
+            ? `복사됨 (${copiedCount}회)`
+            : 'Hover 시 icon/default → icon/default-hover'}
+        </output>
+      </div>
+    </Example>
   );
 }
 
@@ -185,6 +211,7 @@ export function IconButtonExamples() {
           onConfirm={() => undefined}
         />
       </Example>
+      <CopyExample />
       <PdfRemoveExample />
       <HistoryExample />
       <SidebarExample />

@@ -103,8 +103,8 @@ export const surface = {
 };
 
 /**
- * M · Transparent 아이콘 색. Figma 시안(앱 사이드바·경험 목록)은 icon/default이고
- * Hover에서 bg/hover 배경과 icon/default-hover로 진해진다. S · Transparent(닫기)는 icon/strong을 유지한다.
+ * Transparent · Muted 아이콘 색 (M 기본, S는 `tone="muted"` 선택).
+ * 기본은 icon/default이고 Hover에서 bg/hover 배경과 icon/default-hover로 진해진다.
  */
 export const transparentMuted = style({
   '@layer': {
