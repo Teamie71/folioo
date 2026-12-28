@@ -557,7 +557,7 @@
               }
             },
             {
-              "name": "border/border-divider",
+              "name": "border/divider",
               "type": "color",
               "isAlias": true,
               "value": {
@@ -566,7 +566,7 @@
               }
             },
             {
-              "name": "border/border-mapline",
+              "name": "border/mapline",
               "type": "color",
               "isAlias": true,
               "value": {
@@ -629,12 +629,21 @@
               }
             },
             {
-              "name": "border/border-focus",
+              "name": "border/focus",
               "type": "color",
               "isAlias": true,
               "value": {
                 "collection": "Primitive: Colors",
                 "name": "base/black"
+              }
+            },
+            {
+              "name": "border/error",
+              "type": "color",
+              "isAlias": true,
+              "value": {
+                "collection": "Primitive: Colors",
+                "name": "state/error/primary"
               }
             },
             {

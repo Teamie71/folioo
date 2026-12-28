@@ -28,9 +28,10 @@ const values = {
       primary: primitive.color.main.primary["1"], // Semantic: Colors / border/primary
       placeholder: primitive.color.gray["500"], // Semantic: Colors / border/placeholder
       button: primitive.color.gray["400"], // Semantic: Colors / border/button
-      divider: primitive.color.gray["400"], // Semantic: Colors / border/border-divider
-      mapline: primitive.color.gray["500"], // Semantic: Colors / border/border-mapline
-      focus: primitive.color.base.black, // Semantic: Colors / border/border-focus
+      divider: primitive.color.gray["400"], // Semantic: Colors / border/divider
+      mapline: primitive.color.gray["500"], // Semantic: Colors / border/mapline
+      focus: primitive.color.base.black, // Semantic: Colors / border/focus
+      error: primitive.color.state.error.primary, // Semantic: Colors / border/error
     },
     text: {
       default: primitive.color.gray["900"], // Semantic: Colors / text/default
