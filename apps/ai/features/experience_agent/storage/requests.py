@@ -5,13 +5,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.23
+최근 수정일: 2026.12.28
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.23 | 최진혁 | 카카오 턴이 이어 간 요청을 찾는 기능 추가 [FO-258] |
+| 2026.12.28 | 최진혁 | 실행권 유지 시간 공개 [FO-280] |
 """
 
 import asyncio
@@ -79,6 +80,11 @@ class RequestRepository:
         self._lease_seconds = (
             lease_seconds if lease_seconds is not None else get_settings().request_lease_seconds
         )
+
+    @property
+    def lease_seconds(self) -> int:
+        """실행권을 한 번 연장할 때 유지하는 시간(초)."""
+        return self._lease_seconds
 
     async def claim_request(
         self,

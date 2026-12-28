@@ -5,7 +5,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.23
+최근 수정일: 2026.12.28
 
 ## 수정 이력
 
@@ -13,6 +13,7 @@
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 도구에 최근 대화 전달 [FO-256] |
 | 2026.12.23 | 최진혁 | 도구 결과의 입력 한도를 오래된 대화를 뺀 기준으로 검사 [FO-256] |
+| 2026.12.28 | 최진혁 | 바로 뒤 단계와 겹치는 실행 확인 제거, 단계별 시간 기록 [FO-280] |
 """
 
 import json
@@ -33,6 +34,7 @@ from features.experience_agent.agent.commit import build_commit_request, send_co
 from features.experience_agent.agent.context import ContextBudgetExceededError, load_active_work
 from features.experience_agent.agent.progress import step
 from features.experience_agent.agent.state import AgentState
+from features.experience_agent.agent.timing import measure
 from features.experience_agent.tools.contracts import (
     ToolDispatchError,
     ToolExecutionContext,
@@ -55,20 +57,17 @@ def pending_tool_calls(state: AgentState) -> list[dict]:
 
 
 async def reserve_model(state: AgentState, runtime: Runtime[AgentExecutionContext]) -> dict:
-    """호출 횟수는 관측용으로 기록하며 상한을 적용하지 않는다."""
-    await runtime.context.guard()
+    """호출 횟수는 관측용으로 기록하며 상한을 적용하지 않는다. 실행 확인은 호출 직전에 한다."""
     return {"model_calls": state.model_calls + 1}
 
 
 async def agent_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) -> dict:
-    await runtime.context.guard()
     async with step(runtime.context.progress, "agent"):
         return await invoke_agent(state, runtime.context)
 
 
 async def reserve_tool(state: AgentState, runtime: Runtime[AgentExecutionContext]) -> dict:
-    """도구 실행 횟수만 기록하며 상한을 적용하지 않는다."""
-    await runtime.context.guard()
+    """도구 실행 횟수만 기록하며 상한을 적용하지 않는다. 실행 확인은 실행 직전에 한다."""
     return {"tool_calls": state.tool_calls + 1}
 
 
@@ -143,9 +142,12 @@ async def tool_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) 
         fits=fits,
         recent_turns=execution.recent_turns,
     )
+    # 도구 이름은 모델이 지으므로 등록된 이름만 로그에 남긴다.
+    step_name = call["name"] if call["name"] in execution.tools.enabled_names else "unknown_tool"
     try:
         async with step(execution.progress, call["name"]):
-            result = await execution.tools.execute(call["name"], call["args"], context)
+            with measure(step_name):
+                result = await execution.tools.execute(call["name"], call["args"], context)
     except ToolDispatchError as error:
         await execution.guard()
         message = ToolMessage(
@@ -291,8 +293,10 @@ def _unfinished_category_content(state: AgentState) -> bool:
 
 
 async def finalize(state: AgentState, runtime: Runtime[AgentExecutionContext]) -> dict:
-    """답변을 확인하고, 변경안이 있으면 보낼 저장 요청을 먼저 checkpoint에 남긴다."""
-    await runtime.context.guard()
+    """답변을 확인하고, 변경안이 있으면 보낼 저장 요청을 먼저 checkpoint에 남긴다.
+
+    저장할 것이 없으면 실행 확인은 완료 직전에 실행기가 한다.
+    """
     if pending_tool_calls(state) or not state.final_responses:
         raise ExecutionStoppedError("incomplete_response", "처리 결과를 확인하지 못했습니다.")
     if state.commit_request is not None or state.commit_result is not None:
@@ -309,6 +313,8 @@ async def finalize(state: AgentState, runtime: Runtime[AgentExecutionContext]) -
             "commit_not_connected",
             "변경안은 준비됐지만 저장 기능이 연결되지 않아 맵에 반영하지 않았습니다.",
         )
+    # 이미 중지된 요청을 저장 대기로 남기면 보내지 않았는데도 저장 여부를 계속 확인하게 된다.
+    await runtime.context.guard()
     request = build_commit_request(state)
     return {"commit_request": request.model_dump(mode="json"), "phase": "commit_pending"}
 
@@ -319,7 +325,8 @@ async def commit(state: AgentState, runtime: Runtime[AgentExecutionContext]) -> 
         raise ExecutionStoppedError("invalid_state", "저장 요청을 확인하지 못했습니다.")
     await runtime.context.guard()
     async with step(runtime.context.progress, "commit"):
-        result = await send_commit(runtime.context.committer, state.commit_request)
+        with measure("commit"):
+            result = await send_commit(runtime.context.committer, state.commit_request)
     candidate = AgentState.model_validate(
         {
             **state.checkpoint_values(),

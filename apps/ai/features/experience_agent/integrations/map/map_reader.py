@@ -5,7 +5,18 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
+최근 수정일: 2026.12.28
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.28 | 최진혁 | 계속 실행해도 되는지 한 번의 조회로 확인하는 기능 추가 [FO-280] |
 """
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+from uuid import UUID
 
 import asyncpg
 
@@ -18,9 +29,22 @@ from features.experience_agent.integrations.map.map_context import (
     build_map_snapshot,
 )
 
+if TYPE_CHECKING:
+    from features.experience_agent.storage.requests import RequestRepository
+
+
+@dataclass(frozen=True)
+class ExecutionCheck:
+    """실행을 계속해도 되는지 판단할 값. 세션·활동이 없으면 None이다."""
+
+    session_activity_id: str | None
+    renewed: bool
+    cancelled: bool
+    activity_version: int | None
+
 
 class ExperienceMapRepository:
-    """맵 원본을 읽는 저장소. AI 대화·요청 상태를 관리하지 않는다."""
+    """맵 원본을 읽는 저장소. 실행 확인 때 실행권을 연장하는 것 외에는 요청 상태를 바꾸지 않는다."""
 
     def __init__(self, pool: asyncpg.Pool) -> None:
         self._pool = pool
@@ -52,6 +76,54 @@ class ExperienceMapRepository:
             name=record["content"] or "",
             activity_version=int(record["activity_version"]),
             map_version=int(record["map_version"]),
+        )
+
+    async def check_execution(
+        self,
+        requests: "RequestRepository",
+        *,
+        user_id: str,
+        session_id: str,
+        request_id: str,
+        owner_token: UUID,
+        activity_id: str,
+    ) -> ExecutionCheck:
+        """세션·실행권·중지 요청·활동 버전을 DB 왕복 한 번으로 확인하고 실행권을 연장한다."""
+        record = await self._pool.fetchrow(
+            """
+            WITH renewed AS (
+                UPDATE ai_experience_request
+                   SET lease_expires_at = clock_timestamp() + make_interval(secs => $5),
+                       updated_at = now()
+                 WHERE user_id = $1::bigint AND request_id = $3 AND status = 'running'
+                   AND owner_token = $4
+                   AND lease_expires_at > clock_timestamp()
+             RETURNING cancel_requested
+            )
+            SELECT (SELECT block_id FROM ai_experience_session
+                     WHERE user_id = $1::bigint AND session_id = $2) AS session_activity_id,
+                   (SELECT cancel_requested FROM renewed) AS cancel_requested,
+                   EXISTS (SELECT 1 FROM renewed) AS renewed,
+                   (SELECT meta.activity_version
+                      FROM block b
+                      JOIN experience_meta meta ON meta.block_id=b.id AND meta.block_kind=b.kind
+                      JOIN experience_map m ON m.user_id=b.user_id
+                     WHERE b.user_id=$1::bigint AND b.id=$6 AND b.level=2
+                       AND b.kind='EXPERIENCE') AS activity_version
+            """,
+            int(user_id),
+            UUID(session_id),
+            UUID(request_id),
+            owner_token,
+            requests.lease_seconds,
+            int(activity_id),
+        )
+        session_activity_id, version = record["session_activity_id"], record["activity_version"]
+        return ExecutionCheck(
+            session_activity_id=None if session_activity_id is None else str(session_activity_id),
+            renewed=record["renewed"],
+            cancelled=bool(record["cancel_requested"]),
+            activity_version=None if version is None else int(version),
         )
 
     async def get_activity_snapshot(

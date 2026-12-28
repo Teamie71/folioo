@@ -5,13 +5,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.22
+최근 수정일: 2026.12.28
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 맵을 확인하지 않고 이미 바뀌었다고 답하면 다시 확인하도록 수정 [FO-256] |
+| 2026.12.28 | 최진혁 | 답을 다시 만들 때만 실행 확인을 한 번 더 하도록 변경, 단계별 시간 기록 [FO-280] |
 """
 
 import json
@@ -30,6 +31,7 @@ from features.experience_agent.agent.context import (
     restore_tool_context,
 )
 from features.experience_agent.agent.state import AgentState
+from features.experience_agent.agent.timing import measure
 from features.experience_agent.config import AgentExecutionSettings
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.intent import IntentModel, recent_excerpts
@@ -92,7 +94,8 @@ def build_context_budget(settings: AgentExecutionSettings, tools: ToolRegistry) 
 async def _ask_model(messages: list[BaseMessage], execution: AgentExecutionContext) -> AIMessage:
     """모델을 한 번 부르고 내부 오류를 숨긴 채 형식이 올바른 응답만 돌려준다."""
     try:
-        response = await execution.model.ainvoke(messages)
+        with measure("model"):
+            response = await execution.model.ainvoke(messages)
     except TimeoutError:
         raise
     except Exception:
@@ -127,14 +130,14 @@ async def _needs_map_check(
         or not _PAST_ONLY_TOOLS.issuperset(used)
     ):
         return False
-    verdict = await execution.intent.judge_answer(
-        {
-            "recent_conversation": recent_excerpts(execution.recent_turns),
-            "user_message": state.request.user_message,
-            "answer": str(response.text),
-        }
-    )
-    await execution.guard()
+    with measure("answer_check"):
+        verdict = await execution.intent.judge_answer(
+            {
+                "recent_conversation": recent_excerpts(execution.recent_turns),
+                "user_message": state.request.user_message,
+                "answer": str(response.text),
+            }
+        )
     return verdict is not None and verdict.needs_map_check
 
 
@@ -153,6 +156,7 @@ async def invoke_agent(state: AgentState, execution: AgentExecutionContext) -> d
     if await _needs_map_check(state, execution, response):
         retry = [*messages, response, SystemMessage(content=UNCHECKED_ANSWER_NOTICE)]
         if execution.count_tokens(retry) <= execution.budget.input_limit:
+            await execution.guard()
             # 다시 도구 없이 답하면 되묻는 말일 수 있어 그대로 보낸다.
             response = await _ask_model(retry, execution)
             retried = {"model_calls": state.model_calls + 1}
