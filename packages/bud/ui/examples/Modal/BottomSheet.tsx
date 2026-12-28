@@ -152,7 +152,7 @@
  *               anchor={composerRef}
  *               message={fileError}
  *               showIcon
- *               duration={3500}
+ *               duration={2000}
  *               onOpenChange={(nextOpen) => {
  *                 if (!nextOpen) setFileError('');
  *               }}

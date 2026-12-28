@@ -424,7 +424,7 @@ function AgentFileItemExample() {
               anchor={composer}
               message={notice.message}
               showIcon
-              duration={3500}
+              duration={2000}
               onOpenChange={(open) => {
                 if (!open) setNotice(undefined);
               }}

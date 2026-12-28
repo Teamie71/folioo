@@ -21,7 +21,7 @@
  * // 플로팅 공유 알림 (Floating · 메시지만 · 우하단 2초)
  * <Toast open={open} onOpenChange={setOpen} message="공유 링크가 복사되었어요." duration={2000} />
  *
- * // 에이전트 채팅 첨부 오류 (Agent · 주의 아이콘 · 입력창 기준 360px · 3.5초)
+ * // 에이전트 채팅 첨부 오류 (Agent · 주의 아이콘 · 입력창 기준 360px · 2초)
  * <Toast
  *   appearance="agent"
  *   open={open}
@@ -30,16 +30,16 @@
  *   showIcon
  *   placement="anchor"
  *   anchor={inputRef}
- *   duration={3500}
+ *   duration={2000}
  * />
  *
- * // 플로팅 활동 알림 (Floating · 메시지 + 확인하기 · 우하단 6초)
+ * // 플로팅 활동 알림 (Floating · 메시지 + 확인하기 · 우하단 2초)
  * <Toast
  *   open={open}
  *   onOpenChange={setOpen}
  *   message="{활동명} 에이전트가 작업을 완료했어요."
  *   action={{ label: '확인하기', onClick: handleConfirm }}
- *   duration={6000}
+ *   duration={2000}
  * />
  * ```
  */

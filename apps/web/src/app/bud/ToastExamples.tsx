@@ -141,7 +141,7 @@ export function ToastExamples() {
               setCompleteToast((prev) => ({ open: true, seq: prev.seq + 1 }));
             }}
           >
-            에이전트 작업 완료 (6초 · 확인하기)
+            에이전트 작업 완료 (2초 · 확인하기)
           </ActionButton>
         </div>
         <Toast
@@ -165,7 +165,7 @@ export function ToastExamples() {
               setCompleteToast((prev) => ({ ...prev, open: false }));
             },
           }}
-          duration={6000}
+          duration={2000}
         />
       </div>
 
@@ -180,7 +180,7 @@ export function ToastExamples() {
             className={`${text.caption.caption1.regular} ${color.text.secondary}`}
           >
             appearance=&quot;agent&quot;로 입력창 폭(max 360px)에 맞춰 20px 위에
-            3.5초 표시되며 role=&quot;alert&quot;로 알립니다. 아래 버튼이나
+            2초 표시되며 role=&quot;alert&quot;로 알립니다. 아래 버튼이나
             입력창으로 직접 확인할 수 있어요.
           </p>
         </div>
@@ -190,7 +190,7 @@ export function ToastExamples() {
             variant='neutralOutline'
             onClick={() => showAnchorNotice('첨부할 수 없는 파일 형식이에요.')}
           >
-            파일 형식 오류 (3.5초)
+            파일 형식 오류 (2초)
           </ActionButton>
           <ActionButton
             size='m'
@@ -199,7 +199,7 @@ export function ToastExamples() {
               showAnchorNotice('파일은 한 번에 최대 5개까지만 첨부할 수 있어요.')
             }
           >
-            최대 5개 초과 (3.5초)
+            최대 5개 초과 (2초)
           </ActionButton>
           <ActionButton
             size='m'
@@ -208,7 +208,7 @@ export function ToastExamples() {
               showAnchorNotice('파일당 최대 100MB까지 첨부할 수 있어요.')
             }
           >
-            100MB 초과 (3.5초)
+            100MB 초과 (2초)
           </ActionButton>
         </div>
 
@@ -303,7 +303,7 @@ export function ToastExamples() {
           showIcon
           placement='anchor'
           anchor={composerRef}
-          duration={3500}
+          duration={2000}
         />
       </div>
     </div>
