@@ -185,6 +185,17 @@ describe('Kakao turn contract', () => {
         expect(relay.postJson).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ['SESSION', sessions.getOrCreate],
+        ['RESERVE', usage.consume],
+    ])('%s 단계 실패는 단계와 경과 시간만 로그로 남긴다', async (step, failingCall) => {
+        failingCall.mockRejectedValue(new Error(payload.userRequest.callbackUrl));
+        await facade.submit(1, '12', payload, Date.now());
+        expect((Logger.prototype.error as jest.Mock).mock.calls).toEqual([
+            ['Kakao turn preparation failed', { step, elapsedMs: expect.any(Number) as number }],
+        ]);
+    });
+
     it('세션 선확보 실패는 선택 후 안내를 막지 않는다', async () => {
         sessions.getOrCreate.mockRejectedValue(new Error('AI unavailable'));
         await expect(facade.prewarm(1, '12', Date.now())).resolves.toBeUndefined();
