@@ -42,6 +42,7 @@
 | `checkpoint.py` | 요청별 checkpoint 조회와 복구 조건 검사 |
 | `commit.py` | 변경안→저장 요청 변환·한 번 전송·충돌/거절 중단·응답 유실 시 저장 여부 확인 |
 | `progress.py` | 화면에 보여 줄 단계 진행 알림 |
+| `timing.py` | 단계별로 걸린 시간을 요청마다 한 줄 로그로 남김. 원문·생성 결과는 남기지 않음 |
 | `retry_policy.py` | 재시도 가능한 실패 원인과 재시도 기간(24시간) |
 
 `api/` — 웹 요청과 실행기 연결
@@ -290,7 +291,7 @@ AgentRuntime.run(서버가 인증·첨부 연결을 확인한 TurnInput)
 | 핸들러 | `async handler(검증된 입력 모델, ToolExecutionContext) -> ToolResult`. 사용자·현재 활동·원문·변경안·안정된 도구 호출 ID는 서버에서 주입 |
 | 결과 | `ToolResult.data`·원문 출처를 ToolMessage로 전달. 조회 도구는 변경안 수정 불가. 편집 도구는 변경안 버전 +1 검사 |
 | 원문 근거 | 정리 도구는 확보한 `source_refs`만 사용. 편집의 `explicit_request`는 현재 메시지 ID·원문 인용과 대조. 대상 소유권·맵 정책은 실제 핸들러·최종 서버 검증에서 강제 |
-| 취소 | 각 모델/도구 전후·최종 저장 전 실행권과 현재 활동 버전 검사. 대기 중 lease 갱신과 기존 DB 취소 표시 감지. 중지 API가 남긴 취소 표시도 이때 확인 |
+| 취소 | 각 모델/도구 전후·최종 저장 전 실행권과 현재 활동 버전 검사(`check_execution`, DB 왕복 1회). 대기 중 lease 갱신과 기존 DB 취소 표시 감지. 중지 API가 남긴 취소 표시도 이때 확인 |
 | Context | 도구 교환만 checkpoint에서 복원. 시스템 지침·현재 요청·직전 1턴을 중복 누적하지 않음. 전용 tokenizer 미주입 시 UTF-8 바이트 기반의 보수적인 입력량 계산 |
 
 **모델 사용 방침**

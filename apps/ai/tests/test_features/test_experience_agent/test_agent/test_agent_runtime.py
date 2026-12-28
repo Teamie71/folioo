@@ -25,6 +25,7 @@ from features.experience_agent.agent.context import ActiveWork, CurrentActivity
 from features.experience_agent.agent.runtime import AgentRuntime
 from features.experience_agent.agent.state import DraftState, EditCallReceipt, SourceEvidence
 from features.experience_agent.integrations.map.map_context import CurrentActivitySnapshot
+from features.experience_agent.integrations.map.map_reader import ExecutionCheck
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.turns import TurnInput
 from features.experience_agent.tools import ToolRegistry
@@ -75,6 +76,7 @@ class MemoryMapReader:
     """현재 활동과 버전만 제공하는 외부 맵 DB 대역."""
 
     def __init__(self, user_id):
+        self.checks = 0
         self.activity = CurrentActivity(
             user_id=user_id, activity_id="200", name="인턴", activity_version=7, map_version=42
         )
@@ -86,6 +88,24 @@ class MemoryMapReader:
     async def get_current_activity(self, user_id, activity_id):
         assert (user_id, activity_id) == (self.activity.user_id, self.activity.activity_id)
         return self.activity
+
+    async def check_execution(
+        self, requests, *, user_id, session_id, request_id, owner_token, activity_id
+    ):
+        """세션·실행권은 테스트 DB에서, 활동 버전은 이 대역에서 읽는다."""
+        self.checks += 1
+        session = await ExperienceRepository(requests._pool).sessions.get_session(
+            user_id, session_id
+        )
+        renewed, cancelled = await requests.renew_request_lease(
+            user_id, request_id, str(owner_token)
+        )
+        return ExecutionCheck(
+            session_activity_id=session.block_id if session else None,
+            renewed=renewed,
+            cancelled=cancelled,
+            activity_version=self.activity.activity_version,
+        )
 
 
 async def new_turn(repo, user_id, text="이 서비스는 어떻게 사용해?"):

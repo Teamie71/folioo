@@ -6,12 +6,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.23
+최근 수정일: 2026.12.28
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.28 | 최진혁 | 실행 확인을 한 번의 조회로 합치고 겹치는 확인 제거, 단계별 시간 기록 [FO-280] |
 | 2026.12.23 | 최진혁 | 말뜻 판단 모델 공개, 멈춘 선택을 이어 실행하지 않고 닫는 정리 추가 [FO-258] |
 | 2026.12.22 | 최진혁 | 맵을 확인하지 않은 답을 LLM으로 확인하도록 연결 [FO-256] |
 """
@@ -48,6 +49,7 @@ from features.experience_agent.agent.context import (
 from features.experience_agent.agent.graph import build_agent_graph
 from features.experience_agent.agent.progress import Progress
 from features.experience_agent.agent.state import AgentState, SourceEvidence, create_initial_state
+from features.experience_agent.agent.timing import measure, timed_turn
 from features.experience_agent.config import AgentExecutionSettings, load_execution_settings
 from features.experience_agent.errors import SessionNotFoundError
 from features.experience_agent.integrations.files.catalog import ActivityFilePage
@@ -142,6 +144,7 @@ class AgentRuntime:
         """사용자의 말뜻을 판단하는 모델. 채널도 도구와 같은 모델을 쓴다."""
         return self._intent
 
+    @timed_turn
     async def run(
         self,
         turn: TurnInput,
@@ -151,7 +154,8 @@ class AgentRuntime:
     ) -> AgentRunResult:
         """새 요청만 실행하며 선택한 취소 정리는 이 호출이 확보한 실행권에만 적용한다."""
         if on_cancel_claimed is None:
-            started = await self.repository.turns.begin_turn(turn)
+            with measure("begin"):
+                started = await self.repository.turns.begin_turn(turn)
         else:
             # 확보 트랜잭션의 커밋 중 취소돼도 실제 확보 여부와 실행권을 확인한다.
             claim_task = asyncio.create_task(self.repository.turns.begin_turn(turn))
@@ -178,6 +182,7 @@ class AgentRuntime:
             turn, started, progress=progress, on_cancel_claimed=on_cancel_claimed
         )
 
+    @timed_turn
     async def retry(self, turn: TurnInput, *, progress: Progress | None = None) -> AgentRunResult:
         """재시도할 수 있는 실패 요청을 다시 실행한다(화면설계서 10-3 다시 시도하기).
 
@@ -234,7 +239,10 @@ class AgentRuntime:
         """확보한 요청을 저장된 원문으로 처음부터 실행한다."""
         owner = UUID(started.request.owner_token)
         try:
-            snapshot = await self.map_reader.get_activity_snapshot(turn.user_id, turn.activity_id)
+            with measure("activity_snapshot"):
+                snapshot = await self.map_reader.get_activity_snapshot(
+                    turn.user_id, turn.activity_id
+                )
             if not await self.repository.requests.set_base_versions(
                 turn.user_id,
                 str(turn.request_id),
@@ -307,6 +315,7 @@ class AgentRuntime:
         except Exception:
             logger.exception("중단된 요청을 정리하지 못했습니다.")
 
+    @timed_turn
     async def resume(
         self, turn: TurnInput, *, owner_token: UUID, progress: Progress | None = None
     ) -> AgentRunResult:
@@ -675,6 +684,7 @@ class AgentRuntime:
             turn, config, submission, owner, auto=False, progress=progress
         )
 
+    @timed_turn
     async def _continue_selection(
         self,
         turn: TurnInput,
@@ -731,26 +741,33 @@ class AgentRuntime:
             return await self._fail(turn, owner, error)
 
     async def _guard(self, state: AgentState, owner: UUID) -> None:
-        """실행권·현재 활동 존재·해당 활동 버전을 확인하고 다른 활동의 변경은 허용한다."""
+        """실행권·현재 활동 존재·해당 활동 버전을 확인하고 다른 활동의 변경은 허용한다.
+
+        DB를 한 번 다녀오므로 AI·도구 호출의 앞뒤와 저장 직전에만 부른다.
+        """
         request = state.request
-        session = await self.repository.sessions.get_session(
-            request.user_id, str(request.session_id)
-        )
-        if session is None or session.block_id != request.activity_id:
+        with measure("check"):
+            check = await self.map_reader.check_execution(
+                self.repository.requests,
+                user_id=request.user_id,
+                session_id=str(request.session_id),
+                request_id=str(request.request_id),
+                owner_token=owner,
+                activity_id=request.activity_id,
+            )
+        if check.session_activity_id != request.activity_id:
             raise ExecutionStoppedError(
                 "activity_deleted", "활동이 삭제되었거나 요청 연결이 변경되어 중단했습니다."
             )
-        renewed, cancelled = await self.repository.requests.renew_request_lease(
-            request.user_id, str(request.request_id), str(owner)
-        )
-        if not renewed:
+        if not check.renewed:
             raise ExecutionStoppedError(
                 "ownership_lost", "실행권이 만료되었거나 변경되어 중단했습니다."
             )
-        if cancelled:
+        if check.cancelled:
             raise ExecutionStoppedError("cancelled", "요청이 중단되었습니다.")
-        activity = await self.map_reader.get_current_activity(request.user_id, request.activity_id)
-        if activity.activity_version != state.activity.activity_version:
+        if check.activity_version is None:
+            raise SessionNotFoundError()
+        if check.activity_version != state.activity.activity_version:
             raise ExecutionStoppedError(
                 "activity_version_conflict",
                 "작업 중 활동 내용이 변경되었습니다. 최신 내용으로 다시 요청해 주세요.",
@@ -799,16 +816,19 @@ class AgentRuntime:
         finalize_only: bool = False,
         progress: Progress | None = None,
     ) -> AgentRunResult:
-        await self._guard(state, owner)
         base = None
         if not finalize_only:
-            recent = await load_recent_turns(self.repository, state.request)
+            # 실행 확인은 graph가 AI·도구를 부르기 직전에 한다.
+            with measure("recent_turns"):
+                recent = await load_recent_turns(self.repository, state.request)
             # Context 구성·모델 생성에 실패해도 원문은 이미 저장돼 있다.
             raw_model = (
                 self._model
                 if self._model is not None
                 else get_experience_map_llm(model=self.settings.model)
             )
+            with measure("activity_files"):
+                activity_files = await self._activity_files(state)
             schemas = self.tools.sdk_schemas()
             model = (
                 raw_model.bind_tools(schemas, max_tokens=self.settings.output_tokens)
@@ -823,7 +843,7 @@ class AgentRuntime:
                 budget=build_context_budget(self.settings, self.tools),
                 count_tokens=self._count_tokens,
                 available_tools=self.tools.enabled_names,
-                activity_files=await self._activity_files(state),
+                activity_files=activity_files,
             )
             execution = AgentExecutionContext(
                 model=model,
@@ -947,14 +967,15 @@ class AgentRuntime:
     async def _complete(
         self, state: AgentState, owner: UUID, base: AgentContext | None
     ) -> AgentRunResult:
-        finished = await self.repository.turns.complete_turn(
-            state.request.user_id,
-            str(state.request.session_id),
-            str(state.request.request_id),
-            owner_token=str(owner),
-            ai_responses=list(state.final_responses),
-            commit_result=state.commit_result,
-        )
+        with measure("complete"):
+            finished = await self.repository.turns.complete_turn(
+                state.request.user_id,
+                str(state.request.session_id),
+                str(state.request.request_id),
+                owner_token=str(owner),
+                ai_responses=list(state.final_responses),
+                commit_result=state.commit_result,
+            )
         if finished is None:
             current = await self.repository.requests.get_request(
                 state.request.user_id, str(state.request.request_id)
