@@ -454,7 +454,7 @@ export function CardAgentExamples() {
                     className={`whitespace-pre-line ${text.body.body2.semibold}`}
                   >
                     {
-                      '파일에서 여러 개의 경험을 찾았어요.\n어떤 경험을 {활동명}에 정리할까요?'
+                      '여러 개의 경험을 찾았어요.\n어떤 경험을 {활동명}에 정리할까요?'
                     }
                   </p>
                   <p
