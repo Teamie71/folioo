@@ -16,6 +16,7 @@ import * as agentStyles from './AgentChatComposer.css';
 export type AgentSubmission = {
   text: string;
   attachment: File | null;
+  attachments: File[];
 };
 
 export type AgentChatComposerProps = {
@@ -38,7 +39,7 @@ function AgentMessageInput({
   onChange,
   onLengthExceeded,
   ...props
-}: TextFieldInputProps & { onLengthExceeded: () => void }) {
+}: TextFieldInputProps & { onLengthExceeded?: () => void }) {
   const composing = useRef(false);
 
   return (
@@ -46,7 +47,7 @@ function AgentMessageInput({
       {...props}
       className={`${agentStyles.input} ${className ?? ''}`}
       onChange={(event) => {
-        if (event.currentTarget.value.length > agentMaxLength) {
+        if (onLengthExceeded && event.currentTarget.value.length > agentMaxLength) {
           onLengthExceeded();
           return;
         }
@@ -90,7 +91,7 @@ export function AgentComposerFields({
   layout?: AgentChatComposerProps['layout'];
   input: TextFieldInputProps & { value: string; maxLength?: never };
   attachment?: ReactNode;
-  onLengthExceeded: () => void;
+  onLengthExceeded?: () => void;
   children: ReactNode;
 }) {
   const shell = useRef<HTMLDivElement>(null);
@@ -158,9 +159,9 @@ export type AttachmentInfo = { name: string; size?: number };
 
 function formatFileSize(bytes: number) {
   const kibibyte = 1024;
-  if (bytes < kibibyte) return bytes + ' B';
-  if (bytes < kibibyte ** 2) return (bytes / kibibyte).toFixed(1) + ' KB';
-  return (bytes / kibibyte ** 2).toFixed(1) + ' MB';
+  if (bytes < kibibyte) return '1KB';
+  if (bytes < kibibyte ** 2) return Math.round(bytes / kibibyte) + 'KB';
+  return (bytes / kibibyte ** 2).toFixed(1) + 'MB';
 }
 
 export function AgentAttachment({
@@ -206,7 +207,7 @@ export function AgentChatComposer({
   onStop,
 }: AgentChatComposerProps) {
   const [draft, setDraft] = useState('');
-  const [attachment, setAttachment] = useState<File | null>(null);
+  const [attachments, setAttachments] = useState<File[]>([]);
   const [isSending, setIsSending] = useState(false);
   const [isStopping, setIsStopping] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string>();
@@ -220,7 +221,10 @@ export function AgentChatComposer({
 
   const busy = isSending || isStopping;
   const canSend =
-    !disabled && !busy && !isGenerating && Boolean(draft.trim() || attachment);
+    !disabled &&
+    !busy &&
+    !isGenerating &&
+    Boolean(draft.trim() || attachments.length > 0);
 
   function showNotice(message: string) {
     setNotice((current) => ({
@@ -245,12 +249,16 @@ export function AgentChatComposer({
       if (action === 'stop') {
         await onStop?.();
       } else {
-        const accepted = await onSend({ text: draft.trim(), attachment });
+        const accepted = await onSend({
+          text: draft.trim(),
+          attachment: attachments[0] ?? null,
+          attachments,
+        });
         if (accepted === false) {
           setErrorMessage('메시지를 보내지 못했어요. 다시 시도해 주세요.');
         } else {
           setDraft('');
-          setAttachment(null);
+          setAttachments([]);
         }
       }
     } catch {
@@ -276,7 +284,6 @@ export function AgentChatComposer({
       >
         <AgentComposerFields
           layout={layout}
-          onLengthExceeded={() => showNotice(agentLengthError)}
           input={{
             'aria-label': '에이전트 채팅 입력',
             placeholder,
@@ -285,29 +292,39 @@ export function AgentChatComposer({
             readOnly: busy,
             onChange: (event) => {
               setDraft(event.currentTarget.value);
-              setNotice((current) =>
-                current?.message === agentLengthError ? undefined : current,
-              );
               setErrorMessage(undefined);
             },
           }}
           attachment={
-            attachment && (
-              <AgentAttachment
-                file={attachment}
-                onRemove={busy ? undefined : () => setAttachment(null)}
-              />
+            attachments.length > 0 && (
+              <div className='flex flex-col gap-2'>
+                {attachments.map((file, index) => (
+                  <AgentAttachment
+                    key={`${file.name}-${file.lastModified}-${index}`}
+                    file={file}
+                    onRemove={
+                      busy
+                        ? undefined
+                        : () =>
+                            setAttachments((current) =>
+                              current.filter((_, i) => i !== index),
+                            )
+                    }
+                  />
+                ))}
+              </div>
             )
           }
         >
           <FilePicker
             appearance='Icon'
             policy={agentFilePolicy}
+            currentCount={attachments.length}
+            partialSelection
             disabled={disabled || busy}
-            onFilesSelect={([file]) => {
-              if (file) {
-                setAttachment(file);
-                setNotice(undefined);
+            onFilesSelect={(files) => {
+              if (files.length > 0) {
+                setAttachments((current) => [...current, ...files]);
                 setErrorMessage(undefined);
               }
             }}
@@ -338,6 +355,7 @@ export function AgentChatComposer({
       {notice && (
         <Toast
           key={notice.sequence}
+          appearance='agent'
           placement='anchor'
           anchor={composerRef}
           message={notice.message}

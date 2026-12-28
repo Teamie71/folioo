@@ -11,6 +11,7 @@ import { pressEvents } from '../../../interactions/Press/PressEvents';
 import { cx } from '../../../utils/cx';
 import * as styles from './FilesPicker.css';
 import {
+  partitionFileSelection,
   validateFileSelection,
   type FilePickerError,
   type FilePickerPolicy,
@@ -29,6 +30,10 @@ type FilePickerAppearance =
 
 export type FilePickerProps = FilePickerAppearance & {
   policy: FilePickerPolicy;
+  /** 이미 첨부된 파일 개수(`partialSelection`에서 남은 슬롯 계산에 사용). @default 0 */
+  currentCount?: number;
+  /** true이면 유효 파일만 최대 `policy.maxFiles - currentCount`까지 부분 통과시키고 오류도 알린다. @default false */
+  partialSelection?: boolean;
   onFilesSelect: (files: File[]) => void;
   onValidationError?: (error: FilePickerError) => void;
   disabled?: boolean;
@@ -42,6 +47,8 @@ export function FilePicker({
   label = '클릭하여 파일을 업로드하세요.',
   state = 'Default',
   policy,
+  currentCount = 0,
+  partialSelection = false,
   onFilesSelect,
   onValidationError,
   disabled,
@@ -72,6 +79,13 @@ export function FilePicker({
     focus();
 
     if (files.length === 0) return;
+
+    if (partialSelection) {
+      const { accepted, errors } = partitionFileSelection(files, policy, currentCount);
+      if (accepted.length > 0) onFilesSelect(accepted);
+      if (errors[0]) onValidationError?.(errors[0]);
+      return;
+    }
 
     const error = validateFileSelection(files, policy);
     if (error) {
