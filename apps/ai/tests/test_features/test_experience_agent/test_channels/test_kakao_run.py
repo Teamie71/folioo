@@ -293,6 +293,17 @@ async def test_numbers_continue_the_waiting_request(world):
 
 
 @pytest.mark.asyncio
+async def test_select_all_saves_every_experience_without_asking_the_model(world):
+    first, _ = await world.ask_two()
+    row = await world.reply("전체 선택")
+    assert row.state == "SUCCEEDED" and world.intent.payloads == []
+    assert [sent["request_id"] for sent in world.committer.sent] == [first.request_id]
+    saved = await world.repo.requests.get_request(world.user_id, first.request_id)
+    chosen = saved.input_meta["selection_result"]
+    assert chosen["selected_candidate_ids"] == [c["candidate_id"] for c in chosen["candidates"]]
+
+
+@pytest.mark.asyncio
 async def test_words_are_read_by_the_model(world):
     await world.ask_two()
     world.intent.choice = ChoiceReading(kind="choose", numbers=[1, 2])
@@ -451,14 +462,15 @@ async def test_restart_keeps_an_unclear_answer_free(world, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_number_after_the_list_expired_is_not_run_as_a_chat(world, monkeypatch):
+@pytest.mark.parametrize("utterance", ["1", "전체 선택"])
+async def test_answer_after_the_list_expired_is_not_run_as_a_chat(world, monkeypatch, utterance):
     from features.experience_agent.tools.experience_organize import handler
 
     monkeypatch.setattr(handler, "SELECTION_TTL", timedelta(seconds=1))
     first, _ = await world.ask_two()
     await asyncio.sleep(1.1)
     await world.expire("ai_experience_request")
-    row = await world.reply("1", [])
+    row = await world.reply(utterance, [])
     assert row.state == "FAILED" and "고르는 시간이 지났어요" in world.outside.text()
     assert (
         await world.repo.requests.get_request(world.user_id, first.request_id)

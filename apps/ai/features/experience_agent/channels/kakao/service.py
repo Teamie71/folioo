@@ -11,13 +11,14 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.23
+최근 수정일: 2026.12.29
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.23 | 최진혁 | 새 에이전트 실행, 45초 안내, 번호 선택, 재시작 복구 연결 [FO-258] |
+| 2026.12.29 | 최진혁 | 시간이 지난 목록에 "전체 선택"으로 답해도 만료 안내 [FO-281] |
 """
 
 import asyncio
@@ -44,6 +45,7 @@ from features.experience_agent.channels.kakao.schemas import (
 )
 from features.experience_agent.channels.kakao.selection import (
     UNCLEAR,
+    is_select_all,
     overlap_notice,
     read_numbers,
     read_selection_reply,
@@ -343,9 +345,9 @@ class KakaoTurnService:
             return None, False
         request, event = running
         if event is None:
-            if read_numbers(row.utterance) is None:
+            if read_numbers(row.utterance) is None and not is_select_all(row.utterance):
                 return None, False
-            # 시간이 지난 목록에 번호만 답했다. 뜻을 알 수 없는 새 채팅으로 실행하지 않는다.
+            # 시간이 지난 목록에 번호나 "전체 선택"으로 답했다. 뜻을 알 수 없는 새 채팅으로 실행하지 않는다.
             closed = await self.experience.runtime.abandon_waiting(row.user_id, request.request_id)
             return (self._guide(SELECTION_EXPIRED_TEXT), True) if closed else (None, False)
 

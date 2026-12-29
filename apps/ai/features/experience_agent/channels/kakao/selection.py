@@ -1,17 +1,18 @@
 """프로그램 설명: 카카오에서 경험 선택 목록을 보여 주고 사용자의 답을 읽기
 
 카카오에는 고르는 화면이 없어 번호 목록을 보내고 답장으로 받는다.
-숫자만 적은 답은 코드가 읽고, "둘 다"처럼 말로 한 답은 LLM이 뜻을 읽는다.
+숫자나 "전체 선택"만 적은 답은 코드가 읽고, "둘 다"처럼 말로 한 답은 LLM이 뜻을 읽는다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.23
-최근 수정일: 2026.12.28
+최근 수정일: 2026.12.29
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.28 | 최진혁 | 아주 긴 답도 번호를 바로 읽고, 너무 긴 숫자는 목록에 없는 번호로 처리 [FO-265] |
+| 2026.12.29 | 최진혁 | "전체 선택" 답과 안내 문구 추가 [FO-281] |
 """
 
 import re
@@ -27,7 +28,8 @@ from features.experience_agent.tools.experience_organize.selection.selection_pub
 from features.experience_agent.tools.intent import IntentModel
 
 QUESTION = "정리할 경험을 골라 주세요."
-GUIDE = "{minutes}분 안에 번호로 답해 주세요. 예: 1, 2"
+SELECT_ALL = "전체 선택"
+GUIDE = f"{{minutes}}분 안에 번호나 '{SELECT_ALL}'으로 답해 주세요. 예: 1, 2"
 UNCLEAR = "어떤 경험인지 알 수 없었어요."
 MIN_SUMMARY_CHARS = 20
 
@@ -57,6 +59,11 @@ def read_numbers(utterance: str) -> tuple[int, ...] | None:
     return tuple(dict.fromkeys(numbers)) or None
 
 
+def is_select_all(utterance: str) -> bool:
+    """안내한 "전체 선택"을 그대로 보낸 답인지. 띄어쓰기는 달라도 된다."""
+    return "".join(utterance.split()) == "".join(SELECT_ALL.split())
+
+
 def _pick(numbers: Sequence[int], event: SelectionRequiredEvent) -> SelectionReply:
     """목록에 없는 번호가 하나라도 있으면 일부만 고르지 않고 다시 묻게 한다."""
     if not numbers or not all(1 <= number <= len(event.candidates) for number in numbers):
@@ -69,6 +76,8 @@ async def read_selection_reply(
     utterance: str, event: SelectionRequiredEvent, intent: IntentModel | None
 ) -> SelectionReply:
     """목록을 받은 사용자의 답을 읽는다. 뜻을 읽지 못하면 새 요청으로 넘기지 않고 다시 묻는다."""
+    if is_select_all(utterance):
+        return SelectionReply("choose", tuple(c.candidate_id for c in event.candidates))
     numbers = read_numbers(utterance)
     if numbers is not None:
         return _pick(numbers, event)

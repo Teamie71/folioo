@@ -74,6 +74,11 @@ def test_long_reply_does_not_block_the_server(text):
         ("0", None, "unclear", ()),
         ("1, 3", None, "unclear", ()),
         ("1" * 5000, None, "unclear", ()),
+        # 안내한 답은 AI 판단이 없어도 모두 고른다.
+        ("전체 선택", None, "choose", ("c1", "c2")),
+        (" 전체선택\n", None, "choose", ("c1", "c2")),
+        # 다른 말이 섞이면 AI가 뜻을 읽는다.
+        ("전체 선택 말고 2번만", ChoiceReading(kind="choose", numbers=[2]), "choose", ("c2",)),
         ("둘 다", ChoiceReading(kind="choose", numbers=[2, 1]), "choose", ("c2", "c1")),
         # 판단이 실패했거나 없는 번호를 돌려주면 아무것도 고르지 않는다.
         ("둘 다", None, "unclear", ()),
@@ -92,7 +97,10 @@ async def test_reply_is_read_safely(text, choice, kind, ids):
 def test_every_number_is_visible_within_the_kakao_limit():
     text = selection_text(event(*["가" * 400] * 12, notices=("파일 하나를 읽지 못했어요.",)))
     assert len(text) <= 1000
-    assert all(f"\n{number}. 가" in text for number in range(1, 13)) and "번호로 답해" in text
+    assert (
+        all(f"\n{number}. 가" in text for number in range(1, 13))
+        and "번호나 '전체 선택'으로 답해" in text
+    )
 
 
 def test_remaining_time_and_notices_are_shown():
