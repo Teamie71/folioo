@@ -102,6 +102,9 @@ class FakeStorage extends ObjectStoragePort {
     deleteObject(): never {
         throw new Error('not used');
     }
+    listObjects(): never {
+        throw new Error('not used');
+    }
     createDownloadUrl(params: Parameters<ObjectStoragePort['createDownloadUrl']>[0]) {
         if (this.fail) {
             return Promise.reject(new Error('signBlob denied'));
