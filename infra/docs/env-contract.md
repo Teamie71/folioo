@@ -62,6 +62,7 @@ Secret payloads must keep the same key names used by Finders-style runtime loadi
 - `ATTACHMENT_UPLOAD_ENABLED` (첨부 업로드 URL 발급. `true`일 때만 켜지며 기본 꺼짐. 꺼도 기존 업로드의 complete와 AI의 첨부 읽기는 동작. prod는 개인정보 검토 후. 정리 작업 FO-190은 반영됨)
 - `ATTACHMENT_BUCKET` (첨부 원본 GCS 버킷. dev/prod 분리. 업로드를 켤 때 필수. complete와 AI의 첨부 읽기가 쓰므로 저장된 첨부를 읽는 동안은 발급을 꺼도 유지. 정리 작업의 GCS 원본 삭제도 이 버킷을 쓰며, 없으면 삭제한 파일의 원본이 남음. 키 파일 없이 VM 서비스 계정으로 서명)
 - `ATTACHMENT_TICKET_ENABLED` (경험정리 AI 티켓에 첨부를 담을지 여부. `true`일 때만 켜지며 기본 꺼짐. AI 서버 FO-189 배포 후)
+- `ATTACHMENT_CONSISTENCY_CHECK_ENABLED` (첨부 GCS·DB 불일치 점검 FO-192. `true`일 때만 켜지며 기본 꺼짐. `ATTACHMENT_BUCKET`이 있어야 동작. 알림만 하고 파일을 지우지 않음. DB 복구 중에는 끔)
 
 ## Environment Routing Rules
 
