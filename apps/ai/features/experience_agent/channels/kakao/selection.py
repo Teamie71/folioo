@@ -1,7 +1,7 @@
 """프로그램 설명: 카카오에서 경험 선택 목록을 보여 주고 사용자의 답을 읽기
 
 카카오에는 고르는 화면이 없어 번호 목록을 보내고 답장으로 받는다.
-숫자나 "전체 선택"만 적은 답은 코드가 읽고, "둘 다"처럼 말로 한 답은 LLM이 뜻을 읽는다.
+숫자나 안내한 "전체 선택"·"그만"만 적은 답은 코드가 읽고, "둘 다"처럼 말로 한 답은 LLM이 뜻을 읽는다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.23
@@ -12,7 +12,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.28 | 최진혁 | 아주 긴 답도 번호를 바로 읽고, 너무 긴 숫자는 목록에 없는 번호로 처리 [FO-265] |
-| 2026.12.29 | 최진혁 | "전체 선택" 답과 안내 문구 추가 [FO-281] |
+| 2026.12.29 | 최진혁 | "전체 선택"·"그만" 답과 안내 문구 추가 [FO-281] |
 """
 
 import re
@@ -29,7 +29,11 @@ from features.experience_agent.tools.intent import IntentModel
 
 QUESTION = "정리할 경험을 골라 주세요."
 SELECT_ALL = "전체 선택"
-GUIDE = f"{{minutes}}분 안에 번호나 '{SELECT_ALL}'으로 답해 주세요. 예: 1, 2"
+STOP = "그만"
+GUIDE = (
+    f"{{minutes}}분 안에 번호나 '{SELECT_ALL}'으로 답해 주세요. 예: 1, 2\n"
+    f"그만하려면 '{STOP}'이라고 보내 주세요."
+)
 UNCLEAR = "어떤 경험인지 알 수 없었어요."
 MIN_SUMMARY_CHARS = 20
 
@@ -42,9 +46,9 @@ NOT_LISTED = 0
 
 @dataclass(frozen=True)
 class SelectionReply:
-    """사용자의 답. choose면 고른 후보 ID가 있고, other면 선택이 아닌 새 요청이다."""
+    """사용자의 답. choose면 고른 후보 ID가 있고, stop이면 그만두며, other면 새 요청이다."""
 
-    kind: Literal["choose", "other", "unclear"]
+    kind: Literal["choose", "stop", "other", "unclear"]
     candidate_ids: tuple[str, ...] = ()
 
 
@@ -59,9 +63,9 @@ def read_numbers(utterance: str) -> tuple[int, ...] | None:
     return tuple(dict.fromkeys(numbers)) or None
 
 
-def is_select_all(utterance: str) -> bool:
-    """안내한 "전체 선택"을 그대로 보낸 답인지. 띄어쓰기는 달라도 된다."""
-    return "".join(utterance.split()) == "".join(SELECT_ALL.split())
+def is_command(utterance: str, command: str) -> bool:
+    """안내한 답(SELECT_ALL·STOP)을 그대로 보냈는지. 띄어쓰기는 달라도 된다."""
+    return "".join(utterance.split()) == "".join(command.split())
 
 
 def _pick(numbers: Sequence[int], event: SelectionRequiredEvent) -> SelectionReply:
@@ -76,8 +80,10 @@ async def read_selection_reply(
     utterance: str, event: SelectionRequiredEvent, intent: IntentModel | None
 ) -> SelectionReply:
     """목록을 받은 사용자의 답을 읽는다. 뜻을 읽지 못하면 새 요청으로 넘기지 않고 다시 묻는다."""
-    if is_select_all(utterance):
+    if is_command(utterance, SELECT_ALL):
         return SelectionReply("choose", tuple(c.candidate_id for c in event.candidates))
+    if is_command(utterance, STOP):
+        return SelectionReply("stop")
     numbers = read_numbers(utterance)
     if numbers is not None:
         return _pick(numbers, event)
@@ -96,7 +102,9 @@ async def read_selection_reply(
     )
     if reading is None or reading.kind == "unclear":
         return SelectionReply("unclear")
-    return SelectionReply("other") if reading.kind == "other" else _pick(reading.numbers, event)
+    if reading.kind == "choose":
+        return _pick(reading.numbers, event)
+    return SelectionReply(reading.kind)
 
 
 def selection_text(event: SelectionRequiredEvent, notice: str | None = None) -> str:

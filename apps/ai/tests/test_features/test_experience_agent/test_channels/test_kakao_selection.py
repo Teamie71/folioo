@@ -84,7 +84,10 @@ def test_long_reply_does_not_block_the_server(text):
         ("둘 다", None, "unclear", ()),
         ("그거", ChoiceReading(kind="choose", numbers=[7]), "unclear", ()),
         ("그거", ChoiceReading(kind="choose"), "unclear", ()),
-        ("그만", ChoiceReading(kind="other"), "other", ()),
+        # "그만"은 안내한 답이라 AI 판단이 없어도 그만둔다.
+        ("그만", None, "stop", ()),
+        ("이건 정리 안 할래", ChoiceReading(kind="stop"), "stop", ()),
+        ("그만하고 활동 내용 보여줘", ChoiceReading(kind="other"), "other", ()),
     ],
 )
 async def test_reply_is_read_safely(text, choice, kind, ids):
@@ -101,6 +104,7 @@ def test_every_number_is_visible_within_the_kakao_limit():
         all(f"\n{number}. 가" in text for number in range(1, 13))
         and "번호나 '전체 선택'으로 답해" in text
     )
+    assert "'그만'이라고 보내" in text
 
 
 def test_remaining_time_and_notices_are_shown():

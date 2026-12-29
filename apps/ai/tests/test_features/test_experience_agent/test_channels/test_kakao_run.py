@@ -28,6 +28,7 @@ from features.experience_agent.errors import (
 )
 from features.experience_agent.storage.kakao import KakaoTurnStore
 from features.experience_agent.tools import ToolRegistry
+from features.experience_agent.tools.experience_organize.contracts import SelectionSubmission
 from features.experience_agent.tools.experience_organize.handler import build_organize_handler
 from features.experience_agent.tools.intent import ChoiceReading
 from tests.test_features.test_experience_agent.fake_intent import FakeIntent
@@ -147,6 +148,10 @@ class World:
                 " WHERE user_id=$1",
                 int(self.user_id),
             )
+
+
+async def ignore(event):
+    """웹 화면으로 보내는 이벤트는 쓰지 않는다."""
 
 
 async def finish(service):
@@ -314,6 +319,53 @@ async def test_words_are_read_by_the_model(world):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("utterance", ["그만", "이건 정리 안 할래"])
+async def test_stopping_closes_the_list_without_saving_or_using_a_turn(world, utterance):
+    first, _ = await world.ask_two()
+    world.intent.choice = ChoiceReading(kind="stop")
+    row = await world.reply(utterance, [])
+    assert row.state == "FAILED" and world.outside.notified[-1][1] == "FAILED"
+    assert world.outside.text() == "정리를 그만뒀어요.\n저장한 내용은 없어요."
+    closed = await world.repo.requests.get_request(world.user_id, first.request_id)
+    assert closed.status == "failed" and closed.error["code"] == "cancelled"
+    assert world.committer.sent == [] and world.organized.calls == []
+    # 새 채팅으로 실행하지 않고, 다음 메시지는 새 요청으로 받는다.
+    assert await world.repo.requests.get_request(world.user_id, row.request_id) is None
+    later = await world.reply("안녕", [AIMessage(content="안녕하세요.")])
+    assert later.state == "SUCCEEDED" and world.outside.text() == "안녕하세요."
+
+
+@pytest.mark.asyncio
+async def test_stopping_after_a_choice_on_the_web_does_not_claim_nothing_was_saved(
+    world, monkeypatch
+):
+    await world.ask_two()
+    service = world.service([AIMessage(content="웹에서 고른 경험을 정리했어요.")], TWO_CANDIDATES)
+    runtime = service.experience.runtime
+    cancel = runtime.cancel_waiting
+
+    async def chosen_on_the_web_first(user_id, request_id):
+        event = await service.experience.waiting_selection(user_id, request_id)
+        result = await service.experience.submit_selection(
+            user_id,
+            await world.session(),
+            request_id,
+            SelectionSubmission(
+                selection_id=event.selection_id,
+                candidate_ids=(event.candidates[0].candidate_id,),
+            ),
+            ignore,
+        )
+        assert result.status == "completed"
+        return await cancel(user_id, request_id)
+
+    monkeypatch.setattr(runtime, "cancel_waiting", chosen_on_the_web_first)
+    await world.send(service, world.request("그만"))
+    assert world.outside.text() == "웹에서 고른 경험을 정리했어요."
+    assert len(world.committer.sent) == 1
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("utterance", ["3", "1, 5", "그거"])
 async def test_unclear_answer_shows_the_list_again_without_using_a_turn(world, utterance):
     first, _ = await world.ask_two()
@@ -462,8 +514,17 @@ async def test_restart_keeps_an_unclear_answer_free(world, monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("utterance", ["1", "전체 선택"])
-async def test_answer_after_the_list_expired_is_not_run_as_a_chat(world, monkeypatch, utterance):
+@pytest.mark.parametrize(
+    ("utterance", "text"),
+    [
+        ("1", "고르는 시간이 지났어요"),
+        ("전체 선택", "고르는 시간이 지났어요"),
+        ("그만", "정리를 그만뒀어요"),
+    ],
+)
+async def test_answer_after_the_list_expired_is_not_run_as_a_chat(
+    world, monkeypatch, utterance, text
+):
     from features.experience_agent.tools.experience_organize import handler
 
     monkeypatch.setattr(handler, "SELECTION_TTL", timedelta(seconds=1))
@@ -471,7 +532,7 @@ async def test_answer_after_the_list_expired_is_not_run_as_a_chat(world, monkeyp
     await asyncio.sleep(1.1)
     await world.expire("ai_experience_request")
     row = await world.reply(utterance, [])
-    assert row.state == "FAILED" and "고르는 시간이 지났어요" in world.outside.text()
+    assert row.state == "FAILED" and text in world.outside.text()
     assert (
         await world.repo.requests.get_request(world.user_id, first.request_id)
     ).status == "failed"
