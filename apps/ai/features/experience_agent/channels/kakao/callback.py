@@ -11,7 +11,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.23 | 최진혁 | 45초 안내와 경험 선택 답장 추가 [FO-258] |
-| 2026.12.29 | 최진혁 | 답변에 활동 바꾸기 버튼 추가 [FO-281] |
+| 2026.12.29 | 최진혁 | 답변에 활동 바꾸기 버튼, 번호 목록에 전체 선택·작업 취소 버튼 추가 [FO-281] |
 """
 
 import logging
@@ -35,8 +35,9 @@ FAILURE_TEXT = "앗, 작업 중 오류가 발생했어요.\n웹에서 다시 시
 SUCCESS_BUTTON_DESCRIPTION = "Folioo 웹에서 정리한 경험을 확인할 수 있어요."
 SUCCESS_BUTTON_LABEL = "웹에서 확인하기"
 FAILURE_BUTTON_LABEL = "웹에서 다시 시도하기"
-SELECTION_BUTTON_DESCRIPTION = "Folioo 웹에서도 고를 수 있어요."
-SELECTION_BUTTON_LABEL = "웹에서 고르기"
+SELECT_ALL = "전체 선택"
+CANCEL = "작업 취소"
+"""번호 목록의 버튼 이름. 누르면 같은 글자가 사용자의 답으로 온다."""
 INTERIM_TEXT = "아직 정리 중이에요.\n잠시 후 웹에서 확인해 주세요."
 UNKNOWN_TEXT = "처리 결과를 확인하고 있어요.\n잠시 후 웹에서 확인해 주세요."
 CHANGE_ACTIVITY_COMMAND = "/활동변경"
@@ -138,10 +139,19 @@ def build_guide_payload(web_url: str, text: str) -> dict[str, Any]:
     return _card_payload(text, SUCCESS_BUTTON_LABEL, web_url)
 
 
-def build_selection_payload(text: str, web_url: str) -> dict[str, Any]:
-    """번호 목록과 웹에서 고르는 버튼."""
-    payload = _card_payload(SELECTION_BUTTON_DESCRIPTION, SELECTION_BUTTON_LABEL, web_url)
-    payload["template"]["outputs"].insert(0, {"simpleText": {"text": text[:MAX_SUMMARY_CHARS]}})
+def build_text_payload(text: str) -> dict[str, Any]:
+    """버튼 없는 안내."""
+    return {"version": "2.0", "template": {"outputs": [{"simpleText": {"text": text}}]}}
+
+
+def build_selection_payload(text: str, guide: str) -> dict[str, Any]:
+    """번호 목록과, 여러 개 고르는 방법 아래의 전체 선택·작업 취소 버튼."""
+    payload = build_text_payload(text[:MAX_SUMMARY_CHARS])
+    buttons = [
+        {"action": "message", "label": label, "messageText": label}
+        for label in (SELECT_ALL, CANCEL)
+    ]
+    payload["template"]["outputs"].append({"textCard": {"description": guide, "buttons": buttons}})
     return payload
 
 

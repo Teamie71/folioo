@@ -18,7 +18,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.23 | 최진혁 | 새 에이전트 실행, 45초 안내, 번호 선택, 재시작 복구 연결 [FO-258] |
-| 2026.12.29 | 최진혁 | 선택을 그만두면 저장 없이 종료, 시간이 지난 목록에 "전체 선택"으로 답해도 만료 안내 [FO-281] |
+| 2026.12.29 | 최진혁 | 고르는 중에는 번호와 버튼만 받기, 작업 취소와 끝난 목록의 버튼 안내 추가 [FO-281] |
 """
 
 import asyncio
@@ -44,10 +44,11 @@ from features.experience_agent.channels.kakao.schemas import (
     Outcome,
 )
 from features.experience_agent.channels.kakao.selection import (
-    SELECT_ALL,
-    STOP,
-    UNCLEAR,
-    is_command,
+    GUIDE,
+    QUESTION,
+    RETRY,
+    RETRY_GUIDE,
+    is_button,
     overlap_notice,
     read_numbers,
     read_selection_reply,
@@ -79,7 +80,11 @@ SendCallback = Callable[[str, dict[str, Any]], Awaitable[str]]
 
 BUSY_TEXT = "웹에서 보낸 다른 요청을 처리하고 있어요.\n끝난 뒤 다시 보내 주세요."
 SELECTION_EXPIRED_TEXT = "경험을 고르는 시간이 지났어요.\n정리할 내용을 다시 보내 주세요."
-SELECTION_STOPPED_TEXT = "정리를 그만뒀어요.\n저장한 내용은 없어요."
+SELECTION_CANCELLED_TEXT = "경험 정리 작업을 취소했어요.\n새로운 경험이나 요청을 보내 주세요."
+SELECTION_CLOSED_TEXT = (
+    "지금은 해당 경험 선택 요청에 응답할 수 없어요.\n"
+    "현재 선택할 경험 목록이 있다면 해당 목록에서 선택해 주세요."
+)
 
 
 @dataclass(frozen=True)
@@ -343,36 +348,34 @@ class KakaoTurnService:
 
     async def _answer_selection(self, row: TurnRow) -> tuple[Reply | None, bool]:
         """번호 목록을 기다리는 중이면 답을 처리한다. 새 요청이면 (None, False)."""
+        cancel = is_button(row.utterance, callback.CANCEL)
+        button = cancel or is_button(row.utterance, callback.SELECT_ALL)
         running = await self.experience.running_request(row.user_id, row.session_id)
         if running is None:
-            return None, False
+            # 이미 끝난 목록의 버튼은 새 채팅으로 실행하지 않는다.
+            return (self._notice(SELECTION_CLOSED_TEXT), True) if button else (None, False)
         request, event = running
         if event is None:
-            stop = is_command(row.utterance, STOP)
-            if (
-                read_numbers(row.utterance) is None
-                and not is_command(row.utterance, SELECT_ALL)
-                and not stop
-            ):
+            if not button and read_numbers(row.utterance) is None:
                 return None, False
             # 시간이 지난 목록에 안내한 대로 답했다. 뜻을 알 수 없는 새 채팅으로 실행하지 않는다.
-            closed = await self.experience.runtime.abandon_waiting(row.user_id, request.request_id)
-            text = SELECTION_STOPPED_TEXT if stop else SELECTION_EXPIRED_TEXT
-            return (self._guide(text), True) if closed else (None, False)
+            if await self.experience.runtime.abandon_waiting(row.user_id, request.request_id):
+                if cancel:
+                    return self._notice(SELECTION_CANCELLED_TEXT), True
+                return self._guide(SELECTION_EXPIRED_TEXT), True
+            return (self._notice(SELECTION_CLOSED_TEXT), True) if button else (None, False)
 
         link = self.experience.repository.requests.link_kakao_turn
         if not await self._was_shown(request):
             # 45초 안내만 받아 목록을 보지 못했다. 번호로 답해도 고른 것으로 보지 않고 먼저 보여 준다.
             await link(row.user_id, request.request_id, row.request_id)
             return self._selection("FAILED", event), True
-        answer = await read_selection_reply(row.utterance, event, self.experience.runtime.intent)
-        if answer.kind == "other":
-            return None, False
+        answer = read_selection_reply(row.utterance, event)
         await link(row.user_id, request.request_id, row.request_id)
-        if answer.kind == "stop":
-            return await self._stop_selection(row, request), True
-        if answer.kind != "choose":
-            return self._selection("FAILED", event, UNCLEAR), True
+        if answer.kind == "cancel":
+            return await self._cancel_selection(row, request), True
+        if answer.kind == "invalid":
+            return self._selection("FAILED", event, RETRY), True
         events: list[BaseModel] = []
         result = await self.experience.submit_selection(
             row.user_id,
@@ -390,10 +393,10 @@ class KakaoTurnService:
             return self._guide(SELECTION_EXPIRED_TEXT), True
         return await self._to_reply(row, result, events), True
 
-    async def _stop_selection(self, row: TurnRow, request: RequestRow) -> Reply | None:
+    async def _cancel_selection(self, row: TurnRow, request: RequestRow) -> Reply | None:
         """저장 없이 선택을 닫는다. 그사이 웹에서 골라 정리가 시작됐으면 그 결과를 알린다."""
         if await self.experience.runtime.cancel_waiting(row.user_id, request.request_id):
-            return self._guide(SELECTION_STOPPED_TEXT)
+            return self._notice(SELECTION_CANCELLED_TEXT)
         target = await self._target(row)
         return self._failure() if target is None else await self._reply_from(row, target)
 
@@ -491,12 +494,14 @@ class KakaoTurnService:
         return Reply(outcome, callback.build_guide_payload(config.get_web_experience_url(), text))
 
     @staticmethod
-    def _selection(
-        outcome: Outcome, event: SelectionRequiredEvent, notice: str | None = None
-    ) -> Reply:
-        text = selection_text(event, notice)
-        url = config.get_web_experience_url()
-        return Reply(outcome, callback.build_selection_payload(text, url))
+    def _notice(text: str) -> Reply:
+        """웹에서 이어 할 일이 없어 버튼을 붙이지 않는 안내."""
+        return Reply("FAILED", callback.build_text_payload(text))
+
+    @staticmethod
+    def _selection(outcome: Outcome, event: SelectionRequiredEvent, head: str = QUESTION) -> Reply:
+        guide = GUIDE if head == QUESTION else RETRY_GUIDE
+        return Reply(outcome, callback.build_selection_payload(selection_text(event, head), guide))
 
     async def _deliverable(self, row: TurnRow) -> bool:
         """답장 주소를 아직 쓰지 않았고 기한이 남았는지."""

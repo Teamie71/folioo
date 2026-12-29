@@ -78,6 +78,18 @@ def test_success_payload_splits_summary_and_button():
     assert outputs[1]["textCard"]["description"] == callback.SUCCESS_BUTTON_DESCRIPTION
 
 
+def test_selection_payload_has_buttons_that_answer_with_their_name():
+    outputs = callback.build_selection_payload("1. 결제\n2. 검수", "안내")["template"]["outputs"]
+    assert outputs[0] == {"simpleText": {"text": "1. 결제\n2. 검수"}}
+    assert outputs[1]["textCard"] == {
+        "description": "안내",
+        "buttons": [
+            {"action": "message", "label": "전체 선택", "messageText": "전체 선택"},
+            {"action": "message", "label": "작업 취소", "messageText": "작업 취소"},
+        ],
+    }
+
+
 def test_failure_payload_has_fixed_text_and_no_revert_button():
     payload = callback.build_failure_payload(WEB_URL)
     card = payload["template"]["outputs"][0]["textCard"]
