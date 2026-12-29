@@ -14,9 +14,26 @@ import { AttachmentStatus } from '../../domain/enums/attachment-status.enum';
 import {
     ATTACHMENT_ISSUE_LIMIT_PER_HOUR,
     ATTACHMENT_MAX_ACTIVE_PENDING,
+    ATTACHMENT_MAX_SIZE_BYTES,
 } from '../../domain/attachment-policy';
 
 const PDF_HEAD = Buffer.from('%PDF-1.7\n', 'ascii');
+
+/** 100MB 초과 거절 응답(400, ATTACHMENT4002, details.max_size_bytes)인지 확인한다. */
+async function expectFileTooLarge(promise: Promise<unknown>): Promise<void> {
+    const error = await promise.then(
+        () => null,
+        (e: unknown) => e
+    );
+    expect(error).toBeInstanceOf(BusinessException);
+    const exception = error as BusinessException;
+    expect(exception.getStatus()).toBe(400);
+    expect(exception.getResponse()).toEqual({
+        errorCode: 'ATTACHMENT4002',
+        reason: '파일은 100MB 이하만 올릴 수 있습니다.',
+        details: { max_size_bytes: 104_857_600 },
+    });
+}
 
 class InMemoryAttachmentRepository {
     rows = new Map<string, Attachment>();
@@ -268,10 +285,26 @@ describe('AttachmentService', () => {
             await expect(service.issueUpload(userId, longest, now)).resolves.toBeDefined();
         });
 
-        it('용량 제한 없이 큰 파일도 발급한다', async () => {
-            await expect(
-                service.issueUpload(userId, { ...pdf, sizeBytes: 500 * 1024 * 1024 }, now)
-            ).resolves.toBeDefined();
+        it('파일당 최대 크기는 100MB(104,857,600바이트)다', () => {
+            expect(ATTACHMENT_MAX_SIZE_BYTES).toBe(104_857_600);
+        });
+
+        it('정확히 100MB는 발급한다', async () => {
+            const result = await service.issueUpload(
+                userId,
+                { ...pdf, sizeBytes: ATTACHMENT_MAX_SIZE_BYTES },
+                now
+            );
+            expect(result.headers['x-goog-content-length-range']).toBe('104857600,104857600');
+        });
+
+        it.each([
+            ['100MB + 1바이트', ATTACHMENT_MAX_SIZE_BYTES + 1],
+            ['INT 컬럼 한계를 넘는 크기', 3 * 1024 * 1024 * 1024],
+        ])('%s는 4002로 거절하고 PENDING을 만들지 않는다', async (_label, sizeBytes) => {
+            await expectFileTooLarge(service.issueUpload(userId, { ...pdf, sizeBytes }, now));
+            expect(repository.rows.size).toBe(0);
+            expect(storage.lastUploadRequest).toBeNull();
         });
 
         it('md 파일을 text/markdown으로 발급한다', async () => {
@@ -463,6 +496,47 @@ describe('AttachmentService', () => {
             expect(repository.rows.get(attachment_id)!.status).toBe(
                 AttachmentStatus.DELETE_PENDING
             );
+        });
+
+        describe('100MB 제한 전에 발급한 업로드', () => {
+            /** 제한 전에 발급돼 신고 크기가 sizeBytes인 PENDING과 같은 크기의 GCS 원본을 만든다. */
+            const issueLegacyUpload = async (sizeBytes: number) => {
+                const { attachment_id } = await service.issueUpload(userId, pdf, now);
+                repository.rows.get(attachment_id)!.sizeBytes = sizeBytes;
+                storage.put(`attachments/${attachment_id}`, PDF_HEAD, 'application/pdf', sizeBytes);
+                return attachment_id;
+            };
+
+            it('신고 크기가 100MB를 넘으면 GCS를 확인하지 않고 삭제 대상으로 바꾼 뒤 4002를 준다', async () => {
+                const attachmentId = await issueLegacyUpload(ATTACHMENT_MAX_SIZE_BYTES + 1);
+                const getMetadata = jest.spyOn(storage, 'getMetadata');
+
+                await expectFileTooLarge(service.completeUpload(userId, attachmentId, minutes(1)));
+                expect(getMetadata).not.toHaveBeenCalled();
+                expect(repository.rows.get(attachmentId)!).toMatchObject({
+                    status: AttachmentStatus.DELETE_PENDING,
+                    expiresAt: null,
+                    nextDeleteAt: minutes(1),
+                });
+            });
+
+            it('정확히 100MB면 READY로 바꾼다', async () => {
+                const attachmentId = await issueLegacyUpload(ATTACHMENT_MAX_SIZE_BYTES);
+                await expect(
+                    service.completeUpload(userId, attachmentId, minutes(1))
+                ).resolves.toMatchObject({ status: AttachmentStatus.READY });
+            });
+
+            it('이미 READY인 100MB 초과 파일은 그대로 READY로 응답한다', async () => {
+                const { attachment_id } = await issueAndUpload();
+                await service.completeUpload(userId, attachment_id, minutes(1));
+                repository.rows.get(attachment_id)!.sizeBytes = ATTACHMENT_MAX_SIZE_BYTES + 1;
+
+                await expect(
+                    service.completeUpload(userId, attachment_id, minutes(2))
+                ).resolves.toMatchObject({ status: AttachmentStatus.READY });
+                expect(repository.rows.get(attachment_id)!.status).toBe(AttachmentStatus.READY);
+            });
         });
 
         it('업로드를 꺼도 이미 발급한 업로드는 확인할 수 있다', async () => {
