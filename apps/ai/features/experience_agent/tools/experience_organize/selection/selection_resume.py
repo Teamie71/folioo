@@ -5,6 +5,13 @@ checkpoint에 넣을 값만 만들고, 제출 확보(claim_waiting_selection)와
 
 작성자: 최진혁
 최초 작성일: 2026.12.21
+최근 수정일: 2026.12.29
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.29 | 최진혁 | 일부만 고르면 고른 경험만 적은 지시로 정리 [FO-281] |
 """
 
 import json
@@ -103,6 +110,16 @@ def _waiting_args(state: AgentState) -> dict[str, JsonValue]:
     return {"instruction": state.request.user_message or "선택한 경험을 정리해줘"}
 
 
+def _chosen_instruction(selection: ExperienceSelection, quotes: list[SourceEvidence]) -> str | None:
+    """일부만 골랐을 때 쓰는 지시. 처음 지시에는 고르지 않은 경험도 적혀 있어 다시 쓰지 않는다."""
+    chosen = {source.location["candidate_id"] for source in quotes}
+    picked = [c.summary for c in selection.candidates if c.candidate_id in chosen]
+    if len(picked) == len(selection.candidates):
+        return None
+    lines = "\n".join(f"- {summary}" for summary in picked)
+    return f"사용자가 고른 아래 경험만 정리합니다. 다른 경험은 넣지 않습니다.\n{lines}"
+
+
 def selection_resume_values(
     state: AgentState,
     selection: ExperienceSelection,
@@ -119,19 +136,22 @@ def selection_resume_values(
             raise ValueError("같은 원문 참조에 서로 다른 내용이 있습니다.")
         known[source.source_id] = source
     quotes = [
-        source.source_id
+        source
         for source in prepared.sources
         if source.location.get("role", QUOTE_ROLE) == QUOTE_ROLE
     ]
     if not quotes:
         raise ValueError("선택한 경험의 인용이 없습니다.")
+    args = {**_waiting_args(state), "source_refs": [source.source_id for source in quotes]}
+    if instruction := _chosen_instruction(selection, quotes):
+        args["instruction"] = instruction
     call = AIMessage(
         content="",
         tool_calls=[
             {
                 "id": f"selection-{selection.selection_id}",
                 "name": TOOL_NAME,
-                "args": {**_waiting_args(state), "source_refs": quotes},
+                "args": args,
             }
         ],
     )
