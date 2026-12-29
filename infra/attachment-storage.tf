@@ -25,15 +25,9 @@ resource "google_storage_bucket" "attachment_dev" {
     retention_duration_seconds = 0
   }
 
-  # 정리 작업(FO-190) 전까지 dev 테스트 파일이 쌓이지 않게 하는 안전장치. prod에는 두지 않는다.
-  lifecycle_rule {
-    condition {
-      age = 30
-    }
-    action {
-      type = "Delete"
-    }
-  }
+  # 만료 규칙을 두지 않는다(prod와 같다). 삭제는 서버 정리 작업(FO-190)이 맡고,
+  # DB 행 없이 남은 객체는 서버의 불일치 점검(FO-192)이 알린다.
+  # AI에 보낸 파일은 삭제 요청 전까지 보관하므로, 나이 기준 자동 삭제가 있으면 DB는 READY인데 원본이 사라진다.
 
   # 브라우저는 서명된 PUT만 보낸다. 서명에 들어간 헤더를 허용해야 preflight를 통과한다.
   cors {
@@ -50,7 +44,7 @@ resource "google_storage_bucket" "attachment_dev" {
   depends_on = [google_project_iam_member.github_actions_storage_admin]
 }
 
-# prod는 실제 사용자 원본이므로 만료 규칙을 두지 않는다. 삭제는 서버 정리 작업이 맡는다.
+# prod도 만료 규칙을 두지 않는다. 삭제는 서버 정리 작업이 맡는다.
 resource "google_storage_bucket" "attachment_prod" {
   name     = var.attachment_prod_bucket_name
   project  = var.project_id
