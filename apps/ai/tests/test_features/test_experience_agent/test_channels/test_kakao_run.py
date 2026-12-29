@@ -15,6 +15,7 @@ import pytest
 import pytest_asyncio
 from langchain_core.messages import AIMessage
 
+from features.experience_agent.agent.prompts import KAKAO_GUIDE, MAIN_AGENT_SYSTEM_PROMPT
 from features.experience_agent.agent.runtime import AgentRuntime
 from features.experience_agent.api.service import ExperienceMapService
 from features.experience_agent.channels.kakao import config
@@ -81,11 +82,12 @@ class World:
     def service(self, responses, candidates=("검수 업무를 자동화했다.",)):
         """같은 DB를 쓰는 새 서버."""
         handler = build_organize_handler(self.organized, Candidates(*candidates))
+        self.model = ScriptedModel(responses)
         runtime = AgentRuntime(
             self.repo,
             MemoryMapReader(self.user_id),
             self.saver,
-            model=ScriptedModel(responses),
+            model=self.model,
             tools=ToolRegistry({"experience_organize": handler}),
             committer=self.committer,
             intent=self.intent,
@@ -306,6 +308,15 @@ async def test_select_all_saves_every_experience_without_asking_the_model(world)
     saved = await world.repo.requests.get_request(world.user_id, first.request_id)
     chosen = saved.input_meta["selection_result"]
     assert chosen["selected_candidate_ids"] == [c["candidate_id"] for c in chosen["candidates"]]
+
+
+@pytest.mark.asyncio
+async def test_kakao_guide_reaches_new_messages_and_answers_after_a_choice(world):
+    await world.ask_two()
+    first = world.model.calls[0][0].content
+    await world.reply("1")
+    after_choice = world.model.calls[0][0].content
+    assert first == after_choice == MAIN_AGENT_SYSTEM_PROMPT + KAKAO_GUIDE
 
 
 @pytest.mark.asyncio

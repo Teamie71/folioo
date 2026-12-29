@@ -4,13 +4,14 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.23
+최근 수정일: 2026.12.29
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.23 | 최진혁 | 45초 안내와 경험 선택 답장 추가 [FO-258] |
+| 2026.12.29 | 최진혁 | 답변에 활동 바꾸기 버튼 추가 [FO-281] |
 """
 
 import logging
@@ -19,6 +20,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from features.experience_agent.agent.prompts import KAKAO_CHANGE_ACTIVITY_LABEL
 from features.experience_agent.channels.kakao.config import (
     CALLBACK_SEND_TIMEOUT_SECONDS,
     get_allowed_callback_hosts,
@@ -37,6 +39,8 @@ SELECTION_BUTTON_DESCRIPTION = "Folioo 웹에서도 고를 수 있어요."
 SELECTION_BUTTON_LABEL = "웹에서 고르기"
 INTERIM_TEXT = "아직 정리 중이에요.\n잠시 후 웹에서 확인해 주세요."
 UNKNOWN_TEXT = "처리 결과를 확인하고 있어요.\n잠시 후 웹에서 확인해 주세요."
+CHANGE_ACTIVITY_COMMAND = "/활동변경"
+"""메인 서버가 활동 목록으로 답하는 말. 버튼을 누르면 사용자 대신 보낸다."""
 EMPTY_SUMMARY = "경험 정리를 마쳤어요."
 
 
@@ -73,7 +77,7 @@ def build_summary(*texts: str | None) -> str:
 
 
 def build_success_payload(summary: str, web_url: str) -> dict[str, Any]:
-    """요약 simpleText 와 웹 버튼 textCard 로 구성한다 (outputs 2개)."""
+    """요약 simpleText 와 웹·활동 바꾸기 버튼 textCard 로 구성한다 (outputs 2개)."""
     return {
         "version": "2.0",
         "template": {
@@ -87,7 +91,12 @@ def build_success_payload(summary: str, web_url: str) -> dict[str, Any]:
                                 "action": "webLink",
                                 "label": SUCCESS_BUTTON_LABEL,
                                 "webLinkUrl": web_url,
-                            }
+                            },
+                            {
+                                "action": "message",
+                                "label": KAKAO_CHANGE_ACTIVITY_LABEL,
+                                "messageText": CHANGE_ACTIVITY_COMMAND,
+                            },
                         ],
                     }
                 },

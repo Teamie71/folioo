@@ -70,6 +70,10 @@ def test_success_payload_splits_summary_and_button():
     button = outputs[1]["textCard"]["buttons"][0]
     assert button["action"] == "webLink"
     assert button["webLinkUrl"] == WEB_URL
+    # 누르면 메인 서버의 활동 목록이 열린다.
+    assert outputs[1]["textCard"]["buttons"][1:] == [
+        {"action": "message", "label": "활동 바꾸기", "messageText": "/활동변경"}
+    ]
     # 긴 요약이 textCard.description 으로 들어가면 안 된다.
     assert outputs[1]["textCard"]["description"] == callback.SUCCESS_BUTTON_DESCRIPTION
 
