@@ -18,7 +18,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.23 | 최진혁 | 새 에이전트 실행, 45초 안내, 번호 선택, 재시작 복구 연결 [FO-258] |
-| 2026.12.29 | 최진혁 | 고르는 중에는 번호와 버튼만 받기, 작업 취소와 끝난 목록의 버튼 안내 추가 [FO-281] |
+| 2026.12.29 | 최진혁 | 고르는 중에는 번호와 버튼만 받기, 작업 취소와 끝난 목록의 버튼 안내, 웹에서 시작한 선택 막기 추가 [FO-281] |
 """
 
 import asyncio
@@ -78,7 +78,12 @@ logger = logging.getLogger(__name__)
 
 SendCallback = Callable[[str, dict[str, Any]], Awaitable[str]]
 
-BUSY_TEXT = "웹에서 보낸 다른 요청을 처리하고 있어요.\n끝난 뒤 다시 보내 주세요."
+BUSY_TEXT = "이전 요청을 정리하고 있어요.\n정리가 끝난 뒤 활동을 변경하거나 새 내용을 보내 주세요."
+WEB_BUSY_TEXT = (
+    "「{name}」 활동을 웹에서 정리하고 있어요.\n"
+    "작업이 끝난 뒤 새 내용을 보내 주세요. 다른 활동을 정리하려면 /활동변경을 입력해 주세요."
+)
+UNNAMED_ACTIVITY = "이름 없는 활동"
 SELECTION_EXPIRED_TEXT = "경험을 고르는 시간이 지났어요.\n정리할 내용을 다시 보내 주세요."
 SELECTION_CANCELLED_TEXT = "경험 정리 작업을 취소했어요.\n새로운 경험이나 요청을 보내 주세요."
 SELECTION_CLOSED_TEXT = (
@@ -355,6 +360,11 @@ class KakaoTurnService:
             # 이미 끝난 목록의 버튼은 새 채팅으로 실행하지 않는다.
             return (self._notice(SELECTION_CLOSED_TEXT), True) if button else (None, False)
         request, event = running
+        if await self._from_web(request):
+            # 웹에서 시작한 선택은 카카오에서 고르거나 취소하지 않는다.
+            if event is not None:
+                return await self._busy(row, request), True
+            return (self._notice(SELECTION_CLOSED_TEXT), True) if button else (None, False)
         if event is None:
             if not button and read_numbers(row.utterance) is None:
                 return None, False
@@ -410,12 +420,27 @@ class KakaoTurnService:
             and await self.experience.runtime.abandon_waiting(row.user_id, target.request_id)
         )
 
+    async def _from_web(self, request: RequestRow) -> bool:
+        """웹에서 시작한 요청인지. 카카오에서 시작한 요청은 같은 ID의 카카오 기록이 있다."""
+        return await self.store.get(request.request_id, request.user_id) is None
+
+    async def _busy(self, row: TurnRow, request: RequestRow | None) -> Reply:
+        """같은 활동의 작업이 끝나지 않아 새 요청을 받지 않는다는 안내."""
+        if request is None or not await self._from_web(request):
+            return self._notice(BUSY_TEXT)
+        activity = await self.experience.runtime.map_reader.get_current_activity(
+            row.user_id, row.block_id
+        )
+        return self._notice(WEB_BUSY_TEXT.format(name=activity.name.strip() or UNNAMED_ACTIVITY))
+
     async def _was_shown(self, request: RequestRow) -> bool:
-        """이 선택 목록이 사용자에게 전달됐는지. 웹에서 시작한 선택은 웹 화면에 보인다."""
+        """이 선택 목록이 카카오에 전달됐는지."""
         turn_id = (request.input_meta or {}).get("kakao_turn_id") or request.request_id
         turn = await self.store.get(turn_id, request.user_id)
-        return turn is None or (
-            turn.reply_payload is not None and turn.delivery_status in ("SUCCESS", "UNKNOWN")
+        return (
+            turn is not None
+            and turn.reply_payload is not None
+            and turn.delivery_status in ("SUCCESS", "UNKNOWN")
         )
 
     # ===== 결과 읽기 =====
@@ -427,7 +452,10 @@ class KakaoTurnService:
             if isinstance(event, SelectionRequiredEvent):
                 return self._selection("SUCCEEDED", event)
         if result.status == "running" and result.request is None:
-            return self._guide(BUSY_TEXT)
+            latest = await self.experience.repository.requests.get_latest_request(
+                row.user_id, row.session_id
+            )
+            return await self._busy(row, latest)
         target = await self._target(row)
         if target is not None:
             # 맵에 저장됐는지 확인하지 못한 채 멈췄으면 성공·실패를 단정하지 않는다.

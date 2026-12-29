@@ -548,6 +548,42 @@ async def test_answer_after_the_list_expired_is_not_run_as_a_chat(
     ).status == "failed"
 
 
+WEB_BUSY = (
+    "「인턴」 활동을 웹에서 정리하고 있어요.\n"
+    "작업이 끝난 뒤 새 내용을 보내 주세요. 다른 활동을 정리하려면 /활동변경을 입력해 주세요."
+)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("utterance", ["1", "전체 선택", "작업 취소", "새 경험을 정리해줘"])
+async def test_selection_started_on_the_web_is_left_to_the_web(world, utterance):
+    request_id, session = str(uuid.uuid4()), await world.session()
+    web = world.service([world.organize(request_id)], TWO_CANDIDATES).experience
+    turn = await web.prepare_chat(
+        world.user_id, session, request_id, user_message=TWO, view=None, attachment_ids=()
+    )
+    await web.run_chat(turn, ignore)
+    offered = await web.waiting_selection(world.user_id, request_id)
+    assert offered is not None
+
+    row = await world.reply(utterance, [])
+    assert row.state == "FAILED" and world.outside.text() == WEB_BUSY
+    assert world.model.calls == [] and world.committer.sent == []
+    assert await world.repo.requests.get_request(world.user_id, row.request_id) is None
+    # 웹에서는 하던 선택을 그대로 이어 갈 수 있다.
+    assert await web.waiting_selection(world.user_id, request_id) == offered
+
+
+@pytest.mark.asyncio
+async def test_message_during_kakao_work_is_not_blamed_on_the_web(world):
+    working = world.request("먼저 보낸 말")
+    session = await world.session()
+    await world.store.accept(session_id=session, request_hash="h", **working.model_dump())
+    await world.repo.requests.claim_request(world.user_id, session, working.request_id, "a" * 64)
+    row = await world.reply("정리해줘", [])
+    assert row.state == "FAILED" and world.outside.text().startswith("이전 요청을 정리하고 있어요.")
+
+
 @pytest.mark.asyncio
 async def test_message_during_web_work_is_refused_and_refunded(world):
     session = await world.session()
@@ -556,7 +592,7 @@ async def test_message_during_web_work_is_refused_and_refunded(world):
     )
     assert claim.request.status == "running"
     row = await world.reply("정리해줘", [])
-    assert row.state == "FAILED" and "웹에서 보낸 다른 요청" in world.outside.text()
+    assert row.state == "FAILED" and world.outside.text() == WEB_BUSY
 
 
 @pytest.mark.asyncio
