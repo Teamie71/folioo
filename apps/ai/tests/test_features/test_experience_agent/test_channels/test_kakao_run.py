@@ -8,6 +8,7 @@
 
 import asyncio
 import uuid
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -19,6 +20,7 @@ from features.experience_agent.agent.agent import ExecutionStoppedError
 from features.experience_agent.agent.context import ContextBudgetExceededError
 from features.experience_agent.agent.prompts import KAKAO_GUIDE, MAIN_AGENT_SYSTEM_PROMPT
 from features.experience_agent.agent.runtime import AgentRuntime
+from features.experience_agent.agent.state import AgentState
 from features.experience_agent.api.expired_selections import ExpiredSelectionWorker
 from features.experience_agent.api.service import ExperienceMapService
 from features.experience_agent.channels.kakao import config
@@ -909,6 +911,47 @@ async def test_unconfirmed_save_is_not_called_success_until_checked(world):
     assert (await world.store.get(request.request_id)).state == "SUCCEEDED"
     assert world.outside.notified == [(request.request_id, "SUCCEEDED", "SUCCESS")]
     assert world.committer.sent == [] and len(world.outside.sent) == 1
+
+
+@contextmanager
+def saved_before_channel():
+    """요청의 채널을 남기지 않던 이전 서버처럼 저장한다."""
+    dump = AgentState.checkpoint_values
+
+    def without_channel(state):
+        values = dump(state)
+        values["request"].pop("channel")
+        return values
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(AgentState, "checkpoint_values", without_channel)
+        yield
+
+
+@pytest.mark.asyncio
+async def test_save_started_before_an_update_is_settled_after_it(world):
+    world.committer = FakeCommitter(commit=httpx.ReadTimeout("유실"), found=RuntimeError("실패"))
+    request = world.request("검수 업무를 자동화했다.")
+    service = world.service([world.organize(request.request_id), AIMessage(content="정리했어요.")])
+    with saved_before_channel():
+        row = await world.send(service, request)
+    assert row.state == "COMMIT_UNKNOWN"
+
+    world.committer = FakeCommitter(found=True)
+    await world.expire("ai_experience_request")
+    later = world.service([])
+    await later.recover()
+    await finish(later)
+    assert (await world.store.get(request.request_id)).state == "SUCCEEDED"
+    assert world.committer.sent == []
+
+
+@pytest.mark.asyncio
+async def test_list_sent_before_an_update_can_be_answered_after_it(world):
+    with saved_before_channel():
+        await world.ask_two()
+    row = await world.reply("1")
+    assert row.state == "SUCCEEDED" and len(world.committer.sent) == 1
 
 
 @pytest.mark.asyncio

@@ -4,6 +4,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
+최근 수정일: 2026.12.30
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.30 | 최진혁 | 채널을 남기기 전에 저장한 카카오 요청도 이어받도록 수정 [FO-281] |
 """
 
 import hashlib
@@ -14,13 +21,17 @@ from datetime import UTC, datetime
 
 from pydantic import ValidationError
 
-from features.experience_agent.agent.checkpoint import CheckpointGraph, checkpoint_config
+from features.experience_agent.agent.checkpoint import (
+    CheckpointGraph,
+    checkpoint_config,
+    load_saved_state,
+)
 from features.experience_agent.agent.context import (
     AttachmentReference,
     ContextRequest,
     CurrentActivity,
 )
-from features.experience_agent.agent.state import AgentState, SourceEvidence
+from features.experience_agent.agent.state import SourceEvidence
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.models import RequestRow
 from features.experience_agent.tools.experience_organize.contracts import (
@@ -114,7 +125,7 @@ async def _load_waiting_selection_snapshot(
         return None
     try:
         snapshot = await graph.aget_state(checkpoint_config(request))
-        state = AgentState.model_validate(snapshot.values)
+        state = load_saved_state(snapshot.values, request)
         message = await repository.messages.get_message(
             request.user_id, str(request.session_id), str(request.request_id)
         )
@@ -304,7 +315,7 @@ async def claim_waiting_selection(
         snapshot = await graph.aget_state(checkpoint_config(request))
         if snapshot.config.get("configurable", {}).get("checkpoint_id") != waiting_checkpoint_id:
             return None
-        state = AgentState.model_validate(snapshot.values)
+        state = load_saved_state(snapshot.values, request)
         if (
             state.request != request
             or state.request_hash != row.request_hash
