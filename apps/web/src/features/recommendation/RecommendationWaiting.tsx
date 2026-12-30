@@ -1,4 +1,5 @@
 import { LoadingSpinnerIcon } from '@/components/bud/Icons';
+import { ContentContainer } from '@/components/layout/ContentContainer';
 import { Icon } from '@/components/ui/icon';
 import { text, vars } from '@bud-design/tokens';
 import * as motion from 'framer-motion/client';
@@ -10,11 +11,11 @@ export function RecommendationWaiting({
   isMobile?: boolean;
 }) {
   return (
-    <div
+    <ContentContainer
       className={
         isMobile
           ? 'flex min-h-[calc(100dvh-52px)] flex-col pt-[0.75rem]'
-          : 'mx-auto min-h-[100dvh] w-[66rem] pt-[1.75rem]'
+          : 'min-h-[100dvh] pt-[1.75rem]'
       }
     >
       {!isMobile && <RecommendationTestHeader />}
@@ -34,6 +35,6 @@ export function RecommendationWaiting({
         </motion.div>
         <p className={text.body.body2.semibold}>맞춤 직무를 분석 중이에요.</p>
       </div>
-    </div>
+    </ContentContainer>
   );
 }

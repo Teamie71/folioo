@@ -1,3 +1,4 @@
+import { ContentContainer } from '@/components/layout/ContentContainer';
 import { color, text } from '@bud-design/tokens';
 import { RecommendationTestHeader } from './RecommendationTestHeader';
 
@@ -7,11 +8,11 @@ export function RecommendationInterestStep({
   isMobile?: boolean;
 }) {
   return (
-    <div
+    <ContentContainer
       className={
         isMobile
           ? 'min-h-[calc(100dvh-52px)] pb-[2rem]'
-          : 'mx-auto min-h-[100dvh] w-[66rem] pb-[4rem]'
+          : 'min-h-[100dvh] pb-[4rem]'
       }
     >
       {!isMobile && (
@@ -28,6 +29,6 @@ export function RecommendationInterestStep({
           Holland 흥미 이론에 따라 파악한 유형을 직무 찾기에 반영해요.
         </p>
       </div>
-    </div>
+    </ContentContainer>
   );
 }

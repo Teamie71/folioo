@@ -1,3 +1,4 @@
+import { ContentContainer } from '@/components/layout/ContentContainer';
 import { color, text } from '@bud-design/tokens';
 import { RecommendationTestHeader } from './RecommendationTestHeader';
 
@@ -7,11 +8,9 @@ export function RecommendationMajorStep({
   isMobile?: boolean;
 }) {
   return (
-    <div
+    <ContentContainer
       className={
-        isMobile
-          ? 'min-h-[calc(100dvh-52px)] pb-[2rem]'
-          : 'mx-auto min-h-[100dvh] w-[66rem]'
+        isMobile ? 'min-h-[calc(100dvh-52px)] pb-[2rem]' : 'min-h-[100dvh]'
       }
     >
       {!isMobile && (
@@ -32,6 +31,6 @@ export function RecommendationMajorStep({
           일부 전공은 찾기 대상 직무가 한정될 수 있어요.
         </p>
       </div>
-    </div>
+    </ContentContainer>
   );
 }

@@ -17,14 +17,16 @@ export function RecommendationResult({
       className={
         isMobile
           ? 'min-h-[calc(100dvh-52px)] pb-[2.5rem]'
-          : 'mx-auto min-h-[100dvh] w-[64rem] pb-[6.25rem]'
+          : 'mx-auto min-h-[100dvh] w-full max-w-[64rem] pb-[6.25rem]'
       }
     >
       {!isMobile && (
         <header
-          className={`${color.bg.secondary} flex h-[2.625rem] items-center px-[8.6875rem]`}
+          className={`${color.bg.secondary} flex h-[2.625rem] items-center`}
         >
-          <h1 className={`${text.header.h4} ${color.text.selected}`}>
+          <h1
+            className={`${text.header.h4} ${color.text.selected} mx-auto w-full max-w-[46.625rem]`}
+          >
             직무 찾기 결과
           </h1>
         </header>
@@ -36,7 +38,7 @@ export function RecommendationResult({
         className={
           isMobile
             ? `px-[1rem] ${isShare ? 'pt-[1.25rem]' : 'pt-[0.75rem]'}`
-            : 'mx-auto w-[46.625rem]'
+            : 'mx-auto w-full max-w-[46.625rem]'
         }
       >
         <p
