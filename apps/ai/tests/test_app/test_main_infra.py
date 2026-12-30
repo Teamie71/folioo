@@ -428,3 +428,28 @@ async def test_kakao_recovery_starts_only_when_configured(monkeypatch, configure
         assert service._recovery is None
     finally:
         set_kakao_service(None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("enabled", "ready"), [(True, True), (False, True), (True, False)])
+async def test_expired_selections_are_settled_only_when_the_map_is_ready(
+    monkeypatch, clean_experience_map_settings, enabled, ready
+):
+    """경험 맵을 쓰지 않거나 DB가 없는 서버는 자동 정리를 시작하지 않는다."""
+    from features.experience_agent.storage import set_repository
+
+    repository = MagicMock()
+    repository.requests.list_expired_selections = AsyncMock(return_value=[])
+    set_repository(repository if ready else None)
+    monkeypatch.setenv("EXPERIENCE_MAP_ENABLED", "true" if enabled else "false")
+    experience_map_config.reset_settings()
+    try:
+        worker = main._start_expired_selections()
+        assert (worker is not None) == (enabled and ready)
+        await asyncio.sleep(0)
+        assert repository.requests.list_expired_selections.await_count == int(enabled and ready)
+        if worker is not None:
+            await worker.shutdown()
+            assert worker._loop is None
+    finally:
+        set_repository(None)

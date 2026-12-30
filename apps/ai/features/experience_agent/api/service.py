@@ -5,19 +5,20 @@
 - 상태 조회는 실행 시간이 지난 요청을 먼저 정리한다. 저장 여부를 확인하고, 선택 시간이 지났으면
   모든 경험으로 이어서 정리하거나 실패로 끝낸다. 오래 걸리면 running으로 답하고 뒤에서 계속한다.
 - 선택을 기다리는 요청은 정리하지 않고, 화면에 다시 보여 줄 선택을 함께 돌려준다.
-- 새 채팅이 오면 이전 선택 대기를 먼저 닫는다.
+- 새 채팅이 오면 이전 선택 대기를 먼저 닫는다. 시간이 지난 선택은 닫지 않고 모든 경험으로 정리한다.
 - 재시도는 실패 후 24시간 안, 세션의 마지막 요청에만 허용한다.
 - 첨부는 요청 본문이 아니라 티켓의 첨부 ID만 인정하고, 파일명·형식은 메인 서버에서 확인한다.
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.23
+최근 수정일: 2026.12.30
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.23 | 최진혁 | 카카오 채널 구분과 진행 중 선택 조회 추가 [FO-258] |
+| 2026.12.30 | 최진혁 | 새 채팅이 와도 시간이 지난 선택은 닫지 않고 정리 [FO-281] |
 """
 
 import asyncio
@@ -322,12 +323,16 @@ class ExperienceMapService:
 
         조회 요청이 끊겨도 정리는 멈추지 않는다. 실패는 로그로만 남긴다.
         """
-        task = asyncio.create_task(self._settle_tracked(user_id, request_id))
-        self._background.add(task)
-        task.add_done_callback(self._settle_done)
+        task = self._start_settling(user_id, request_id)
         await asyncio.wait({task}, timeout=self._settle_wait)
 
-    async def _settle_tracked(self, user_id: str, request_id: str) -> AgentRunResult | None:
+    def _start_settling(self, user_id: str, request_id: str) -> asyncio.Task:
+        task = asyncio.create_task(self.settle_request(user_id, request_id))
+        self._background.add(task)
+        task.add_done_callback(self._settle_done)
+        return task
+
+    async def settle_request(self, user_id: str, request_id: str) -> AgentRunResult | None:
         """만료 정리(자동 선택 후 정리 포함)에서 읽지 못한 첨부도 기록한다."""
         with collect_file_failures() as failed:
             result = await self.runtime.settle_expired(user_id, request_id)
@@ -424,7 +429,8 @@ class ExperienceMapService:
     async def _close_previous(self, user_id: str, session_id: str, request_id: str) -> None:
         """세션에는 진행 중 요청이 하나뿐이라, 새 채팅 전에 멈춘 요청과 선택 대기를 닫는다.
 
-        선택 대기는 시간이 지났어도 새 요청으로 닫는다(사용자가 다른 요청으로 넘어감).
+        선택 대기는 새 요청으로 닫는다(사용자가 다른 요청으로 넘어감). 시간이 지난 선택은
+        닫지 않고 모든 경험으로 정리하며, 새 채팅은 진행 중 안내를 받는다.
         그 밖의 멈춘 요청은 만료 정리 규칙을 따른다.
         실패해도 새 채팅은 그대로 시도한다(막히면 request_in_progress로 안내).
         """
@@ -432,7 +438,9 @@ class ExperienceMapService:
         if latest is None or latest.status != "running" or latest.request_id == request_id:
             return
         try:
-            if not await self.runtime.abandon_waiting(user_id, latest.request_id):
+            if await self.runtime.expired_selection(user_id, latest.request_id):
+                self._start_settling(user_id, latest.request_id)
+            elif not await self.runtime.abandon_waiting(user_id, latest.request_id):
                 await self.runtime.settle_expired(user_id, latest.request_id)
         except Exception:
             logger.exception("이전 요청을 정리하지 못했습니다.")

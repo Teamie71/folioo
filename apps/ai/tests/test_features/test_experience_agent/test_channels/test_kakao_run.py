@@ -17,6 +17,7 @@ from langchain_core.messages import AIMessage
 
 from features.experience_agent.agent.prompts import KAKAO_GUIDE, MAIN_AGENT_SYSTEM_PROMPT
 from features.experience_agent.agent.runtime import AgentRuntime
+from features.experience_agent.api.expired_selections import ExpiredSelectionWorker
 from features.experience_agent.api.service import ExperienceMapService
 from features.experience_agent.channels.kakao import config
 from features.experience_agent.channels.kakao.schemas import KakaoTurnRequest
@@ -563,10 +564,11 @@ async def test_list_that_expires_while_the_answer_is_read_is_not_called_unconfir
 
     monkeypatch.setattr(KakaoTurnService, "_was_shown", slow_check)
     row = await world.reply("1, 2", [])
-    assert row.state == "FAILED" and "고르는 시간이 지났어요" in world.outside.text()
+    assert row.state == "FAILED" and world.outside.text().startswith("이전 요청을 정리하고 있어요.")
     assert world.outside.notified[-1] == (row.request_id, "FAILED", "SUCCESS")
-    closed = await world.repo.requests.get_request(world.user_id, first.request_id)
-    assert closed.status == "failed" and world.committer.sent == []
+    # 닫지 않고 남겨 모든 경험으로 정리되게 한다.
+    await organize_expired(world)
+    assert await saved_all(world, first)
 
 
 @pytest.mark.asyncio
@@ -643,29 +645,98 @@ async def test_restart_keeps_an_unclear_answer_free(world, monkeypatch):
     assert waiting.status == "running"
 
 
+async def organize_expired(world):
+    """서버가 시간이 지난 선택을 찾아 정리한다."""
+    worker = ExpiredSelectionWorker(
+        world.service([AIMessage(content="모두 정리했어요.")], TWO_CANDIDATES).experience
+    )
+    await worker.check()
+    while worker._jobs:
+        await asyncio.wait_for(asyncio.gather(*worker._jobs.values()), timeout=20)
+
+
+async def saved_all(world, request):
+    row = await world.repo.requests.get_request(world.user_id, request.request_id)
+    chosen = row.input_meta.get("selection_result") or {}
+    return (
+        row.status == "completed"
+        and chosen["auto_selected"]
+        and len(chosen["selected_candidate_ids"]) == 2
+        and [sent["request_id"] for sent in world.committer.sent] == [request.request_id]
+    )
+
+
+@pytest.fixture
+def one_second(monkeypatch):
+    from features.experience_agent.tools.experience_organize import handler
+
+    monkeypatch.setattr(handler, "SELECTION_TTL", timedelta(seconds=1))
+
+
+@pytest.mark.asyncio
+async def test_unanswered_list_is_saved_and_the_result_stays_on_the_web(world, one_second):
+    first, _ = await world.ask_two()
+    await asyncio.sleep(1.1)
+    await world.expire("ai_experience_request")
+    await organize_expired(world)
+    assert await saved_all(world, first)
+    assert len(world.outside.sent) == 1 and len(world.outside.notified) == 1
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("utterance", "text"),
     [
-        ("1", "고르는 시간이 지났어요"),
-        ("전체 선택", "고르는 시간이 지났어요"),
-        ("작업 취소", "작업을 취소했어요"),
+        ("1", "이전 요청을 정리하고 있어요."),
+        ("새 경험을 정리해줘", "이전 요청을 정리하고 있어요."),
+        ("전체 선택", "지금은 해당 경험 선택 요청에 응답할 수 없어요."),
+        ("작업 취소", "지금은 해당 경험 선택 요청에 응답할 수 없어요."),
     ],
 )
-async def test_answer_after_the_list_expired_is_not_run_as_a_chat(
-    world, monkeypatch, utterance, text
+async def test_message_after_the_time_does_not_stop_saving_everything(
+    world, one_second, utterance, text
 ):
-    from features.experience_agent.tools.experience_organize import handler
-
-    monkeypatch.setattr(handler, "SELECTION_TTL", timedelta(seconds=1))
     first, _ = await world.ask_two()
     await asyncio.sleep(1.1)
     await world.expire("ai_experience_request")
-    row = await world.reply(utterance, [])
-    assert row.state == "FAILED" and text in world.outside.text()
-    assert (
-        await world.repo.requests.get_request(world.user_id, first.request_id)
-    ).status == "failed"
+    service = world.service([AIMessage(content="모두 정리했어요.")], TWO_CANDIDATES)
+    row = await world.send(service, world.request(utterance))
+    assert row.state == "FAILED" and world.outside.text().startswith(text)
+    assert await world.repo.requests.get_request(world.user_id, row.request_id) is None
+    if service.experience._background:
+        await asyncio.wait_for(asyncio.gather(*service.experience._background), timeout=20)
+    await organize_expired(world)
+    assert await saved_all(world, first)
+
+
+@pytest.mark.asyncio
+async def test_list_whose_delivery_is_not_settled_is_never_saved(world, one_second, monkeypatch):
+    made = asyncio.Event()
+
+    async def stuck(*_args, **_kwargs):
+        made.set()
+        await asyncio.sleep(60)
+
+    # 목록을 만들고 카카오에 보내기 전에 서버가 멈췄다.
+    request = world.request(TWO, seconds=6)
+    service = world.service([world.organize(request.request_id)], TWO_CANDIDATES)
+    with monkeypatch.context() as patch:
+        patch.setattr(config, "INTERIM_MARGIN_SECONDS", 0)
+        patch.setattr(world.store, "record_outcome", stuck)
+        await service.accept(await world.session(), request)
+        await asyncio.wait_for(made.wait(), 10)
+        await service.shutdown()
+    await asyncio.sleep(1.1)
+    await world.expire("ai_experience_request")
+    await organize_expired(world)
+    assert world.committer.sent == []
+
+    later = world.service([], TWO_CANDIDATES)
+    await later.recover()
+    await finish(later)
+    await organize_expired(world)
+    failed = await world.repo.requests.get_request(world.user_id, request.request_id)
+    assert failed.status == "failed" and world.committer.sent == []
 
 
 WEB_BUSY = (

@@ -19,7 +19,7 @@
 | --- | --- | --- |
 | 2026.12.23 | 최진혁 | 새 에이전트 실행, 45초 안내, 번호 선택, 재시작 복구 연결 [FO-258] |
 | 2026.12.29 | 최진혁 | 고르는 중에는 번호와 버튼만 받기, 작업 취소와 끝난 목록의 버튼 안내, 웹에서 시작한 선택 막기, 목록을 보내지 못한 요청의 실패 처리 추가 [FO-281] |
-| 2026.12.30 | 최진혁 | 카카오가 번호 목록을 거절하면 실패 안내 전송 [FO-281] |
+| 2026.12.30 | 최진혁 | 카카오가 번호 목록을 거절하면 실패 안내 전송, 시간이 지난 선택을 닫지 않고 정리 중으로 안내 [FO-281] |
 """
 
 import asyncio
@@ -51,7 +51,6 @@ from features.experience_agent.channels.kakao.selection import (
     RETRY_GUIDE,
     is_button,
     overlap_notice,
-    read_numbers,
     read_selection_reply,
     selection_text,
 )
@@ -85,7 +84,6 @@ WEB_BUSY_TEXT = (
     "작업이 끝난 뒤 새 내용을 보내 주세요. 다른 활동을 정리하려면 /활동변경을 입력해 주세요."
 )
 UNNAMED_ACTIVITY = "이름 없는 활동"
-SELECTION_EXPIRED_TEXT = "경험을 고르는 시간이 지났어요.\n정리할 내용을 다시 보내 주세요."
 SELECTION_CANCELLED_TEXT = "경험 정리 작업을 취소했어요.\n새로운 경험이나 요청을 보내 주세요."
 SELECTION_UNDELIVERED_TEXT = "경험 선택 안내를 전달하지 못했어요.\n웹에서 다시 시도해 주세요."
 SELECTION_CLOSED_TEXT = (
@@ -389,20 +387,12 @@ class KakaoTurnService:
             # 이미 끝난 목록의 버튼은 새 채팅으로 실행하지 않는다.
             return (self._notice(SELECTION_CLOSED_TEXT), True) if button else (None, False)
         request, event = running
+        if event is None:
+            # 고르는 시간이 지났거나 정리 중이다. 번호도 보통 채팅처럼 진행 중 안내를 받는다.
+            return (self._notice(SELECTION_CLOSED_TEXT), True) if button else (None, False)
         if await self._from_web(request):
             # 웹에서 시작한 선택은 카카오에서 고르거나 취소하지 않는다.
-            if event is not None:
-                return await self._busy(row, request), True
-            return (self._notice(SELECTION_CLOSED_TEXT), True) if button else (None, False)
-        if event is None:
-            if not button and read_numbers(row.utterance) is None:
-                return None, False
-            # 시간이 지난 목록에 안내한 대로 답했다. 뜻을 알 수 없는 새 채팅으로 실행하지 않는다.
-            if await self.experience.runtime.abandon_waiting(row.user_id, request.request_id):
-                if cancel:
-                    return self._notice(SELECTION_CANCELLED_TEXT), True
-                return self._guide(SELECTION_EXPIRED_TEXT), True
-            return (self._notice(SELECTION_CLOSED_TEXT), True) if button else (None, False)
+            return await self._busy(row, request), True
 
         link = self.experience.repository.requests.link_kakao_turn
         if not await self._was_shown(request):
@@ -428,8 +418,8 @@ class KakaoTurnService:
         if result.code == "selection_overlap":
             ids = (result.detail or {}).get("candidate_ids") or ()
             return self._selection("FAILED", event, overlap_notice(event, ids)), True
-        if result.code == "selection_unavailable" and await self._closed_unclaimed(row):
-            return self._guide(SELECTION_EXPIRED_TEXT), True
+        if result.code == "selection_unavailable" and await self._expired_unclaimed(row):
+            return self._notice(BUSY_TEXT), True
         return await self._to_reply(row, result, events), True
 
     async def _cancel_selection(self, row: TurnRow, request: RequestRow) -> Reply | None:
@@ -439,14 +429,14 @@ class KakaoTurnService:
         target = await self._target(row)
         return self._failure() if target is None else await self._reply_from(row, target)
 
-    async def _closed_unclaimed(self, row: TurnRow) -> bool:
-        """답을 읽는 사이 시간이 지나 접수되지 않은 선택을 닫는다. 접수 기록이 있으면 닫지 않는다."""
+    async def _expired_unclaimed(self, row: TurnRow) -> bool:
+        """답을 읽는 사이 시간이 지나 접수되지 않았는지. 이 선택은 모든 경험으로 정리된다."""
         target = await self._target(row)
         return (
             target is not None
+            and target.status == "running"
             and not (target.input_meta or {}).get("selection_submission")
             and await self.experience.waiting_selection(row.user_id, target.request_id) is None
-            and await self.experience.runtime.abandon_waiting(row.user_id, target.request_id)
         )
 
     async def _from_web(self, request: RequestRow) -> bool:
