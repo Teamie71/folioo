@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Navbar } from '@/components/bud/Navigation/Navbar';
 import { LogoutModal } from '@/components/common/LogoutModal';
 import { ContentContainer } from '@/components/layout/ContentContainer';
+import { FooterLayout } from '@/components/layout/FooterLayout';
 import { LayoutContainer } from '@/components/layout/LayoutContainer';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
@@ -41,7 +42,7 @@ export default function HomePage() {
         : { accountState: status };
 
   return (
-    <>
+    <FooterLayout>
       <div className={`${color.bg.default} sticky top-0 z-40`}>
         <LayoutContainer>
           <ContentContainer>
@@ -84,6 +85,6 @@ export default function HomePage() {
         open={isLogoutModalOpen}
         onOpenChange={setIsLogoutModalOpen}
       />
-    </>
+    </FooterLayout>
   );
 }
