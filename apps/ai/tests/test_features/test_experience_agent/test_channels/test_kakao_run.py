@@ -245,6 +245,38 @@ async def test_slow_work_sends_notice_first_and_still_saves(world, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_work_longer_than_five_minutes_is_still_saved(world, monkeypatch):
+    from features.experience_agent.channels.kakao import service as kakao
+
+    monkeypatch.setattr(config, "INTERIM_MARGIN_SECONDS", 49.8)
+    left = kakao._seconds_until
+
+    def five_minutes_later(deadline, offset=0.0):
+        """안내를 보낸 뒤에는 5분이 더 지난 것으로 본다."""
+        return left(deadline, offset - 300) if world.outside.sent else left(deadline, offset)
+
+    monkeypatch.setattr(kakao, "_seconds_until", five_minutes_later)
+    request = world.request("검수 업무를 자동화했다.")
+    choose = world.organize(request.request_id)
+
+    async def slow():
+        while not world.outside.sent:
+            await asyncio.sleep(0.02)
+        await asyncio.sleep(0.5)
+        return await choose()
+
+    service = world.service([slow, AIMessage(content="정리했어요.")])
+    row = await world.send(service, request)
+    assert row.state == "SUCCEEDED" and len(world.committer.sent) == 1
+    # 늦은 결과는 카카오로 보내지 않고 웹의 대화 기록에 남긴다.
+    assert len(world.outside.sent) == 1 and "아직 정리 중이에요" in world.outside.text()
+    message = await world.repo.messages.get_message(
+        world.user_id, await world.session(), request.request_id
+    )
+    assert message.ai_responses == ["정리했어요."]
+
+
+@pytest.mark.asyncio
 async def test_too_long_work_is_stopped_without_saving(world, monkeypatch):
     monkeypatch.setattr(config, "INTERIM_MARGIN_SECONDS", 49.9)
     monkeypatch.setattr(config, "STOP_AFTER_EXPIRY_SECONDS", -49.5)
