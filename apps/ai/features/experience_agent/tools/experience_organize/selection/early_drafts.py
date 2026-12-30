@@ -58,9 +58,11 @@ def _earlier_update(
     """정리가 덮어쓴, 같은 블록의 앞선 수정. 직접 부탁한 수정을 잃지 않게 되돌린다."""
     for message in reversed(messages):
         draft = _payload(message).get("draft") if isinstance(message, ToolMessage) else None
-        items = draft.get("items") if isinstance(draft, dict) else None
-        found = latest_update(items or (), str(item.get("target_id")))
-        if found is not None and not _roots(found, sources) & roots:
+        if not isinstance(draft, dict):
+            continue
+        found = latest_update(draft.get("items") or (), str(item.get("target_id")))
+        # 정리하기 직전에 없던 수정은 사용자가 취소한 것이라 더 앞에서 찾지 않는다.
+        if found is None or not _roots(found, sources) & roots:
             return found
     return None
 

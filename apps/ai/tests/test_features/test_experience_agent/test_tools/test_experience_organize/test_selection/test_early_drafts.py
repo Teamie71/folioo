@@ -224,16 +224,30 @@ def test_place_used_by_a_direct_edit_is_kept():
     assert [item["item_id"] for item in draft.items] == ["early", "move"]
 
 
-def test_direct_edit_covered_by_an_early_result_comes_back():
-    mine = {"item_id": "mine", "action": "update", "target_id": "5", "content": "직접 고침"}
-    over = {**mine, "item_id": "over", "content": "직접 고침, 과학관", "source_refs": ["quote"]}
-    edited = ToolMessage(
-        content=json.dumps({"status": "ok", "draft": {"items": [mine]}}),
-        name="block_edit",
-        tool_call_id="1",
-    )
-    draft, _ = excluded((over,), [edited])
-    assert list(draft.items) == [mine]
+MINE = {"item_id": "mine", "action": "update", "target_id": "5", "content": "직접 고침"}
+OVER = {**MINE, "item_id": "over", "content": "직접 고침, 과학관", "source_refs": ["quote"]}
+
+
+@pytest.mark.parametrize(
+    ("drafts", "left"),
+    [
+        ([[MINE], [OVER]], [MINE]),
+        ([[MINE], None, [OVER], [OVER]], [MINE]),
+        ([[MINE], [], [OVER]], []),  # 직접 부탁한 수정을 취소한 뒤 정리했다.
+        ([[MINE], [], [MINE], [OVER]], [MINE]),
+    ],
+)
+def test_direct_edit_comes_back_only_if_it_was_not_cancelled(drafts, left):
+    messages = [
+        ToolMessage(
+            content=json.dumps({"draft": None if items is None else {"items": items}}),
+            name="block_edit",
+            tool_call_id=str(index),
+        )
+        for index, items in enumerate(drafts)
+    ]
+    draft, _ = excluded((OVER,), messages)
+    assert list(draft.items) == left
 
 
 def test_category_is_not_a_failure_when_its_early_content_is_left_out():
