@@ -352,6 +352,19 @@ async def test_kakao_guide_reaches_new_messages_and_answers_after_a_choice(world
     assert first == after_choice == MAIN_AGENT_SYSTEM_PROMPT + KAKAO_GUIDE
 
 
+@pytest.mark.parametrize(
+    "notice",
+    [
+        "파일은 Folioo 웹에서 올릴 수 있어요.",
+        "새 활동은 Folioo 웹에서 만들 수 있어요.",
+        "목록에 없는 활동은 Folioo 웹에서 이용할 수 있어요.",
+        "되돌리기는 Folioo 웹에서 할 수 있어요.",
+    ],
+)
+def test_web_only_features_are_explained_only_in_kakao(notice):
+    assert notice in KAKAO_GUIDE and notice not in MAIN_AGENT_SYSTEM_PROMPT
+
+
 @pytest.mark.asyncio
 async def test_cancelling_closes_the_list_without_saving(world):
     first, _ = await world.ask_two()
