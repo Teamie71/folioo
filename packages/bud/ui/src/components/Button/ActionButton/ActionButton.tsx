@@ -49,7 +49,7 @@ export type ActionButtonAsLinkProps = ActionButtonOwnProps &
   Omit<AnchorHTMLAttributes<HTMLAnchorElement>, keyof ActionButtonOwnProps | 'href'> & {
     /** 지정하면 이동 링크(`<a>`)로 렌더링한다. */
     href: string;
-    /** 링크를 그릴 컴포넌트 (예: `next/link`). 이동하지 않는 Disabled·Loading은 `<a>`로 렌더링한다. @default 'a' */
+    /** 링크를 그릴 컴포넌트 (예: `next/link`). Disabled는 `<a>`로 렌더링하고, Loading은 같은 링크를 유지한 채 이동만 막는다. @default 'a' */
     linkComponent?: LinkComponent;
     ref?: Ref<HTMLAnchorElement>;
   };
@@ -182,8 +182,10 @@ export function ActionButton(props: ActionButtonProps) {
       ref,
       ...anchorRest
     } = rest as Omit<ActionButtonAsLinkProps, keyof ActionButtonOwnProps | 'className' | 'onClick'>;
-    // 라우터 링크는 href가 필수라서, href를 빼는 비활성 상태는 <a>로 그린다.
-    const LinkElement = (inactive ? 'a' : linkComponent) as 'a';
+    // 라우터 링크는 href가 필수라서, href를 빼는 Disabled는 <a>로 그린다.
+    // Loading은 요소가 바뀌면 포커스를 잃으므로 같은 링크와 href를 두고 클릭만 막는다.
+    const LinkElement = (disabled ? 'a' : linkComponent) as 'a';
+    const removesHref = inactive && LinkElement === 'a';
     return (
       <LinkElement
         {...anchorRest}
@@ -191,9 +193,9 @@ export function ActionButton(props: ActionButtonProps) {
         {...stateProps}
         ref={ref}
         // 비활성 링크는 이동하지 않는다. Disabled는 탭 순서에서 빠지고,
-        // Loading은 버튼과 같이 포커스를 유지한다(href가 없으므로 tabIndex 0을 직접 준다).
-        href={inactive ? undefined : href}
-        role={inactive ? 'link' : undefined}
+        // Loading은 버튼과 같이 포커스를 유지한다(<a>는 href가 없으므로 tabIndex 0을 직접 준다).
+        href={removesHref ? undefined : href}
+        role={removesHref ? 'link' : undefined}
         tabIndex={disabled ? -1 : loading ? (anchorRest.tabIndex ?? 0) : anchorRest.tabIndex}
         className={rootClassName}
         onClick={(event: MouseEvent<HTMLAnchorElement>) => {
@@ -202,6 +204,14 @@ export function ActionButton(props: ActionButtonProps) {
             return;
           }
           (onClick as ActionButtonAsLinkProps['onClick'])?.(event);
+        }}
+        // 가운데 버튼으로 새 탭을 여는 동작은 onClick으로 막을 수 없다.
+        onAuxClick={(event: MouseEvent<HTMLAnchorElement>) => {
+          if (inactive) {
+            event.preventDefault();
+            return;
+          }
+          anchorRest.onAuxClick?.(event);
         }}
       >
         {content}
