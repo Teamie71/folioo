@@ -5,7 +5,7 @@ import { componentLayer } from '../../../layers.css';
 import {
   iconHoverLiftStyle,
   iconHoverMedia,
-  iconHoverRestTransition,
+  iconHoverTransition,
 } from '../NavigationItem/Interaction/NavigationIconMotion.css';
 
 const { color, radius, spacing, typography } = vars;
@@ -305,7 +305,7 @@ globalStyle(`${socialLink} > svg`, {
   '@layer': {
     [componentLayer]: {
       transformOrigin: 'center',
-      transition: iconHoverRestTransition,
+      transition: iconHoverTransition,
       '@media': {
         '(prefers-reduced-motion: reduce)': {
           transition: 'none',

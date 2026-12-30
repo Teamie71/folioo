@@ -1,5 +1,6 @@
 import { vars } from '@bud-design/tokens';
 import { style, styleVariants } from '@vanilla-extract/css';
+import { hoverTiming } from '../../../interactions/Hover/Hover.css';
 import { pressable, pressTransition } from '../../../interactions/Press/Press.css';
 import { componentLayer } from '../../../layers.css';
 
@@ -18,7 +19,7 @@ export const root = style([
         backgroundColor: 'transparent',
         cursor: 'pointer',
         WebkitTapHighlightColor: 'transparent',
-        transition: `background-color 120ms ease-out, color 120ms ease-out, ${pressTransition}`,
+        transition: `background-color ${hoverTiming}, color ${hoverTiming}, ${pressTransition}`,
         selectors: {
           '&:focus-visible': {
             outline: `1.5px solid ${vars.color.border.primary}`,

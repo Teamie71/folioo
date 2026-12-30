@@ -1,5 +1,6 @@
 import { text, vars } from '@bud-design/tokens';
 import { globalStyle, style } from '@vanilla-extract/css';
+import { hoverTiming } from '../../../interactions/Hover/Hover.css';
 import {
   pressable,
   pressedAttribute,
@@ -10,10 +11,10 @@ import {
 } from '../../../interactions/Press/Press.css';
 import { componentLayer } from '../../../layers.css';
 import {
-  chevronNudgeTransition,
   iconHoverLiftStyle,
   iconHoverMedia,
-  iconHoverRestTransition,
+  iconHoverTransition,
+  labelHoverLiftStyle,
 } from '../NavigationItem/Interaction/NavigationIconMotion.css';
 import { brandIconFade, sidebarWidthTransition } from './Interaction/SidebarMotion.css';
 
@@ -167,7 +168,7 @@ globalStyle(`${collapseTrigger} svg`, {
   '@layer': {
     [componentLayer]: {
       transformOrigin: 'center',
-      transition: iconHoverRestTransition,
+      transition: iconHoverTransition,
       '@media': {
         '(prefers-reduced-motion: reduce)': {
           transition: 'none',
@@ -220,7 +221,7 @@ export const expandTrigger = style([
         color: color.icon.default,
         cursor: 'pointer',
         WebkitTapHighlightColor: 'transparent',
-        transition: `background-color 120ms ease-out, color 120ms ease-out, ${pressTransition}`,
+        transition: `background-color ${hoverTiming}, color ${hoverTiming}, ${pressTransition}`,
         selectors: {
           '&:focus-visible': {
             outline: `1.5px solid ${color.border.focus}`,
@@ -308,7 +309,7 @@ globalStyle(`${brandToggleLayer} > svg`, {
   '@layer': {
     [componentLayer]: {
       transformOrigin: 'center',
-      transition: iconHoverRestTransition,
+      transition: iconHoverTransition,
       '@media': {
         '(prefers-reduced-motion: reduce)': {
           transition: 'none',
@@ -526,7 +527,7 @@ export const accountChevron = style({
 globalStyle(`${accountChevron} > svg`, {
   '@layer': {
     [componentLayer]: {
-      transition: chevronNudgeTransition,
+      transition: iconHoverTransition,
       '@media': {
         '(prefers-reduced-motion: reduce)': {
           transition: 'none',
@@ -658,11 +659,11 @@ export const logoutContent = style({
   },
 });
 
-globalStyle(`${logoutContent} > svg`, {
+globalStyle(`${logoutContent} > :is(svg, span)`, {
   '@layer': {
     [componentLayer]: {
       transformOrigin: 'center',
-      transition: iconHoverRestTransition,
+      transition: iconHoverTransition,
       '@media': {
         '(prefers-reduced-motion: reduce)': {
           transition: 'none',
@@ -677,6 +678,16 @@ globalStyle(`${logoutButton}:hover ${logoutContent} > svg`, {
     [componentLayer]: {
       '@media': {
         [iconHoverMedia]: iconHoverLiftStyle,
+      },
+    },
+  },
+});
+
+globalStyle(`${logoutButton}:hover ${logoutContent} > span`, {
+  '@layer': {
+    [componentLayer]: {
+      '@media': {
+        [iconHoverMedia]: labelHoverLiftStyle,
       },
     },
   },

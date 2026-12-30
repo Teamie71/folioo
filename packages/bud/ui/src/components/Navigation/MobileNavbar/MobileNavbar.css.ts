@@ -10,10 +10,9 @@ import {
 } from '../../../interactions/Press/Press.css';
 import { componentLayer } from '../../../layers.css';
 import {
-  chevronNudgeTransition,
   iconHoverLiftStyle,
   iconHoverMedia,
-  iconHoverRestTransition,
+  iconHoverTransition,
 } from '../NavigationItem/Interaction/NavigationIconMotion.css';
 import { overlayMotion, panelMotion } from './Interaction/MobileNavbarMotion.css';
 
@@ -163,7 +162,7 @@ globalStyle(`${iconActionButton} > svg`, {
       inlineSize: spacing.xl,
       blockSize: spacing.xl,
       transformOrigin: 'center',
-      transition: iconHoverRestTransition,
+      transition: iconHoverTransition,
       '@media': {
         '(prefers-reduced-motion: reduce)': {
           transition: 'none',
@@ -422,7 +421,7 @@ export const accountChevron = style({
 globalStyle(`${accountChevron} > svg`, {
   '@layer': {
     [componentLayer]: {
-      transition: chevronNudgeTransition,
+      transition: iconHoverTransition,
       '@media': {
         '(prefers-reduced-motion: reduce)': {
           transition: 'none',
@@ -558,7 +557,7 @@ globalStyle(`${logoutContent} > svg`, {
   '@layer': {
     [componentLayer]: {
       transformOrigin: 'center',
-      transition: iconHoverRestTransition,
+      transition: iconHoverTransition,
       '@media': {
         '(prefers-reduced-motion: reduce)': {
           transition: 'none',
