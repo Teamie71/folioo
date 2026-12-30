@@ -6,12 +6,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.28
+최근 수정일: 2026.12.30
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.30 | 최진혁 | 고르지 않고 시간이 지난 선택인지 확인하기 추가 [FO-281] |
+| 2026.12.29 | 최진혁 | 카카오에 선택 목록을 보내지 못한 요청을 실패로 닫기 추가 [FO-281] |
 | 2026.12.28 | 최진혁 | 실행 확인을 한 번의 조회로 합치고 겹치는 확인 제거, 단계별 시간 기록 [FO-280] |
 | 2026.12.23 | 최진혁 | 말뜻 판단 모델 공개, 멈춘 선택을 이어 실행하지 않고 닫는 정리 추가 [FO-258] |
 | 2026.12.22 | 최진혁 | 맵을 확인하지 않은 답을 LLM으로 확인하도록 연결 [FO-256] |
@@ -40,6 +42,7 @@ from features.experience_agent.agent.commit import CommitUnknownError, MapCommit
 from features.experience_agent.agent.context import (
     AgentContext,
     ContextBudgetExceededError,
+    CurrentActivity,
     SessionLinkError,
     TokenCounter,
     build_agent_context,
@@ -551,6 +554,48 @@ class AgentRuntime:
             user_id, request_id, code="cancelled", text="요청이 중단되었습니다."
         )
 
+    async def fail_undelivered_selection(self, user_id: str, request_id: str) -> bool:
+        """카카오에 선택 목록을 보내지 못한 요청을 저장 없이 닫는다. 닫았으면 True."""
+        text = "카카오톡에 경험 선택 안내를 전달하지 못했어요. 다시 시도해 주세요."
+        return await self._close_waiting(
+            user_id, request_id, code="selection_undelivered", text=text
+        )
+
+    async def expired_selection(self, user_id: str, request_id: str) -> bool:
+        """고르지 않은 채 시간이 지나 모든 경험으로 정리할 선택인지."""
+        row = await self.repository.requests.get_request(user_id, request_id)
+        if row is None or (row.input_meta or {}).get("selection_submission"):
+            return False
+        found = await self._waiting_state(row)
+        selection = waiting_selection(found[1]) if found is not None else None
+        return selection is not None and selection.expires_at <= datetime.now(UTC)
+
+    async def _waiting_state(self, row: RequestRow) -> tuple[CurrentActivity, AgentState] | None:
+        """사용자의 답을 기다리는 요청의 현재 활동과 저장된 상태. 기다리는 중이 아니면 None."""
+        if row.status != "running":
+            return None
+        message = await self.repository.messages.get_message(
+            row.user_id, row.session_id, row.request_id
+        )
+        turn = stored_turn(row, message) if message is not None else None
+        if turn is None:
+            return None
+        try:
+            activity = await self.map_reader.get_current_activity(row.user_id, turn.activity_id)
+            request = create_initial_state(turn, message_id=message.id, activity=activity).request
+            snapshot = await self.graph.aget_state(checkpoint_config(request))
+            state = AgentState.model_validate(snapshot.values) if snapshot.values else None
+        except (SessionNotFoundError, ValueError):
+            return None
+        if (
+            state is None
+            or state.phase != "awaiting_input"
+            or state.commit_request is not None
+            or state.commit_result is not None
+        ):
+            return None
+        return activity, state
+
     async def _close_waiting(self, user_id: str, request_id: str, *, code: str, text: str) -> bool:
         """대기 중인 요청을 실패로 닫는다.
 
@@ -559,26 +604,12 @@ class AgentRuntime:
         시작돼 실행권이 바뀌었으면 닫지 않는다(실행권 비교로 한쪽만 성공).
         """
         row = await self.repository.requests.get_request(user_id, request_id)
-        if row is None or row.status != "running" or not row.owner_token:
+        if row is None or not row.owner_token:
             return False
-        message = await self.repository.messages.get_message(user_id, row.session_id, request_id)
-        turn = stored_turn(row, message) if message is not None else None
-        if turn is None:
+        found = await self._waiting_state(row)
+        if found is None:
             return False
-        try:
-            activity = await self.map_reader.get_current_activity(user_id, turn.activity_id)
-            request = create_initial_state(turn, message_id=message.id, activity=activity).request
-            snapshot = await self.graph.aget_state(checkpoint_config(request))
-            state = AgentState.model_validate(snapshot.values) if snapshot.values else None
-        except (SessionNotFoundError, ValueError):
-            return False
-        if (
-            state is None
-            or state.phase != "awaiting_input"
-            or state.commit_request is not None
-            or state.commit_result is not None
-        ):
-            return False
+        activity, state = found
         owner = row.owner_token
         if row.lease_expires_at is None or row.lease_expires_at <= datetime.now(UTC):
             claimed = await self.repository.requests.claim_expired(user_id, request_id)

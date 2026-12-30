@@ -4,20 +4,22 @@
 
 - 카카오 답장 주소는 한 번만, 약 50초 안에만 쓸 수 있다. 45초까지 끝나지 않으면
   "아직 정리 중" 안내에 쓰고 정리는 끝까지 이어 간다. 결과는 웹에서 확인한다.
-- 메인 서버의 대화 잠금(5분)이 풀리기 전에 멈춘다.
+- 메인 서버의 대화 잠금(5분)이 풀려도 정리는 계속한다. 약 30분이 지나면 멈춰 버린 것으로 보고 중지한다.
 - 경험이 여러 개면 번호 목록을 보내고, 다음 메시지의 번호로 이어서 정리한다.
 - 진행 상태는 DB에 남겨 서버가 다시 켜져도 이어받는다. 이미 시작한 요청은 다시 실행하지 않고
   실제 결과만 확인한다.
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.23
+최근 수정일: 2026.12.30
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.23 | 최진혁 | 새 에이전트 실행, 45초 안내, 번호 선택, 재시작 복구 연결 [FO-258] |
+| 2026.12.29 | 최진혁 | 고르는 중에는 번호와 버튼만 받기, 작업 취소와 끝난 목록의 버튼 안내, 웹에서 시작한 선택 막기, 목록을 보내지 못한 요청의 실패 처리 추가 [FO-281] |
+| 2026.12.30 | 최진혁 | 카카오가 번호 목록을 거절하면 실패 안내 전송, 시간이 지난 선택을 닫지 않고 정리 중으로 안내, 실패 문구 통일 [FO-281] |
 """
 
 import asyncio
@@ -43,9 +45,12 @@ from features.experience_agent.channels.kakao.schemas import (
     Outcome,
 )
 from features.experience_agent.channels.kakao.selection import (
-    UNCLEAR,
+    GUIDE,
+    QUESTION,
+    RETRY,
+    RETRY_GUIDE,
+    is_button,
     overlap_notice,
-    read_numbers,
     read_selection_reply,
     selection_text,
 )
@@ -73,16 +78,27 @@ logger = logging.getLogger(__name__)
 
 SendCallback = Callable[[str, dict[str, Any]], Awaitable[str]]
 
-BUSY_TEXT = "웹에서 보낸 다른 요청을 처리하고 있어요.\n끝난 뒤 다시 보내 주세요."
-SELECTION_EXPIRED_TEXT = "경험을 고르는 시간이 지났어요.\n정리할 내용을 다시 보내 주세요."
+BUSY_TEXT = "이전 요청을 정리하고 있어요.\n정리가 끝난 뒤 활동을 변경하거나 새 내용을 보내 주세요."
+WEB_BUSY_TEXT = (
+    "「{name}」 활동을 웹에서 정리하고 있어요.\n"
+    "작업이 끝난 뒤 새 내용을 보내 주세요. 다른 활동을 정리하려면 /활동변경을 입력해 주세요."
+)
+UNNAMED_ACTIVITY = "이름 없는 활동"
+SELECTION_CANCELLED_TEXT = "경험 정리 작업을 취소했어요.\n새로운 경험이나 요청을 보내 주세요."
+SELECTION_UNDELIVERED_TEXT = "경험 선택 안내를 전달하지 못했어요.\n웹에서 다시 시도해 주세요."
+TOO_LONG_TEXT = "한 번에 확인할 내용이 너무 많아요.\n내용을 나눠서 보내 주세요."
+SELECTION_CLOSED_TEXT = (
+    "지금은 해당 경험 선택 요청에 응답할 수 없어요.\n"
+    "현재 선택할 경험 목록이 있다면 해당 목록에서 선택해 주세요."
+)
 
 
 @dataclass(frozen=True)
 class Reply:
-    """턴의 결과와 카카오에 보낼 답장. FAILED면 메인 서버가 사용량을 돌려준다."""
+    """턴의 결과와 카카오에 보낼 답장(None이면 보내지 않음). FAILED면 메인 서버가 사용량을 돌려준다."""
 
     outcome: Outcome
-    payload: dict[str, Any]
+    payload: dict[str, Any] | None
 
 
 def compute_request_hash(session_id: str, request: KakaoTurnRequest) -> str:
@@ -261,9 +277,13 @@ class KakaoTurnService:
         row = await self.store.get(request_id)
         if row is None:
             return
-        outcome = row.outcome or row.state
+        outcome = row.state
         if row.state == "RUNNING":
+            outcome = row.outcome or row.state
             await self._deliver(row)
+            if outcome == "SUCCEEDED" and await self._list_undelivered(row):
+                outcome = "FAILED"
+                await self._notice_undelivered(row)
             await self.store.publish_state(request_id, outcome)
         if outcome == "COMMIT_UNKNOWN" or row.complete_notified:
             return
@@ -275,6 +295,31 @@ class KakaoTurnService:
             delivery_status=fresh.delivery_status,
         ):
             await self.store.mark_complete_notified(request_id)
+
+    async def _list_undelivered(self, row: TurnRow) -> bool:
+        """번호 목록을 보내지 못했으면 선택을 닫는다. 그사이 웹에서 골랐으면 닫지 않는다."""
+        if await self._delivered(row.request_id, row.user_id):
+            return False
+        target = await self._target(row)
+        if target is not None and target.status == "running":
+            await self.experience.runtime.fail_undelivered_selection(
+                target.user_id, target.request_id
+            )
+            target = await self._target(row)
+        return target is not None and target.status == "failed"
+
+    async def _notice_undelivered(self, row: TurnRow) -> None:
+        """카카오가 목록을 거절했으면 실패 안내를 보내 본다. 전달 상태는 목록 기준이라 바꾸지 않는다."""
+        fresh = await self.store.get(row.request_id)
+        if (
+            row.callback_url is not None
+            and fresh is not None
+            and fresh.delivery_status == "FAIL"
+            and _seconds_until(row.expires_at) > 0
+        ):
+            url = config.get_web_experience_url()
+            payload = callback.build_failure_payload(url, SELECTION_UNDELIVERED_TEXT)
+            await self._send(row.callback_url, payload)
 
     async def _reply_for(self, row: TurnRow) -> Reply | None:
         """새 요청이면 실행하고, 이미 시작한 요청이면 결과만 확인한다. 아직 모르면 None."""
@@ -328,7 +373,7 @@ class KakaoTurnService:
             result = await self.experience.run_chat(turn, _collect(events))
             return await self._to_reply(row, result, events)
         except ExperienceMapError as error:
-            return self._failure(error.message)
+            return self._failure(error.code)
         except Exception as error:
             logger.error(
                 "카카오 요청 실행 실패 (request_id=%s, %s)", row.request_id, type(error).__name__
@@ -338,28 +383,31 @@ class KakaoTurnService:
 
     async def _answer_selection(self, row: TurnRow) -> tuple[Reply | None, bool]:
         """번호 목록을 기다리는 중이면 답을 처리한다. 새 요청이면 (None, False)."""
+        cancel = is_button(row.utterance, callback.CANCEL)
+        button = cancel or is_button(row.utterance, callback.SELECT_ALL)
         running = await self.experience.running_request(row.user_id, row.session_id)
         if running is None:
-            return None, False
+            # 이미 끝난 목록의 버튼은 새 채팅으로 실행하지 않는다.
+            return (self._notice(SELECTION_CLOSED_TEXT), True) if button else (None, False)
         request, event = running
         if event is None:
-            if read_numbers(row.utterance) is None:
-                return None, False
-            # 시간이 지난 목록에 번호만 답했다. 뜻을 알 수 없는 새 채팅으로 실행하지 않는다.
-            closed = await self.experience.runtime.abandon_waiting(row.user_id, request.request_id)
-            return (self._guide(SELECTION_EXPIRED_TEXT), True) if closed else (None, False)
+            # 고르는 시간이 지났거나 정리 중이다. 번호도 보통 채팅처럼 진행 중 안내를 받는다.
+            return (self._notice(SELECTION_CLOSED_TEXT), True) if button else (None, False)
+        if await self._from_web(request):
+            # 웹에서 시작한 선택은 카카오에서 고르거나 취소하지 않는다.
+            return await self._busy(row, request), True
 
         link = self.experience.repository.requests.link_kakao_turn
         if not await self._was_shown(request):
-            # 45초 안내만 받아 목록을 보지 못했다. 번호로 답해도 고른 것으로 보지 않고 먼저 보여 준다.
+            # 웹에서 다시 시도한 목록이라 카카오에서는 보지 못했다. 번호로 답해도 고른 것으로 보지 않고 먼저 보여 준다.
             await link(row.user_id, request.request_id, row.request_id)
             return self._selection("FAILED", event), True
-        answer = await read_selection_reply(row.utterance, event, self.experience.runtime.intent)
-        if answer.kind == "other":
-            return None, False
+        answer = read_selection_reply(row.utterance, event)
         await link(row.user_id, request.request_id, row.request_id)
-        if answer.kind != "choose":
-            return self._selection("FAILED", event, UNCLEAR), True
+        if answer.kind == "cancel":
+            return await self._cancel_selection(row, request), True
+        if answer.kind == "invalid":
+            return self._selection("FAILED", event, RETRY), True
         events: list[BaseModel] = []
         result = await self.experience.submit_selection(
             row.user_id,
@@ -373,26 +421,54 @@ class KakaoTurnService:
         if result.code == "selection_overlap":
             ids = (result.detail or {}).get("candidate_ids") or ()
             return self._selection("FAILED", event, overlap_notice(event, ids)), True
-        if result.code == "selection_unavailable" and await self._closed_unclaimed(row):
-            return self._guide(SELECTION_EXPIRED_TEXT), True
+        if result.code == "selection_unavailable" and await self._expired_unclaimed(row):
+            return self._notice(BUSY_TEXT), True
         return await self._to_reply(row, result, events), True
 
-    async def _closed_unclaimed(self, row: TurnRow) -> bool:
-        """답을 읽는 사이 시간이 지나 접수되지 않은 선택을 닫는다. 접수 기록이 있으면 닫지 않는다."""
+    async def _cancel_selection(self, row: TurnRow, request: RequestRow) -> Reply | None:
+        """저장 없이 선택을 닫는다. 그사이 웹에서 골라 정리가 시작됐으면 그 결과를 알린다."""
+        if await self.experience.runtime.cancel_waiting(row.user_id, request.request_id):
+            return self._notice(SELECTION_CANCELLED_TEXT)
+        target = await self._target(row)
+        if target is not None and (target.error or {}).get("code") == "cancelled":
+            return self._notice(SELECTION_CANCELLED_TEXT)  # 그사이 웹에서도 취소했다.
+        return self._failure() if target is None else await self._reply_from(row, target)
+
+    async def _expired_unclaimed(self, row: TurnRow) -> bool:
+        """답을 읽는 사이 시간이 지나 접수되지 않았는지. 이 선택은 모든 경험으로 정리된다."""
         target = await self._target(row)
         return (
             target is not None
+            and target.status == "running"
             and not (target.input_meta or {}).get("selection_submission")
             and await self.experience.waiting_selection(row.user_id, target.request_id) is None
-            and await self.experience.runtime.abandon_waiting(row.user_id, target.request_id)
         )
 
+    async def _from_web(self, request: RequestRow) -> bool:
+        """웹에서 시작한 요청인지. 카카오에서 시작한 요청은 같은 ID의 카카오 기록이 있다."""
+        return await self.store.get(request.request_id, request.user_id) is None
+
+    async def _busy(self, row: TurnRow, request: RequestRow | None) -> Reply:
+        """같은 활동의 작업이 끝나지 않아 새 요청을 받지 않는다는 안내."""
+        if request is None or not await self._from_web(request):
+            return self._notice(BUSY_TEXT)
+        activity = await self.experience.runtime.map_reader.get_current_activity(
+            row.user_id, row.block_id
+        )
+        return self._notice(WEB_BUSY_TEXT.format(name=activity.name.strip() or UNNAMED_ACTIVITY))
+
     async def _was_shown(self, request: RequestRow) -> bool:
-        """이 선택 목록이 사용자에게 전달됐는지. 웹에서 시작한 선택은 웹 화면에 보인다."""
+        """이 선택 목록이 카카오에 전달됐는지. 웹에서 다시 시도해 만든 목록은 전달된 적이 없다."""
         turn_id = (request.input_meta or {}).get("kakao_turn_id") or request.request_id
-        turn = await self.store.get(turn_id, request.user_id)
-        return turn is None or (
-            turn.reply_payload is not None and turn.delivery_status in ("SUCCESS", "UNKNOWN")
+        return await self._delivered(turn_id, request.user_id)
+
+    async def _delivered(self, turn_id: str, user_id: str) -> bool:
+        """안내가 아니라 결과를 담은 답장이 전달됐는지. 전달됐을 수 있으면 True."""
+        turn = await self.store.get(turn_id, user_id)
+        return (
+            turn is not None
+            and turn.reply_payload is not None
+            and turn.delivery_status in ("SUCCESS", "UNKNOWN")
         )
 
     # ===== 결과 읽기 =====
@@ -404,12 +480,15 @@ class KakaoTurnService:
             if isinstance(event, SelectionRequiredEvent):
                 return self._selection("SUCCEEDED", event)
         if result.status == "running" and result.request is None:
-            return self._guide(BUSY_TEXT)
+            latest = await self.experience.repository.requests.get_latest_request(
+                row.user_id, row.session_id
+            )
+            return await self._busy(row, latest)
         target = await self._target(row)
         if target is not None:
             # 맵에 저장됐는지 확인하지 못한 채 멈췄으면 성공·실패를 단정하지 않는다.
             return await self._reply_from(row, target, unknown=result.status == "blocked")
-        errors = [event.error.message for event in events if isinstance(event, ErrorEvent)]
+        errors = [event.error.code for event in events if isinstance(event, ErrorEvent)]
         return self._failure(errors[-1] if errors else None)
 
     async def _reply_from(
@@ -424,7 +503,7 @@ class KakaoTurnService:
             url = config.get_web_experience_url()
             return Reply("SUCCEEDED", callback.build_success_payload(text, url))
         if target.status == "failed":
-            return self._failure((target.error or {}).get("message"))
+            return self._failure((target.error or {}).get("code"))
         event = await self.experience.waiting_selection(target.user_id, target.request_id)
         if event is not None:
             # 목록을 만든 턴만 성공이다. 이어서 답한 턴은 아직 고르지 못한 것이라 사용량을 돌려준다.
@@ -462,21 +541,31 @@ class KakaoTurnService:
     # ===== 답장 =====
 
     @staticmethod
-    def _failure(text: str | None = None) -> Reply:
-        url = config.get_web_experience_url()
-        return Reply("FAILED", callback.build_failure_payload(url, text or callback.FAILURE_TEXT))
+    def _failure(code: object = None) -> Reply:
+        """실패 문구는 하나로 통일하고, 사용자가 달리 할 일이 있는 실패만 따로 안내한다."""
+        if code == "cancelled":
+            return Reply("FAILED", None)  # 웹에서 중지한 결과는 웹에서만 보여 준다.
+        if code in ("activity_deleted", "session_not_found"):
+            return Reply("FAILED", callback.build_activity_gone_payload())
+        # 너무 긴 요청은 그대로 다시 시도해도 실패하므로 나눠 달라고 안내한다.
+        text = TOO_LONG_TEXT if code == "context_budget_exceeded" else callback.FAILURE_TEXT
+        return Reply(
+            "FAILED", callback.build_failure_payload(config.get_web_experience_url(), text)
+        )
 
     @staticmethod
     def _guide(text: str, outcome: Outcome = "FAILED") -> Reply:
         return Reply(outcome, callback.build_guide_payload(config.get_web_experience_url(), text))
 
     @staticmethod
-    def _selection(
-        outcome: Outcome, event: SelectionRequiredEvent, notice: str | None = None
-    ) -> Reply:
-        text = selection_text(event, notice)
-        url = config.get_web_experience_url()
-        return Reply(outcome, callback.build_selection_payload(text, url))
+    def _notice(text: str) -> Reply:
+        """웹에서 이어 할 일이 없어 버튼을 붙이지 않는 안내."""
+        return Reply("FAILED", callback.build_text_payload(text))
+
+    @staticmethod
+    def _selection(outcome: Outcome, event: SelectionRequiredEvent, head: str = QUESTION) -> Reply:
+        guide = GUIDE if head == QUESTION else RETRY_GUIDE
+        return Reply(outcome, callback.build_selection_payload(selection_text(event, head), guide))
 
     async def _deliverable(self, row: TurnRow) -> bool:
         """답장 주소를 아직 쓰지 않았고 기한이 남았는지."""
@@ -491,7 +580,8 @@ class KakaoTurnService:
     async def _send_interim(self, row: TurnRow) -> None:
         """정리가 길어질 때의 안내. 한 번뿐인 답장 주소를 여기에 쓴다."""
         if await self._deliverable(row):
-            payload = self._guide(callback.INTERIM_TEXT).payload
+            url = config.get_web_experience_url()
+            payload = callback.build_guide_payload(url, callback.INTERIM_TEXT)
             await self._send_once(row.request_id, payload)
 
     async def _deliver(self, row: TurnRow) -> None:

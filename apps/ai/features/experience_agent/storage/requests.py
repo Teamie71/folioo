@@ -5,7 +5,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.28
+최근 수정일: 2026.12.30
 
 ## 수정 이력
 
@@ -13,6 +13,7 @@
 | --- | --- | --- |
 | 2026.12.23 | 최진혁 | 카카오 턴이 이어 간 요청을 찾는 기능 추가 [FO-258] |
 | 2026.12.28 | 최진혁 | 실행권 유지 시간 공개 [FO-280] |
+| 2026.12.30 | 최진혁 | 고르지 않고 시간이 지난 선택 찾기 추가 [FO-281] |
 """
 
 import asyncio
@@ -20,7 +21,7 @@ import json
 import logging
 import uuid
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import Enum
 from typing import Any
 
@@ -32,6 +33,9 @@ from features.experience_agent.errors import SessionNotFoundError
 from features.experience_agent.storage.models import RequestRow
 
 logger = logging.getLogger(__name__)
+
+EXPIRED_SELECTION_WINDOW = timedelta(hours=24)
+"""서버가 스스로 정리하는 선택의 기한. 더 오래된 선택은 웹에서 활동을 열 때만 정리한다."""
 
 
 REQUEST_COLUMNS = """
@@ -210,6 +214,30 @@ class RequestRepository:
             self._lease_seconds,
         )
         return RequestRow.from_record(record) if record else None
+
+    async def list_expired_selections(self, *, limit: int) -> list[tuple[str, str]]:
+        """고르지 않은 채 대기가 끝난 선택의 (사용자, 요청). 오래 방치된 선택은 넣지 않는다.
+
+        카카오에 목록을 보내는 중이면 사용자가 받았는지 아직 몰라 제외한다.
+        """
+        records = await self._pool.fetch(
+            """
+            SELECT r.user_id, r.request_id FROM ai_experience_request r
+             WHERE r.status = 'running'
+               AND r.lease_expires_at <= clock_timestamp()
+               AND r.lease_expires_at > clock_timestamp() - make_interval(secs => $1)
+               AND r.input_meta ? 'active_selection_id'
+               AND NOT r.input_meta ? 'selection_submission'
+               AND NOT EXISTS (
+                   SELECT 1 FROM ai_kakao_turn t
+                    WHERE t.request_id = r.request_id AND t.state IN ('ACCEPTED', 'RUNNING'))
+             ORDER BY r.lease_expires_at
+             LIMIT $2
+            """,
+            EXPIRED_SELECTION_WINDOW.total_seconds(),
+            limit,
+        )
+        return [(str(r["user_id"]), str(r["request_id"])) for r in records]
 
     async def link_kakao_turn(self, user_id: str, request_id: str, turn_id: str) -> None:
         """번호로 답한 카카오 턴이 어느 요청을 이어 갔는지 남겨 재시작 뒤에도 찾게 한다."""

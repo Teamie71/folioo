@@ -5,6 +5,14 @@ checkpoint에 넣을 값만 만들고, 제출 확보(claim_waiting_selection)와
 
 작성자: 최진혁
 최초 작성일: 2026.12.21
+최근 수정일: 2026.12.30
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.29 | 최진혁 | 일부만 고르면 고른 경험만 적은 지시로 정리 [FO-281] |
+| 2026.12.30 | 최진혁 | 고르기 전에 만든 변경안을 빼고 고른 경험을 다시 정리 [FO-281] |
 """
 
 import json
@@ -16,6 +24,9 @@ from features.experience_agent.agent.state import AgentState, SourceEvidence
 from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceSelection,
     SelectionSubmission,
+)
+from features.experience_agent.tools.experience_organize.selection.early_drafts import (
+    exclude_early_drafts,
 )
 from features.experience_agent.tools.experience_organize.selection.selection import (
     _selection_from_work,
@@ -103,12 +114,36 @@ def _waiting_args(state: AgentState) -> dict[str, JsonValue]:
     return {"instruction": state.request.user_message or "선택한 경험을 정리해줘"}
 
 
+def _organized_separately(state: AgentState) -> bool:
+    """AI가 정리를 여러 번으로 나눠 불렀는지. 그러면 지시 하나에 모든 경험이 적혀 있지 않다."""
+    calls = [
+        call
+        for message in messages_from_dict(list(state.tool_messages))
+        if isinstance(message, AIMessage)
+        for call in message.tool_calls
+        if call["name"] == TOOL_NAME
+    ]
+    return len(calls) > 1
+
+
+def _chosen_instruction(
+    state: AgentState, selection: ExperienceSelection, quotes: list[SourceEvidence]
+) -> str | None:
+    """고른 경험만 적은 지시. 한 번에 정리하려던 경험을 모두 골랐으면 처음 지시를 쓰도록 None."""
+    chosen = {source.location["candidate_id"] for source in quotes}
+    picked = [c.summary for c in selection.candidates if c.candidate_id in chosen]
+    if len(picked) == len(selection.candidates) and not _organized_separately(state):
+        return None
+    lines = "\n".join(f"- {summary}" for summary in picked)
+    return f"사용자가 고른 아래 경험만 정리합니다. 다른 경험은 넣지 않습니다.\n{lines}"
+
+
 def selection_resume_values(
     state: AgentState,
     selection: ExperienceSelection,
     prepared: SelectedSources,
 ) -> dict[str, JsonValue]:
-    """선택 원문을 상태에 더하고 선택 대기를 끝낸 뒤, 그 원문으로 정리하는 호출을 남긴다.
+    """미리 만든 변경안을 빼고 선택 대기를 끝낸 뒤, 고른 원문으로 정리하는 호출을 남긴다.
 
     as_node="agent"로 넣으면 다음 단계는 도구 실행이다. 모델 호출 한 번을 아끼고,
     고른 경험만 정리하도록 원문 참조를 서버가 정한다.
@@ -119,19 +154,22 @@ def selection_resume_values(
             raise ValueError("같은 원문 참조에 서로 다른 내용이 있습니다.")
         known[source.source_id] = source
     quotes = [
-        source.source_id
+        source
         for source in prepared.sources
         if source.location.get("role", QUOTE_ROLE) == QUOTE_ROLE
     ]
     if not quotes:
         raise ValueError("선택한 경험의 인용이 없습니다.")
+    args = {**_waiting_args(state), "source_refs": [source.source_id for source in quotes]}
+    if instruction := _chosen_instruction(state, selection, quotes):
+        args["instruction"] = instruction
     call = AIMessage(
         content="",
         tool_calls=[
             {
                 "id": f"selection-{selection.selection_id}",
                 "name": TOOL_NAME,
-                "args": {**_waiting_args(state), "source_refs": quotes},
+                "args": args,
             }
         ],
     )
@@ -140,17 +178,21 @@ def selection_resume_values(
         for work in state.active_work
         if not (work.kind == "selection" and work.status == "active")
     )
+    draft, messages = exclude_early_drafts(state, selection)
     candidate = AgentState.model_validate(
         {
             **state.checkpoint_values(),
             "sources": [source.model_dump(mode="json") for source in known.values()],
             "active_work": [work.model_dump(mode="json") for work in active],
-            "tool_messages": [*state.tool_messages, *messages_to_dict([call])],
+            "draft": draft.model_dump(mode="json"),
+            "tool_messages": [*messages, *messages_to_dict([call])],
             "phase": "working",
         }
     )
     values = candidate.checkpoint_values()
-    return {key: values[key] for key in ("sources", "active_work", "tool_messages", "phase")}
+    return {
+        key: values[key] for key in ("sources", "active_work", "draft", "tool_messages", "phase")
+    }
 
 
 __all__ = ["overlapping_candidates", "selection_resume_values", "waiting_selection"]

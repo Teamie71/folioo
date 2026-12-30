@@ -5,7 +5,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.28
+최근 수정일: 2026.12.30
 
 ## 수정 이력
 
@@ -14,6 +14,7 @@
 | 2026.12.22 | 최진혁 | 도구에 최근 대화 전달 [FO-256] |
 | 2026.12.23 | 최진혁 | 도구 결과의 입력 한도를 오래된 대화를 뺀 기준으로 검사 [FO-256] |
 | 2026.12.28 | 최진혁 | 바로 뒤 단계와 겹치는 실행 확인 제거, 단계별 시간 기록 [FO-280] |
+| 2026.12.30 | 최진혁 | 경험을 고르기 전에 만들어 뺀 정리를 카테고리 저장 실패로 보지 않기 [FO-281] |
 """
 
 import json
@@ -39,6 +40,9 @@ from features.experience_agent.tools.contracts import (
     ToolDispatchError,
     ToolExecutionContext,
     ToolResult,
+)
+from features.experience_agent.tools.experience_organize.selection.early_drafts import (
+    EXCLUDED_STATUS,
 )
 
 # 도구 결과 뒤에 이어질 다음 도구 호출·짧은 오류 결과를 위한 여유분.
@@ -260,6 +264,8 @@ def _unfinished_category_content(state: AgentState) -> bool:
             try:
                 payload = json.loads(message.content)
                 data = payload.get("data")
+                if isinstance(data, dict) and data.get("status") == EXCLUDED_STATUS:
+                    continue  # 사용자가 고르지 않아 뺀 정리는 실패가 아니다.
                 plan = data.get("plan") if isinstance(data, dict) else None
                 completed[target] = (
                     payload.get("status") == "ok"

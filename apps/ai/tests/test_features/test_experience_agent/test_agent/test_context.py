@@ -148,6 +148,8 @@ def test_context_preserves_one_turn_roles_and_current_request_once() -> None:
         "human",
     ]
     assert context.messages[0].content == MAIN_AGENT_SYSTEM_PROMPT
+    # 웹 입력에는 채널 정보가 새로 들어가지 않는다.
+    assert "channel" not in str(context.messages[-1].content)
     assert data_of(context.messages[1])["activity"] == {
         "activity_id": "200",
         "name": "커머스 리뉴얼",

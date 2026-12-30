@@ -52,6 +52,8 @@ from tests.test_features.test_experience_agent.test_tools.test_experience_organi
 )
 
 TWO = "결제 오류를 해결했다. 검수 업무를 자동화했다."
+# 선택 전에 모델이 쓴 지시. 실제로도 찾은 경험을 모두 적는다.
+BOTH = "결제 오류 해결과 검수 자동화를 모두 정리해줘"
 
 
 async def allow(sources):
@@ -59,14 +61,16 @@ async def allow(sources):
 
 
 class Organized:
-    """선택 원문 정리 대역. 받은 원문 참조와 원문을 기록하고 변경안을 돌려준다."""
+    """선택 원문 정리 대역. 받은 지시와 원문을 기록하고 변경안을 돌려준다."""
 
     def __init__(self):
         self.calls = []
+        self.instructions = []
 
     async def __call__(self, args, context):
         by_id = {source.source_id: source for source in context.sources}
         self.calls.append([by_id[ref] for ref in args.source_refs])
+        self.instructions.append(args.instruction)
         return ToolResult(data={"status": "planned"}, draft=DRAFT)
 
 
@@ -96,7 +100,7 @@ async def wait_for_choice(repo, user_id, saver, text, candidates, selected):
                     "id": "organize",
                     "name": "experience_organize",
                     "args": {
-                        "instruction": "둘 다 정리해줘",
+                        "instruction": BOTH,
                         "source_refs": [f"message:{message.id}"],
                     },
                 }
@@ -156,8 +160,11 @@ async def test_submitted_choice_organizes_only_chosen_experience_and_saves(
         assert all(s.location["candidate_id"] == chosen for s in sources)
         # 모델 호출 없이 서버가 정리 호출을 남기고, 모델은 결과 안내 한 번만 한다.
         assert len(resumed._model.calls) == 1
-        call = next(m for m in result.state.tool_messages if m["data"].get("tool_calls"))
-        assert call["data"]["tool_calls"][0]["args"]["instruction"] == "둘 다 정리해줘"
+        # 고르지 않은 경험은 이어서 정리하는 지시와 주변 원문에도 들어가지 않는다.
+        (instruction,) = selected.instructions
+        assert "검수 업무를 자동화했다." in instruction and "결제" not in instruction
+        picked = [s for s in result.state.sources if s.location.get("candidate_id")]
+        assert picked and not any("결제" in s.text for s in picked)
         assert not [w for w in result.state.active_work if w.kind == "selection"]
 
         # 같은 제출을 다시 보내도 다시 실행하지 않는다.
@@ -300,6 +307,8 @@ async def test_choosing_both_overlapping_experiences_is_allowed(open_saver, repo
         )
         assert result.status == "completed", result.code
         assert {s.location["candidate_id"] for s in selected.calls[0]} == set(ids)
+        # 모두 골랐으면 사용자의 요청이 담긴 처음 지시를 그대로 쓴다.
+        assert selected.instructions == [BOTH]
 
 
 @pytest.mark.asyncio

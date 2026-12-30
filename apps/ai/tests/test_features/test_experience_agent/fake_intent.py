@@ -6,7 +6,6 @@
 
 from features.experience_agent.tools.intent import (
     AnswerVerdict,
-    ChoiceReading,
     RequestedEdit,
     RequestReading,
 )
@@ -17,7 +16,6 @@ class FakeIntent:
 
     def __init__(self, *edits: dict, fails: bool = False, needs_map_check: bool | None = None):
         self.edits, self.fails, self.needs_map_check = edits, fails, needs_map_check
-        self.choice: ChoiceReading | None = None
         self.payloads: list[dict] = []
 
     async def read_request(self, payload):
@@ -33,10 +31,6 @@ class FakeIntent:
         if self.needs_map_check is None:
             return None
         return AnswerVerdict(reason="", needs_map_check=self.needs_map_check)
-
-    async def read_choice(self, payload):
-        self.payloads.append(payload)
-        return self.choice
 
 
 def asked(kind: str, *ids: str, form: str = "command", pointing: str = "named", **rest) -> dict:

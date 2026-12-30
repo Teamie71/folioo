@@ -70,8 +70,24 @@ def test_success_payload_splits_summary_and_button():
     button = outputs[1]["textCard"]["buttons"][0]
     assert button["action"] == "webLink"
     assert button["webLinkUrl"] == WEB_URL
+    # 누르면 메인 서버의 활동 목록이 열린다.
+    assert outputs[1]["textCard"]["buttons"][1:] == [
+        {"action": "message", "label": "활동 바꾸기", "messageText": "/활동변경"}
+    ]
     # 긴 요약이 textCard.description 으로 들어가면 안 된다.
     assert outputs[1]["textCard"]["description"] == callback.SUCCESS_BUTTON_DESCRIPTION
+
+
+def test_selection_payload_has_buttons_that_answer_with_their_name():
+    outputs = callback.build_selection_payload("1. 결제\n2. 검수", "안내")["template"]["outputs"]
+    assert outputs[0] == {"simpleText": {"text": "1. 결제\n2. 검수"}}
+    assert outputs[1]["textCard"] == {
+        "description": "안내",
+        "buttons": [
+            {"action": "message", "label": "전체 선택", "messageText": "전체 선택"},
+            {"action": "message", "label": "작업 취소", "messageText": "작업 취소"},
+        ],
+    }
 
 
 def test_failure_payload_has_fixed_text_and_no_revert_button():
@@ -136,12 +152,39 @@ async def test_send_callback_timeout_is_unknown_and_not_retried():
 
 
 @pytest.mark.asyncio
-async def test_send_callback_connect_error_is_fail():
+@pytest.mark.parametrize("error", [httpx.ConnectError, httpx.ConnectTimeout])
+@pytest.mark.parametrize(("failures", "expected"), [(1, "SUCCESS"), (2, "FAIL")])
+async def test_send_callback_tries_once_more_when_it_cannot_connect(
+    monkeypatch, error, failures, expected
+):
+    monkeypatch.setattr(callback, "CALLBACK_RETRY_DELAY_SECONDS", 0)
+    bodies = []
+
     def handler(request: httpx.Request) -> httpx.Response:
-        raise httpx.ConnectError("refused", request=request)
+        bodies.append(request.content)
+        if len(bodies) <= failures:
+            raise error("no connection", request=request)
+        return httpx.Response(200, json={"status": "SUCCESS"})
 
     async with _client(handler) as client:
-        assert await callback.send_callback(VALID_URL, {}, client=client) == "FAIL"
+        assert await callback.send_callback(VALID_URL, {"a": 1}, client=client) == expected
+    assert len(bodies) == 2 and bodies[0] == bodies[1]
+
+
+@pytest.mark.asyncio
+async def test_send_callback_stops_when_the_second_try_may_have_arrived(monkeypatch):
+    monkeypatch.setattr(callback, "CALLBACK_RETRY_DELAY_SECONDS", 0)
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        error = httpx.ConnectError if calls == 1 else httpx.ReadTimeout
+        raise error("fail", request=request)
+
+    async with _client(handler) as client:
+        assert await callback.send_callback(VALID_URL, {}, client=client) == "UNKNOWN"
+    assert calls == 2
 
 
 @pytest.mark.asyncio

@@ -2,12 +2,13 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.23
+최근 수정일: 2026.12.30
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.30 | 최진혁 | 시간이 지난 경험 선택의 자동 정리 시작·종료 연결 [FO-281] |
 | 2026.12.23 | 최진혁 | 카카오 요청 이어받기 시작·종료 연결 [FO-258] |
 | 2026.12.16 | 최진혁 | 인증·저장소 초기화 연결 이관 [FO-246] |
 | 2026.12.15 | 최진혁 | 인증·저장소 초기화 연결 이관 [FO-246] |
@@ -166,6 +167,23 @@ def _start_kakao():
     return service
 
 
+def _start_expired_selections():
+    """경험 맵을 쓰고 DB가 준비됐을 때만 시간이 지난 경험 선택의 자동 정리를 시작한다."""
+    from features.experience_agent.api.expired_selections import ExpiredSelectionWorker
+    from features.experience_agent.api.service import get_service
+
+    if not get_experience_map_settings().enabled:
+        return None
+    service = get_service()
+    try:
+        _ = service.repository
+    except RuntimeError:
+        return None
+    worker = ExpiredSelectionWorker(service)
+    worker.start()
+    return worker
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
@@ -242,10 +260,13 @@ async def lifespan(app: FastAPI):
     try:
         async with setup_checkpointer():
             kakao = _start_kakao()
+            expired_selections = _start_expired_selections()
             try:
                 yield
             finally:
                 # DB·HTTP 연결을 닫기 전에 멈춰 실행권을 돌려놓는다.
+                if expired_selections is not None:
+                    await expired_selections.shutdown()
                 if kakao is not None:
                     await kakao.shutdown()
     finally:

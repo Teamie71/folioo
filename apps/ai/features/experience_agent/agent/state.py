@@ -5,6 +5,13 @@ checkpoint에 저장했다가 다시 읽을 수 있도록 JSON으로 바꿀 수 
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
+최근 수정일: 2026.12.29
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.29 | 최진혁 | 요청이 들어온 채널 보관 [FO-281] |
 """
 
 from typing import Annotated, Literal, Self
@@ -178,6 +185,7 @@ def create_initial_state(
         message_id=message_id,
         user_message=turn.user_message,
         attachments=[item.model_dump(mode="json") for item in turn.attachments],
+        channel=turn.channel,
     )
     return AgentState(
         schema_version=1, request=request, request_hash=turn.request_hash(), activity=activity

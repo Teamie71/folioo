@@ -4,6 +4,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
+최근 수정일: 2026.12.30
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.30 | 최진혁 | 채널을 남기기 전에 저장한 카카오 요청도 이어받도록 수정 [FO-281] |
 """
 
 from dataclasses import dataclass
@@ -67,6 +74,15 @@ def checkpoint_config(request: ContextRequest) -> RunnableConfig:
     return {"configurable": {"thread_id": thread_id, "checkpoint_ns": ""}}
 
 
+def load_saved_state(values: object, request: ContextRequest) -> AgentState:
+    """저장된 상태를 읽는다. 채널을 남기기 전에 저장한 기록은 원래 요청의 채널로 채운다."""
+    state = AgentState.model_validate(values)
+    if "channel" in state.request.model_fields_set:
+        return state
+    saved = state.request.model_copy(update={"channel": request.channel})
+    return state.model_copy(update={"request": saved})
+
+
 async def load_turn_checkpoint(
     graph: CheckpointGraph,
     repository: ExperienceRepository,
@@ -119,7 +135,7 @@ async def load_turn_checkpoint(
     if not snapshot.values:
         return CheckpointRecovery("missing")
     try:
-        state = AgentState.model_validate(snapshot.values)
+        state = load_saved_state(snapshot.values, request)
     except (ValidationError, TypeError):
         return CheckpointRecovery("invalid")
     row = await repository.requests.get_request(request.user_id, str(request.request_id))

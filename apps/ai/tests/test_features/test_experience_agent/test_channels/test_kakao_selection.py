@@ -11,6 +11,7 @@ from uuid import uuid4
 import pytest
 
 from features.experience_agent.channels.kakao.selection import (
+    RETRY,
     overlap_notice,
     read_numbers,
     read_selection_reply,
@@ -20,8 +21,6 @@ from features.experience_agent.tools.experience_organize.selection.selection_pub
     SelectionOption,
     SelectionRequiredEvent,
 )
-from features.experience_agent.tools.intent import ChoiceReading
-from tests.test_features.test_experience_agent.fake_intent import FakeIntent
 
 
 def event(*summaries, seconds=300, **options):
@@ -66,39 +65,42 @@ def test_long_reply_does_not_block_the_server(text):
     assert time.perf_counter() - started < 1
 
 
-@pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("text", "choice", "kind", "ids"),
+    ("text", "kind", "ids"),
     [
-        ("2", None, "choose", ("c2",)),
-        ("0", None, "unclear", ()),
-        ("1, 3", None, "unclear", ()),
-        ("1" * 5000, None, "unclear", ()),
-        ("둘 다", ChoiceReading(kind="choose", numbers=[2, 1]), "choose", ("c2", "c1")),
-        # 판단이 실패했거나 없는 번호를 돌려주면 아무것도 고르지 않는다.
-        ("둘 다", None, "unclear", ()),
-        ("그거", ChoiceReading(kind="choose", numbers=[7]), "unclear", ()),
-        ("그거", ChoiceReading(kind="choose"), "unclear", ()),
-        ("그만", ChoiceReading(kind="other"), "other", ()),
+        ("2", "choose", ("c2",)),
+        ("2, 1, 2", "choose", ("c2", "c1")),
+        ("전체 선택", "choose", ("c1", "c2")),
+        (" 전체선택\n", "choose", ("c1", "c2")),
+        ("작업 취소", "cancel", ()),
+        # 없는 번호가 섞이거나 번호·버튼이 아닌 말이면 아무것도 고르지 않는다.
+        ("0", "invalid", ()),
+        ("1, 3", "invalid", ()),
+        ("1" * 5000, "invalid", ()),
+        ("둘 다", "invalid", ()),
+        ("전체 선택 말고 2번만", "invalid", ()),
+        ("작업 취소하고 활동 내용 보여줘", "invalid", ()),
     ],
 )
-async def test_reply_is_read_safely(text, choice, kind, ids):
-    intent = FakeIntent()
-    intent.choice = choice
-    reply = await read_selection_reply(text, event("결제", "검수"), intent)
+def test_only_numbers_and_buttons_are_accepted(text, kind, ids):
+    reply = read_selection_reply(text, event("결제", "검수"))
     assert (reply.kind, reply.candidate_ids) == (kind, ids)
 
 
-def test_every_number_is_visible_within_the_kakao_limit():
-    text = selection_text(event(*["가" * 400] * 12, notices=("파일 하나를 읽지 못했어요.",)))
+@pytest.mark.parametrize("options", [{}, {"head": RETRY}])
+def test_every_number_is_visible_within_the_kakao_limit(options):
+    long = event(*["가" * 400] * 12, notices=("파일 하나를 읽지 못했어요.",))
+    text = selection_text(long, **options)
     assert len(text) <= 1000
-    assert all(f"\n{number}. 가" in text for number in range(1, 13)) and "번호로 답해" in text
+    assert all(f"\n{number}. 가" in text for number in range(1, 13))
 
 
-def test_remaining_time_and_notices_are_shown():
-    text = selection_text(event("결제", notices=("파일 하나를 읽지 못했어요.",)))
-    assert "5분 안에" in text and text.endswith("파일 하나를 읽지 못했어요.")
-    assert "2분 안에" in selection_text(event("결제", seconds=130))
+def test_list_follows_the_agreed_wording():
+    text = selection_text(event("결제", "검수", notices=("파일 하나를 읽지 못했어요.",)))
+    assert text == (
+        "여러 경험을 찾았어요. 정리할 경험의 번호를 보내 주세요.\n\n"
+        "1. 결제\n2. 검수\n\n파일 하나를 읽지 못했어요."
+    )
 
 
 def test_overlap_is_explained_by_number():
