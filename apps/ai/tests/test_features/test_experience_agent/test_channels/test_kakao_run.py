@@ -427,6 +427,17 @@ async def test_undelivered_list_fails_the_request_without_saving(world, monkeypa
     failed = await world.repo.requests.get_request(world.user_id, request.request_id)
     assert (failed.status, failed.error["code"]) == ("failed", "selection_undelivered")
     assert failed.retryable and world.committer.sent == []
+    if reason == "notice":
+        # 답장 주소를 45초 안내에 써서 더 보내지 않는다.
+        assert len(world.outside.sent) == 1
+    else:
+        assert len(world.outside.sent) == 2 and world.outside.text() == (
+            "경험 선택 안내를 전달하지 못했어요.\n웹에서 다시 시도해 주세요."
+        )
+        button = world.outside.sent[-1]["template"]["outputs"][0]["textCard"]["buttons"][0]
+        assert button["label"] == "웹에서 다시 시도하기"
+        # 안내가 전달됐더라도 목록은 전달되지 않은 것으로 남긴다.
+        assert row.delivery_status == "FAIL"
 
     # 끝난 요청이라 다음 메시지는 새 요청으로 처리한다.
     later = await world.reply("안녕", [AIMessage(content="안녕하세요.")])
@@ -449,7 +460,10 @@ async def test_undelivered_list_chosen_on_the_web_first_is_not_failed(world, mon
         [world.organize(request.request_id), AIMessage(content="정리했어요.")], TWO_CANDIDATES
     )
 
-    async def choose_on_the_web(_url, _payload):
+    sent = []
+
+    async def choose_on_the_web(_url, payload):
+        sent.append(payload)
         event = await service.experience.waiting_selection(world.user_id, request.request_id)
         await service.experience.submit_selection(
             world.user_id,
@@ -466,6 +480,17 @@ async def test_undelivered_list_chosen_on_the_web_first_is_not_failed(world, mon
     monkeypatch.setattr(service, "_send", choose_on_the_web)
     row = await world.send(service, request)
     assert row.state == "SUCCEEDED" and len(world.committer.sent) == 1
+    assert len(sent) == 1  # 실패하지 않았으므로 실패 안내를 보내지 않는다
+
+
+@pytest.mark.asyncio
+async def test_rejected_result_keeps_the_saved_map_without_a_failure_notice(world):
+    world.outside.delivery = "FAIL"
+    request = world.request("검수 업무를 자동화했다.")
+    service = world.service([world.organize(request.request_id), AIMessage(content="정리했어요.")])
+    row = await world.send(service, request)
+    assert (row.state, row.delivery_status) == ("SUCCEEDED", "FAIL")
+    assert len(world.committer.sent) == 1 and len(world.outside.sent) == 1
 
 
 @pytest.mark.asyncio
@@ -484,12 +509,13 @@ async def test_restart_after_closing_an_undelivered_list_still_reports_failure(w
         await service.accept(await world.session(), request)
         await asyncio.wait_for(closed.wait(), 10)
         await service.shutdown()
+    before = len(world.outside.sent)
 
     later = world.service([], TWO_CANDIDATES)
     await later.recover()
     await finish(later)
     assert world.outside.notified == [(request.request_id, "FAILED", "FAIL")]
-    assert len(world.outside.sent) == 1
+    assert before == len(world.outside.sent) == 2  # 목록과 실패 안내. 재시작 뒤에는 보내지 않는다
 
 
 @pytest.mark.asyncio

@@ -4,7 +4,7 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.29
+최근 수정일: 2026.12.30
 
 ## 수정 이력
 
@@ -12,8 +12,10 @@
 | --- | --- | --- |
 | 2026.12.23 | 최진혁 | 45초 안내와 경험 선택 답장 추가 [FO-258] |
 | 2026.12.29 | 최진혁 | 답변에 활동 바꾸기 버튼, 번호 목록에 전체 선택·작업 취소 버튼 추가 [FO-281] |
+| 2026.12.30 | 최진혁 | 카카오에 연결하지 못했으면 한 번 더 전송 [FO-281] |
 """
 
+import asyncio
 import logging
 from typing import Any
 from urllib.parse import urlsplit
@@ -22,6 +24,7 @@ import httpx
 
 from features.experience_agent.agent.prompts import KAKAO_CHANGE_ACTIVITY_LABEL
 from features.experience_agent.channels.kakao.config import (
+    CALLBACK_RETRY_DELAY_SECONDS,
     CALLBACK_SEND_TIMEOUT_SECONDS,
     get_allowed_callback_hosts,
 )
@@ -162,20 +165,26 @@ async def send_callback(
     client: httpx.AsyncClient | None = None,
     timeout: float = CALLBACK_SEND_TIMEOUT_SECONDS,
 ) -> DeliveryStatus:
-    """콜백을 **한 번만** 전송하고 전달 상태를 판정한다.
+    """콜백을 전송하고 전달 상태를 판정한다. 연결하지 못했을 때만 한 번 더 보낸다.
 
     - HTTP 2xx 이고 본문 `status` 가 SUCCESS: SUCCESS
-    - 본문 `status` 가 FAIL/ERROR, 또는 4xx, 또는 연결 전 실패: FAIL
+    - 본문 `status` 가 FAIL/ERROR, 또는 4xx, 또는 두 번 모두 연결 실패: FAIL
     - 타임아웃·5xx·본문을 읽을 수 없음 등 도달 여부를 알 수 없는 경우: UNKNOWN
 
-    HTTP 200 만으로 성공이라고 판정하지 않는다. 재전송하지 않는다 — URL 은 한 번만
-    쓸 수 있고, UNKNOWN 은 이미 전달됐을 수 있다.
+    HTTP 200 만으로 성공이라고 판정하지 않는다. 연결한 뒤에는 재전송하지 않는다 — URL 은
+    한 번만 쓸 수 있고, UNKNOWN 은 이미 전달됐을 수 있다.
     """
     owns_client = client is None
     http = client or httpx.AsyncClient(follow_redirects=False)
     try:
-        response = await http.post(url, json=payload, timeout=timeout)
-    except httpx.ConnectError:
+        try:
+            response = await http.post(url, json=payload, timeout=timeout)
+        except (httpx.ConnectError, httpx.ConnectTimeout):
+            # 카카오에 닿기 전이라 답장 주소를 쓰지 않았다.
+            logger.warning("카카오 콜백에 연결하지 못해 한 번 더 보냅니다")
+            await asyncio.sleep(CALLBACK_RETRY_DELAY_SECONDS)
+            response = await http.post(url, json=payload, timeout=timeout)
+    except (httpx.ConnectError, httpx.ConnectTimeout):
         logger.warning("카카오 콜백 연결 실패")
         return "FAIL"
     except Exception as exc:

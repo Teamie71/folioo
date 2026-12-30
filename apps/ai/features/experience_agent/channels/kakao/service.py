@@ -11,7 +11,7 @@
 
 작성자: 미확인
 최초 작성일: 미확인
-최근 수정일: 2026.12.29
+최근 수정일: 2026.12.30
 
 ## 수정 이력
 
@@ -19,6 +19,7 @@
 | --- | --- | --- |
 | 2026.12.23 | 최진혁 | 새 에이전트 실행, 45초 안내, 번호 선택, 재시작 복구 연결 [FO-258] |
 | 2026.12.29 | 최진혁 | 고르는 중에는 번호와 버튼만 받기, 작업 취소와 끝난 목록의 버튼 안내, 웹에서 시작한 선택 막기, 목록을 보내지 못한 요청의 실패 처리 추가 [FO-281] |
+| 2026.12.30 | 최진혁 | 카카오가 번호 목록을 거절하면 실패 안내 전송 [FO-281] |
 """
 
 import asyncio
@@ -86,6 +87,7 @@ WEB_BUSY_TEXT = (
 UNNAMED_ACTIVITY = "이름 없는 활동"
 SELECTION_EXPIRED_TEXT = "경험을 고르는 시간이 지났어요.\n정리할 내용을 다시 보내 주세요."
 SELECTION_CANCELLED_TEXT = "경험 정리 작업을 취소했어요.\n새로운 경험이나 요청을 보내 주세요."
+SELECTION_UNDELIVERED_TEXT = "경험 선택 안내를 전달하지 못했어요.\n웹에서 다시 시도해 주세요."
 SELECTION_CLOSED_TEXT = (
     "지금은 해당 경험 선택 요청에 응답할 수 없어요.\n"
     "현재 선택할 경험 목록이 있다면 해당 목록에서 선택해 주세요."
@@ -282,6 +284,7 @@ class KakaoTurnService:
             await self._deliver(row)
             if outcome == "SUCCEEDED" and await self._list_undelivered(row):
                 outcome = "FAILED"
+                await self._notice_undelivered(row)
             await self.store.publish_state(request_id, outcome)
         if outcome == "COMMIT_UNKNOWN" or row.complete_notified:
             return
@@ -305,6 +308,17 @@ class KakaoTurnService:
             )
             target = await self._target(row)
         return target is not None and target.status == "failed"
+
+    async def _notice_undelivered(self, row: TurnRow) -> None:
+        """카카오가 목록을 거절했으면 실패 안내를 보내 본다. 전달 상태는 목록 기준이라 바꾸지 않는다."""
+        fresh = await self.store.get(row.request_id)
+        if (
+            row.callback_url is not None
+            and fresh is not None
+            and fresh.delivery_status == "FAIL"
+            and _seconds_until(row.expires_at) > 0
+        ):
+            await self._send(row.callback_url, self._failure(SELECTION_UNDELIVERED_TEXT).payload)
 
     async def _reply_for(self, row: TurnRow) -> Reply | None:
         """새 요청이면 실행하고, 이미 시작한 요청이면 결과만 확인한다. 아직 모르면 None."""

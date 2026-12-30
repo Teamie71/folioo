@@ -152,12 +152,36 @@ async def test_send_callback_timeout_is_unknown_and_not_retried():
 
 
 @pytest.mark.asyncio
-async def test_send_callback_connect_error_is_fail():
+@pytest.mark.parametrize("error", [httpx.ConnectError, httpx.ConnectTimeout])
+@pytest.mark.parametrize(("failures", "expected"), [(1, "SUCCESS"), (2, "FAIL")])
+async def test_send_callback_tries_once_more_when_it_cannot_connect(
+    monkeypatch, error, failures, expected
+):
+    monkeypatch.setattr(callback, "CALLBACK_RETRY_DELAY_SECONDS", 0)
+    bodies = []
+
     def handler(request: httpx.Request) -> httpx.Response:
-        raise httpx.ConnectError("refused", request=request)
+        bodies.append(request.content)
+        if len(bodies) <= failures:
+            raise error("no connection", request=request)
+        return httpx.Response(200, json={"status": "SUCCESS"})
 
     async with _client(handler) as client:
-        assert await callback.send_callback(VALID_URL, {}, client=client) == "FAIL"
+        assert await callback.send_callback(VALID_URL, {"a": 1}, client=client) == expected
+    assert len(bodies) == 2 and bodies[0] == bodies[1]
+
+
+@pytest.mark.asyncio
+async def test_send_callback_stops_when_the_second_try_may_have_arrived(monkeypatch):
+    monkeypatch.setattr(callback, "CALLBACK_RETRY_DELAY_SECONDS", 0)
+    errors = [httpx.ConnectError, httpx.ReadTimeout]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise errors.pop(0)("fail", request=request)
+
+    async with _client(handler) as client:
+        assert await callback.send_callback(VALID_URL, {}, client=client) == "UNKNOWN"
+    assert errors == []
 
 
 @pytest.mark.asyncio
