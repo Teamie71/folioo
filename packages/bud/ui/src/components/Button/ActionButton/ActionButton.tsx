@@ -1,5 +1,6 @@
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, MouseEvent, ReactNode, Ref } from 'react';
 import { cx } from '../../../utils/cx';
+import type { LinkComponent } from '../../../utils/link';
 import { Spinner, type SpinnerTone } from '../../Alert';
 import { pressEvents } from '../../../interactions/Press/PressEvents';
 import * as styles from './ActionButton.css';
@@ -48,6 +49,8 @@ export type ActionButtonAsLinkProps = ActionButtonOwnProps &
   Omit<AnchorHTMLAttributes<HTMLAnchorElement>, keyof ActionButtonOwnProps | 'href'> & {
     /** 지정하면 이동 링크(`<a>`)로 렌더링한다. */
     href: string;
+    /** 링크를 그릴 컴포넌트 (예: `next/link`). 이동하지 않는 Disabled·Loading은 `<a>`로 렌더링한다. @default 'a' */
+    linkComponent?: LinkComponent;
     ref?: Ref<HTMLAnchorElement>;
   };
 
@@ -173,12 +176,16 @@ export function ActionButton(props: ActionButtonProps) {
   };
 
   if (props.href !== undefined) {
-    const { href, ref, ...anchorRest } = rest as Omit<
-      ActionButtonAsLinkProps,
-      keyof ActionButtonOwnProps | 'className' | 'onClick'
-    >;
+    const {
+      href,
+      linkComponent = 'a',
+      ref,
+      ...anchorRest
+    } = rest as Omit<ActionButtonAsLinkProps, keyof ActionButtonOwnProps | 'className' | 'onClick'>;
+    // 라우터 링크는 href가 필수라서, href를 빼는 비활성 상태는 <a>로 그린다.
+    const LinkElement = (inactive ? 'a' : linkComponent) as 'a';
     return (
-      <a
+      <LinkElement
         {...anchorRest}
         {...pressEvents(anchorRest)}
         {...stateProps}
@@ -198,7 +205,7 @@ export function ActionButton(props: ActionButtonProps) {
         }}
       >
         {content}
-      </a>
+      </LinkElement>
     );
   }
 

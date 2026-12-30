@@ -22,6 +22,7 @@ import {
 } from 'react';
 import { pressEvents } from '../../../interactions/Press/PressEvents';
 import { cx } from '../../../utils/cx';
+import type { LinkComponent } from '../../../utils/link';
 import { Tooltip } from '../../Alert/Tooltip/Tooltip';
 import { IconButton } from '../../Button/IconButton/IconButton';
 import { NavigationItem } from '../NavigationItem/NavigationItem';
@@ -85,6 +86,8 @@ type SidebarCommonProps = {
   expandLabel?: string;
   /** 펼침 상태에서 접기 버튼 접근 가능한 이름 @default '사이드바 접기' */
   collapseLabel?: string;
+  /** 내부 이동 링크를 그릴 컴포넌트 (예: `next/link`). 생략하면 `<a>`로 렌더링한다. @default 'a' */
+  linkComponent?: LinkComponent;
   ref?: Ref<HTMLElement>;
 };
 
@@ -186,6 +189,7 @@ export function Sidebar(props: SidebarProps) {
     navigationLabel = '주요 메뉴',
     expandLabel = '사이드바 열기',
     collapseLabel = '사이드바 접기',
+    linkComponent: LinkElement = 'a',
     accountState = 'signedOut',
     className,
     style,
@@ -309,6 +313,7 @@ export function Sidebar(props: SidebarProps) {
         layout="row"
         label={item.label}
         href={item.href}
+        linkComponent={LinkElement}
         leadingIcon={item.leadingIcon}
         current={item.current}
         onClick={item.onClick}
@@ -350,6 +355,7 @@ export function Sidebar(props: SidebarProps) {
         layout="icon"
         label={item.label}
         href={item.href}
+        linkComponent={LinkElement}
         leadingIcon={item.leadingIcon}
         iconSize={24}
         current={item.current}
@@ -416,14 +422,14 @@ export function Sidebar(props: SidebarProps) {
     return (
       <div className={styles.accountArea}>
         {loginHref ? (
-          <a
+          <LinkElement
             href={loginHref}
             onClick={onLoginClick as MouseEventHandler<HTMLAnchorElement> | undefined}
             {...pressEvents({})}
             className={styles.accountTrigger}
           >
             {innerContent}
-          </a>
+          </LinkElement>
         ) : (
           <button
             type="button"
@@ -468,7 +474,7 @@ export function Sidebar(props: SidebarProps) {
         {isExpanded ? (
           <div className={styles.expandedInner}>
             <div className={styles.brandAreaExpanded}>
-              <a
+              <LinkElement
                 href={brandHref}
                 onClick={onBrandClick}
                 aria-label={brandLabel}
@@ -481,7 +487,7 @@ export function Sidebar(props: SidebarProps) {
                   aria-hidden="true"
                   focusable={false}
                 />
-              </a>
+              </LinkElement>
               <IconButton
                 ref={collapseButtonRef}
                 size="m"

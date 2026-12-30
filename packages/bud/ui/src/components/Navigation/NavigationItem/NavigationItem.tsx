@@ -2,6 +2,7 @@ import { ChevronRightIcon, type IconProps } from '@bud-design/icons';
 import type { AnchorHTMLAttributes, ComponentType } from 'react';
 import { pressEvents } from '../../../interactions/Press/PressEvents';
 import { cx } from '../../../utils/cx';
+import type { LinkComponent } from '../../../utils/link';
 import { Tooltip, type TooltipAlign } from '../../Alert/Tooltip/Tooltip';
 import * as styles from './NavigationItem.css';
 
@@ -10,6 +11,8 @@ export type NavigationItemLayout = 'horizontal' | 'row' | 'icon';
 type CommonProps = {
   label: string;
   className?: string;
+  /** 링크를 그릴 컴포넌트 (예: `next/link`). 생략하면 `<a>`로 렌더링한다. @default 'a' */
+  linkComponent?: LinkComponent;
 };
 
 type AvailableProps = Pick<
@@ -91,7 +94,7 @@ export function NavigationItem(props: NavigationItemProps) {
     );
   }
 
-  const { href, current, onClick, target, rel } = props;
+  const { href, current, onClick, target, rel, linkComponent: LinkElement = 'a' } = props;
   const linkProps = {
     href,
     onClick,
@@ -102,7 +105,7 @@ export function NavigationItem(props: NavigationItemProps) {
 
   if (props.layout === 'horizontal') {
     return (
-      <a
+      <LinkElement
         {...linkProps}
         {...pressEvents({})}
         className={cx(styles.surface, styles.horizontal, className)}
@@ -111,7 +114,7 @@ export function NavigationItem(props: NavigationItemProps) {
           {label}
         </span>
         <span className={styles.horizontalLabel}>{label}</span>
-      </a>
+      </LinkElement>
     );
   }
 
@@ -125,7 +128,7 @@ export function NavigationItem(props: NavigationItemProps) {
         align={props.tooltipAlign ?? 'start'}
         interactive={props.tooltipInteractive ?? false}
         trigger={({ 'aria-describedby': _description, ...triggerProps }) => (
-          <a
+          <LinkElement
             {...triggerProps}
             {...linkProps}
             {...pressEvents(triggerProps)}
@@ -140,14 +143,18 @@ export function NavigationItem(props: NavigationItemProps) {
                 focusable={false}
               />
             </span>
-          </a>
+          </LinkElement>
         )}
       />
     );
   }
 
   return (
-    <a {...linkProps} {...pressEvents({})} className={cx(styles.surface, styles.row, className)}>
+    <LinkElement
+      {...linkProps}
+      {...pressEvents({})}
+      className={cx(styles.surface, styles.row, className)}
+    >
       <span className={cx(styles.rowLeadingIcon, styles.pressArtwork)}>
         <LeadingIcon color={iconColor} aria-hidden focusable={false} />
       </span>
@@ -159,6 +166,6 @@ export function NavigationItem(props: NavigationItemProps) {
           <ChevronRightIcon color="default" aria-hidden focusable={false} />
         </span>
       )}
-    </a>
+    </LinkElement>
   );
 }

@@ -9,3 +9,4 @@ export * from './components/Modal';
 export * from './components/Navigation';
 export * from './components/Select';
 export * from './components/TextField';
+export type { LinkComponent } from './utils/link';

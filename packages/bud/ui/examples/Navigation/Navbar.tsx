@@ -14,6 +14,7 @@
  * - brandHref / onBrandClick                                       (기본 '/')
  * - loginHref / onLoginClick / loginLabel                          (signedOut 전용)
  * - accountMenuItems / accountLabel / accountMenuOpen / onAccountMenuOpenChange (signedIn 전용)
+ * - linkComponent           : LinkComponent                        (기본 'a' · 새로고침 없이 이동하려면 `next/link` 같은 라우터 링크 전달)
  *
  * @example PC 홈 · 비로그인
  * ```tsx

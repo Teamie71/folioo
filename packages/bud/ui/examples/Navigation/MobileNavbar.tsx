@@ -3,6 +3,7 @@
  *
  * 모바일 상단바와 오른쪽 햄버거 메뉴 패널을 한 조합으로 제공한다.
  * `header`로 Home · Page · Profile 상단바를 전환하고, `accountState`로 열린 패널의 계정 영역을 분기한다.
+ * 새로고침 없이 이동하려면 `linkComponent`에 `next/link` 같은 라우터 링크를 전달한다.
  *
  * @example 모바일 홈 (비로그인)
  * <MobileNavbar

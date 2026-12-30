@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { pressEvents } from '../../../interactions/Press/PressEvents';
 import { cx } from '../../../utils/cx';
+import type { LinkComponent } from '../../../utils/link';
 import { ActionButton } from '../../Button/ActionButton/ActionButton';
 import * as styles from './Footer.css';
 
@@ -77,6 +78,12 @@ type FooterOwnProps = {
   copyright: string;
   /** 내부 콘텐츠 최대 너비 @default '66rem' */
   maxWidth?: string;
+  /**
+   * 내부 이동 링크를 그릴 컴포넌트 (예: `next/link`). 생략하면 `<a>`로 렌더링한다.
+   * 외부로 나가는 SNS·회사 정보 링크는 항상 `<a>`로 렌더링한다.
+   * @default 'a'
+   */
+  linkComponent?: LinkComponent;
   ref?: Ref<HTMLElement>;
 };
 
@@ -142,6 +149,7 @@ export function Footer({
   policyLinks,
   copyright,
   maxWidth,
+  linkComponent: LinkElement = 'a',
   className,
   style,
   ref,
@@ -166,7 +174,7 @@ export function Footer({
 
           <nav aria-label={serviceNavLabel} className={styles.serviceNav}>
             {serviceLinks.map((item) => (
-              <a
+              <LinkElement
                 key={item.href}
                 href={item.href}
                 onClick={item.onClick}
@@ -176,7 +184,7 @@ export function Footer({
                 className={styles.textLink}
               >
                 {item.label}
-              </a>
+              </LinkElement>
             ))}
           </nav>
 
@@ -186,6 +194,7 @@ export function Footer({
                 size="m"
                 variant="neutralOutline"
                 href={feedbackHref}
+                linkComponent={LinkElement}
                 onClick={onFeedbackClick}
               >
                 {feedbackLabel}
@@ -198,7 +207,7 @@ export function Footer({
 
         <div className={styles.companyArea}>
           <div className={styles.brandRow}>
-            <a
+            <LinkElement
               href={brandHref}
               onClick={onBrandClick}
               aria-label={brandLabel}
@@ -211,7 +220,7 @@ export function Footer({
                 aria-hidden="true"
                 focusable={false}
               />
-            </a>
+            </LinkElement>
 
             {showSocialLink && socialHref && (
               <a
@@ -253,7 +262,7 @@ export function Footer({
             <ul className={styles.policyList}>
               {policyLinks.map((item) => (
                 <li key={item.href} className={styles.policyItem}>
-                  <a
+                  <LinkElement
                     href={item.href}
                     onClick={item.onClick}
                     target={item.target}
@@ -262,7 +271,7 @@ export function Footer({
                     className={cx(styles.textLink, item.emphasis && styles.policyLinkEmphasis)}
                   >
                     {item.label}
-                  </a>
+                  </LinkElement>
                 </li>
               ))}
             </ul>
