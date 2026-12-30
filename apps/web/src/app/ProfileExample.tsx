@@ -2,7 +2,7 @@
 
 import { useProfile } from '@/hooks/useProfile';
 
-// 임시 홈에서 useProfile과 ?preview= 동작을 확인하는 예시. 랜딩을 이관할 때 함께 삭제한다.
+// 임시 홈에서 useProfile과 ?preview=loading | error 동작을 확인하는 예시. 랜딩을 이관할 때 함께 삭제한다.
 export function ProfileExample() {
   const { data: profile, isLoading, isError } = useProfile();
 

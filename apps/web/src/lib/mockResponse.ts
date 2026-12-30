@@ -4,6 +4,7 @@ export class PreviewError extends Error {}
 /**
  * API를 연결하기 전까지 임시 데이터를 응답처럼 돌려준다.
  * 개발 환경에서는 주소에 `?preview=loading | empty | error`를 붙여 화면 상태를 확인한다.
+ * `empty`는 목록처럼 빈 상태가 있어 `options.empty`를 넘긴 데이터에만 적용된다.
  *
  * TODO(api): 모든 API를 연결하면 이 파일을 삭제한다.
  */
