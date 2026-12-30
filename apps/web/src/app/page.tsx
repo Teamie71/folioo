@@ -1,7 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
 import { Navbar } from '@/components/bud/Navigation/Navbar';
+import { LogoutModal } from '@/components/common/LogoutModal';
 import { ContentContainer } from '@/components/layout/ContentContainer';
 import { LayoutContainer } from '@/components/layout/LayoutContainer';
 import { Button } from '@/components/ui/button';
@@ -17,7 +19,8 @@ const NAV_ITEMS = [
 
 // Temporary integration fixture, not a product screen or finalized Button API.
 export default function HomePage() {
-  const { status, signOut } = useAuth();
+  const { status } = useAuth();
+  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
 
   const accountProps =
     status === 'signedIn'
@@ -26,8 +29,11 @@ export default function HomePage() {
           accountMenuItems: [
             // TODO: 프로필 모달을 이관하면 여기서 연다.
             { value: 'profile', label: '프로필' },
-            // TODO: 로그아웃 확인 모달을 만들면 모달을 거쳐 로그아웃한다.
-            { value: 'logout', label: '로그아웃', onSelect: signOut },
+            {
+              value: 'logout',
+              label: '로그아웃',
+              onSelect: () => setIsLogoutModalOpen(true),
+            },
           ],
         }
       : status === 'signedOut'
@@ -74,6 +80,10 @@ export default function HomePage() {
           </ContentContainer>
         </LayoutContainer>
       </main>
+      <LogoutModal
+        open={isLogoutModalOpen}
+        onOpenChange={setIsLogoutModalOpen}
+      />
     </>
   );
 }
