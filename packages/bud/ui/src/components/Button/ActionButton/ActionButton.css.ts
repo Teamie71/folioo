@@ -1,5 +1,6 @@
 import { vars } from '@bud-design/tokens';
 import { createVar, style, styleVariants } from '@vanilla-extract/css';
+import { hoverTiming } from '../../../interactions/Hover/Hover.css';
 import { componentLayer } from '../../../layers.css';
 import { pressTransition, pressable } from '../../../interactions/Press/Press.css';
 
@@ -23,7 +24,7 @@ const interactive = '&:not([aria-disabled="true"]):not([aria-busy="true"])';
 const hover = `${interactive}:hover`;
 const pressed = `${interactive}:active`;
 
-const colorTransition = (property: string) => `${property} 120ms ease-out`;
+const colorTransition = (property: string) => `${property} ${hoverTiming}`;
 
 export const root = style([
   pressable,
