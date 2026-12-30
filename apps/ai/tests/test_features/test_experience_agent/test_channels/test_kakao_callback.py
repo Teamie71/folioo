@@ -174,14 +174,17 @@ async def test_send_callback_tries_once_more_when_it_cannot_connect(
 @pytest.mark.asyncio
 async def test_send_callback_stops_when_the_second_try_may_have_arrived(monkeypatch):
     monkeypatch.setattr(callback, "CALLBACK_RETRY_DELAY_SECONDS", 0)
-    errors = [httpx.ConnectError, httpx.ReadTimeout]
+    calls = 0
 
     def handler(request: httpx.Request) -> httpx.Response:
-        raise errors.pop(0)("fail", request=request)
+        nonlocal calls
+        calls += 1
+        error = httpx.ConnectError if calls == 1 else httpx.ReadTimeout
+        raise error("fail", request=request)
 
     async with _client(handler) as client:
         assert await callback.send_callback(VALID_URL, {}, client=client) == "UNKNOWN"
-    assert errors == []
+    assert calls == 2
 
 
 @pytest.mark.asyncio
