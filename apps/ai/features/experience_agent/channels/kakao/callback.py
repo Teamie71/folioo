@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | 2026.12.23 | 최진혁 | 45초 안내와 경험 선택 답장 추가 [FO-258] |
 | 2026.12.29 | 최진혁 | 답변에 활동 바꾸기 버튼, 번호 목록에 전체 선택·작업 취소 버튼 추가 [FO-281] |
-| 2026.12.30 | 최진혁 | 카카오에 연결하지 못했으면 한 번 더 전송 [FO-281] |
+| 2026.12.30 | 최진혁 | 카카오에 연결하지 못했으면 한 번 더 전송, 삭제된 활동 안내와 다시 선택 버튼 추가 [FO-281] |
 """
 
 import asyncio
@@ -41,6 +41,8 @@ FAILURE_BUTTON_LABEL = "웹에서 다시 시도하기"
 SELECT_ALL = "전체 선택"
 CANCEL = "작업 취소"
 """번호 목록의 버튼 이름. 누르면 같은 글자가 사용자의 답으로 온다."""
+ACTIVITY_GONE_TEXT = "선택한 활동을 사용할 수 없어요.\n활동을 다시 선택해 주세요."
+RESELECT_LABEL = "활동 다시 선택"
 INTERIM_TEXT = "아직 정리 중이에요.\n잠시 후 웹에서 확인해 주세요."
 UNKNOWN_TEXT = "처리 결과를 확인하고 있어요.\n잠시 후 웹에서 확인해 주세요."
 CHANGE_ACTIVITY_COMMAND = "/활동변경"
@@ -140,6 +142,13 @@ def build_failure_payload(web_url: str, text: str = FAILURE_TEXT) -> dict[str, A
 def build_guide_payload(web_url: str, text: str) -> dict[str, Any]:
     """처리하지 않은 이유나 진행 상황을 알리는 안내."""
     return _card_payload(text, SUCCESS_BUTTON_LABEL, web_url)
+
+
+def build_activity_gone_payload() -> dict[str, Any]:
+    """활동이 삭제돼 정리할 수 없을 때의 안내와 활동을 다시 고르는 버튼."""
+    button = {"action": "message", "label": RESELECT_LABEL, "messageText": CHANGE_ACTIVITY_COMMAND}
+    card = {"description": ACTIVITY_GONE_TEXT, "buttons": [button]}
+    return {"version": "2.0", "template": {"outputs": [{"textCard": card}]}}
 
 
 def build_text_payload(text: str) -> dict[str, Any]:

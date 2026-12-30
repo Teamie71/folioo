@@ -15,6 +15,8 @@ import pytest
 import pytest_asyncio
 from langchain_core.messages import AIMessage
 
+from features.experience_agent.agent.agent import ExecutionStoppedError
+from features.experience_agent.agent.context import ContextBudgetExceededError
 from features.experience_agent.agent.prompts import KAKAO_GUIDE, MAIN_AGENT_SYSTEM_PROMPT
 from features.experience_agent.agent.runtime import AgentRuntime
 from features.experience_agent.api.expired_selections import ExpiredSelectionWorker
@@ -46,6 +48,7 @@ from tests.test_features.test_experience_agent.test_tools.test_experience_organi
     Organized,
 )
 
+FAILURE_TEXT = "앗, 작업 중 오류가 발생했어요.\n웹에서 다시 시도해주세요."
 CALLBACK = "https://bot-api.kakao.com/v1/x"
 TWO_CANDIDATES = ("결제 오류를 해결했다.", "검수 업무를 자동화했다.")
 
@@ -836,6 +839,57 @@ async def test_failure_message_is_delivered(world):
     row = await world.reply("정리해줘", [RuntimeError("모델 오류")])
     assert row.state == "FAILED" and len(world.outside.sent) == 1
     assert world.outside.notified[-1][1] == "FAILED"
+    assert world.outside.text() == FAILURE_TEXT
+    (button,) = world.outside.sent[0]["template"]["outputs"][0]["textCard"]["buttons"]
+    assert button["label"] == "웹에서 다시 시도하기"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("error", "text", "label"),
+    [
+        (
+            ExecutionStoppedError("commit_conflict", "맵이 바뀜"),
+            FAILURE_TEXT,
+            "웹에서 다시 시도하기",
+        ),
+        (InvalidRequestError("내부 설명"), FAILURE_TEXT, "웹에서 다시 시도하기"),
+        (
+            ContextBudgetExceededError(2, 1),
+            "한 번에 확인할 내용이 너무 많아요.\n내용을 나눠서 보내 주세요.",
+            "웹에서 다시 시도하기",
+        ),
+        (
+            ExecutionStoppedError("activity_deleted", "삭제됨"),
+            "선택한 활동을 사용할 수 없어요.\n활동을 다시 선택해 주세요.",
+            "활동 다시 선택",
+        ),
+    ],
+)
+async def test_failure_text_does_not_show_internal_reasons(world, monkeypatch, error, text, label):
+    async def fail(*_args, **_kwargs):
+        raise error
+
+    service = world.service([])
+    monkeypatch.setattr(service.experience.runtime, "_drive", fail)
+    row = await world.send(service, world.request("정리해줘"))
+    assert row.state == "FAILED" and world.outside.text() == text
+    (button,) = world.outside.sent[0]["template"]["outputs"][0]["textCard"]["buttons"]
+    assert button["label"] == label
+
+
+@pytest.mark.asyncio
+async def test_request_stopped_on_the_web_is_not_reported_in_kakao(world):
+    request = world.request("검수 업무를 자동화했다.")
+    choose = world.organize(request.request_id)
+
+    async def stopped_on_the_web():
+        await world.repo.requests.request_cancellation(world.user_id, request.request_id)
+        return await choose()
+
+    row = await world.send(world.service([stopped_on_the_web]), request)
+    assert row.state == "FAILED" and world.outside.sent == [] and world.committer.sent == []
+    assert world.outside.notified == [(request.request_id, "FAILED", "NOT_ATTEMPTED")]
 
 
 @pytest.mark.asyncio

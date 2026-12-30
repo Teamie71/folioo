@@ -19,7 +19,7 @@
 | --- | --- | --- |
 | 2026.12.23 | 최진혁 | 새 에이전트 실행, 45초 안내, 번호 선택, 재시작 복구 연결 [FO-258] |
 | 2026.12.29 | 최진혁 | 고르는 중에는 번호와 버튼만 받기, 작업 취소와 끝난 목록의 버튼 안내, 웹에서 시작한 선택 막기, 목록을 보내지 못한 요청의 실패 처리 추가 [FO-281] |
-| 2026.12.30 | 최진혁 | 카카오가 번호 목록을 거절하면 실패 안내 전송, 시간이 지난 선택을 닫지 않고 정리 중으로 안내 [FO-281] |
+| 2026.12.30 | 최진혁 | 카카오가 번호 목록을 거절하면 실패 안내 전송, 시간이 지난 선택을 닫지 않고 정리 중으로 안내, 실패 문구 통일 [FO-281] |
 """
 
 import asyncio
@@ -86,6 +86,7 @@ WEB_BUSY_TEXT = (
 UNNAMED_ACTIVITY = "이름 없는 활동"
 SELECTION_CANCELLED_TEXT = "경험 정리 작업을 취소했어요.\n새로운 경험이나 요청을 보내 주세요."
 SELECTION_UNDELIVERED_TEXT = "경험 선택 안내를 전달하지 못했어요.\n웹에서 다시 시도해 주세요."
+TOO_LONG_TEXT = "한 번에 확인할 내용이 너무 많아요.\n내용을 나눠서 보내 주세요."
 SELECTION_CLOSED_TEXT = (
     "지금은 해당 경험 선택 요청에 응답할 수 없어요.\n"
     "현재 선택할 경험 목록이 있다면 해당 목록에서 선택해 주세요."
@@ -94,10 +95,10 @@ SELECTION_CLOSED_TEXT = (
 
 @dataclass(frozen=True)
 class Reply:
-    """턴의 결과와 카카오에 보낼 답장. FAILED면 메인 서버가 사용량을 돌려준다."""
+    """턴의 결과와 카카오에 보낼 답장(None이면 보내지 않음). FAILED면 메인 서버가 사용량을 돌려준다."""
 
     outcome: Outcome
-    payload: dict[str, Any]
+    payload: dict[str, Any] | None
 
 
 def compute_request_hash(session_id: str, request: KakaoTurnRequest) -> str:
@@ -316,7 +317,9 @@ class KakaoTurnService:
             and fresh.delivery_status == "FAIL"
             and _seconds_until(row.expires_at) > 0
         ):
-            await self._send(row.callback_url, self._failure(SELECTION_UNDELIVERED_TEXT).payload)
+            url = config.get_web_experience_url()
+            payload = callback.build_failure_payload(url, SELECTION_UNDELIVERED_TEXT)
+            await self._send(row.callback_url, payload)
 
     async def _reply_for(self, row: TurnRow) -> Reply | None:
         """새 요청이면 실행하고, 이미 시작한 요청이면 결과만 확인한다. 아직 모르면 None."""
@@ -370,7 +373,7 @@ class KakaoTurnService:
             result = await self.experience.run_chat(turn, _collect(events))
             return await self._to_reply(row, result, events)
         except ExperienceMapError as error:
-            return self._failure(error.message)
+            return self._failure(error.code)
         except Exception as error:
             logger.error(
                 "카카오 요청 실행 실패 (request_id=%s, %s)", row.request_id, type(error).__name__
@@ -427,6 +430,8 @@ class KakaoTurnService:
         if await self.experience.runtime.cancel_waiting(row.user_id, request.request_id):
             return self._notice(SELECTION_CANCELLED_TEXT)
         target = await self._target(row)
+        if target is not None and (target.error or {}).get("code") == "cancelled":
+            return self._notice(SELECTION_CANCELLED_TEXT)  # 그사이 웹에서도 취소했다.
         return self._failure() if target is None else await self._reply_from(row, target)
 
     async def _expired_unclaimed(self, row: TurnRow) -> bool:
@@ -483,7 +488,7 @@ class KakaoTurnService:
         if target is not None:
             # 맵에 저장됐는지 확인하지 못한 채 멈췄으면 성공·실패를 단정하지 않는다.
             return await self._reply_from(row, target, unknown=result.status == "blocked")
-        errors = [event.error.message for event in events if isinstance(event, ErrorEvent)]
+        errors = [event.error.code for event in events if isinstance(event, ErrorEvent)]
         return self._failure(errors[-1] if errors else None)
 
     async def _reply_from(
@@ -498,7 +503,7 @@ class KakaoTurnService:
             url = config.get_web_experience_url()
             return Reply("SUCCEEDED", callback.build_success_payload(text, url))
         if target.status == "failed":
-            return self._failure((target.error or {}).get("message"))
+            return self._failure((target.error or {}).get("code"))
         event = await self.experience.waiting_selection(target.user_id, target.request_id)
         if event is not None:
             # 목록을 만든 턴만 성공이다. 이어서 답한 턴은 아직 고르지 못한 것이라 사용량을 돌려준다.
@@ -536,9 +541,17 @@ class KakaoTurnService:
     # ===== 답장 =====
 
     @staticmethod
-    def _failure(text: str | None = None) -> Reply:
-        url = config.get_web_experience_url()
-        return Reply("FAILED", callback.build_failure_payload(url, text or callback.FAILURE_TEXT))
+    def _failure(code: object = None) -> Reply:
+        """실패 문구는 하나로 통일하고, 사용자가 달리 할 일이 있는 실패만 따로 안내한다."""
+        if code == "cancelled":
+            return Reply("FAILED", None)  # 웹에서 중지한 결과는 웹에서만 보여 준다.
+        if code in ("activity_deleted", "session_not_found"):
+            return Reply("FAILED", callback.build_activity_gone_payload())
+        # 너무 긴 요청은 그대로 다시 시도해도 실패하므로 나눠 달라고 안내한다.
+        text = TOO_LONG_TEXT if code == "context_budget_exceeded" else callback.FAILURE_TEXT
+        return Reply(
+            "FAILED", callback.build_failure_payload(config.get_web_experience_url(), text)
+        )
 
     @staticmethod
     def _guide(text: str, outcome: Outcome = "FAILED") -> Reply:
@@ -567,7 +580,8 @@ class KakaoTurnService:
     async def _send_interim(self, row: TurnRow) -> None:
         """정리가 길어질 때의 안내. 한 번뿐인 답장 주소를 여기에 쓴다."""
         if await self._deliverable(row):
-            payload = self._guide(callback.INTERIM_TEXT).payload
+            url = config.get_web_experience_url()
+            payload = callback.build_guide_payload(url, callback.INTERIM_TEXT)
             await self._send_once(row.request_id, payload)
 
     async def _deliver(self, row: TurnRow) -> None:
