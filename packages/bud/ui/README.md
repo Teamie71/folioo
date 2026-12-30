@@ -30,6 +30,10 @@ BUD는 Folioo에서 시작한 독립 디자인 시스템이다. UI 패키지는 
 - 새 버튼 컴포넌트는 [`Press.css.ts`](./src/interactions/Press/Press.css.ts)의 `pressable`을 스타일에 합치고 `pressTransition`을 transition 목록에 넣는다. 요소에는 [`PressEvents.ts`](./src/interactions/Press/PressEvents.ts)의 `pressEvents`로 사용처의 pointer 핸들러를 감싸서 넘긴다.
 - 값은 `--bud-press-scale`, `--bud-press-in-duration`, `--bud-press-out-duration`으로 상위 요소에서 바꾼다.
 
+### Hover 전환
+
+Hover로 바뀌는 색·배경·굵기는 기본 `150ms ease-out`으로 전환한다. [`Hover.css.ts`](./src/interactions/Hover/Hover.css.ts)의 `hoverTiming`을 transition 목록의 속성 뒤에 붙인다. 시간은 `--bud-hover-duration`으로 상위 요소에서 바꾼다.
+
 스타일과 캡처 대조 기준은 [웹 UI 구현 가이드](../../../apps/web/docs/ui-implementation.md)를, 토큰 사용은 [BUD 토큰 README](../tokens/README.md)를 따른다.
 
 ## 컴포넌트 설치 파일 (`bud add`)

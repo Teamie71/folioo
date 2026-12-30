@@ -1,5 +1,6 @@
 import { text, vars } from '@bud-design/tokens';
 import { createVar, globalStyle, style } from '@vanilla-extract/css';
+import { hoverTiming } from '../../../interactions/Hover/Hover.css';
 import {
   pressedAttribute,
   pressedStyle,
@@ -43,6 +44,7 @@ export const horizontal = style({
       paddingBlock: spacing.xs,
       borderRadius: radius.none,
       whiteSpace: 'nowrap',
+      transition: `color ${hoverTiming}, font-weight ${hoverTiming}`,
       selectors: {
         '&[aria-current]': {
           color: color.text.selected,
