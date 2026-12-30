@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
+import { SidebarLayout } from '@/components/layout/SidebarLayout';
 
 export default function PolicyLayout({ children }: { children: ReactNode }) {
-  return children;
+  return <SidebarLayout>{children}</SidebarLayout>;
 }

@@ -4,7 +4,7 @@ import { mockProfile } from '@/mocks/profile';
 export type Profile = {
   name: string;
   socialAccount: {
-    type: 'kakao' | 'naver' | 'google';
+    type: 'kakao' | 'naver';
     email: string | null;
   };
   phoneNumber: string | null;

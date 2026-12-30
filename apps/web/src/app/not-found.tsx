@@ -1,7 +1,10 @@
-'use client';
-
+import { SidebarLayout } from '@/components/layout/SidebarLayout';
 import NotFoundClient from './NotFoundClient';
 
 export default function NotFound() {
-  return <NotFoundClient />;
+  return (
+    <SidebarLayout>
+      <NotFoundClient />
+    </SidebarLayout>
+  );
 }
