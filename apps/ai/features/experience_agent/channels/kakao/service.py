@@ -18,7 +18,7 @@
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.23 | 최진혁 | 새 에이전트 실행, 45초 안내, 번호 선택, 재시작 복구 연결 [FO-258] |
-| 2026.12.29 | 최진혁 | 고르는 중에는 번호와 버튼만 받기, 작업 취소와 끝난 목록의 버튼 안내, 웹에서 시작한 선택 막기 추가 [FO-281] |
+| 2026.12.29 | 최진혁 | 고르는 중에는 번호와 버튼만 받기, 작업 취소와 끝난 목록의 버튼 안내, 웹에서 시작한 선택 막기, 목록을 보내지 못한 요청의 실패 처리 추가 [FO-281] |
 """
 
 import asyncio
@@ -276,9 +276,12 @@ class KakaoTurnService:
         row = await self.store.get(request_id)
         if row is None:
             return
-        outcome = row.outcome or row.state
+        outcome = row.state
         if row.state == "RUNNING":
+            outcome = row.outcome or row.state
             await self._deliver(row)
+            if outcome == "SUCCEEDED" and await self._list_undelivered(row):
+                outcome = "FAILED"
             await self.store.publish_state(request_id, outcome)
         if outcome == "COMMIT_UNKNOWN" or row.complete_notified:
             return
@@ -290,6 +293,18 @@ class KakaoTurnService:
             delivery_status=fresh.delivery_status,
         ):
             await self.store.mark_complete_notified(request_id)
+
+    async def _list_undelivered(self, row: TurnRow) -> bool:
+        """번호 목록을 보내지 못했으면 선택을 닫는다. 그사이 웹에서 골랐으면 닫지 않는다."""
+        if await self._delivered(row.request_id, row.user_id):
+            return False
+        target = await self._target(row)
+        if target is not None and target.status == "running":
+            await self.experience.runtime.fail_undelivered_selection(
+                target.user_id, target.request_id
+            )
+            target = await self._target(row)
+        return target is not None and target.status == "failed"
 
     async def _reply_for(self, row: TurnRow) -> Reply | None:
         """새 요청이면 실행하고, 이미 시작한 요청이면 결과만 확인한다. 아직 모르면 None."""
@@ -377,7 +392,7 @@ class KakaoTurnService:
 
         link = self.experience.repository.requests.link_kakao_turn
         if not await self._was_shown(request):
-            # 45초 안내만 받아 목록을 보지 못했다. 번호로 답해도 고른 것으로 보지 않고 먼저 보여 준다.
+            # 웹에서 다시 시도한 목록이라 카카오에서는 보지 못했다. 번호로 답해도 고른 것으로 보지 않고 먼저 보여 준다.
             await link(row.user_id, request.request_id, row.request_id)
             return self._selection("FAILED", event), True
         answer = read_selection_reply(row.utterance, event)
@@ -434,9 +449,13 @@ class KakaoTurnService:
         return self._notice(WEB_BUSY_TEXT.format(name=activity.name.strip() or UNNAMED_ACTIVITY))
 
     async def _was_shown(self, request: RequestRow) -> bool:
-        """이 선택 목록이 카카오에 전달됐는지."""
+        """이 선택 목록이 카카오에 전달됐는지. 웹에서 다시 시도해 만든 목록은 전달된 적이 없다."""
         turn_id = (request.input_meta or {}).get("kakao_turn_id") or request.request_id
-        turn = await self.store.get(turn_id, request.user_id)
+        return await self._delivered(turn_id, request.user_id)
+
+    async def _delivered(self, turn_id: str, user_id: str) -> bool:
+        """안내가 아니라 결과를 담은 답장이 전달됐는지. 전달됐을 수 있으면 True."""
+        turn = await self.store.get(turn_id, user_id)
         return (
             turn is not None
             and turn.reply_payload is not None

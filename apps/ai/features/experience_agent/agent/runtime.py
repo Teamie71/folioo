@@ -6,12 +6,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.28
+최근 수정일: 2026.12.29
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
+| 2026.12.29 | 최진혁 | 카카오에 선택 목록을 보내지 못한 요청을 실패로 닫기 추가 [FO-281] |
 | 2026.12.28 | 최진혁 | 실행 확인을 한 번의 조회로 합치고 겹치는 확인 제거, 단계별 시간 기록 [FO-280] |
 | 2026.12.23 | 최진혁 | 말뜻 판단 모델 공개, 멈춘 선택을 이어 실행하지 않고 닫는 정리 추가 [FO-258] |
 | 2026.12.22 | 최진혁 | 맵을 확인하지 않은 답을 LLM으로 확인하도록 연결 [FO-256] |
@@ -549,6 +550,13 @@ class AgentRuntime:
         """
         return await self._close_waiting(
             user_id, request_id, code="cancelled", text="요청이 중단되었습니다."
+        )
+
+    async def fail_undelivered_selection(self, user_id: str, request_id: str) -> bool:
+        """카카오에 선택 목록을 보내지 못한 요청을 저장 없이 닫는다. 닫았으면 True."""
+        text = "카카오톡에 경험 선택 안내를 전달하지 못했어요. 다시 시도해 주세요."
+        return await self._close_waiting(
+            user_id, request_id, code="selection_undelivered", text=text
         )
 
     async def _close_waiting(self, user_id: str, request_id: str, *, code: str, text: str) -> bool:

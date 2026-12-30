@@ -6,6 +6,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.21
+최근 수정일: 2026.12.29
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2026.12.29 | 최진혁 | 카카오에 경험 선택 목록을 보내지 못한 실패도 다시 시도 허용 [FO-281] |
 """
 
 from datetime import timedelta
@@ -30,6 +37,7 @@ RETRYABLE_CODES = frozenset(
         "commit_conflict",
         "commit_not_applied",
         "commit_check_failed",
+        "selection_undelivered",
     }
 )
 

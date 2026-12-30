@@ -54,11 +54,12 @@ class Outside:
 
     def __init__(self):
         self.sent, self.notified, self.accepts = [], [], True
+        self.delivery = "SUCCESS"
 
     async def send(self, url, payload):
         assert url == CALLBACK
         self.sent.append(payload)
-        return "SUCCESS"
+        return self.delivery
 
     async def notify_turn_complete(self, *, user_id, request_id, outcome, delivery_status):
         self.notified.append((request_id, outcome, delivery_status))
@@ -397,11 +398,8 @@ async def test_other_answers_show_the_list_again_without_running_anything(world,
     assert (await world.reply("1")).state == "SUCCEEDED"
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("utterance", ["1", "결제 오류 해결한 거"])
-async def test_list_hidden_by_the_notice_is_shown_before_any_answer_counts(
-    world, monkeypatch, utterance
-):
+async def make_undelivered_list(world, monkeypatch, reason):
+    """번호 목록을 만들었지만 카카오에는 보내지 못한 상태."""
     request = world.request(TWO)
     choose = world.organize(request.request_id)
 
@@ -411,18 +409,114 @@ async def test_list_hidden_by_the_notice_is_shown_before_any_answer_counts(
         return await choose()
 
     with monkeypatch.context() as patch:
-        patch.setattr(config, "INTERIM_MARGIN_SECONDS", 49.8)
-        await world.send(world.service([slow], TWO_CANDIDATES), request)
-    assert "아직 정리 중이에요" in world.outside.text()
+        if reason == "notice":
+            patch.setattr(config, "INTERIM_MARGIN_SECONDS", 49.8)
+        else:
+            patch.setattr(world.outside, "delivery", "FAIL")
+        steps = [slow if reason == "notice" else choose]
+        row = await world.send(world.service(steps, TWO_CANDIDATES), request)
+    return request, row
 
-    # 번호를 본 적이 없으므로 번호나 경험을 말해도 고른 것으로 보지 않는다.
-    row = await world.reply(utterance)
-    assert row.state == "FAILED" and world.outside.text().startswith("여러 경험을 찾았어요.")
-    assert world.committer.sent == []
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reason", ["notice", "send_failed"])
+async def test_undelivered_list_fails_the_request_without_saving(world, monkeypatch, reason):
+    request, row = await make_undelivered_list(world, monkeypatch, reason)
+    assert row.state == "FAILED" and row.complete_notified
+    assert [item[1] for item in world.outside.notified] == ["FAILED"]
+    failed = await world.repo.requests.get_request(world.user_id, request.request_id)
+    assert (failed.status, failed.error["code"]) == ("failed", "selection_undelivered")
+    assert failed.retryable and world.committer.sent == []
+
+    # 끝난 요청이라 다음 메시지는 새 요청으로 처리한다.
+    later = await world.reply("안녕", [AIMessage(content="안녕하세요.")])
+    assert later.state == "SUCCEEDED" and world.outside.text() == "안녕하세요."
+
+
+@pytest.mark.asyncio
+async def test_list_that_may_have_been_delivered_keeps_waiting(world):
+    world.outside.delivery = "UNKNOWN"
+    request, row = await world.ask_two()
+    assert (row.state, row.delivery_status) == ("SUCCEEDED", "UNKNOWN")
     waiting = await world.repo.requests.get_request(world.user_id, request.request_id)
     assert waiting.status == "running"
 
-    # 목록을 본 뒤의 답은 그대로 이어 간다.
+
+@pytest.mark.asyncio
+async def test_undelivered_list_chosen_on_the_web_first_is_not_failed(world, monkeypatch):
+    request = world.request(TWO)
+    service = world.service(
+        [world.organize(request.request_id), AIMessage(content="정리했어요.")], TWO_CANDIDATES
+    )
+
+    async def choose_on_the_web(_url, _payload):
+        event = await service.experience.waiting_selection(world.user_id, request.request_id)
+        await service.experience.submit_selection(
+            world.user_id,
+            await world.session(),
+            request.request_id,
+            SelectionSubmission(
+                selection_id=event.selection_id,
+                candidate_ids=(event.candidates[0].candidate_id,),
+            ),
+            ignore,
+        )
+        return "FAIL"
+
+    monkeypatch.setattr(service, "_send", choose_on_the_web)
+    row = await world.send(service, request)
+    assert row.state == "SUCCEEDED" and len(world.committer.sent) == 1
+
+
+@pytest.mark.asyncio
+async def test_restart_after_closing_an_undelivered_list_still_reports_failure(world, monkeypatch):
+    closed = asyncio.Event()
+
+    async def stuck(*_args, **_kwargs):
+        closed.set()
+        await asyncio.sleep(60)
+
+    world.outside.delivery = "FAIL"
+    request = world.request(TWO)
+    service = world.service([world.organize(request.request_id)], TWO_CANDIDATES)
+    with monkeypatch.context() as patch:
+        patch.setattr(world.store, "publish_state", stuck)
+        await service.accept(await world.session(), request)
+        await asyncio.wait_for(closed.wait(), 10)
+        await service.shutdown()
+
+    later = world.service([], TWO_CANDIDATES)
+    await later.recover()
+    await finish(later)
+    assert world.outside.notified == [(request.request_id, "FAILED", "FAIL")]
+    assert len(world.outside.sent) == 1
+
+
+@pytest.mark.asyncio
+async def test_failed_notification_of_an_undelivered_list_is_sent_again_as_failed(
+    world, monkeypatch
+):
+    world.outside.accepts = False
+    request, _ = await make_undelivered_list(world, monkeypatch, "send_failed")
+    later = world.service([])
+    await later.recover()
+    await finish(later)
+    assert [item[1] for item in world.outside.notified] == ["FAILED", "FAILED"]
+
+
+@pytest.mark.asyncio
+async def test_list_retried_on_the_web_is_shown_in_kakao_before_any_answer_counts(
+    world, monkeypatch
+):
+    request, _ = await make_undelivered_list(world, monkeypatch, "notice")
+    web = world.service([world.organize(request.request_id)], TWO_CANDIDATES).experience
+    await web.run_retry(world.user_id, await world.session(), request.request_id, ignore)
+    assert await web.waiting_selection(world.user_id, request.request_id) is not None
+
+    # 카카오에서는 번호를 본 적이 없으므로 고른 것으로 보지 않는다.
+    row = await world.reply("1")
+    assert row.state == "FAILED" and world.outside.text().startswith("여러 경험을 찾았어요.")
+    assert world.committer.sent == []
     assert (await world.reply("1")).state == "SUCCEEDED"
     assert len(world.committer.sent) == 1
 

@@ -277,6 +277,7 @@ data: {"type": "processing_complete", "request_id": "r1", "status": "completed",
 | `code` | 의미 |
 | --- | --- |
 | `selection_abandoned` | 선택 카드가 떠 있던 요청이 새 요청으로 닫힘 |
+| `selection_undelivered` | 카카오에서 시작한 요청의 선택 목록을 카카오에 보내지 못함 (재시도 가능) |
 | `input_expired` / `execution_interrupted` | 기다리던 답변이 기한을 넘김 / 서버 처리 중단 (`execution_interrupted`는 재시도 가능) |
 
 ---
