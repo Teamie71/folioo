@@ -1,6 +1,5 @@
 'use client';
 
-import { useQueryClient } from '@tanstack/react-query';
 import { setAuthStatus, type AuthStatus } from '@/lib/authStore';
 import { useAuth } from '@/hooks/useAuth';
 
@@ -12,17 +11,12 @@ const OPTIONS: { status: AuthStatus; label: string }[] = [
 
 /** 개발 환경에서만 보이는 임시 로그인 상태 전환 버튼. 실제 인증을 연결하면 삭제한다. Navbar 메뉴를 가리지 않도록 높이를 20px로 둔다. */
 export function TempAuthToggle() {
-  const queryClient = useQueryClient();
   const { status, signIn, signOut } = useAuth();
 
   const select = (next: AuthStatus) => {
     if (next === 'signedIn') signIn();
     else if (next === 'signedOut') signOut();
-    else {
-      // 앱을 막 열었을 때처럼 불러온 데이터가 없는 상태로 만든다.
-      setAuthStatus(next);
-      queryClient.clear();
-    }
+    else setAuthStatus(next);
   };
 
   return (

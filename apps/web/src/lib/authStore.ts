@@ -4,10 +4,17 @@ export type AuthStatus = 'restoring' | 'signedIn' | 'signedOut';
 const STORAGE_KEY = 'folioo-temporary-auth';
 
 const listeners = new Set<() => void>();
+/** 저장하지 못한 상태. 브라우저가 저장소를 막아도 이 탭에서는 바뀐 상태를 유지한다. */
+let unsavedStatus: AuthStatus | null = null;
 
 export function getAuthStatus(): AuthStatus {
-  const saved = window.localStorage.getItem(STORAGE_KEY);
-  return saved === 'signedIn' || saved === 'restoring' ? saved : 'signedOut';
+  if (unsavedStatus) return unsavedStatus;
+  try {
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    return saved === 'signedIn' || saved === 'restoring' ? saved : 'signedOut';
+  } catch {
+    return 'signedOut';
+  }
 }
 
 /** 저장된 상태를 읽을 수 없는 서버에서는 확인 중으로 렌더링한다. */
@@ -16,16 +23,35 @@ export function getServerAuthStatus(): AuthStatus {
 }
 
 export function setAuthStatus(status: AuthStatus) {
-  window.localStorage.setItem(STORAGE_KEY, status);
-  listeners.forEach((listener) => listener());
+  try {
+    window.localStorage.setItem(STORAGE_KEY, status);
+    unsavedStatus = null;
+  } catch {
+    unsavedStatus = status;
+  }
+  notify();
 }
 
 export function subscribeAuthStatus(listener: () => void) {
   listeners.add(listener);
-  // 다른 탭에서 바뀐 상태도 반영한다.
-  window.addEventListener('storage', listener);
+  // 같은 함수는 여러 번 등록해도 한 번만 실행된다.
+  window.addEventListener('storage', handleStorage);
   return () => {
     listeners.delete(listener);
-    window.removeEventListener('storage', listener);
+    if (listeners.size === 0) {
+      window.removeEventListener('storage', handleStorage);
+    }
   };
+}
+
+/** 화면이 다시 그려지기 전에 캐시까지 비워지도록 모든 구독자에게 한 번에 알린다. */
+function notify() {
+  listeners.forEach((listener) => listener());
+}
+
+/** 다른 탭에서 바뀐 상태도 반영한다. key가 null이면 저장소 전체가 비워진 것이다. */
+function handleStorage(event: StorageEvent) {
+  if (event.key !== STORAGE_KEY && event.key !== null) return;
+  unsavedStatus = null;
+  notify();
 }
