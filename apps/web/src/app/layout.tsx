@@ -27,7 +27,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang='ko' className={pretendard.variable}>
+    // 모바일은 위쪽 MobileNavbar 높이(56px)를 알려야, 화면을 옮길 때 Next.js가 맨 위로 올린다.
+    <html
+      lang='ko'
+      className={`${pretendard.variable} max-md:scroll-pt-[3.5rem]`}
+    >
       <body>
         <AppProviders>{children}</AppProviders>
       </body>

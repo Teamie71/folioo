@@ -35,10 +35,10 @@ const ADDRESS = {
 const PHONE = { label: '전화번호: 010-5797-0358' };
 const EMAIL = { label: '이메일: teamie0701@gmail.com' };
 
-/** 화면 맨 아래에 Footer를 둔다. 내용이 짧아도 Footer는 바닥에 붙는다. */
+/** 화면 맨 아래에 Footer를 둔다. 내용이 짧아도 Footer는 바닥에 붙는다. 모바일은 위쪽 MobileNavbar 높이(56px)를 뺀다. */
 export function FooterLayout({ children }: { children: ReactNode }) {
   return (
-    <div className='flex min-h-dvh flex-col'>
+    <div className='flex min-h-[calc(100dvh-3.5rem)] flex-col md:min-h-dvh'>
       {children}
       <Footer
         className='mt-auto'

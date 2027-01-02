@@ -5,7 +5,7 @@ import { Icon } from '@/components/ui/icon';
 
 export default function NotFoundClientMobile() {
   return (
-    <div className='flex min-h-[100dvh] flex-col items-center justify-center px-[1rem] pb-[2rem]'>
+    <div className='flex min-h-[calc(100dvh-3.5rem)] flex-col items-center justify-center px-[1rem] pb-[2rem]'>
       <div className='flex w-full max-w-[32.9375rem] flex-col items-center text-center'>
         <Icon
           svg={<MainLogoSymbolIcon />}
