@@ -26,6 +26,8 @@ export function MobileNavbarLayout({
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
   // 메뉴를 연 화면을 기억해서, 브라우저 뒤로가기로 화면이 바뀌어도 메뉴가 닫히게 한다.
   const [menuPathname, setMenuPathname] = useState<string | null>(null);
+  // 값을 남겨 두면 앞으로 가기로 돌아왔을 때 메뉴가 다시 열린다.
+  if (menuPathname !== null && menuPathname !== pathname) setMenuPathname(null);
 
   // 메뉴를 연 채로 창을 넓히면 PC 화면을 가리지 않도록 닫는다.
   useEffect(() => {
