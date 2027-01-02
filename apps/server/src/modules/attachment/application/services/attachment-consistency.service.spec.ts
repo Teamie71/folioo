@@ -139,7 +139,11 @@ class FakeStorage extends ObjectStoragePort {
         throw new Error('점검은 파일을 지우지 않는다');
     }
 
+    /** getMetadata 직전에 실행되는 훅. GCS 조회 중의 상태 변경을 흉내 낸다. */
+    beforeGetMetadata: ((objectKey: string) => void) | null = null;
+
     getMetadata(objectKey: string): Promise<StoredObjectMetadata | null> {
+        this.beforeGetMetadata?.(objectKey);
         const object = this.objects.get(objectKey);
         return Promise.resolve(
             object ? { generation: object.generation, sizeBytes: 1, contentType: null } : null
@@ -303,6 +307,20 @@ describe('AttachmentConsistencyService (FO-192)', () => {
             expect(lastSummary().issues.READY_MISSING.count).toBe(0);
         });
 
+        it('GCS 조회 중에 삭제된 READY는 세지 않는다', async () => {
+            // 1: 조회 중 사용자가 지우고 정리 작업이 원본을 지움, 2: 객체가 바뀌는 중 사용자가 지움
+            repository.put(1, AttachmentStatus.READY, '1');
+            repository.put(2, AttachmentStatus.READY, '1');
+            storage.put(key(2), OLD, '2');
+            storage.beforeGetMetadata = (objectKey) => {
+                if (objectKey === key(1)) repository.put(1, AttachmentStatus.DELETE_PENDING, null);
+                if (objectKey === key(2)) repository.put(2, AttachmentStatus.DELETE_PENDING, null);
+            };
+            await create().tick();
+            expect(lastSummary().issues.READY_MISSING.count).toBe(0);
+            expect(lastSummary().issues.GENERATION_MISMATCH.count).toBe(0);
+        });
+
         it('형식이 다른 객체만 있는 쪽이 있어도 READY 범위를 빠뜨리지 않는다', async () => {
             storage.pageSize = 1;
             storage.put(key(1));
@@ -383,16 +401,25 @@ describe('AttachmentConsistencyService (FO-192)', () => {
 
     describe('실패·멈춤', () => {
         it('실패하면 1시간 뒤 재시도로 기록하고, 하루 한 번만 메시지 없이 알린다', async () => {
-            storage.listError = Object.assign(new Error('bucket-name 접근 거부'), { code: 403 });
+            storage.listError = Object.assign(
+                new Error(
+                    'request to https://storage.googleapis.com/storage/v1/b/bucket/o failed, bucket 접근 거부'
+                ),
+                { code: 403 }
+            );
             await create().tick();
 
+            // DB 기록에는 URL과 버킷 이름을 가려서 남긴다.
             expect(repository.failures).toEqual([
-                { message: 'bucket-name 접근 거부', retryMs: ATTACHMENT_CONSISTENCY_RETRY_MS },
+                {
+                    message: 'request to [url] failed, [bucket] 접근 거부',
+                    retryMs: ATTACHMENT_CONSISTENCY_RETRY_MS,
+                },
             ]);
             expect(alerts.sent).toHaveLength(1);
             expect(alerts.sent[0].key).toBe(ATTACHMENT_CONSISTENCY_ALERT_KEYS.FAILED);
             expect(alerts.sent[0].lines).toContain('오류: Error (code 403)');
-            expect(JSON.stringify(alerts.sent[0])).not.toContain('bucket-name');
+            expect(JSON.stringify(alerts.sent[0])).not.toContain('storage.googleapis.com');
 
             repository.failureAlertAllowed = false;
             await create().tick();
@@ -407,6 +434,25 @@ describe('AttachmentConsistencyService (FO-192)', () => {
             expect(repository.finishSuccess).not.toHaveBeenCalled();
             expect(repository.finishFailure).not.toHaveBeenCalled();
             expect(alerts.sent).toHaveLength(0);
+        });
+
+        it('알림 직전에 선점을 잃었으면 알리지 않는다', async () => {
+            storage.put(key(1));
+            await create().tick();
+            const renewCalls = repository.renew.mock.calls.length;
+            expect(alerts.sent).toHaveLength(1);
+            expect(renewCalls).toBeGreaterThan(0);
+
+            // 같은 점검에서 마지막 연장(알림 직전)만 실패시킨다.
+            repository = new FakeRepository();
+            alerts = new FakeAlerts();
+            let calls = 0;
+            repository.renew.mockImplementation(() => Promise.resolve(++calls < renewCalls));
+            await create().tick();
+            expect(calls).toBe(renewCalls);
+            expect(alerts.sent).toHaveLength(0);
+            expect(repository.finishSuccess).not.toHaveBeenCalled();
+            expect(repository.finishFailure).not.toHaveBeenCalled();
         });
 
         it('선점하지 못한 서버는 멈춤을 확인해 알린다', async () => {

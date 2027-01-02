@@ -120,6 +120,8 @@ export class AttachmentConsistencyService {
             const durationMs = Date.now() - startedMs;
             const shouldAlert = fingerprint !== null && fingerprint !== claim.previousFingerprint;
             if (shouldAlert) {
+                // 마지막 연장 뒤 선점을 잃었으면 다른 서버의 결과와 겹치므로 알리지 않는다.
+                await this.renew(claim);
                 await this.alertNotifier.notify({
                     key: ATTACHMENT_CONSISTENCY_ALERT_KEYS.MISMATCH,
                     title: '첨부 GCS·DB 불일치 발견',
@@ -291,11 +293,21 @@ export class AttachmentConsistencyService {
                 continue;
             }
             const metadata = await this.objectStorage.getMetadata(Attachment.objectKeyOf(id));
-            if (!metadata) {
-                tally.add(ConsistencyIssue.READY_MISSING, id);
-            } else if (metadata.generation !== state.generation) {
-                tally.add(ConsistencyIssue.GENERATION_MISMATCH, id);
+            if (metadata && metadata.generation === state.generation) continue;
+            // GCS 조회 중 사용자 삭제 등으로 행이 바뀌었으면 정상 변경이므로 세지 않는다.
+            const latest = await this.repository.findState(id);
+            if (
+                !latest ||
+                latest.status !== AttachmentStatus.READY ||
+                latest.updatedAt.getTime() >= claim.startedAt.getTime() ||
+                latest.generation !== state.generation
+            ) {
+                continue;
             }
+            tally.add(
+                metadata ? ConsistencyIssue.GENERATION_MISMATCH : ConsistencyIssue.READY_MISSING,
+                id
+            );
         }
     }
 
@@ -313,7 +325,10 @@ export class AttachmentConsistencyService {
         );
         await this.repository.finishFailure(
             claim.token,
-            message.slice(0, ATTACHMENT_CONSISTENCY_ERROR_MAX_LENGTH),
+            maskStorageDetails(message, this.configService.get<string>('ATTACHMENT_BUCKET')).slice(
+                0,
+                ATTACHMENT_CONSISTENCY_ERROR_MAX_LENGTH
+            ),
             ATTACHMENT_CONSISTENCY_RETRY_MS
         );
         if (await this.repository.markFailureAlert(ATTACHMENT_CONSISTENCY_ALERT_COOLDOWN_MS)) {
@@ -376,4 +391,14 @@ function errorKindOf(error: unknown): string {
     return typeof code === 'string' || typeof code === 'number'
         ? `${error.name} (code ${code})`
         : error.name;
+}
+
+/**
+ * DB(`last_error`)에 남길 오류 메시지에서 요청 URL과 버킷 이름을 가린다.
+ * 네트워크 오류 메시지에는 GCS 요청 URL(버킷 이름 포함)이 들어갈 수 있다.
+ */
+function maskStorageDetails(message: string, bucket: string | undefined): string {
+    let masked = message.replace(/(?:https?|gs):\/\/\S+/g, '[url]');
+    if (bucket) masked = masked.split(bucket).join('[bucket]');
+    return masked;
 }
