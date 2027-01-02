@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  agreeTerms,
   getProfile,
   updateMarketingAgreement,
   updateProfileName,
@@ -47,5 +48,15 @@ export function useUpdateMarketingAgreement() {
         PROFILE_KEY,
         (profile) => profile && { ...profile, isMarketingAgreed },
       ),
+  });
+}
+
+/** 가입할 때 고른 마케팅 수신 동의가 프로필에도 반영된다. */
+export function useAgreeTerms() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: agreeTerms,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: PROFILE_KEY }),
   });
 }

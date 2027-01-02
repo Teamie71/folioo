@@ -11,6 +11,12 @@ export type Profile = {
   isMarketingAgreed: boolean;
 };
 
+export type TermsAgreement = {
+  isServiceAgreed: boolean;
+  isPrivacyAgreed: boolean;
+  isMarketingAgreed: boolean;
+};
+
 // TODO(api): API를 연결하면 삭제한다. 새로고침하기 전까지 저장한 값을 기억한다.
 let savedProfile = mockProfile;
 
@@ -29,6 +35,14 @@ export async function updateProfileName(name: string): Promise<void> {
 export async function updateMarketingAgreement(
   isMarketingAgreed: boolean,
 ): Promise<void> {
+  await mockResponse(null);
+  savedProfile = { ...savedProfile, isMarketingAgreed };
+}
+
+// TODO(api): 약관 동의 API를 연결한다.
+export async function agreeTerms({
+  isMarketingAgreed,
+}: TermsAgreement): Promise<void> {
   await mockResponse(null);
   savedProfile = { ...savedProfile, isMarketingAgreed };
 }
