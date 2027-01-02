@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
+import { MOBILE_VIEWPORT_SCRIPT } from '@/lib/mobileViewport';
 import { AppProviders } from '@/providers/AppProviders';
 import '@/styles/globals.css';
 
@@ -32,6 +33,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       lang='ko'
       className={`${pretendard.variable} max-md:scroll-pt-[3.5rem]`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: MOBILE_VIEWPORT_SCRIPT }} />
+      </head>
       <body>
         <AppProviders>{children}</AppProviders>
       </body>
