@@ -497,7 +497,12 @@ async def test_failed_tool_step_is_reported_and_agent_continues(open_saver, repo
             saver,
             Candidates(),
             Organized(),
-            [organize_call(repo, user_id, turn), AIMessage(content="내용을 조금 더 알려주세요.")],
+            [
+                organize_call(repo, user_id, turn),
+                # 정리에 실패하고 되묻는 첫 답은 한 번 돌려보낸다.
+                AIMessage(content="무엇을 정리할까요?"),
+                AIMessage(content="내용을 조금 더 알려주세요."),
+            ],
         )
 
         async def broken(args, context):

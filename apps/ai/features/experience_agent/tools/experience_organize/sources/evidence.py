@@ -4,6 +4,13 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
+최근 수정일: 2027.01.02
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2027.01.02 | 이상우 | 선택한 인용에 한해 경험 판단 단서 전달 [FO-293] |
 """
 
 from features.experience_agent.agent.state import SourceEvidence
@@ -47,6 +54,7 @@ def selected_evidence(
                         "end": span.end,
                         "selection_id": str(selection.selection_id),
                         "candidate_id": candidate.candidate_id,
+                        **({"inferred_from": span.inferred_from} if span.inferred_from else {}),
                     },
                 )
             )

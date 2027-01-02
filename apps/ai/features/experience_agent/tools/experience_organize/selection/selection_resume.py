@@ -5,7 +5,7 @@ checkpoint에 넣을 값만 만들고, 제출 확보(claim_waiting_selection)와
 
 작성자: 최진혁
 최초 작성일: 2026.12.21
-최근 수정일: 2026.12.30
+최근 수정일: 2027.01.02
 
 ## 수정 이력
 
@@ -13,6 +13,7 @@ checkpoint에 넣을 값만 만들고, 제출 확보(claim_waiting_selection)와
 | --- | --- | --- |
 | 2026.12.29 | 최진혁 | 일부만 고르면 고른 경험만 적은 지시로 정리 [FO-281] |
 | 2026.12.30 | 최진혁 | 고르기 전에 만든 변경안을 빼고 고른 경험을 다시 정리 [FO-281] |
+| 2027.01.02 | 이상우 | 고른 뒤 정리가 거절되면 고른 경험의 원문으로 다시 정리 [FO-293] |
 """
 
 import json
@@ -21,6 +22,7 @@ from langchain_core.messages import AIMessage, ToolMessage, messages_from_dict, 
 from pydantic import JsonValue
 
 from features.experience_agent.agent.state import AgentState, SourceEvidence
+from features.experience_agent.tools.contracts import ToolDispatchError
 from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceSelection,
     SelectionSubmission,
@@ -38,6 +40,12 @@ from features.experience_agent.tools.experience_organize.sources.bundle import (
 from features.experience_agent.tools.experience_organize.sources.context import _origin
 
 TOOL_NAME = "experience_organize"
+# 경험을 고른 뒤 서버가 남기는 정리 호출의 ID 앞부분.
+CHOSEN_CALL_PREFIX = "selection-"
+
+
+# 고른 경험을 정리하다 실패했을 때 처음 시도를 포함한 최대 횟수.
+MAX_CHOSEN_ATTEMPTS = 3
 
 
 def waiting_selection(state: AgentState) -> ExperienceSelection | None:
@@ -167,7 +175,7 @@ def selection_resume_values(
         content="",
         tool_calls=[
             {
-                "id": f"selection-{selection.selection_id}",
+                "id": f"{CHOSEN_CALL_PREFIX}{selection.selection_id}",
                 "name": TOOL_NAME,
                 "args": args,
             }
@@ -195,4 +203,49 @@ def selection_resume_values(
     }
 
 
-__all__ = ["overlapping_candidates", "selection_resume_values", "waiting_selection"]
+def chosen_scope_args(state: AgentState, args: dict) -> dict:
+    """경험을 고른 뒤의 정리 호출을 고른 경험의 원문으로 제한한다.
+
+    모델은 변경안이 거절되면 고르기 전 원문으로 다시 부르는 일이 잦다. 그대로 두면 선택을 또 묻거나
+    고르지 않은 경험이 들어가고, 막기만 하면 저장이 빠진다. 그래서 서버가 남긴 호출에 거절 이유를 더해 쓴다.
+    """
+    messages = messages_from_dict(list(state.tool_messages))
+    chosen, results = None, []
+    for message in messages:
+        if isinstance(message, AIMessage):
+            for call in message.tool_calls:
+                if call["name"] == TOOL_NAME and str(call["id"]).startswith(CHOSEN_CALL_PREFIX):
+                    chosen, results = call, []
+        elif isinstance(message, ToolMessage) and message.name == TOOL_NAME and chosen:
+            results.append(json.loads(message.content))
+    if chosen is None or not results:
+        return args
+    selection_id = chosen["id"].removeprefix(CHOSEN_CALL_PREFIX)
+    allowed = {s.source_id for s in state.sources if s.location.get("selection_id") == selection_id}
+    refs = args.get("source_refs")
+    if isinstance(refs, (list, tuple)) and refs and all(ref in allowed for ref in refs):
+        return args
+    last = results[-1]
+    if state.draft.items or last.get("status") != "error":
+        raise ToolDispatchError(
+            "selection_already_resolved",
+            "경험 선택과 정리가 끝났습니다. 다시 정리하거나 선택을 요청하지 말고 처리 결과를 안내하세요.",
+        )
+    if len(results) >= MAX_CHOSEN_ATTEMPTS:
+        raise ToolDispatchError(
+            "selection_not_organized",
+            "고른 경험을 정리하지 못했습니다. 다시 시도하지 말고 저장하지 못한 이유만 안내하세요.",
+        )
+    instruction = (
+        f"{chosen['args']['instruction']}\n"
+        f"지난 변경안은 아래 이유로 거절됐습니다. 그 부분을 고쳐 정리합니다.\n{last.get('message')}"
+    )
+    return {**chosen["args"], "instruction": instruction}
+
+
+__all__ = [
+    "chosen_scope_args",
+    "overlapping_candidates",
+    "selection_resume_values",
+    "waiting_selection",
+]

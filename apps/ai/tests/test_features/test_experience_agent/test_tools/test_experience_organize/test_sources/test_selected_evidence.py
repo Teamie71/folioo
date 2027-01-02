@@ -28,7 +28,13 @@ def test_only_selected_candidate_spans_are_returned_with_original_location():
         summary="결제 개선",
         source_refs=(source.source_id,),
         source_spans=(
-            CandidateSourceSpan(source_ref=source.source_id, start=0, end=5, quote="결제 개선"),
+            CandidateSourceSpan(
+                source_ref=source.source_id,
+                start=0,
+                end=5,
+                quote="결제 개선",
+                inferred_from="action",
+            ),
         ),
     )
     two = ExperienceCandidate(
@@ -67,6 +73,8 @@ def test_only_selected_candidate_spans_are_returned_with_original_location():
     )
     assert [item.text for item in both] == ["결제 개선", "검수 자동화"]
     assert both[0].source_id != both[1].source_id
+    # 모호한 인용에만 판단 단서가 붙는다.
+    assert [item.location.get("inferred_from") for item in both] == ["action", None]
     with pytest.raises(ValueError):
         selected_evidence(
             selection=selection,

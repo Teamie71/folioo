@@ -6,7 +6,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.30
+최근 수정일: 2027.01.02
 
 ## 수정 이력
 
@@ -17,6 +17,7 @@
 | 2026.12.28 | 최진혁 | 실행 확인을 한 번의 조회로 합치고 겹치는 확인 제거, 단계별 시간 기록 [FO-280] |
 | 2026.12.23 | 최진혁 | 말뜻 판단 모델 공개, 멈춘 선택을 이어 실행하지 않고 닫는 정리 추가 [FO-258] |
 | 2026.12.22 | 최진혁 | 맵을 확인하지 않은 답을 LLM으로 확인하도록 연결 [FO-256] |
+| 2027.01.02 | 이상우 | 저장 성공한 작업과 인용이 연결될 때만 판단 근거 안내 [FO-293] |
 """
 
 import asyncio
@@ -50,6 +51,7 @@ from features.experience_agent.agent.context import (
     load_active_work,
     load_recent_turns,
 )
+from features.experience_agent.agent.explanation import with_experience_explanation
 from features.experience_agent.agent.graph import build_agent_graph
 from features.experience_agent.agent.progress import Progress
 from features.experience_agent.agent.state import AgentState, SourceEvidence, create_initial_state
@@ -1006,6 +1008,7 @@ class AgentRuntime:
     async def _complete(
         self, state: AgentState, owner: UUID, base: AgentContext | None
     ) -> AgentRunResult:
+        state = with_experience_explanation(state)
         with measure("complete"):
             finished = await self.repository.turns.complete_turn(
                 state.request.user_id,

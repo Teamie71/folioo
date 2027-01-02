@@ -42,6 +42,7 @@ from features.experience_agent.tools.experience_organize.planning.map_policy imp
     MapPolicy,
     check_changes,
     infer_slots,
+    written_by_category,
 )
 from features.experience_agent.tools.experience_organize.planning.planner import (
     ChangeWriting,
@@ -150,6 +151,27 @@ def codes(items):
 
 def test_existing_blocks_get_their_slot_from_the_guide_text():
     assert infer_slots(BLOCKS, CATALOG) == {"32": "TASK.SUMMARY", "33": "TASK.BASIC.PURPOSE"}
+
+
+def test_written_lines_are_grouped_by_real_category_name():
+    blocks = (*BLOCKS, row("34", "20", 3, content="협업 경험"))
+    items = [
+        {"item_id": "fill", "action": "update", "target_id": "33", "content": "빈 칸 채움"},
+        add("learn", parent_id="20", section_kind="LEARNING"),
+        add("anchor", parent_item_id="learn", content="기록의 중요성"),
+        add("deep", parent_item_id="anchor", content="담당자도 함께 기록"),
+        add("own", parent_id="34", content="역할 조율"),
+        add("new", parent_id="20", content="대외 활동"),
+        add("child", parent_item_id="new", content="통역 지원"),
+        add("before", parent_id="32", content="앞서 만든 변경안"),
+    ]
+    ids = {item["item_id"] for item in items} - {"before"}
+    assert written_by_category(items, ids, blocks) == {
+        "담당업무": ["빈 칸 채움"],
+        "배운 점": ["기록의 중요성", "담당자도 함께 기록"],
+        "협업 경험": ["역할 조율"],
+        "대외 활동": ["대외 활동", "통역 지원"],
+    }
 
 
 def test_valid_new_category_anchor_and_template_slots_pass():
@@ -323,7 +345,10 @@ def quote_of(payload, candidate_id):
 async def run(model, sources, reader=None, draft=None, request=REQUEST, target=None):
     policy = MapPolicy(reader or FakeReader(), FakeCatalog())
     handler = build_selected_organize_handler(
-        TwoStepPlanner(model, policy), policy, existing_contents=policy.existing_contents
+        TwoStepPlanner(model, policy),
+        policy,
+        existing_contents=policy.existing_contents,
+        written=policy.written,
     )
     context = ToolExecutionContext(
         request=request,
@@ -2305,6 +2330,7 @@ async def test_unconfirmed_source_is_announced_only_when_it_remains():
     )
     assert partial.data["plan"]["status"] == "planned" and partial.draft is not None
     assert any("확인하지 못한 원문" in notice for notice in partial.data["notices"])
+    assert {item["status"] for item in partial.data["plan"]["coverage"]} - {"confirmed"}
     complete = await run(
         FakeModel(lambda p: answer(p["experiences"][0], GOOD_FACT, judged=True), write_each_fact),
         await prepared("auto"),

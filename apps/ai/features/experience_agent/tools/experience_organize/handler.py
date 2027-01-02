@@ -9,13 +9,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.21
-최근 수정일: 2026.12.22
+최근 수정일: 2027.01.02
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 경험을 찾을 때 사용자가 쓴 요청도 전달하고, 카테고리와 함께 말한 내용은 그대로 정리 [FO-256] |
+| 2027.01.02 | 이상우 | 후보가 없을 때 경험 여부를 되묻지 않고 미처리 사유 안내 [FO-293] |
 """
 
 import logging
@@ -236,7 +237,7 @@ def build_organize_handler(
                 data={
                     "status": "no_candidates",
                     "notices": [
-                        "원문에서 정리할 경험을 찾지 못했습니다. 사용자에게 내용을 확인하세요."
+                        "원문에서 반영 가능한 경험을 찾지 못했습니다. 저장하지 않은 이유만 안내하세요."
                     ],
                 }
             )
@@ -370,6 +371,7 @@ def build_experience_organize(
         expander,
         existing_contents=policy.existing_contents,
         validate_existing_category=existing_category,
+        written=policy.written,
     )
     return build_organize_handler(
         selected,

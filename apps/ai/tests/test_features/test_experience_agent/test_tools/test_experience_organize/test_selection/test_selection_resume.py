@@ -730,3 +730,72 @@ async def test_failed_category_content_is_not_partially_saved(
     else:
         assert result.status == "failed" and result.code == "category_content_incomplete"
         assert result.request.committed_version is None and committer.sent == []
+
+
+class FailingFirst(Organized):
+    """처음 몇 번은 변경안 검사에서 거절되는 대역."""
+
+    def __init__(self, failures):
+        super().__init__()
+        self.failures = failures
+
+    async def __call__(self, args, context):
+        result = await super().__call__(args, context)
+        if len(self.calls) <= self.failures:
+            raise ToolDispatchError("invalid_plan", "원문에 없는 값이 있습니다: 5명")
+        return result
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("failures", "asks", "organized", "last_code"),
+    [
+        # 거절된 뒤 고르기 전 원문으로 다시 불러도 고른 경험만 정리해 저장한다.
+        (1, 1, 2, None),
+        # 이미 정리했으면 다시 정리하지 않는다.
+        (0, 1, 1, "selection_already_resolved"),
+        (9, 3, 3, "selection_not_organized"),
+    ],
+)
+async def test_organizing_again_after_choice_stays_within_chosen_experience(
+    open_saver, repo, user_id, failures, asks, organized, last_code
+):
+    selected = FailingFirst(failures)
+    async with open_saver() as (_, saver):
+        turn, tools, event = await wait_for_choice(
+            repo,
+            user_id,
+            saver,
+            TWO,
+            Candidates("결제 오류를 해결했다.", "검수 업무를 자동화했다."),
+            selected,
+        )
+        message = await repo.messages.get_message(
+            user_id, str(turn.session_id), str(turn.request_id)
+        )
+        args = {"instruction": BOTH, "source_refs": [f"message:{message.id}"]}
+        again = [
+            AIMessage(
+                content="",
+                tool_calls=[{"id": f"again-{n}", "name": "experience_organize", "args": args}],
+            )
+            for n in range(asks)
+        ]
+        committer = FakeCommitter()
+        result = await runtime(
+            repo, user_id, saver, tools, [*again, AIMessage(content="처리했어요.")], committer
+        ).submit_selection(
+            turn,
+            SelectionSubmission(
+                selection_id=event.selection_id, candidate_ids=(event.candidates[1].candidate_id,)
+            ),
+            verify_sources=allow,
+        )
+    assert result.status == "completed", result.code
+    assert len(selected.calls) == organized
+    assert all([s.text for s in call] == ["검수 업무를 자동화했다."] for call in selected.calls)
+    # 고르지 않은 경험은 다시 정리하는 지시에도 없고, 거절 이유는 전달된다.
+    assert all("결제" not in text for text in selected.instructions)
+    assert all("원문에 없는 값이 있습니다: 5명" in text for text in selected.instructions[1:])
+    assert len(committer.sent) == (0 if failures == 9 else 1)
+    assert last_code is None or last_code in str(result.state.tool_messages[-1])

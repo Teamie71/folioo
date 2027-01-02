@@ -19,9 +19,11 @@ from features.experience_agent.tools.experience_organize.candidates import (
     StructuredCandidateModel,
     _batches,
     _fits,
+    _unique_spans,
     extract_experience_candidates,
 )
 from features.experience_agent.tools.experience_organize.contracts import (
+    CandidateSourceSpan,
     ExperienceSelection,
     SelectionSubmission,
 )
@@ -172,6 +174,48 @@ async def test_multiple_batches_merge_same_experience_without_losing_source_span
     assert len(model.calls) > 1 and len(result.candidates) == 1
     assert len(result.candidates[0].source_spans) == len(model.calls)
     assert all(text[s.start : s.end] == s.quote for s in result.candidates[0].source_spans)
+
+
+@pytest.mark.asyncio
+async def test_unclear_memo_keeps_clue_on_every_quote(activity):
+    raw = "대기열 분리 후 혼잡 완화. 안내를 맡았다."
+
+    def extract(batch):
+        segment = batch["segments"][0]["segment_id"]
+        return {
+            "inspected_segment_ids": [segment],
+            "candidates": [
+                {
+                    "summary": "대기열 분리",
+                    "unclear_clue": "outcome",
+                    "evidence": [
+                        {"segment_id": segment, "quote": "대기열 분리 후 혼잡 완화"},
+                        {"segment_id": segment, "quote": "대기열 분리 후 혼잡 완화"},
+                    ],
+                },
+                {
+                    "summary": "안내",
+                    "evidence": [{"segment_id": segment, "quote": "안내를 맡았다."}],
+                },
+            ],
+        }
+
+    result = await extract_experience_candidates(
+        instruction="정리", activity=activity, sources=[source("m", raw)], model=FakeModel(extract)
+    )
+    # 모호한 후보의 인용에만 단서가 붙고, 같은 구간은 하나만 남는다.
+    assert [[(s.quote, s.inferred_from) for s in c.source_spans] for c in result.candidates] == [
+        [("대기열 분리 후 혼잡 완화", "outcome")],
+        [("안내를 맡았다.", None)],
+    ]
+
+
+def test_same_span_keeps_clue_when_merged():
+    def span(clue):
+        return CandidateSourceSpan(source_ref="m", start=0, end=2, quote="분리", inferred_from=clue)
+
+    assert _unique_spans([span(None), span("action")]) == [span("action")]
+    assert _unique_spans([span("action"), span(None)]) == [span("action")]
 
 
 @pytest.mark.parametrize(
