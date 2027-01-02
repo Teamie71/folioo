@@ -16,6 +16,20 @@ export type StoredObjectMetadata = {
     contentType: string | null;
 };
 
+/** 목록 조회로 받은 객체 하나 */
+export type ListedObject = {
+    /** 객체 이름(전체 경로). 파일명이 아니라 `attachments/{id}` 같은 키다 */
+    name: string;
+    generation: string;
+    createdAt: Date;
+};
+
+/** 목록 한 쪽. 다음 쪽이 없으면 nextPageToken은 null */
+export type ListedObjectPage = {
+    items: ListedObject[];
+    nextPageToken: string | null;
+};
+
 export abstract class ObjectStoragePort {
     /**
      * 새 객체를 PUT으로 올리는 V4 서명 URL을 만든다.
@@ -51,4 +65,14 @@ export abstract class ObjectStoragePort {
      * 버킷은 versioning을 쓰지 않아 객체가 하나뿐이다.
      */
     abstract deleteObject(objectKey: string): Promise<void>;
+
+    /**
+     * `prefix`로 시작하는 현재 객체를 이름(바이트) 순서로 한 쪽씩 읽는다.
+     * 정합성 점검(FO-192)이 DB와 같은 순서로 맞대어 비교하는 데 쓴다.
+     */
+    abstract listObjects(params: {
+        prefix: string;
+        pageToken: string | null;
+        maxResults: number;
+    }): Promise<ListedObjectPage>;
 }

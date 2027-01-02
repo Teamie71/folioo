@@ -151,6 +151,9 @@ class FakeObjectStorage extends ObjectStoragePort {
     deleteObject(): Promise<void> {
         return Promise.reject(new Error('발급·complete에서는 원본을 지우지 않는다'));
     }
+    listObjects(): Promise<never> {
+        return Promise.reject(new Error('발급·complete에서는 목록을 읽지 않는다'));
+    }
 
     put(objectKey: string, data: Buffer, contentType: string | null, sizeBytes = data.length) {
         this.objects.set(objectKey, {

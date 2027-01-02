@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Bucket, Storage } from '@google-cloud/storage';
 import {
+    ListedObjectPage,
     ObjectStoragePort,
     SignedUpload,
     StoredObjectMetadata,
@@ -101,6 +102,37 @@ export class GcsObjectStorageAdapter extends ObjectStoragePort {
             }
             throw error;
         }
+    }
+
+    async listObjects(params: {
+        prefix: string;
+        pageToken: string | null;
+        maxResults: number;
+    }): Promise<ListedObjectPage> {
+        // GCS는 이름의 사전순(바이트 순)으로 돌려준다. 필요한 필드만 받아 응답을 줄인다.
+        const [files, nextQuery] = await this.getBucket().getFiles({
+            prefix: params.prefix,
+            maxResults: params.maxResults,
+            pageToken: params.pageToken ?? undefined,
+            autoPaginate: false,
+            fields: 'items(name,generation,timeCreated),nextPageToken',
+        });
+        const items = files.map((file) => {
+            const { generation, timeCreated } = file.metadata;
+            if (generation === undefined || timeCreated === undefined) {
+                throw new Error('GCS 목록에 generation 또는 timeCreated가 없습니다');
+            }
+            return {
+                name: file.name,
+                generation: String(generation),
+                createdAt: new Date(timeCreated),
+            };
+        });
+        const nextPageToken =
+            nextQuery && 'pageToken' in nextQuery && nextQuery.pageToken
+                ? nextQuery.pageToken
+                : null;
+        return { items, nextPageToken };
     }
 
     private getBucket(): Bucket {

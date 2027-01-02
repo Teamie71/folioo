@@ -303,7 +303,7 @@ asia-northeast3-docker.pkg.dev/project-70c92536-0c79-44bb-ba0/folioo-docker/foli
 
 - 버킷: dev와 prod를 나눕니다. 이름은 `attachment_dev_bucket_name`, `attachment_prod_bucket_name` 변수로 정합니다
 - 접근: UBLA, 공개 접근 차단(`enforced`), `prevent_destroy`
-- 삭제: soft delete 끔(삭제한 원본을 남기지 않음). dev만 30일 지난 객체 자동 삭제, prod는 만료 규칙 없음
+- 삭제: soft delete 끔(삭제한 원본을 남기지 않음). dev·prod 모두 만료 규칙 없음. 삭제는 서버 정리 작업(FO-190)이 맡고, DB 행 없이 남은 객체는 서버의 불일치 점검(FO-192)이 알립니다
 - CORS: `PUT`만 허용, origin은 `attachment_{dev,prod}_cors_origins` 변수. prod에는 `localhost`를 넣지 않습니다
 - 권한: 각 환경의 VM SA에 **자기 버킷만** `roles/storage.objectUser`, 자기 자신에 `roles/iam.serviceAccountTokenCreator`(키 없는 서명)
 

@@ -44,6 +44,7 @@
 |                          | `ai_request_cancel_event`        | 활동 삭제 시 AI 요청 중단 통지 outbox                    |
 | **attachment**           | `attachment`                     | 첨부파일 원본 메타데이터 (GCS)                           |
 |                          | `experience_request_attachment`  | AI 요청-첨부 연결 (턴당 최대 5개, 순서)                  |
+|                          | `attachment_consistency_check`   | GCS·DB 불일치 점검 작업 상태 (한 행, FO-192)             |
 
 > **Note**: `block` 계열 스키마는 경험 정리 v3 개편(구조화 트리)을 위해 신설되었습니다.
 > 기존 `experience`/`portfolio` 스키마는 삭제하지 않고 그대로 유지하며, `experience_meta.experience_id`로
@@ -702,6 +703,31 @@ PayType: 'CARD' |
 
 > **Note**: 활동이 삭제되면 연결만 지워지고 `attachment`의 상태와 `expires_at`은 바뀌지 않는다.
 > 티켓 발급은 `expires_at`을 바꾸지 않고, AI가 처음 resolve할 때 `NULL`로 바꿔 24시간 자동 삭제에서 뺀다. RLS를 켠다.
+
+### attachment_consistency_check (GCS·DB 불일치 점검 작업 상태)
+
+하루 한 번 GCS `attachments/`와 `attachment`를 비교하는 작업(FO-192)의 실행 상태를 한 행(`id = 1`)에 둔다.
+다른 테이블을 참조하지 않는다. 파일명·서명 URL·버킷 이름은 저장하지 않는다.
+
+| 컬럼               | 타입               | 설명                                                                  |
+| ------------------ | ------------------ | --------------------------------------------------------------------- |
+| id                 | smallint (PK)      | `1` 고정 (CHECK)                                                      |
+| lease_until        | timestamptz (null) | 점검 선점 만료 시각. 실패하면 재시도 시각(1시간 뒤)으로 둔다          |
+| lease_token        | uuid (null)        | 선점한 실행의 토큰. 연장·종료는 이 토큰이 같을 때만 된다              |
+| last_started_at    | timestamptz (null) | 마지막 점검 시작 시각(DB 시각)                                        |
+| last_succeeded_at  | timestamptz (null) | 마지막 성공 시각. 23시간이 지나야 다시 점검하고, 26시간이 지나면 지연 |
+| last_failed_at     | timestamptz (null) | 마지막 실패 시각                                                      |
+| last_error         | text (null)        | 마지막 실패 메시지(300자까지)                                         |
+| last_summary       | jsonb (null)       | 마지막 결과: 유형별 건수, 첨부 id 샘플(최대 5개), 점검 개수           |
+| last_fingerprint   | text (null)        | 결과 지문(유형별 건수 + id 집합). 불일치가 없으면 NULL                |
+| last_alerted_at    | timestamptz (null) | 마지막 불일치 알림 시각                                               |
+| failure_alerted_at | timestamptz (null) | 마지막 실패 알림 시각 (하루 1번)                                      |
+| stall_alerted_at   | timestamptz (null) | 마지막 지연 알림 시각 (하루 1번)                                      |
+| created_at         | timestamptz        |                                                                       |
+| updated_at         | timestamptz        |                                                                       |
+
+> **Note**: 서버가 여러 대여도 이 행을 `UPDATE … RETURNING`으로 선점한 한 서버만 점검한다. RLS를 켠다.
+> 판정 기준과 대응 절차는 `apps/server/docs/development/ATTACHMENT_CONSISTENCY_RUNBOOK.md`에 있다.
 
 ---
 
