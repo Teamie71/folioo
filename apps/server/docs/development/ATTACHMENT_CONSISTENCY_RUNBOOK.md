@@ -103,12 +103,18 @@ READY 후보가 200개를 넘으면 넘는 만큼은 "다시 확인하지 못한
 
 ```sql
 UPDATE attachment_consistency_check
-   SET last_succeeded_at = NULL, lease_until = NULL
+   SET last_succeeded_at = NULL, lease_until = NULL, lease_token = NULL
  WHERE id = 1
-   AND (lease_until IS NULL OR lease_until < now());
+   AND (lease_token IS NULL OR lease_until <= now());
 ```
 
-- 결과가 `UPDATE 0`이면 점검이 실행 중입니다. 실행 중인 점검이 끝날 때 성공 시각을 다시 기록해 재점검 요청이 사라지므로, `lease_until`이 비거나 지난 뒤(최대 10분) 다시 실행합니다.
+- `lease_token`을 함께 비워, 선점이 만료된 이전 점검이 나중에 성공을 기록해 재점검 요청을 덮어쓰지 못하게 합니다.
+- 실패 후 재시도를 기다리는 중(`lease_token`은 비고 `lease_until`만 미래)이어도 바로 재점검을 요청할 수 있습니다.
+- 결과가 `UPDATE 0`이면 점검이 실행 중입니다. 점검 중에는 선점이 계속 연장되므로, 아래 쿼리로 `lease_token`이 빌 때까지 기다린 뒤 다시 실행합니다.
+
+```sql
+SELECT lease_token IS NOT NULL AS running, lease_until, last_started_at FROM attachment_consistency_check WHERE id = 1;
+```
 
 ## dev 환경 주의
 
