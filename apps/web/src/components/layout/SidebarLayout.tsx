@@ -11,12 +11,19 @@ import { MobileNavbarLayout } from './MobileNavbarLayout';
  * PC는 왼쪽에 Sidebar를 두고, 본문은 Sidebar의 폭을 뺀 나머지를 채운다.
  * 768px 미만에서는 Sidebar 대신 위쪽에 MobileNavbar를 둔다.
  */
-export function SidebarLayout({ children }: { children: ReactNode }) {
+export function SidebarLayout({
+  children,
+  showDivider,
+}: {
+  children: ReactNode;
+  /** 모바일 상단바의 구분선 */
+  showDivider?: boolean;
+}) {
   const { items, secondaryItems, account } = useNavigation();
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
 
   return (
-    <MobileNavbarLayout>
+    <MobileNavbarLayout showDivider={showDivider}>
       <div className='md:flex md:min-h-dvh'>
         <Sidebar
           className='sticky top-0 z-40 h-dvh self-start max-md:hidden'
