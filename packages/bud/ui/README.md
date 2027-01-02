@@ -44,7 +44,7 @@ Hover로 바뀌는 색·배경·굵기는 기본 `150ms ease-out`으로 전환�
 
 - 설치 파일은 `@bud-design/ui`의 컴포넌트와 공개 Props 타입을 그대로 re-export하며, 파일 상단 JSDoc에 사용 가능한 Props 값과 대표 사용 조합(`@example`)을 정리한다.
 - 스타일·토큰·공통 동작 수정은 사용 프로젝트에서 설치 파일을 직접 고치지 않고 BUD 패키지에서 수정·배포해 반영한다.
-- 페이지를 새로고침하지 않고 이동하려면 `linkComponent`에 `next/link` 같은 라우터 링크를 전달한다. BUD는 특정 라우터에 의존하지 않으므로 설치 파일을 고치지 않고 컴포넌트를 사용하는 곳에서 전달한다. 현재 `Navbar`·`Sidebar`·`MobileNavbar`·`Footer`·`NavigationItem`·`ActionButton`이 지원한다.
+- 페이지를 새로고침하지 않고 이동하려면 `linkComponent`에 `next/link` 같은 라우터 링크를 전달한다. BUD는 특정 라우터에 의존하지 않으므로 설치 파일을 고치지 않고 컴포넌트를 사용하는 곳에서 전달한다. 현재 `Navbar`·`Sidebar`·`MobileNavbar`·`Footer`·`NavigationItem`·`ActionButton`·`TextButton`·`Banner`가 지원한다.
 - 원본 TSX는 패키지의 `examples/<카테고리>/`에 두고, [`registry.json`](./registry.json)에 컴포넌트 이름과 원본 경로 목록을 모두 PascalCase로 등록한다.
 - 카테고리 디렉토리는 `Alert`, `Button`, `Card`, `Content`, `Files`, `Icons`, `Modal`, `Navigation`, `Select`, `TextField`를 사용한다.
 - 아이콘은 개별 설치 대신 `bud add Icons` 한 번으로 `@bud-design/icons` 전체를 용도 주석과 함께 `src/components/bud/Icons/index.ts`에 설치한다. 아이콘 목록이 갱신되면 `--overwrite` 옵션으로 동기화한다.

@@ -14,7 +14,7 @@ const desktopMessage = (
 );
 const mobileMessage = (
   <>
-    사용 후기 남기고, <strong>무료 이용권</strong> 받기
+    사용 후기 남기고, <strong>배민 1만원권</strong> 받기
   </>
 );
 
