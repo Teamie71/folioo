@@ -16,7 +16,7 @@ import { TermsAgreementFields } from './TermsAgreementFields';
 export function TermsContent() {
   const router = useRouter();
   const { signIn } = useAuth();
-  const { mutate: agreeTerms, isPending, isSuccess } = useAgreeTerms();
+  const { mutate: agreeTerms, isPending, isSuccess, isError } = useAgreeTerms();
   const [agreement, setAgreement] = useState({
     isServiceAgreed: false,
     isPrivacyAgreed: false,
@@ -57,18 +57,28 @@ export function TermsContent() {
                 </h1>
                 {/* 모바일은 화면 아래에 고정하고, PC는 제목 옆에 둔다. */}
                 <div
-                  className={`max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-10 max-md:px-[1rem] max-md:pt-[0.75rem] max-md:pb-[1.5rem] ${color.bg.default}`}
+                  className={`flex flex-col gap-[0.75rem] max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-10 max-md:px-[1rem] max-md:pt-[0.75rem] max-md:pb-[1.5rem] md:flex-row md:items-center md:gap-[1.25rem] ${color.bg.default}`}
                 >
+                  {isError && (
+                    <p
+                      role='alert'
+                      className={`break-keep max-md:text-center ${text.body.body2.regular} ${color.text.error}`}
+                    >
+                      가입에 실패했어요. 잠시 후 다시 시도해 주세요.
+                    </p>
+                  )}
                   {/* 홈으로 옮겨질 때까지 다시 누르지 못하게 한다. */}
-                  <ActionButton
-                    size='l'
-                    width='fill'
-                    disabled={!isRequiredAgreed}
-                    loading={isPending || isSuccess}
-                    onClick={handleSignUp}
-                  >
-                    가입하기
-                  </ActionButton>
+                  <div className='md:shrink-0'>
+                    <ActionButton
+                      size='l'
+                      width='fill'
+                      disabled={!isRequiredAgreed}
+                      loading={isPending || isSuccess}
+                      onClick={handleSignUp}
+                    >
+                      가입하기
+                    </ActionButton>
+                  </div>
                 </div>
               </div>
               <TermsAgreementFields value={agreement} onChange={setAgreement} />
