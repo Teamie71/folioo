@@ -280,7 +280,12 @@ jobs:
 
       - name: Build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        id: build
         run: pnpm run api:build
+
+      - name: Check OpenAPI spec
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: pnpm run api:openapi:check
 
       - name: Unit tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}

@@ -41,7 +41,7 @@
     "api:openapi:check": "pnpm -C apps/server run openapi:check",
     "api:test": "pnpm -C apps/server run test",
     "api:test:e2e": "pnpm -C apps/server run test:e2e",
-    "api:check": "pnpm run api:lint && pnpm run api:format:check && pnpm run api:build && pnpm run api:test"
+    "api:check": "pnpm run api:lint && pnpm run api:format:check && pnpm run api:build && pnpm run api:openapi:check && pnpm run api:test"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
