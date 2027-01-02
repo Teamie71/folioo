@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import {
   getAuthStatus,
+  getIsLeaving,
   getServerAuthStatus,
   setAuthStatus,
   subscribeAuthStatus,
@@ -18,7 +19,9 @@ export function useAuth() {
 
   return {
     status,
+    isLeaving: getIsLeaving(),
     signIn: () => setAuthStatus('signedIn'),
-    signOut: () => setAuthStatus('signedOut'),
+    /** 로그아웃한 뒤 바로 다른 화면으로 옮겨야 한다. */
+    signOut: () => setAuthStatus('signedOut', { isLeaving: true }),
   };
 }

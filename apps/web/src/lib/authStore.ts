@@ -6,6 +6,8 @@ const STORAGE_KEY = 'folioo-temporary-auth';
 const listeners = new Set<() => void>();
 /** 저장하지 못한 상태. 브라우저가 저장소를 막아도 이 탭에서는 바뀐 상태를 유지한다. */
 let unsavedStatus: AuthStatus | null = null;
+/** 사용자가 직접 로그아웃해 다른 화면으로 나가는 중인지 */
+let isLeaving = false;
 
 export function getAuthStatus(): AuthStatus {
   if (unsavedStatus) return unsavedStatus;
@@ -22,7 +24,15 @@ export function getServerAuthStatus(): AuthStatus {
   return 'restoring';
 }
 
-export function setAuthStatus(status: AuthStatus) {
+export function getIsLeaving() {
+  return isLeaving;
+}
+
+export function setAuthStatus(
+  status: AuthStatus,
+  options: { isLeaving?: boolean } = {},
+) {
+  isLeaving = options.isLeaving ?? false;
   try {
     window.localStorage.setItem(STORAGE_KEY, status);
     unsavedStatus = null;
@@ -53,5 +63,6 @@ function notify() {
 function handleStorage(event: StorageEvent) {
   if (event.key !== STORAGE_KEY && event.key !== null) return;
   unsavedStatus = null;
+  isLeaving = false;
   notify();
 }

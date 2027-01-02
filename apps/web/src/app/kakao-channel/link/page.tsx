@@ -1,4 +1,5 @@
 import { KakaoIcon } from '@/components/bud/Icons';
+import { LoginRequiredGuard } from '@/components/common/LoginRequiredGuard';
 import { Icon } from '@/components/ui/icon';
 import { color, text, vars } from '@bud-design/tokens';
 
@@ -39,7 +40,7 @@ export default async function KakaoLinkEntryPage({
       : ENTRY_MESSAGES.available;
 
   return (
-    <>
+    <LoginRequiredGuard>
       <div className='flex flex-col items-center gap-[1.5rem]'>
         <span
           className={`flex size-[3.5rem] items-center justify-center rounded-[0.875rem] ${color.social.kakao}`}
@@ -56,6 +57,6 @@ export default async function KakaoLinkEntryPage({
       >
         {copy}
       </p>
-    </>
+    </LoginRequiredGuard>
   );
 }

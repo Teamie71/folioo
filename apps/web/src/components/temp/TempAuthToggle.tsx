@@ -11,13 +11,7 @@ const OPTIONS: { status: AuthStatus; label: string }[] = [
 
 /** 개발 환경에서만 보이는 임시 로그인 상태 전환 버튼. 실제 인증을 연결하면 삭제한다. Navbar 메뉴를 가리지 않도록 높이를 20px로 둔다. */
 export function TempAuthToggle() {
-  const { status, signIn, signOut } = useAuth();
-
-  const select = (next: AuthStatus) => {
-    if (next === 'signedIn') signIn();
-    else if (next === 'signedOut') signOut();
-    else setAuthStatus(next);
-  };
+  const { status } = useAuth();
 
   return (
     <div
@@ -30,7 +24,7 @@ export function TempAuthToggle() {
           key={option.status}
           type='button'
           aria-pressed={status === option.status}
-          onClick={() => select(option.status)}
+          onClick={() => setAuthStatus(option.status)}
           className='cursor-pointer px-[0.625rem] aria-pressed:bg-blue-600 aria-pressed:font-bold'
         >
           {option.label}
