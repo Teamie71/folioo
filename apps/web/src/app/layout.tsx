@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
+import { LAST_AUTH_SCRIPT } from '@/lib/authStore';
 import { FEEDBACK_REQUEST_SCRIPT } from '@/lib/feedbackRequest';
 import { MOBILE_VIEWPORT_SCRIPT } from '@/lib/mobileViewport';
 import { AppProviders } from '@/providers/AppProviders';
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: MOBILE_VIEWPORT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: FEEDBACK_REQUEST_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: LAST_AUTH_SCRIPT }} />
       </head>
       <body>
         <AppProviders>{children}</AppProviders>
