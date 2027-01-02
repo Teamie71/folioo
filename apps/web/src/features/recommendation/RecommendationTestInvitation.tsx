@@ -1,6 +1,7 @@
 import { text, vars } from '@bud-design/tokens';
 
-export function RecommendationShareBanner() {
+/** 공유받은 결과를 보는 사람에게 직무 찾기 테스트를 권한다. */
+export function RecommendationTestInvitation() {
   return (
     <section
       aria-label='직무 찾기 테스트 안내'

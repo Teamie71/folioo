@@ -5,7 +5,7 @@ import { componentLayer } from '../../../layers.css';
 import {
   iconHoverLiftStyle,
   iconHoverMedia,
-  iconHoverRestTransition,
+  iconHoverTransition,
 } from '../NavigationItem/Interaction/NavigationIconMotion.css';
 
 const { color, radius, spacing, typography } = vars;
@@ -202,12 +202,10 @@ export const divider = style({
       inlineSize: '100%',
       border: 0,
       borderTop: `1px solid ${color.border.divider}`,
-      marginTop: spacing.xl,
-      marginBottom: spacing.lg,
+      marginBlock: spacing.xl,
       marginInline: 0,
       ...onDesktop({
-        marginTop: spacing.lg,
-        marginBottom: spacing.lg,
+        marginBlock: spacing.lg,
       }),
     },
   },
@@ -289,7 +287,7 @@ export const socialLink = style([
         textDecoration: 'none',
         cursor: 'pointer',
         WebkitTapHighlightColor: 'transparent',
-        transition: `background-color 120ms ease-out, ${pressTransition}`,
+        transition: pressTransition,
         selectors: {
           '&:focus-visible': {
             outline: `1.5px solid ${color.border.focus}`,
@@ -305,7 +303,7 @@ globalStyle(`${socialLink} > svg`, {
   '@layer': {
     [componentLayer]: {
       transformOrigin: 'center',
-      transition: iconHoverRestTransition,
+      transition: iconHoverTransition,
       '@media': {
         '(prefers-reduced-motion: reduce)': {
           transition: 'none',
@@ -394,7 +392,7 @@ export const policyArea = style({
       marginTop: spacing['3xl'],
       display: 'flex',
       flexDirection: 'column',
-      gap: spacing.sm,
+      gap: spacing.xs,
     },
   },
 });

@@ -1,16 +1,18 @@
 import { CloseIcon } from '@bud-design/icons';
 import type { CSSProperties, HTMLAttributes, MouseEvent, ReactNode } from 'react';
 import { cx } from '../../../utils/cx';
+import type { LinkComponent } from '../../../utils/link';
 import { pressEvents } from '../../../interactions/Press/PressEvents';
 import { IconButton } from '../../Button/IconButton/IconButton';
 import { TextButton } from '../../Button/TextButton/TextButton';
 import * as styles from './Banner.css';
+import * as smoke from './Interaction/BannerSmoke.css';
 
 export type BannerLayout = 'desktop' | 'mobile';
 
 /**
  * 이동 액션. `href`를 주면 링크(`<a>`), 없으면 버튼으로 렌더링한다.
- * Next.js 화면 이동은 `onClick`에서 `event.preventDefault()` 후 router로 처리한다.
+ * 새로고침 없이 이동하려면 `linkComponent`에 라우터 링크를 전달한다.
  */
 export type BannerAction = {
   /** 이동 목적. 예: "피드백 남기기 →". 모바일은 화면에 그리지 않고 링크 이름에 붙인다. */
@@ -35,6 +37,8 @@ export type BannerProps = Omit<HTMLAttributes<HTMLElement>, 'children'> & {
   closeLabel?: string;
   /** PC 내용 너비(가운데 정렬). 화면 그리드에 맞춘다. @default 1024px */
   contentWidth?: CSSProperties['maxWidth'];
+  /** 액션 링크를 그릴 컴포넌트 (예: `next/link`). @default 'a' */
+  linkComponent?: LinkComponent;
 };
 
 export function Banner({
@@ -45,6 +49,7 @@ export function Banner({
   onDismiss,
   closeLabel = '배너 닫기',
   contentWidth,
+  linkComponent: LinkElement = 'a',
   className,
   style,
   'aria-label': ariaLabel = '공지',
@@ -67,6 +72,13 @@ export function Banner({
       onClick={onDismiss}
     />
   ) : null;
+
+  const smokeNode = (
+    <>
+      <span aria-hidden className={smoke.yellowSmoke} />
+      <span aria-hidden className={smoke.pinkSmoke} />
+    </>
+  );
 
   const rootStyle =
     contentWidth === undefined
@@ -100,19 +112,20 @@ export function Banner({
       <aside
         {...rest}
         aria-label={ariaLabel}
-        className={cx(styles.layout.mobile, className)}
+        className={cx(styles.layout.mobile, smoke.surface, className)}
         style={rootStyle}
       >
+        {smokeNode}
         {action ? (
           action.href !== undefined ? (
-            <a
+            <LinkElement
               href={action.href}
               className={linkClass}
               onClick={action.onClick}
               {...pressEvents<HTMLAnchorElement>({})}
             >
               {leadContent}
-            </a>
+            </LinkElement>
           ) : (
             <button
               type="button"
@@ -135,9 +148,10 @@ export function Banner({
     <aside
       {...rest}
       aria-label={ariaLabel}
-      className={cx(styles.layout.desktop, className)}
+      className={cx(styles.layout.desktop, smoke.surface, className)}
       style={rootStyle}
     >
+      {smokeNode}
       <div className={styles.desktopContent}>
         <div className={styles.lead.desktop}>
           {tagNode}
@@ -147,7 +161,7 @@ export function Banner({
           <div className={styles.controls}>
             {action &&
               (action.href !== undefined ? (
-                <TextButton href={action.href} onClick={action.onClick}>
+                <TextButton href={action.href} linkComponent={LinkElement} onClick={action.onClick}>
                   {action.label}
                 </TextButton>
               ) : (

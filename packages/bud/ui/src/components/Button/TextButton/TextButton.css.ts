@@ -1,6 +1,7 @@
 import { vars } from '@bud-design/tokens';
 import { createVar, globalStyle, style, styleVariants } from '@vanilla-extract/css';
 import { componentLayer } from '../../../layers.css';
+import { hoverTiming } from '../../../interactions/Hover/Hover.css';
 import {
   pressTransition,
   pressable,
@@ -70,7 +71,7 @@ export const root = style([
         cursor: 'pointer',
         userSelect: 'none',
         WebkitTapHighlightColor: 'transparent',
-        transition: `color 120ms ease-out, background-color 120ms ease-out, ${pressTransition}`,
+        transition: `color ${hoverTiming}, background-color ${hoverTiming}, ${pressTransition}`,
         selectors: {
           // ActionButton과 같은 1.5px 링 + 2px 간격. 패딩이 없는 텍스트라 radius-xs로 감싼다.
           '&:focus-visible': {

@@ -1,5 +1,6 @@
 import { text, vars } from '@bud-design/tokens';
 import { style } from '@vanilla-extract/css';
+import { hoverTiming } from '../../../interactions/Hover/Hover.css';
 import {
   pressable,
   pressedAttribute,
@@ -123,7 +124,7 @@ export const loginButton = style([
         cursor: 'pointer',
         userSelect: 'none',
         WebkitTapHighlightColor: 'transparent',
-        transition: `background-color 120ms ease-out, ${pressTransition}`,
+        transition: `background-color ${hoverTiming}, ${pressTransition}`,
         selectors: {
           '&:focus-visible': {
             outline: `1.5px solid ${color.border.focus}`,
@@ -180,6 +181,7 @@ export const accountButton = style([
         cursor: 'pointer',
         userSelect: 'none',
         WebkitTapHighlightColor: 'transparent',
+        transition: `color ${hoverTiming}, font-weight ${hoverTiming}`,
         selectors: {
           '&:focus-visible': {
             outline: `1.5px solid ${color.border.focus}`,

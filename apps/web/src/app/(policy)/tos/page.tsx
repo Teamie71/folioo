@@ -10,7 +10,7 @@ export default function TosPage() {
   const router = useRouter();
 
   return (
-    <div className='flex min-h-screen flex-col'>
+    <div className='flex flex-col'>
       <div className='mx-auto flex w-full max-w-[66rem] flex-col gap-[3.75rem] px-[1rem] pb-[6.25rem] md:px-0 md:pt-[3.75rem]'>
         {/* 로고 */}
         <Icon
@@ -248,8 +248,6 @@ export default function TosPage() {
           </div>
         </div>
       </div>
-
-      {/* <Footer /> */}
     </div>
   );
 }

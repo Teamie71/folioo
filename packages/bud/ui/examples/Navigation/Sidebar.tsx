@@ -15,6 +15,7 @@
  * - closeOnOutsideClick : boolean                             (기본 true · 펼침 시 바깥 클릭으로 접기)
  * - expandedWidth       : string                              (기본 '15rem' · 앱 셸에서 펼친 폭 지정)
  * - accountState        : 'signedOut' | 'signedIn' | 'restoring' (기본 'signedOut')
+ * - linkComponent       : LinkComponent                       (기본 'a' · 새로고침 없이 이동하려면 `next/link` 같은 라우터 링크 전달)
  *
  * @example 기본(접힘) · 로그인 상태
  * ```tsx

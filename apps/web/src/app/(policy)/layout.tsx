@@ -1,5 +1,11 @@
 import { ReactNode } from 'react';
+import { FooterLayout } from '@/components/layout/FooterLayout';
+import { SidebarLayout } from '@/components/layout/SidebarLayout';
 
 export default function PolicyLayout({ children }: { children: ReactNode }) {
-  return children;
+  return (
+    <SidebarLayout>
+      <FooterLayout>{children}</FooterLayout>
+    </SidebarLayout>
+  );
 }

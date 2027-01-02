@@ -1,5 +1,6 @@
 import { text, vars } from '@bud-design/tokens';
 import { globalStyle, style } from '@vanilla-extract/css';
+import { hoverTiming } from '../../../interactions/Hover/Hover.css';
 import {
   pressable,
   pressedAttribute,
@@ -10,16 +11,26 @@ import {
 } from '../../../interactions/Press/Press.css';
 import { componentLayer } from '../../../layers.css';
 import {
-  chevronNudgeTransition,
   iconHoverLiftStyle,
   iconHoverMedia,
-  iconHoverRestTransition,
+  iconHoverTransition,
+  labelHoverLiftStyle,
 } from '../NavigationItem/Interaction/NavigationIconMotion.css';
-import { brandIconFade, sidebarWidthTransition } from './Interaction/SidebarMotion.css';
+import {
+  brandIconFade,
+  collapsedMenuMotion,
+  collapsedWidthValue,
+  expandedWidthValue,
+  foldingDivider,
+  foldingMenu,
+  foldingMenuGroup,
+  revealPart,
+  sidebarWidthTransition,
+  symbolUnfolded,
+  wordmarkOnly,
+} from './Interaction/SidebarMotion.css';
 
 const { color, radius, shadowColor, spacing } = vars;
-
-const expandedWidthValue = 'var(--bud-sidebar-expanded-width, 15rem)';
 
 // TODO(bud-shadow): 펼친 사이드바 그림자 (Figma shadow/dropdown 0 6 20 -2 #000 15%)
 const dropdownShadow = `0 6px 20px -2px ${shadowColor.default}`;
@@ -66,6 +77,7 @@ export const expanded = style({
 export const scrollArea = style({
   '@layer': {
     [componentLayer]: {
+      position: 'relative',
       boxSizing: 'border-box',
       display: 'flex',
       flexDirection: 'column',
@@ -98,7 +110,8 @@ export const collapsedInner = style({
       flexDirection: 'column',
       alignItems: 'center',
       flex: '1 1 auto',
-      inlineSize: '100%',
+      // 오른쪽 테두리까지 포함한 폭에서 가운데를 맞춘다.
+      inlineSize: collapsedWidthValue,
     },
   },
 });
@@ -140,15 +153,25 @@ export const brandLink = style([
   },
 ]);
 
-export const brandLogo = style({
-  '@layer': {
-    [componentLayer]: {
-      display: 'block',
-      blockSize: `calc(${spacing.xl} + ${spacing['2xs']})`,
-      inlineSize: 'auto',
+export const brandLogo = style([
+  revealPart,
+  wordmarkOnly,
+  {
+    '@layer': {
+      [componentLayer]: {
+        display: 'block',
+        blockSize: `calc(${spacing.xl} + ${spacing['2xs']})`,
+        inlineSize: 'auto',
+      },
     },
   },
-});
+]);
+
+// 버튼에 직접 걸면 눌림·Hover 전환을 덮어쓰므로 버튼을 감싼 요소에 건다.
+export const collapseTriggerReveal = style([
+  revealPart,
+  { '@layer': { [componentLayer]: { display: 'inline-flex', flexShrink: 0 } } },
+]);
 
 export const collapseTrigger = style({
   '@layer': {
@@ -167,7 +190,7 @@ globalStyle(`${collapseTrigger} svg`, {
   '@layer': {
     [componentLayer]: {
       transformOrigin: 'center',
-      transition: iconHoverRestTransition,
+      transition: iconHoverTransition,
       '@media': {
         '(prefers-reduced-motion: reduce)': {
           transition: 'none',
@@ -220,7 +243,7 @@ export const expandTrigger = style([
         color: color.icon.default,
         cursor: 'pointer',
         WebkitTapHighlightColor: 'transparent',
-        transition: `background-color 120ms ease-out, color 120ms ease-out, ${pressTransition}`,
+        transition: `background-color ${hoverTiming}, color ${hoverTiming}, ${pressTransition}`,
         selectors: {
           '&:focus-visible': {
             outline: `1.5px solid ${color.border.focus}`,
@@ -265,6 +288,7 @@ export const brandSymbolLayer = style([
         placeItems: 'center',
         opacity: 1,
         selectors: {
+          [`${symbolUnfolded} ${expandTrigger} &&`]: { opacity: 1 },
           [`${expandTrigger}:focus-visible &`]: { opacity: 0 },
         },
         '@media': {
@@ -290,6 +314,7 @@ export const brandToggleLayer = style([
         placeItems: 'center',
         opacity: 0,
         selectors: {
+          [`${symbolUnfolded} ${expandTrigger} &&`]: { opacity: 0 },
           [`${expandTrigger}:focus-visible &`]: { opacity: 1 },
         },
         '@media': {
@@ -308,7 +333,7 @@ globalStyle(`${brandToggleLayer} > svg`, {
   '@layer': {
     [componentLayer]: {
       transformOrigin: 'center',
-      transition: iconHoverRestTransition,
+      transition: iconHoverTransition,
       '@media': {
         '(prefers-reduced-motion: reduce)': {
           transition: 'none',
@@ -328,26 +353,32 @@ globalStyle(`${expandTrigger}:hover ${brandToggleLayer} > svg`, {
   },
 });
 
-export const menuExpanded = style({
-  '@layer': {
-    [componentLayer]: {
-      display: 'flex',
-      flexDirection: 'column',
-      paddingInline: spacing.md,
+export const menuExpanded = style([
+  foldingMenu,
+  {
+    '@layer': {
+      [componentLayer]: {
+        display: 'flex',
+        flexDirection: 'column',
+        paddingInline: spacing.md,
+      },
     },
   },
-});
+]);
 
-export const menuCollapsed = style({
-  '@layer': {
-    [componentLayer]: {
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      inlineSize: '100%',
+export const menuCollapsed = style([
+  collapsedMenuMotion,
+  {
+    '@layer': {
+      [componentLayer]: {
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        inlineSize: '100%',
+      },
     },
   },
-});
+]);
 
 globalStyle(`${menuCollapsed} a`, {
   '@layer': {
@@ -357,15 +388,18 @@ globalStyle(`${menuCollapsed} a`, {
   },
 });
 
-export const menuGroupExpanded = style({
-  '@layer': {
-    [componentLayer]: {
-      display: 'flex',
-      flexDirection: 'column',
-      gap: spacing['2xs'],
+export const menuGroupExpanded = style([
+  foldingMenuGroup,
+  {
+    '@layer': {
+      [componentLayer]: {
+        display: 'flex',
+        flexDirection: 'column',
+        gap: spacing['2xs'],
+      },
     },
   },
-});
+]);
 
 export const menuGroupCollapsed = style({
   '@layer': {
@@ -373,21 +407,24 @@ export const menuGroupCollapsed = style({
       display: 'flex',
       flexDirection: 'column',
       alignItems: 'center',
-      gap: spacing.xs,
+      gap: spacing['2xs'],
     },
   },
 });
 
-export const dividerExpanded = style({
-  '@layer': {
-    [componentLayer]: {
-      border: 0,
-      borderTop: `1px solid ${color.border.divider}`,
-      marginBlock: spacing.xs,
-      marginInline: spacing['2xs'],
+export const dividerExpanded = style([
+  foldingDivider,
+  {
+    '@layer': {
+      [componentLayer]: {
+        border: 0,
+        borderTop: `1px solid ${color.border.divider}`,
+        marginBlock: spacing.xs,
+        marginInline: spacing['2xs'],
+      },
     },
   },
-});
+]);
 
 export const dividerCollapsed = style({
   '@layer': {
@@ -415,15 +452,18 @@ export const unavailableCollapsedItem = style({
   },
 });
 
-export const accountArea = style({
-  '@layer': {
-    [componentLayer]: {
-      paddingInline: spacing.lg,
-      paddingTop: spacing.xs,
-      paddingBottom: spacing.lg,
+export const accountArea = style([
+  revealPart,
+  {
+    '@layer': {
+      [componentLayer]: {
+        paddingInline: spacing.lg,
+        paddingTop: spacing.xs,
+        paddingBottom: spacing.lg,
+      },
     },
   },
-});
+]);
 
 export const accountTrigger = style({
   '@layer': {
@@ -502,6 +542,8 @@ export const accountSuffix = style([
   {
     '@layer': {
       [componentLayer]: {
+        // 이름과는 8px, 화살표와는 4px 떨어진다.
+        marginInlineStart: spacing['2xs'],
         color: color.text.default,
         flexShrink: 0,
         whiteSpace: 'nowrap',
@@ -526,7 +568,7 @@ export const accountChevron = style({
 globalStyle(`${accountChevron} > svg`, {
   '@layer': {
     [componentLayer]: {
-      transition: chevronNudgeTransition,
+      transition: iconHoverTransition,
       '@media': {
         '(prefers-reduced-motion: reduce)': {
           transition: 'none',
@@ -598,17 +640,20 @@ export const accountSubtext = style([
   },
 ]);
 
-export const logoutArea = style({
-  '@layer': {
-    [componentLayer]: {
-      marginTop: 'auto',
-      paddingTop: spacing.md,
-      paddingInline: spacing.lg,
-      paddingBottom: spacing.xl,
-      flexShrink: 0,
+export const logoutArea = style([
+  revealPart,
+  {
+    '@layer': {
+      [componentLayer]: {
+        marginTop: 'auto',
+        paddingTop: spacing.md,
+        paddingInline: spacing.lg,
+        paddingBottom: spacing.xl,
+        flexShrink: 0,
+      },
     },
   },
-});
+]);
 
 export const logoutButton = style([
   text.body.body2.regular,
@@ -658,11 +703,11 @@ export const logoutContent = style({
   },
 });
 
-globalStyle(`${logoutContent} > svg`, {
+globalStyle(`${logoutContent} > :is(svg, span)`, {
   '@layer': {
     [componentLayer]: {
       transformOrigin: 'center',
-      transition: iconHoverRestTransition,
+      transition: iconHoverTransition,
       '@media': {
         '(prefers-reduced-motion: reduce)': {
           transition: 'none',
@@ -677,6 +722,16 @@ globalStyle(`${logoutButton}:hover ${logoutContent} > svg`, {
     [componentLayer]: {
       '@media': {
         [iconHoverMedia]: iconHoverLiftStyle,
+      },
+    },
+  },
+});
+
+globalStyle(`${logoutButton}:hover ${logoutContent} > span`, {
+  '@layer': {
+    [componentLayer]: {
+      '@media': {
+        [iconHoverMedia]: labelHoverLiftStyle,
       },
     },
   },

@@ -23,6 +23,7 @@ import {
 } from 'react';
 import { pressEvents } from '../../../interactions/Press/PressEvents';
 import { cx } from '../../../utils/cx';
+import type { LinkComponent } from '../../../utils/link';
 import { NavigationItem } from '../NavigationItem/NavigationItem';
 import * as styles from './MobileNavbar.css';
 
@@ -96,6 +97,8 @@ type MobileNavbarCommonProps = {
   panelTitle?: string;
   /** 패널 내부 `<nav>` 랜드마크 이름 @default '주요 메뉴' */
   navigationLabel?: string;
+  /** 내부 이동 링크를 그릴 컴포넌트 (예: `next/link`). 생략하면 `<a>`로 렌더링한다. @default 'a' */
+  linkComponent?: LinkComponent;
   ref?: Ref<HTMLElement>;
 };
 
@@ -201,6 +204,7 @@ export function MobileNavbar(props: MobileNavbarProps) {
     navLabel = '모바일 내비게이션',
     panelTitle = '모바일 메뉴',
     navigationLabel = '주요 메뉴',
+    linkComponent: LinkElement = 'a',
     accountState = 'signedOut',
     className,
     style,
@@ -282,6 +286,7 @@ export function MobileNavbar(props: MobileNavbarProps) {
         layout="row"
         label={item.label}
         href={item.href}
+        linkComponent={LinkElement}
         leadingIcon={item.leadingIcon}
         current={item.current}
         onClick={(event) => {
@@ -323,7 +328,7 @@ export function MobileNavbar(props: MobileNavbarProps) {
       return (
         <div className={styles.accountArea}>
           {props.profileHref ? (
-            <a
+            <LinkElement
               href={props.profileHref}
               aria-label={`${props.userName} ${profileSuffix}`}
               onClick={(event: MouseEvent<HTMLAnchorElement>) => {
@@ -334,7 +339,7 @@ export function MobileNavbar(props: MobileNavbarProps) {
               className={styles.accountTrigger}
             >
               {innerContent}
-            </a>
+            </LinkElement>
           ) : (
             <button
               type="button"
@@ -375,7 +380,7 @@ export function MobileNavbar(props: MobileNavbarProps) {
     return (
       <div className={styles.accountArea}>
         {loginHref ? (
-          <a
+          <LinkElement
             href={loginHref}
             onClick={(event: MouseEvent<HTMLAnchorElement>) => {
               (onLoginClick as MouseEventHandler<HTMLAnchorElement> | undefined)?.(event);
@@ -385,7 +390,7 @@ export function MobileNavbar(props: MobileNavbarProps) {
             className={styles.accountTrigger}
           >
             {innerContent}
-          </a>
+          </LinkElement>
         ) : (
           <button
             type="button"
@@ -414,7 +419,7 @@ export function MobileNavbar(props: MobileNavbarProps) {
       >
         <div className={styles.topBarLeft}>
           {header === 'home' ? (
-            <a
+            <LinkElement
               href={brandHref}
               onClick={onBrandClick}
               aria-label={brandLabel}
@@ -427,7 +432,7 @@ export function MobileNavbar(props: MobileNavbarProps) {
                 aria-hidden="true"
                 focusable={false}
               />
-            </a>
+            </LinkElement>
           ) : (
             <>
               <button
@@ -472,9 +477,9 @@ export function MobileNavbar(props: MobileNavbarProps) {
           <Dialog.Title className={styles.srOnly}>{panelTitle}</Dialog.Title>
 
           <div className={styles.panelHeader}>
-            <a
+            <LinkElement
               href={brandHref}
-              onClick={(event) => {
+              onClick={(event: MouseEvent<HTMLAnchorElement>) => {
                 onBrandClick?.(event);
                 if (closeOnNavigate) closeForTransition();
               }}
@@ -488,7 +493,7 @@ export function MobileNavbar(props: MobileNavbarProps) {
                 aria-hidden="true"
                 focusable={false}
               />
-            </a>
+            </LinkElement>
 
             <Dialog.Close asChild>
               <button

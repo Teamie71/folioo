@@ -40,8 +40,8 @@ const services = [
   {
     title: '포트폴리오 첨삭',
     Icon: CorrectionPortfolioIcon,
-    width: 81,
-    height: 72,
+    width: 96,
+    height: 96,
     body: '매번 새로 쓰는 부담 없이,\n공고마다 빠르게, 맞춤 전략으로',
     action: '첨삭 의뢰하기',
   },

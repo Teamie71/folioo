@@ -1,5 +1,6 @@
 import { text, vars } from '@bud-design/tokens';
 import { createVar, globalStyle, style } from '@vanilla-extract/css';
+import { hoverTiming } from '../../../interactions/Hover/Hover.css';
 import {
   pressedAttribute,
   pressedStyle,
@@ -9,10 +10,10 @@ import {
 } from '../../../interactions/Press/Press.css';
 import { componentLayer } from '../../../layers.css';
 import {
-  chevronNudgeTransition,
   iconHoverLiftStyle,
   iconHoverMedia,
-  iconHoverRestTransition,
+  iconHoverTransition,
+  labelHoverLiftStyle,
 } from './Interaction/NavigationIconMotion.css';
 
 const { color, radius, spacing, typography } = vars;
@@ -43,6 +44,7 @@ export const horizontal = style({
       paddingBlock: spacing.xs,
       borderRadius: radius.none,
       whiteSpace: 'nowrap',
+      transition: `color ${hoverTiming}, font-weight ${hoverTiming}`,
       selectors: {
         '&[aria-current]': {
           color: color.text.selected,
@@ -73,6 +75,7 @@ const panelItem = style({
       alignItems: 'center',
       boxSizing: 'border-box',
       backgroundColor: color.bg.default,
+      transition: `background-color ${hoverTiming}`,
       selectors: { '&[aria-current]': { backgroundColor: color.bg.secondary } },
       '@media': {
         '(hover: hover)': {
@@ -141,7 +144,7 @@ globalStyle(`${rowIcon} > svg`, {
 globalStyle(`${rowLeadingIcon} > svg`, {
   '@layer': {
     [componentLayer]: {
-      transition: iconHoverRestTransition,
+      transition: iconHoverTransition,
       '@media': {
         '(prefers-reduced-motion: reduce)': {
           transition: 'none',
@@ -154,7 +157,7 @@ globalStyle(`${rowLeadingIcon} > svg`, {
 globalStyle(`${rowTrailingIcon} > svg`, {
   '@layer': {
     [componentLayer]: {
-      transition: chevronNudgeTransition,
+      transition: iconHoverTransition,
       '@media': {
         '(prefers-reduced-motion: reduce)': {
           transition: 'none',
@@ -226,7 +229,20 @@ export const horizontalLabel = style([horizontalSlot, pressArtwork]);
 
 export const rowLabelArtwork = style([
   pressArtwork,
-  { display: 'inline-block', maxInlineSize: '100%' },
+  {
+    display: 'inline-block',
+    maxInlineSize: '100%',
+    '@layer': {
+      [componentLayer]: {
+        transition: `${pressTransition}, ${iconHoverTransition}`,
+        '@media': {
+          [iconHoverMedia]: {
+            selectors: { [`${row}:any-link:hover &`]: labelHoverLiftStyle },
+          },
+        },
+      },
+    },
+  },
 ]);
 
 export const iconArtwork = style([pressArtwork, { display: 'grid', placeItems: 'center' }]);
@@ -235,7 +251,7 @@ globalStyle(`${iconArtwork} > svg`, {
   '@layer': {
     [componentLayer]: {
       transformOrigin: 'center',
-      transition: iconHoverRestTransition,
+      transition: iconHoverTransition,
       '@media': {
         '(prefers-reduced-motion: reduce)': {
           transition: 'none',

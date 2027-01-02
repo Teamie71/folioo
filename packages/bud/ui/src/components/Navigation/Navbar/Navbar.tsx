@@ -2,6 +2,7 @@ import { MainLogoIcon, ProfileIcon } from '@bud-design/icons';
 import type { AnchorHTMLAttributes, HTMLAttributes, MouseEventHandler, Ref } from 'react';
 import { pressEvents } from '../../../interactions/Press/PressEvents';
 import { cx } from '../../../utils/cx';
+import type { LinkComponent } from '../../../utils/link';
 import { ActionMenu, type ActionMenuItem } from '../../Select/ActionMenu/ActionMenu';
 import { NavigationItem } from '../NavigationItem/NavigationItem';
 import * as styles from './Navbar.css';
@@ -36,6 +37,8 @@ type NavbarCommonProps = {
   feedbackHref?: string;
   feedbackCurrent?: boolean;
   onFeedbackClick?: MouseEventHandler<HTMLAnchorElement>;
+  /** 내부 이동 링크를 그릴 컴포넌트 (예: `next/link`). 생략하면 `<a>`로 렌더링한다. @default 'a' */
+  linkComponent?: LinkComponent;
   ref?: Ref<HTMLElement>;
 };
 
@@ -121,6 +124,7 @@ export function Navbar(props: NavbarProps) {
     feedbackHref,
     feedbackCurrent,
     onFeedbackClick,
+    linkComponent: LinkElement = 'a',
     accountState = 'signedOut',
     className,
     ref,
@@ -206,14 +210,14 @@ export function Navbar(props: NavbarProps) {
 
     if (loginHref) {
       return (
-        <a
+        <LinkElement
           href={loginHref}
           onClick={onLoginClick as MouseEventHandler<HTMLAnchorElement> | undefined}
           {...pressEvents({})}
           className={styles.loginButton}
         >
           {loginLabel}
-        </a>
+        </LinkElement>
       );
     }
 
@@ -237,7 +241,7 @@ export function Navbar(props: NavbarProps) {
     >
       <div className={styles.bar}>
         <div className={styles.leftGroup}>
-          <a
+          <LinkElement
             href={brandHref}
             onClick={onBrandClick}
             aria-label={brandLabel}
@@ -250,12 +254,13 @@ export function Navbar(props: NavbarProps) {
               aria-hidden="true"
               focusable={false}
             />
-          </a>
+          </LinkElement>
 
           <nav aria-label={navigationLabel} className={styles.primaryNav}>
             {items.map((item) => (
               <NavigationItem
                 key={item.href}
+                linkComponent={LinkElement}
                 layout="horizontal"
                 label={item.label}
                 href={item.href}
@@ -271,6 +276,7 @@ export function Navbar(props: NavbarProps) {
         <div className={styles.utilityArea}>
           {showFeedback && feedbackHref && (
             <NavigationItem
+              linkComponent={LinkElement}
               layout="horizontal"
               label={feedbackLabel}
               href={feedbackHref}

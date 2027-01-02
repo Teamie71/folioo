@@ -17,15 +17,24 @@ import {
   type Ref,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
 import { pressEvents } from '../../../interactions/Press/PressEvents';
 import { cx } from '../../../utils/cx';
+import type { LinkComponent } from '../../../utils/link';
 import { Tooltip } from '../../Alert/Tooltip/Tooltip';
 import { IconButton } from '../../Button/IconButton/IconButton';
 import { NavigationItem } from '../NavigationItem/NavigationItem';
 import { buildSidebarExpandCursor } from './Interaction/SidebarExpandCursor';
+import {
+  collapsedMoving,
+  expandedFolded,
+  expandedMoving,
+  foldingSymbol,
+  symbolUnfolded,
+} from './Interaction/SidebarMotion.css';
 import * as styles from './Sidebar.css';
 
 export type SidebarAccountState = 'signedOut' | 'signedIn' | 'restoring';
@@ -85,6 +94,8 @@ type SidebarCommonProps = {
   expandLabel?: string;
   /** 펼침 상태에서 접기 버튼 접근 가능한 이름 @default '사이드바 접기' */
   collapseLabel?: string;
+  /** 내부 이동 링크를 그릴 컴포넌트 (예: `next/link`). 생략하면 `<a>`로 렌더링한다. @default 'a' */
+  linkComponent?: LinkComponent;
   ref?: Ref<HTMLElement>;
 };
 
@@ -186,6 +197,7 @@ export function Sidebar(props: SidebarProps) {
     navigationLabel = '주요 메뉴',
     expandLabel = '사이드바 열기',
     collapseLabel = '사이드바 접기',
+    linkComponent: LinkElement = 'a',
     accountState = 'signedOut',
     className,
     style,
@@ -223,6 +235,18 @@ export function Sidebar(props: SidebarProps) {
   const isControlled = expandedProp !== undefined;
   const isExpanded = isControlled ? expandedProp : internalExpanded;
 
+  // 폭이 바뀌는 동안 펼친 내용과 접힌 내용을 겹쳐 두고, 아이콘 하나가 이어서 움직이게 한다.
+  // 'before'는 출발하는 모습을 한 번 그리는 단계로, 이 모습에서 전환을 시작한다.
+  const [motion, setMotion] = useState<'idle' | 'before' | 'moving'>('idle');
+  const [previousExpanded, setPreviousExpanded] = useState(isExpanded);
+  if (previousExpanded !== isExpanded) {
+    setPreviousExpanded(isExpanded);
+    // 도중에 방향이 바뀌면 두 내용이 모두 있으므로 보이던 모습에서 그대로 이어진다.
+    if (motion === 'idle') setMotion('before');
+  }
+  const isMoving = motion !== 'idle';
+  const looksExpanded = motion === 'before' ? !isExpanded : isExpanded;
+
   const asideRef = useRef<HTMLElement | null>(null);
   const expandButtonRef = useRef<HTMLButtonElement | null>(null);
   const collapseButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -236,12 +260,35 @@ export function Sidebar(props: SidebarProps) {
     [isControlled, onExpandedChange],
   );
 
+  useLayoutEffect(() => {
+    if (motion !== 'before') return;
+    // 출발하는 모습을 브라우저가 계산하게 해야 다음 렌더링에서 전환이 시작된다.
+    asideRef.current?.getBoundingClientRect();
+    setMotion('moving');
+  }, [motion]);
+
+  // 내용은 폭과 같은 시간으로 움직이므로 폭 전환이 끝나면 보이지 않는 쪽을 없앤다. 모션 줄이기처럼 전환이 없으면 바로 없앤다.
+  useEffect(() => {
+    if (motion !== 'moving') return;
+
+    let isCurrent = true;
+    const transitions = asideRef.current?.getAnimations() ?? [];
+    void Promise.allSettled(transitions.map((transition) => transition.finished)).then(() => {
+      if (isCurrent) setMotion('idle');
+    });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [isExpanded, motion]);
+
   // 토글 버튼 교체 시 새 토글 버튼으로 포커스를 옮긴다.
   useEffect(() => {
     if (!pendingFocusToggleRef.current) return;
     pendingFocusToggleRef.current = false;
     const target = isExpanded ? collapseButtonRef.current : expandButtonRef.current;
-    target?.focus();
+    // 폭이 좁을 때 초점을 옮기면 내용이 옆으로 스크롤되므로 막는다.
+    target?.focus({ preventScroll: true });
   }, [isExpanded]);
 
   const syncExpandCursor = useCallback((aside: HTMLElement | null) => {
@@ -309,6 +356,7 @@ export function Sidebar(props: SidebarProps) {
         layout="row"
         label={item.label}
         href={item.href}
+        linkComponent={LinkElement}
         leadingIcon={item.leadingIcon}
         current={item.current}
         onClick={item.onClick}
@@ -350,6 +398,7 @@ export function Sidebar(props: SidebarProps) {
         layout="icon"
         label={item.label}
         href={item.href}
+        linkComponent={LinkElement}
         leadingIcon={item.leadingIcon}
         iconSize={24}
         current={item.current}
@@ -416,14 +465,14 @@ export function Sidebar(props: SidebarProps) {
     return (
       <div className={styles.accountArea}>
         {loginHref ? (
-          <a
+          <LinkElement
             href={loginHref}
             onClick={onLoginClick as MouseEventHandler<HTMLAnchorElement> | undefined}
             {...pressEvents({})}
             className={styles.accountTrigger}
           >
             {innerContent}
-          </a>
+          </LinkElement>
         ) : (
           <button
             type="button"
@@ -465,10 +514,17 @@ export function Sidebar(props: SidebarProps) {
       className={cx(styles.root, isExpanded ? styles.expanded : styles.collapsed, className)}
     >
       <div className={styles.scrollArea}>
-        {isExpanded ? (
-          <div className={styles.expandedInner}>
+        {(isExpanded || isMoving) && (
+          <div
+            className={cx(
+              styles.expandedInner,
+              isMoving && expandedMoving,
+              isMoving && !looksExpanded && expandedFolded,
+            )}
+            inert={!isExpanded}
+          >
             <div className={styles.brandAreaExpanded}>
-              <a
+              <LinkElement
                 href={brandHref}
                 onClick={onBrandClick}
                 aria-label={brandLabel}
@@ -481,17 +537,19 @@ export function Sidebar(props: SidebarProps) {
                   aria-hidden="true"
                   focusable={false}
                 />
-              </a>
-              <IconButton
-                ref={collapseButtonRef}
-                size="m"
-                surface="transparent"
-                aria-label={collapseLabel}
-                aria-expanded={true}
-                onClick={() => handleToggleFromButton(false)}
-                className={styles.collapseTrigger}
-                icon={<SidebarPanelIcon width={20} height={20} focusable={false} />}
-              />
+              </LinkElement>
+              <span className={styles.collapseTriggerReveal}>
+                <IconButton
+                  ref={collapseButtonRef}
+                  size="m"
+                  surface="transparent"
+                  aria-label={collapseLabel}
+                  aria-expanded={true}
+                  onClick={() => handleToggleFromButton(false)}
+                  className={styles.collapseTrigger}
+                  icon={<SidebarPanelIcon focusable={false} />}
+                />
+              </span>
             </div>
 
             <nav aria-label={navigationLabel} className={styles.menuExpanded}>
@@ -531,13 +589,22 @@ export function Sidebar(props: SidebarProps) {
               </div>
             )}
           </div>
-        ) : (
-          <div className={styles.collapsedInner}>
+        )}
+        {(!isExpanded || isMoving) && (
+          <div
+            className={cx(
+              styles.collapsedInner,
+              isMoving && collapsedMoving,
+              isMoving && looksExpanded && symbolUnfolded,
+            )}
+            inert={isExpanded}
+          >
             <div className={styles.brandAreaCollapsed}>
               <Tooltip
                 label={expandLabel}
                 placement="bottom"
                 align="start"
+                disabled={isExpanded}
                 interactive={false}
                 trigger={({ 'aria-describedby': _desc, ...triggerProps }) => (
                   <button
@@ -555,14 +622,15 @@ export function Sidebar(props: SidebarProps) {
                   >
                     <span className={styles.brandSymbolLayer} aria-hidden="true">
                       <MainLogoSymbolIcon
+                        className={foldingSymbol}
                         color="primary"
-                        width={28}
-                        height={28}
+                        width={26.3}
+                        height={26.3}
                         focusable={false}
                       />
                     </span>
                     <span className={styles.brandToggleLayer} aria-hidden="true">
-                      <SidebarPanelIcon width={20} height={20} focusable={false} />
+                      <SidebarPanelIcon focusable={false} />
                     </span>
                   </button>
                 )}

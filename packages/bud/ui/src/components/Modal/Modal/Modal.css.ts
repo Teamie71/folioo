@@ -46,7 +46,8 @@ export const panel = style({
       textAlign: 'center',
       '@media': {
         [desktop]: {
-          maxWidth: '32.625rem',
+          width: 'max-content',
+          maxWidth: 'min(100%, 32.625rem)',
           gap: vars.spacing.lg,
           borderRadius: vars.radius['2xl'],
           paddingBlock: vars.spacing['4xl'],
