@@ -19,6 +19,15 @@ Notes:
 - OpenAPI JSON: `https://dev-api.folioo.ai.kr/docs-json`
 - Health check (public): `https://dev-api.folioo.ai.kr/health`
 
+## OpenAPI Spec File
+
+`apps/server/openapi.json` is the committed API spec. Other parts read it without waiting for a dev deployment.
+
+- When an API changes, run `pnpm run api:openapi` at the repository root and commit `openapi.json` in the same PR.
+- The command builds the server and needs no database or environment variables.
+- CI runs `pnpm run api:openapi:check` after the build and fails when the file differs from the code.
+- If `openapi.json` conflicts, rebase first and run the command again instead of merging by hand.
+
 ## Auth Model (How Requests Are Authorized)
 
 - Default: global `JwtAuthGuard` is applied (all routes require access token unless explicitly public).

@@ -9,6 +9,8 @@
         "metadata:stub": "echo 'export default async () => ({});' > src/metadata.ts",
         "prebuild": "pnpm run metadata:stub",
         "build": "nest build --type-check",
+        "openapi": "pnpm run build && node dist/export-openapi",
+        "openapi:check": "node dist/export-openapi --check",
         "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
         "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\"",
         "prestart": "pnpm run metadata:stub",
