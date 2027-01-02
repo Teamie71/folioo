@@ -1,13 +1,15 @@
 /**
- * 경험정리 첨부 정책 (FO-185, 2026-11-30 / FO-233, 2026-12-10)
+ * 경험정리 첨부 정책 (FO-185, 2026-11-30 / FO-233, 2026-12-10 / FO-282, 2026-12-29)
  *
  * 파일 형식은 AI 서버(apps/ai/features/experience_map/config.py)와 같아야 한다.
- * 파일당·턴당·사용자 전체 용량 제한은 없다(FO-233). 다만 size_bytes 컬럼이 INT라
- * 한 파일은 ATTACHMENT_SIZE_BYTES_COLUMN_MAX(약 2GB)까지 저장할 수 있다.
+ * 파일당 최대 100MB다(FO-282). 턴당 합계와 사용자 전체 용량은 제한하지 않는다.
  */
 
-/** size_bytes 컬럼(INT)에 저장할 수 있는 최대값. 정책상 제한이 아니라 저장 한계다. */
-export const ATTACHMENT_SIZE_BYTES_COLUMN_MAX = 2_147_483_647;
+/**
+ * 파일당 최대 크기. 정확히 100MB는 허용한다.
+ * size_bytes 컬럼(INT) 한계(약 2GB)보다 작으므로 이 검사를 통과한 값은 컬럼에 저장할 수 있다.
+ */
+export const ATTACHMENT_MAX_SIZE_BYTES = 100 * 1024 * 1024;
 
 /** 파일명 최대 길이 (DB 컬럼 길이와 같다) */
 export const ATTACHMENT_FILENAME_MAX_LENGTH = 255;

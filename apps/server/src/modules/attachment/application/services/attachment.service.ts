@@ -21,6 +21,7 @@ import {
     ATTACHMENT_LIST_DEFAULT_LIMIT,
     ATTACHMENT_LIST_MAX_LIMIT,
     ATTACHMENT_MAX_ACTIVE_PENDING,
+    ATTACHMENT_MAX_SIZE_BYTES,
     ATTACHMENT_PENDING_TTL_MS,
     ATTACHMENT_UNSENT_TTL_MS,
     ATTACHMENT_UPLOAD_URL_TTL_MS,
@@ -66,6 +67,10 @@ export class AttachmentService {
         ) {
             throw new BusinessException(ErrorCode.ATTACHMENT_UNSUPPORTED_TYPE);
         }
+        if (params.sizeBytes > ATTACHMENT_MAX_SIZE_BYTES) {
+            throw this.fileTooLarge();
+        }
+
         const attachment = await this.reservePending(
             userId,
             filename,
@@ -108,6 +113,13 @@ export class AttachmentService {
             return AttachmentResDTO.from(attachment);
         }
         this.assertCompletable(attachment, now);
+
+        // 제한 전에 발급한 업로드 URL로 올린 큰 파일을 막는다. GCS 크기는 신고한 크기와
+        // 같아야 하므로 GCS를 확인하지 않고 신고한 크기로 판단한다.
+        if (attachment.sizeBytes > ATTACHMENT_MAX_SIZE_BYTES) {
+            await this.attachmentRepository.markPendingForDeletion(attachment.id, now);
+            throw this.fileTooLarge();
+        }
 
         const metadata = await this.readMetadata(attachment);
         if (!metadata) {
@@ -242,6 +254,13 @@ export class AttachmentService {
                 expiresAt: new Date(now.getTime() + ATTACHMENT_PENDING_TTL_MS),
             })
         );
+    }
+
+    /** 파일당 최대 크기(100MB)를 넘었을 때의 400(ATTACHMENT4002). 프론트 안내용으로 최대 크기를 담는다. */
+    private fileTooLarge(): BusinessException {
+        return new BusinessException(ErrorCode.ATTACHMENT_FILE_TOO_LARGE, {
+            max_size_bytes: ATTACHMENT_MAX_SIZE_BYTES,
+        });
     }
 
     private assertCompletable(attachment: Attachment, now: Date): void {

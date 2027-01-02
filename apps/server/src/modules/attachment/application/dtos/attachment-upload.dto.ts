@@ -1,11 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsInt, IsNotEmpty, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsInt, IsNotEmpty, IsString, MaxLength, Min } from 'class-validator';
 import { Attachment } from '../../domain/attachment.entity';
 import { AttachmentStatus } from '../../domain/enums/attachment-status.enum';
-import {
-    ATTACHMENT_FILENAME_MAX_LENGTH,
-    ATTACHMENT_SIZE_BYTES_COLUMN_MAX,
-} from '../../domain/attachment-policy';
+import { ATTACHMENT_FILENAME_MAX_LENGTH } from '../../domain/attachment-policy';
 import { SignedUpload } from 'src/common/ports/object-storage.port';
 
 export class CreateAttachmentUploadReqDTO {
@@ -31,11 +28,11 @@ export class CreateAttachmentUploadReqDTO {
 
     @IsInt()
     @Min(1)
-    @Max(ATTACHMENT_SIZE_BYTES_COLUMN_MAX)
     @ApiProperty({
         example: 1048576,
         description:
-            '파일 크기(바이트). 용량 제한은 없으며(저장 한계 약 2GB), 실제 업로드 크기와 정확히 같아야 합니다.',
+            '파일 크기(바이트). 100MB(104857600) 이하만 올릴 수 있으며 실제 업로드 크기와 정확히 같아야 합니다. ' +
+            '넘으면 400(ATTACHMENT4002)을 반환하고 details.max_size_bytes에 최대 크기를 담습니다.',
     })
     size_bytes: number;
 }
