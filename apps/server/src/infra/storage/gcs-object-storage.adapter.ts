@@ -117,13 +117,14 @@ export class GcsObjectStorageAdapter extends ObjectStoragePort {
             autoPaginate: false,
             fields: 'items(name,generation,timeCreated),nextPageToken',
         });
-        const items = files.map((file) => {
-            const { generation, timeCreated } = file.metadata;
-            if (generation === undefined || timeCreated === undefined) {
-                throw new Error('GCS 목록에 generation 또는 timeCreated가 없습니다');
+        // fields를 지정하면 라이브러리가 File 대신 GCS 응답 원본 객체를 돌려준다(타입은 File[]로 같다).
+        const items = (files as unknown as ListedFile[]).map((file) => {
+            const { name, generation, timeCreated } = fieldsOf(file);
+            if (!name || generation === undefined || timeCreated === undefined) {
+                throw new Error('GCS 목록에 name, generation 또는 timeCreated가 없습니다');
             }
             return {
-                name: file.name,
+                name,
                 generation: String(generation),
                 createdAt: new Date(timeCreated),
             };
@@ -144,6 +145,22 @@ export class GcsObjectStorageAdapter extends ObjectStoragePort {
         }
         return this.bucket;
     }
+}
+
+type ListedFields = {
+    name?: string;
+    generation?: string | number;
+    timeCreated?: string;
+};
+
+/** `getFiles`가 돌려준 항목. `fields` 지정 시 원본 객체, 아니면 `metadata`를 가진 File. */
+type ListedFile = ListedFields & { metadata?: ListedFields };
+
+function fieldsOf(file: ListedFile): ListedFields {
+    if (file.metadata) {
+        return { ...file.metadata, name: file.name ?? file.metadata.name };
+    }
+    return file;
 }
 
 function isNotFound(error: unknown): boolean {
