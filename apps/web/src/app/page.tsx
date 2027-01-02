@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Navbar } from '@/components/bud/Navigation/Navbar';
 import { FeedbackRequest } from '@/components/common/FeedbackRequest';
 import { LogoutFlow } from '@/components/common/LogoutFlow';
+import { ProfileFlow } from '@/components/common/ProfileFlow';
 import { ContentContainer } from '@/components/layout/ContentContainer';
 import { FooterLayout } from '@/components/layout/FooterLayout';
 import { LayoutContainer } from '@/components/layout/LayoutContainer';
@@ -21,6 +22,7 @@ const NAV_ITEMS = [
 // TODO: 본문은 랜딩을 이관할 때 채운다.
 export default function HomePage() {
   const { status } = useAuth();
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
 
   const accountProps =
@@ -28,8 +30,11 @@ export default function HomePage() {
       ? {
           accountState: status,
           accountMenuItems: [
-            // TODO: 프로필 모달을 이관하면 여기서 연다.
-            { value: 'profile', label: '프로필' },
+            {
+              value: 'profile',
+              label: '프로필',
+              onSelect: () => setIsProfileOpen(true),
+            },
             {
               value: 'logout',
               label: '로그아웃',
@@ -64,6 +69,7 @@ export default function HomePage() {
             </ContentContainer>
           </LayoutContainer>
         </main>
+        <ProfileFlow open={isProfileOpen} onOpenChange={setIsProfileOpen} />
         <LogoutFlow open={isLogoutOpen} onOpenChange={setIsLogoutOpen} />
       </FooterLayout>
     </MobileNavbarLayout>
