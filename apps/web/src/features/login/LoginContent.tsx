@@ -39,7 +39,7 @@ function useLeaveWhenSignedIn() {
 export function LoginContent() {
   useLeaveWhenSignedIn();
   // TODO(auth): 누른 서비스의 로그인 주소로 이동하고, 신규 회원은 약관 동의(/terms)로 보낸다.
-  const { signIn } = useAuth();
+  const { status, signIn } = useAuth();
 
   return (
     // 시안처럼 가운데보다 조금 위에 둔다. 위아래 여백의 비율은 모바일 211:301, PC 300:474다.
@@ -55,7 +55,10 @@ export function LoginContent() {
                 aria-hidden
               />
             </Link>
-            <div className='flex w-full max-w-[19rem] flex-col gap-[1.25rem]'>
+            {/* 로그인 여부를 확인하는 동안과 다른 화면으로 옮겨지는 동안에는 자리만 비워 둔다. */}
+            <div
+              className={`flex w-full max-w-[19rem] flex-col gap-[1.25rem] ${status === 'signedOut' ? '' : 'invisible'}`}
+            >
               <SocialLoginButton socialType='kakao' onClick={signIn} />
               <SocialLoginButton socialType='naver' onClick={signIn} />
             </div>
