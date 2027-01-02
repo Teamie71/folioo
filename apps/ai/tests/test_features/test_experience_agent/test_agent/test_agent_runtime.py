@@ -29,7 +29,8 @@ from features.experience_agent.integrations.map.map_reader import ExecutionCheck
 from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.turns import TurnInput
 from features.experience_agent.tools import ToolRegistry
-from features.experience_agent.tools.contracts import ToolResult
+from features.experience_agent.tools.contracts import ToolDispatchError, ToolResult
+from features.experience_agent.tools.experience_organize.planning.planner import TOO_LONG_REASON
 from tests.test_features.test_experience_agent.fake_intent import FakeIntent
 
 
@@ -1143,3 +1144,141 @@ async def test_answer_is_sent_back_at_most_once(open_saver, repo, user_id, verdi
     )
     assert result.message.ai_responses == [answers[-1]]
     assert len(model.calls) - 1 == result.state.model_calls == len(answers)
+
+
+async def _run_with_organize(
+    open_saver, repo, user_id, intent, answers, failures=0, failed_plan=None
+):
+    """정리 도구가 있는 첫 요청을 실행한다. 최근 대화는 없다."""
+    organized = []
+
+    async def organize(arguments, context):
+        organized.append(arguments)
+        if len(organized) <= failures:
+            if failed_plan:
+                return ToolResult(data={"plan": failed_plan})
+            raise ToolDispatchError("invalid_plan", "원문에 없는 값이 있습니다.")
+        return ToolResult(data={"status": "no_candidates"})
+
+    async def lookup(arguments, context):
+        return ToolResult(data={"blocks": []})
+
+    turn = await new_turn(repo, user_id, "회의록 작성, 일정 조율")
+
+    async def call_organize():
+        message = await repo.messages.get_message(
+            user_id, str(turn.session_id), str(turn.request_id)
+        )
+        refs = [f"message:{message.id}"]
+        call = _lookup_call("experience_organize", instruction="정리", source_refs=refs)
+        call.tool_calls[0]["id"] = f"organize_{len(organized)}"
+        return call
+
+    model = ScriptedModel([call_organize if answer == "organize" else answer for answer in answers])
+    async with open_saver() as (_, saver):
+        runtime = AgentRuntime(
+            repo,
+            MemoryMapReader(user_id),
+            saver,
+            model=model,
+            tools=ToolRegistry({"experience_lookup": lookup, "experience_organize": organize}),
+            intent=intent,
+        )
+        return model, organized, await runtime.run(turn)
+
+
+@pytest.mark.asyncio
+async def test_asking_permission_instead_of_organizing_is_sent_back(open_saver, repo, user_id):
+    intent = FakeIntent(needs_map_check=False, needs_organize=True)
+    model, organized, result = await _run_with_organize(
+        open_saver,
+        repo,
+        user_id,
+        intent,
+        [AIMessage(content="정리해 둘까요?"), "organize", AIMessage(content="확인했어요.")],
+    )
+    assert len(organized) == 1 and result.message.ai_responses == ["확인했어요."]
+    assert "experience_organize를 호출하세요" in str(model.calls[1][-1].content)
+    # 정리를 시도한 뒤의 답은 다시 판단하지 않는다.
+    assert [p["answer"] for p in intent.payloads] == ["정리해 둘까요?"]
+
+
+@pytest.mark.asyncio
+async def test_missed_experience_is_sent_back_only_once_even_after_lookup(
+    open_saver, repo, user_id
+):
+    intent = FakeIntent(needs_map_check=False, needs_organize=True)
+    _, organized, result = await _run_with_organize(
+        open_saver,
+        repo,
+        user_id,
+        intent,
+        [
+            AIMessage(content="정리해 둘까요?"),
+            _lookup_call(action="read_activity", activity_id="200"),
+            AIMessage(content="이미 있는 내용이에요."),
+        ],
+    )
+    assert organized == [] and result.message.ai_responses == ["이미 있는 내용이에요."]
+    assert result.state.model_calls == 3 and len(intent.payloads) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("verdict", [False, None])
+async def test_plain_answer_is_sent_when_nothing_was_missed(open_saver, repo, user_id, verdict):
+    # None은 판단하지 못한 경우다. 답을 막지 않는다.
+    _, organized, result = await _run_with_organize(
+        open_saver,
+        repo,
+        user_id,
+        FakeIntent(needs_map_check=verdict),
+        [AIMessage(content="나중에 물어봐 주세요.")],
+    )
+    assert organized == [] and result.message.ai_responses == ["나중에 물어봐 주세요."]
+    assert result.state.model_calls == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("retries", [True, False])
+async def test_giving_up_after_failed_organize_is_sent_back_once(
+    open_saver, repo, user_id, retries
+):
+    """정리가 거절됐는데 무엇을 정리할지 되묻고 끝내면 저장이 빠진다."""
+    second = ["organize"] if retries else []
+    model, organized, result = await _run_with_organize(
+        open_saver,
+        repo,
+        user_id,
+        None,
+        [
+            "organize",
+            AIMessage(content="무엇을 정리할까요?"),
+            *second,
+            AIMessage(content="정리하지 못했어요."),
+        ],
+        failures=1,
+    )
+    assert result.message.ai_responses == ["정리하지 못했어요."]
+    assert len(organized) == 1 + retries
+    assert "정리가 실패해" in str(model.calls[2][-1].content)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("reason", "organized_count"),
+    [("내용인지 판단하지 못했습니다.", 2), (TOO_LONG_REASON, 1)],
+)
+async def test_organize_finished_without_a_plan_is_retried_once(
+    open_saver, repo, user_id, reason, organized_count
+):
+    _, organized, result = await _run_with_organize(
+        open_saver,
+        repo,
+        user_id,
+        None,
+        ["organize", AIMessage(content="못 했어요."), "organize", AIMessage(content="확인했어요.")],
+        failures=1,
+        failed_plan={"status": "failed", "followup": {"reason": reason}},
+    )
+    assert len(organized) == organized_count
+    assert result.message.ai_responses == ["확인했어요." if organized_count == 2 else "못 했어요."]

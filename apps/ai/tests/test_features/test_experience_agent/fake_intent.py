@@ -14,8 +14,15 @@ from features.experience_agent.tools.intent import (
 class FakeIntent:
     """정해 둔 판단만 돌려주고 받은 입력을 남긴다. fails면 판단에 실패한다."""
 
-    def __init__(self, *edits: dict, fails: bool = False, needs_map_check: bool | None = None):
+    def __init__(
+        self,
+        *edits: dict,
+        fails: bool = False,
+        needs_map_check: bool | None = None,
+        needs_organize: bool = False,
+    ):
         self.edits, self.fails, self.needs_map_check = edits, fails, needs_map_check
+        self.needs_organize = needs_organize
         self.payloads: list[dict] = []
 
     async def read_request(self, payload):
@@ -30,7 +37,9 @@ class FakeIntent:
         self.payloads.append(payload)
         if self.needs_map_check is None:
             return None
-        return AnswerVerdict(reason="", needs_map_check=self.needs_map_check)
+        return AnswerVerdict(
+            reason="", needs_map_check=self.needs_map_check, needs_organize=self.needs_organize
+        )
 
 
 def asked(kind: str, *ids: str, form: str = "command", pointing: str = "named", **rest) -> dict:

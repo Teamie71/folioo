@@ -581,7 +581,8 @@ async def test_user_category_target_survives_selection_and_saves_child(
             repo,
             reader,
             saver,
-            model=ScriptedModel([AIMessage(content="정리했어요.")]),
+            # 정리에 실패하면 답을 한 번 돌려보낸 뒤에도 일부만 저장하지 않는다.
+            model=ScriptedModel([AIMessage(content="정리했어요.")] * (2 if wrong_source else 1)),
             tools=tools,
             committer=committer,
         ).submit_selection(
@@ -718,7 +719,9 @@ async def test_failed_category_content_is_not_partially_saved(
             )
 
     tools = ToolRegistry({"block_edit": create_category, "experience_organize": organize})
-    responses = [choose, *([retry_call] if retry else []), AIMessage(content="요청을 확인했어요.")]
+    done = AIMessage(content="요청을 확인했어요.")
+    # 정리에 실패한 답은 한 번 돌려보낸다. 그래도 정리하지 않으면 저장하지 않는다.
+    responses = [choose, retry_call, done] if retry else [choose, done, done]
     committer = Committer()
     async with open_saver() as (_, saver):
         result = await AgentRuntime(
@@ -730,3 +733,197 @@ async def test_failed_category_content_is_not_partially_saved(
     else:
         assert result.status == "failed" and result.code == "category_content_incomplete"
         assert result.request.committed_version is None and committer.sent == []
+
+
+class FailingFirst(Organized):
+    """처음 몇 번은 변경안 검사에서 거절되는 대역."""
+
+    def __init__(self, failures):
+        super().__init__()
+        self.failures = failures
+
+    async def __call__(self, args, context):
+        result = await super().__call__(args, context)
+        if len(self.calls) <= self.failures:
+            raise ToolDispatchError("invalid_plan", "원문에 없는 값이 있습니다: 5명")
+        return result
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("failures", "asks", "organized", "last_code"),
+    [
+        # 거절된 뒤 고르기 전 원문으로 다시 불러도 고른 경험만 정리해 저장한다.
+        (1, 1, 2, None),
+        # 이미 정리했으면 다시 정리하지 않는다.
+        (0, 1, 1, "selection_already_resolved"),
+        (9, 3, 3, "selection_not_organized"),
+    ],
+)
+async def test_organizing_again_after_choice_stays_within_chosen_experience(
+    open_saver, repo, user_id, failures, asks, organized, last_code
+):
+    selected = FailingFirst(failures)
+    async with open_saver() as (_, saver):
+        turn, tools, event = await wait_for_choice(
+            repo,
+            user_id,
+            saver,
+            TWO,
+            Candidates("결제 오류를 해결했다.", "검수 업무를 자동화했다."),
+            selected,
+        )
+        message = await repo.messages.get_message(
+            user_id, str(turn.session_id), str(turn.request_id)
+        )
+        args = {"instruction": BOTH, "source_refs": [f"message:{message.id}"]}
+        again = [
+            AIMessage(
+                content="",
+                tool_calls=[{"id": f"again-{n}", "name": "experience_organize", "args": args}],
+            )
+            for n in range(asks)
+        ]
+        committer = FakeCommitter()
+        result = await runtime(
+            repo, user_id, saver, tools, [*again, AIMessage(content="처리했어요.")], committer
+        ).submit_selection(
+            turn,
+            SelectionSubmission(
+                selection_id=event.selection_id, candidate_ids=(event.candidates[1].candidate_id,)
+            ),
+            verify_sources=allow,
+        )
+    assert result.status == "completed", result.code
+    assert len(selected.calls) == organized
+    assert all([s.text for s in call] == ["검수 업무를 자동화했다."] for call in selected.calls)
+    # 고르지 않은 경험은 다시 정리하는 지시에도 없고, 거절 이유는 전달된다.
+    assert all("결제" not in text for text in selected.instructions)
+    assert all("원문에 없는 값이 있습니다: 5명" in text for text in selected.instructions[1:])
+    assert len(committer.sent) == (0 if failures == 9 else 1)
+    assert last_code is None or last_code in str(result.state.tool_messages[-1])
+
+
+async def submit_second(repo, user_id, saver, selected, responses, *, extra_tools=None):
+    """두 경험 중 두 번째를 고른 뒤, 모델 응답을 만드는 함수에 고른 상태를 넘겨 끝까지 실행한다."""
+    turn, tools, event = await wait_for_choice(
+        repo,
+        user_id,
+        saver,
+        TWO,
+        Candidates("결제 오류를 해결했다.", "검수 업무를 자동화했다."),
+        selected,
+    )
+    if extra_tools:
+        organize = build_organize_handler(selected, Candidates())
+        tools = ToolRegistry({"experience_organize": organize, **extra_tools})
+    message = await repo.messages.get_message(user_id, str(turn.session_id), str(turn.request_id))
+    committer = FakeCommitter()
+    agent = runtime(repo, user_id, saver, tools, responses(f"message:{message.id}"), committer)
+    result = await agent.submit_selection(
+        turn,
+        SelectionSubmission(
+            selection_id=event.selection_id, candidate_ids=(event.candidates[1].candidate_id,)
+        ),
+        verify_sources=allow,
+    )
+    return result, committer, agent._model
+
+
+def call(name, call_id, **args):
+    return AIMessage(content="", tool_calls=[{"id": call_id, "name": name, "args": args}])
+
+
+class OrganizedFromChosen(Organized):
+    """고른 원문을 근거로 적은 변경안을 만든다."""
+
+    async def __call__(self, args, context):
+        await super().__call__(args, context)
+        item = {**DRAFT.items[0], "source_refs": list(args.source_refs)}
+        draft = DRAFT.model_copy(update={"items": (item,)})
+        return ToolResult(data={"status": "planned", "notices": ["기존 안내"]}, draft=draft)
+
+
+@pytest.mark.asyncio
+async def test_model_cannot_cancel_what_the_user_chose(open_saver, repo, user_id):
+    edits = []
+
+    async def edit(args, context):
+        edits.append(args)
+        return ToolResult(data={"status": "revised"})
+
+    revise = call(
+        "block_edit",
+        "cancel",
+        action="revise_draft",
+        remove_item_ids=[DRAFT.items[0]["item_id"]],
+    )
+    async with open_saver() as (_, saver):
+        result, committer, model = await submit_second(
+            repo,
+            user_id,
+            saver,
+            OrganizedFromChosen(),
+            lambda ref: [revise, AIMessage(content="정리했어요.")],
+            extra_tools={"block_edit": edit},
+        )
+    assert result.status == "completed", result.code
+    assert edits == [] and len(committer.sent) == 1
+    # 정리 결과에서 사용자가 직접 고른 경험임을 알 수 있다.
+    seen = str(model.calls[0][-1].content)
+    assert "기존 안내" in seen and "직접 고른 것입니다" in seen
+    # 선택을 기다린다는 기록은 사용자가 고른 결과로 바뀐다.
+    history = str([message.content for message in model.calls[0]])
+    assert "awaiting_input" not in history and "선택을 기다립니다" not in history
+    assert '"selected_by_user": ["검수 업무를 자동화했다."]' in history
+    assert '"not_selected": ["결제 오류를 해결했다."]' in history
+    assert "chosen_experience_removed" in str(result.state.tool_messages[-1])
+
+
+class FailedPlanFirst(Organized):
+    """첫 정리가 오류 없이 끝났지만 변경안을 만들지 못한 대역."""
+
+    async def __call__(self, args, context):
+        result = await super().__call__(args, context)
+        if len(self.calls) > 1:
+            return result
+        plan = {"status": "failed", "followup": {"reason": "경험의 내용인지 판단하지 못했습니다."}}
+        return ToolResult(data={"plan": plan})
+
+
+@pytest.mark.asyncio
+async def test_choice_without_a_plan_can_be_organized_again(open_saver, repo, user_id):
+    selected = FailedPlanFirst()
+    async with open_saver() as (_, saver):
+        result, committer, _ = await submit_second(
+            repo,
+            user_id,
+            saver,
+            selected,
+            # 문자열이 아닌 원문 ID가 와도 멈추지 않고 고른 원문으로 바꿔 쓴다.
+            lambda ref: [
+                call("experience_organize", "again", instruction=BOTH, source_refs=[{}]),
+                AIMessage(content="정리했어요."),
+            ],
+        )
+    assert result.status == "completed", result.code
+    assert len(selected.calls) == 2 and len(committer.sent) == 1
+    assert "경험의 내용인지 판단하지 못했습니다." in selected.instructions[1]
+
+
+@pytest.mark.asyncio
+async def test_repeating_the_chosen_sources_is_also_limited(open_saver, repo, user_id):
+    selected = FailingFirst(9)
+
+    def again(ref):
+        async def repeat(n):
+            refs = [selected.calls[0][0].source_id]
+            return call("experience_organize", f"again-{n}", instruction="정리", source_refs=refs)
+
+        return [*(lambda n=n: repeat(n) for n in range(3)), AIMessage(content="못 했어요.")]
+
+    async with open_saver() as (_, saver):
+        result, committer, _ = await submit_second(repo, user_id, saver, selected, again)
+    assert result.status == "completed", result.code
+    assert len(selected.calls) == 3 and committer.sent == []
+    assert "selection_not_organized" in str(result.state.tool_messages[-1])

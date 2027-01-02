@@ -101,6 +101,8 @@ async def test_handler_uses_only_selected_evidence_and_stages_validated_plan(con
     assert [c.candidate_id for c in seen[0].candidates] == ["two"]
     assert result.draft.version == 1 and result.draft.items[0]["content"] == "검수 자동화"
     assert result.draft.items[0]["source_refs"] == ["selection:s:1"]
+    # 확인을 마친 원문 목록은 길기만 하고 쓰이지 않아 모델에게 보내지 않는다.
+    assert result.data["plan"]["coverage"] == []
 
 
 @pytest.mark.asyncio

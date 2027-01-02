@@ -4,13 +4,14 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
-최근 수정일: 2026.12.23
+최근 수정일: 2027.01.02
 
 ## 수정 이력
 
 | 날짜 | 수정자 | 수정 내용 |
 | --- | --- | --- |
 | 2026.12.23 | 최진혁 | 넣지 않은 사실 목록 추가 [FO-256] |
+| 2027.01.02 | 이상우 | 경험 여부가 모호한 인용에만 판단 단서 보존 [FO-293] |
 """
 
 from datetime import datetime
@@ -106,6 +107,10 @@ class _Contract(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+# 명확한 경험은 단서를 표시하지 않는다. 사용자에게 모델의 임의 설명을 전송하지 않는다.
+ExperienceClue = Literal["action", "outcome", "learning", "activity"]
+
+
 class CandidateSourceSpan(_Contract):
     """하나의 경험을 뒷받침하는 원문 출처의 반열린 글자 범위."""
 
@@ -113,6 +118,7 @@ class CandidateSourceSpan(_Contract):
     start: int = Field(ge=0, strict=True)
     end: int = Field(gt=0, strict=True)
     quote: str = Field(min_length=1)
+    inferred_from: ExperienceClue | None = None
 
     @model_validator(mode="after")
     def valid_span(self) -> Self:

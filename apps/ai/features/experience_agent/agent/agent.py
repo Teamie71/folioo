@@ -5,7 +5,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2026.12.28
+최근 수정일: 2027.01.03
 
 ## 수정 이력
 
@@ -13,6 +13,8 @@
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 맵을 확인하지 않고 이미 바뀌었다고 답하면 다시 확인하도록 수정 [FO-256] |
 | 2026.12.28 | 최진혁 | 답을 다시 만들 때만 실행 확인을 한 번 더 하도록 변경, 단계별 시간 기록 [FO-280] |
+| 2027.01.02 | 이상우 | 맵 확인 및 누락된 경험 정리 여부를 함께 검사하고 재시도 제한 [FO-293] |
+| 2027.01.03 | 이상우 | 변경안을 만들지 못하고 끝난 정리도 한 번 다시 시도 [FO-293] |
 """
 
 import json
@@ -34,6 +36,9 @@ from features.experience_agent.agent.state import AgentState
 from features.experience_agent.agent.timing import measure
 from features.experience_agent.config import AgentExecutionSettings
 from features.experience_agent.tools import ToolRegistry
+from features.experience_agent.tools.experience_organize.selection.selection_resume import (
+    retryable_plan_reason,
+)
 from features.experience_agent.tools.intent import IntentModel, recent_excerpts
 
 if TYPE_CHECKING:
@@ -42,6 +47,18 @@ if TYPE_CHECKING:
 
 # 지난 일만 알려 주고 지금 맵의 내용은 보여 주지 않는 도구.
 _PAST_ONLY_TOOLS = {"map_change_lookup", "conversation_lookup"}
+MISSED_EXPERIENCE_NOTICE = (
+    "방금 답은 전송하지 않았습니다. 정리할 경험이나 보완 정보를 빠뜨리지 않았는지 확인하세요. "
+    "경험이면 사전 질문 없이 지금 experience_organize를 호출하세요. 이번 채팅의 경험은 "
+    "current_message_source_id, 첨부는 해당 file_id를 함께 사용하세요. 여러 활동은 도구가 선택을 처리합니다. "
+    "단순 조회, 저장 제외·보류, 무관한 말이면 저장하지 마세요."
+)
+ORGANIZE_FAILED_NOTICE = (
+    "방금 답은 전송하지 않았습니다. 정리가 실패해 그 경험은 저장되지 않습니다. 사용자에게 고르게 하거나 허락을 "
+    "구하지 말고, 거절 이유를 고쳐 experience_organize를 한 번 더 호출하세요."
+)
+# 사용자에게 물을 것 없이 다시 정리하면 되는 실패.
+_RETRYABLE_ORGANIZE_ERRORS = {"invalid_plan", "candidate_extraction_failed"}
 UNCHECKED_ANSWER_NOTICE = (
     "방금 답은 지금 맵을 확인하지 않은 답이라 사용자에게 보내지 않았습니다. 최근 대화에서 바꾼 문장과 지금 "
     "말한 문장은 다를 수 있습니다. 말한 대상을 experience_lookup으로 맵에서 찾아 요청을 처리하고, 맵에 없을 때만 "
@@ -110,35 +127,64 @@ async def _ask_model(messages: list[BaseMessage], execution: AgentExecutionConte
     return response
 
 
-async def _needs_map_check(
-    state: AgentState, execution: AgentExecutionContext, response: AIMessage
-) -> bool:
-    """맵을 보지 않고 최근 대화나 지난 기록만으로 "이미 됐다"고 답했는지 확인한다."""
-    used = [
-        message["data"].get("name")
-        for message in state.tool_messages
-        if message.get("type") == "tool"
+def _organize_failed(state: AgentState) -> bool:
+    """마지막 정리가 다시 시도하면 되는 이유로 실패했는지 확인한다.
+
+    다른 편집의 변경안이 있으면 정리가 마지막 도구일 때만 본다. 실패한 뒤 직접 고쳐 넣었을 수 있다.
+    """
+    tools = [message["data"] for message in state.tool_messages if message["type"] == "tool"]
+    if state.draft.items:
+        tools = tools[-1:]
+    results = [
+        json.loads(data["content"]) for data in tools if data.get("name") == "experience_organize"
     ]
-    if (
-        execution.intent is None
-        or response.tool_calls
-        or not str(response.text).strip()
-        or not execution.recent_turns
-        or "block_edit" not in execution.tools.enabled_names
-        # 지난 기록을 한 번 본 것까지만 확인해 같은 요청을 끝없이 돌려보내지 않는다.
-        or len(used) > 1
-        or not _PAST_ONLY_TOOLS.issuperset(used)
-    ):
-        return False
+    return bool(results) and (
+        results[-1].get("code") in _RETRYABLE_ORGANIZE_ERRORS
+        or retryable_plan_reason(results[-1]) is not None
+    )
+
+
+async def _retry_notice(
+    state: AgentState, execution: AgentExecutionContext, response: AIMessage
+) -> str | None:
+    """변경 도구 없이 끝내려는 답만 확인한다. 같은 요청의 조회가 이어져도 재시도는 한 번이다."""
+    if response.tool_calls or not response.text.strip():
+        return None
+    # 도구 호출을 남기지 않은 모델 응답이 이전에 있었다면 이미 한 번 돌려보낸 요청이다.
+    first_time = state.model_calls <= 1 + sum(m["type"] == "ai" for m in state.tool_messages)
+    if first_time and _organize_failed(state):
+        return ORGANIZE_FAILED_NOTICE
+    if execution.intent is None or state.draft.items:
+        return None
+    used = [m["data"].get("name") for m in state.tool_messages if m["type"] == "tool"]
+    enabled = execution.tools.enabled_names
+    check_map = (
+        execution.recent_turns
+        and "block_edit" in enabled
+        and len(used) <= 1
+        and _PAST_ONLY_TOOLS.issuperset(used)
+    )
+    check_experience = (
+        "experience_organize" in enabled
+        and not {"experience_organize", "block_edit"}.intersection(used)
+        and first_time
+    )
+    if not check_map and not check_experience:
+        return None
     with measure("answer_check"):
         verdict = await execution.intent.judge_answer(
             {
                 "recent_conversation": recent_excerpts(execution.recent_turns),
                 "user_message": state.request.user_message,
+                "attachments": [item.filename for item in state.request.attachments],
                 "answer": str(response.text),
             }
         )
-    return verdict is not None and verdict.needs_map_check
+    if verdict and check_experience and verdict.needs_organize:
+        return MISSED_EXPERIENCE_NOTICE
+    if verdict and check_map and verdict.needs_map_check:
+        return UNCHECKED_ANSWER_NOTICE
+    return None
 
 
 async def invoke_agent(state: AgentState, execution: AgentExecutionContext) -> dict:
@@ -153,8 +199,8 @@ async def invoke_agent(state: AgentState, execution: AgentExecutionContext) -> d
     messages = list(context.messages)
     response = await _ask_model(messages, execution)
     retried: dict[str, int] = {}
-    if await _needs_map_check(state, execution, response):
-        retry = [*messages, response, SystemMessage(content=UNCHECKED_ANSWER_NOTICE)]
+    if notice := await _retry_notice(state, execution, response):
+        retry = [*messages, response, SystemMessage(content=notice)]
         if execution.count_tokens(retry) <= execution.budget.input_limit:
             await execution.guard()
             # 다시 도구 없이 답하면 되묻는 말일 수 있어 그대로 보낸다.

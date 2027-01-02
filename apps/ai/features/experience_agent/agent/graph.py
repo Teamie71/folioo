@@ -5,7 +5,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.17
-최근 수정일: 2026.12.30
+최근 수정일: 2027.01.03
 
 ## 수정 이력
 
@@ -15,6 +15,8 @@
 | 2026.12.23 | 최진혁 | 도구 결과의 입력 한도를 오래된 대화를 뺀 기준으로 검사 [FO-256] |
 | 2026.12.28 | 최진혁 | 바로 뒤 단계와 겹치는 실행 확인 제거, 단계별 시간 기록 [FO-280] |
 | 2026.12.30 | 최진혁 | 경험을 고르기 전에 만들어 뺀 정리를 카테고리 저장 실패로 보지 않기 [FO-281] |
+| 2027.01.02 | 이상우 | 경험을 고른 뒤 다시 정리할 때도 고른 경험의 원문만 쓰도록 제한 [FO-293] |
+| 2027.01.03 | 이상우 | 사용자가 고른 경험을 AI가 변경안에서 모두 빼지 못하게 막음 [FO-293] |
 """
 
 import json
@@ -43,6 +45,11 @@ from features.experience_agent.tools.contracts import (
 )
 from features.experience_agent.tools.experience_organize.selection.early_drafts import (
     EXCLUDED_STATUS,
+)
+from features.experience_agent.tools.experience_organize.selection.selection_resume import (
+    check_chosen_kept,
+    chosen_scope_args,
+    with_chosen_notice,
 )
 
 # 도구 결과 뒤에 이어질 다음 도구 호출·짧은 오류 결과를 위한 여유분.
@@ -151,7 +158,14 @@ async def tool_node(state: AgentState, runtime: Runtime[AgentExecutionContext]) 
     try:
         async with step(execution.progress, call["name"]):
             with measure(step_name):
-                result = await execution.tools.execute(call["name"], call["args"], context)
+                args = call["args"]
+                if call["name"] == "experience_organize":
+                    args = chosen_scope_args(state, args)
+                elif call["name"] == "block_edit":
+                    check_chosen_kept(state, args)
+                result = await execution.tools.execute(call["name"], args, context)
+                if call["name"] == "experience_organize":
+                    result = with_chosen_notice(state, result)
     except ToolDispatchError as error:
         await execution.guard()
         message = ToolMessage(

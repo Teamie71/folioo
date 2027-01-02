@@ -12,9 +12,17 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.21
+최근 수정일: 2027.01.03
+
+## 수정 이력
+
+| 날짜 | 수정자 | 수정 내용 |
+| --- | --- | --- |
+| 2027.01.02 | 이상우 | 넣은 문장을 카테고리별로 알려 주는 조회 추가 [FO-293] |
+| 2027.01.03 | 이상우 | 같은 요청에서 바꾼 카테고리 이름으로 안내 [FO-293] |
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -23,6 +31,7 @@ from pydantic import JsonValue
 from features.experience_agent.agent.context import CurrentActivity
 from features.experience_agent.agent.state import DraftState
 from features.experience_agent.config import MAX_BLOCK_LEVEL, MAX_CONTENT_LENGTH
+from features.experience_agent.integrations.contracts import SECTION_LABELS
 from features.experience_agent.integrations.map.map_context import (
     CurrentActivitySnapshot,
     MapBlockRow,
@@ -385,6 +394,46 @@ def existing_contents(blocks: Sequence[MapBlockRow]) -> dict[str, str]:
     return {block.block_id: block.content for block in blocks if block.content}
 
 
+def written_by_category(
+    items: Sequence[Mapping[str, object]], item_ids: set[str], blocks: Sequence[MapBlockRow]
+) -> dict[str, list[str]]:
+    """이번에 넣거나 고친 문장을 카테고리 이름별로 모은다. 답변에서 위치를 지어내지 않게 하는 데 쓴다."""
+    rows = {block.block_id: block for block in blocks}
+    staged = {str(item["item_id"]): item for item in items}
+    # 같은 요청에서 이름을 바꾼 카테고리는 저장된 이름이 아니라 바꾼 이름으로 안내한다.
+    renamed = {
+        str(item.get("target_id")): str(item["content"])
+        for item in items
+        if item.get("action") == "update" and item.get("content")
+    }
+
+    def category(item: Mapping[str, object]) -> str | None:
+        seen: set[str] = set()
+        while (key := str(item.get("parent_item_id"))) in staged and key not in seen:
+            if item.get("section_kind"):
+                break
+            seen.add(key)
+            item = staged[key]
+        if section := item.get("section_kind"):
+            return SECTION_LABELS.get(str(section))
+        row = rows.get(str(item.get("target_id") or item.get("parent_id")))
+        while row is not None and row.level > CATEGORY_LEVEL:
+            row = rows.get(str(row.parent_id))
+        if row is not None and row.level == CATEGORY_LEVEL:
+            label = SECTION_LABELS.get(_section_of(row.kind) or "")
+            return label or renamed.get(row.block_id, row.content)
+        # 활동 바로 아래에 새로 만드는 사용자 카테고리.
+        return str(item["content"]) if item.get("action") == "add" else None
+
+    written: dict[str, list[str]] = {}
+    for item in items:
+        content = item.get("content")
+        if str(item["item_id"]) in item_ids and isinstance(content, str) and content.strip():
+            if name := category(item):
+                written.setdefault(name, []).append(content)
+    return written
+
+
 class ActivityMapSource(Protocol):
     async def get_activity_snapshot(
         self, user_id: str, activity_id: str
@@ -432,6 +481,14 @@ class MapPolicy:
         view = MapView(blocks=snapshot.blocks, catalog=await self._catalog.get_catalog())
         self._last = (key, view)
         return view
+
+    async def written(
+        self,
+        items: Sequence[Mapping[str, object]],
+        item_ids: set[str],
+        context: ToolExecutionContext,
+    ) -> dict[str, list[str]]:
+        return written_by_category(items, item_ids, (await self.view(context.activity)).blocks)
 
     async def existing_contents(self, context: ToolExecutionContext) -> dict[str, str]:
         return existing_contents((await self.view(context.activity)).blocks)

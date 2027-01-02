@@ -10,7 +10,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.20
-최근 수정일: 2026.12.23
+최근 수정일: 2027.01.02
 
 ## 수정 이력
 
@@ -18,6 +18,7 @@
 | --- | --- | --- |
 | 2026.12.22 | 최진혁 | 확인하지 못한 원문 안내 추가, 자동 저장되는 변경안을 끝난 일로 답하도록 안내 수정 [FO-256] |
 | 2026.12.23 | 최진혁 | 원문과 표현이 달라 뺀 사실을 알리도록 안내 추가 [FO-256] |
+| 2027.01.02 | 이상우 | 미처리 사유와 저장 결과를 구분하고 사전 확인 유도 제거, 실제로 넣은 카테고리와 문장을 결과에 포함하고 확인을 마친 원문 목록은 제외 [FO-293] |
 """
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -68,6 +69,13 @@ MAX_EXTEND_ROUNDS = 2
 EXTEND_CHARS = 3_000
 
 Direction = Literal["before", "after"]
+
+
+# (변경안 전체, 이번 작업 ID, 실행 문맥) → 카테고리별 문장
+WrittenLines = Callable[
+    [Sequence[Mapping[str, JsonValue]], set[str], ToolExecutionContext],
+    Awaitable[dict[str, list[str]]],
+]
 
 
 @dataclass(frozen=True)
@@ -281,17 +289,20 @@ _NOTICES = {
         "선택한 경험을 정리하기에 원문이 부족하고 더 읽을 수 있는 범위가 없거나 추가 조회 한도에 "
         "도달했습니다. 확인한 내용과 확인하지 못한 범위를 구분해 알리고 추측해서 정리하지 마세요."
     ),
-    "needs_clarification": "변경안을 만들지 않았습니다. followup.question을 사용자에게 물어보세요.",
+    "needs_clarification": "변경안이 없습니다. 처리하지 못한 이유를 설명하고 승인이나 추가 정보를 기다리지 마세요.",
     "failed": "정리하지 못했습니다. followup.reason을 사용자에게 설명하세요.",
     "no_change": "선택한 경험에서 현재 활동에 새로 반영할 내용이 없습니다.",
     "planned": (
         "이 변경안은 답변 뒤 서버가 자동 저장하고, 실패하면 서버가 답변을 바꿉니다. 사용자에게는 "
-        "'담당업무에 정리했어요'처럼 끝난 일로 답하고 '준비됐다'·'정리하겠다'고 하지 마세요."
+        "'○○에 정리했어요'처럼 끝난 일로 답하고 '준비됐다'·'정리하겠다'고 하지 마세요."
     ),
 }
+_WRITTEN_NOTICE = (
+    "실제로 저장되는 것은 written의 카테고리와 문장뿐입니다. 위치와 내용은 written에 있는 대로만 안내하고, "
+    "거기에 없는 내용을 정리했다거나 기록해 두었다고 하지 마세요."
+)
 _LEFT_OUT_NOTICE = (
-    "원문과 표현이 많이 달라 넣지 않은 내용이 plan.left_out에 있습니다. 사용자가 실제로 말한 내용이면 "
-    "빠졌다고 알리고 넣을지 물어보세요."
+    "원문과 표현이 많이 달라 넣지 않은 내용은 plan.left_out을 확인하고, 미반영 범위만 안내하세요."
 )
 _UNCONFIRMED_NOTICE = (
     "고른 경험의 내용인지 확인하지 못한 원문이 있어 그 부분은 변경안에 넣지 않았습니다"
@@ -308,6 +319,20 @@ def _bundle_notes(scope: list[SourceEvidence]) -> list[dict[str, JsonValue]]:
     return notes
 
 
+def _plan_for_model(plan: ExperiencePlan) -> dict[str, JsonValue]:
+    """모델에 보여 줄 변경안. 확인을 마친 원문 목록은 빼고 확인하지 못한 것만 남긴다.
+
+    긴 파일은 이 목록이 결과의 절반을 넘어, 정리에 성공하고도 입력 한도를 넘겨 저장하지 못했다.
+    """
+    data = plan.model_dump(mode="json")
+    data["coverage"] = [
+        {"candidate_id": item.candidate_id, "status": item.status, "reason": item.reason}
+        for item in plan.coverage
+        if item.status != "confirmed"
+    ]
+    return data
+
+
 def build_selected_organize_handler(
     planner: SelectedPlanner,
     validate_policy: PlanPolicy,
@@ -315,11 +340,13 @@ def build_selected_organize_handler(
     existing_contents: ExistingContents | None = None,
     validate_existing_category: Callable[[str, ToolExecutionContext], Awaitable[None]]
     | None = None,
+    written: WrittenLines | None = None,
 ):
     """계획 모델과 맵 정책을 모두 주입받은 경우에만 핸들러를 만든다.
 
     expander가 있으면 원문이 부족하다는 계획에 같은 파일의 이웃 쪽을 더 읽는다.
     existing_contents가 있으면 기존 블록 수정에 그 블록의 기존 내용도 근거로 인정한다.
+    written이 있으면 넣은 문장을 카테고리별로 함께 알려 준다.
     """
 
     async def handle(args: ExperienceOrganizeInput, context: ToolExecutionContext) -> ToolResult:
@@ -428,6 +455,7 @@ def build_selected_organize_handler(
                 break
         by_id = {source.source_id: source for source in scope}
         draft = None
+        lines: dict[str, list[str]] = {}
         if plan.status == "planned":
             if args.target_category_item_id is not None and any(
                 not isinstance(item.change, CommitAddItem)
@@ -493,14 +521,20 @@ def build_selected_organize_handler(
                 items=items,
                 edit_call_receipts=context.draft.edit_call_receipts,
             )
+            if written is not None:
+                ids = {item.change.item_id for item in plan.items}
+                lines = await written(items, ids, context)
         notices = [_NOTICES[plan.status]]
+        if lines:
+            notices.append(_WRITTEN_NOTICE)
         if plan.status == "planned" and any(item.status != "confirmed" for item in plan.coverage):
             notices.append(_UNCONFIRMED_NOTICE)
         if plan.left_out:
             notices.append(_LEFT_OUT_NOTICE)
         return ToolResult(
             data={
-                "plan": plan.model_dump(mode="json"),
+                "plan": _plan_for_model(plan),
+                **({"written": lines} if lines else {}),
                 "notes": notes,
                 "notices": notices,
             },
