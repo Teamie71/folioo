@@ -46,3 +46,9 @@ export async function agreeTerms({
   await mockResponse(null);
   savedProfile = { ...savedProfile, isMarketingAgreed };
 }
+
+// TODO(api): 회원 탈퇴 API를 연결한다. 레거시 API는 탈퇴 이유를 받지 않는다.
+export async function withdraw(): Promise<void> {
+  await mockResponse(null);
+  savedProfile = mockProfile;
+}

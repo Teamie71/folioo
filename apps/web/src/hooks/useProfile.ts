@@ -6,6 +6,7 @@ import {
   getProfile,
   updateMarketingAgreement,
   updateProfileName,
+  withdraw,
   type Profile,
 } from '@/api/profile';
 import { useAuth } from './useAuth';
@@ -59,4 +60,9 @@ export function useAgreeTerms() {
     mutationFn: agreeTerms,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: PROFILE_KEY }),
   });
+}
+
+/** 탈퇴한 뒤에는 바로 로그아웃해야 한다. */
+export function useWithdraw() {
+  return useMutation({ mutationFn: withdraw });
 }
