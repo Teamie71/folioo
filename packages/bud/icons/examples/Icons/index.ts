@@ -5,6 +5,8 @@ export type { IconColor, IconProps } from '@bud-design/icons';
 export { ActivityPreviewArrowIcon } from '@bud-design/icons';
 /** AI 에이전트 빈 상태·진입 화면용 심볼 아이콘 */
 export { AgentSymbolIcon } from '@bud-design/icons';
+/** 막대그래프와 돋보기 분석 아이콘 */
+export { AnalyzeIcon } from '@bud-design/icons';
 /** 채팅 첨부파일 추가 아이콘 */
 export { ChatAttachmentIcon } from '@bud-design/icons';
 /** 채팅 메시지 전송 화살표 아이콘 */
@@ -13,6 +15,8 @@ export { ChatSendArrowIcon } from '@bud-design/icons';
 export { CheckCircleIcon } from '@bud-design/icons';
 /** 완료 상태를 표시하는 체크 아이콘 */
 export { CheckIcon } from '@bud-design/icons';
+/** 체크리스트 메모 아이콘 */
+export { ChecklistIcon } from '@bud-design/icons';
 /** 드롭다운 열림 표시 아래 꺾쇠 아이콘 */
 export { ChevronDownIcon } from '@bud-design/icons';
 /** 모바일 섹션처럼 16px 프레임을 쓰는 아래 꺾쇠 아이콘 */
@@ -105,6 +109,8 @@ export { ShareIcon } from '@bud-design/icons';
 export { SidebarPanelIcon } from '@bud-design/icons';
 /** 근무조건 순위의 1위를 강조하는 별 아이콘 */
 export { StarIcon } from '@bud-design/icons';
+/** 화살이 꽂힌 과녁 아이콘 */
+export { TargetIcon } from '@bud-design/icons';
 /** 항목 삭제 아이콘 */
 export { TrashIcon } from '@bud-design/icons';
 /** 실행 취소 아이콘 */

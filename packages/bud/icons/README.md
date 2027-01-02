@@ -43,6 +43,7 @@ import { CloseIcon, ErrorIcon } from '@/components/bud/Icons';
    - 여러 화면에서 재사용할 범용 도형은 특정 기능명이 아닌 일반화된 이름(예: `CopyIcon`, `ChevronRightIcon`)을 사용합니다. 서비스 고유 기능을 상징하는 아이콘(예: `JobSearchIcon`)만 기능명을 사용합니다.
    - 단색 아이콘은 `currentColor`를 사용합니다. 생성된 컴포넌트가 공통 `color?: IconColor` 토큰 속성을 자동으로 지원합니다.
    - 토큰 CSS 변수와 연결할 다색·그라데이션·내부 반전 색상은 `scripts/generate-icons.mjs`의 `TOKEN_COLOR_MAP`에 등록합니다.
+   - 토큰에 없는 시안의 고정 색상은 원본 SVG에 그대로 둡니다.
 2. 아래 명령으로 `src/icons/*.tsx`, `src/index.ts`, `examples/Icons/index.ts`를 자동 생성·동기화합니다.
 
 ```sh
