@@ -153,6 +153,38 @@ def _chosen_instruction(
     return f"사용자가 고른 아래 경험만 정리합니다. 다른 경험은 넣지 않습니다.\n{lines}"
 
 
+def _with_submission(messages: list[dict], picked: list[str], others: list[str]) -> list[dict]:
+    """선택을 기다린다는 기록을 사용자가 고른 결과로 바꾼다.
+
+    그대로 두면 모델은 사용자가 답하기 전에 자신이 골라 정리한 것으로 보고, 취소하거나 사과한다.
+    """
+    content = {
+        "status": "ok",
+        "data": {
+            "status": "selection_submitted",
+            "selected_by_user": picked,
+            "not_selected": others,
+            "notices": [
+                "사용자가 선택 화면에서 직접 골라 제출했습니다. 이어지는 정리는 이 선택에 따른 것입니다."
+            ],
+        },
+        "sources": [],
+        "draft": None,
+    }
+    result = []
+    for message in messages_from_dict(messages):
+        if isinstance(message, ToolMessage) and message.name == TOOL_NAME:
+            try:
+                waiting = json.loads(message.content).get("status") == "awaiting_input"
+            except (TypeError, ValueError, AttributeError):
+                waiting = False
+            if waiting:
+                text = json.dumps(content, ensure_ascii=False)
+                message = message.model_copy(update={"content": text})
+        result.append(message)
+    return messages_to_dict(result)
+
+
 def selection_resume_values(
     state: AgentState,
     selection: ExperienceSelection,
@@ -179,7 +211,7 @@ def selection_resume_values(
     if instruction := _chosen_instruction(state, selection, quotes):
         args["instruction"] = instruction
     call = AIMessage(
-        content="",
+        content="사용자가 선택 화면에서 고른 경험을 정리합니다.",
         tool_calls=[
             {
                 "id": f"{CHOSEN_CALL_PREFIX}{selection.selection_id}",
@@ -194,6 +226,10 @@ def selection_resume_values(
         if not (work.kind == "selection" and work.status == "active")
     )
     draft, messages = exclude_early_drafts(state, selection)
+    chosen = {source.location["candidate_id"] for source in quotes}
+    picked = [c.summary for c in selection.candidates if c.candidate_id in chosen]
+    others = [c.summary for c in selection.candidates if c.candidate_id not in chosen]
+    messages = _with_submission(messages, picked, others)
     candidate = AgentState.model_validate(
         {
             **state.checkpoint_values(),

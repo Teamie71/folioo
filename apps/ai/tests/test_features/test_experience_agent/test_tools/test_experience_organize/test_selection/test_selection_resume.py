@@ -872,6 +872,11 @@ async def test_model_cannot_cancel_what_the_user_chose(open_saver, repo, user_id
     # 정리 결과에서 사용자가 직접 고른 경험임을 알 수 있다.
     seen = str(model.calls[0][-1].content)
     assert "기존 안내" in seen and "직접 고른 것입니다" in seen
+    # 선택을 기다린다는 기록은 사용자가 고른 결과로 바뀐다.
+    history = str([message.content for message in model.calls[0]])
+    assert "awaiting_input" not in history and "선택을 기다립니다" not in history
+    assert '"selected_by_user": ["검수 업무를 자동화했다."]' in history
+    assert '"not_selected": ["결제 오류를 해결했다."]' in history
     assert "chosen_experience_removed" in str(result.state.tool_messages[-1])
 
 
