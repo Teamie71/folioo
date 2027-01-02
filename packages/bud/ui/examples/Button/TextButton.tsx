@@ -10,6 +10,7 @@
  * - iconPosition : 'leading' | 'trailing'       (기본 'leading')
  * - preset       : 'revert'                     (지정 시 size·color·underline 대신)
  * - href         : string                       (지정 시 <a>)
+ * - linkComponent : 'a' | 라우터 링크            (기본 'a', href와 함께 사용. 예: next/link)
  * - disabled     : boolean                      (기본 false)
  * - loading      : boolean                      (기본 false, 요청 중 · 포커스 유지)
  *
