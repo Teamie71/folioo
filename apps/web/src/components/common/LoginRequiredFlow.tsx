@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { Modal } from '@/components/bud/Modal/Modal';
 
 /** 2초 동안 보여준 뒤 로그인 화면으로 보낸다. 사용자가 직접 닫을 수 없다. */
-export function LoginRequiredModal({
+export function LoginRequiredFlow({
   open,
   replace = false,
 }: {
