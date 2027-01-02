@@ -11,7 +11,13 @@ import { useNavigation } from '@/hooks/useNavigation';
 const NO_DIVIDER_PATHS = ['/experience', '/experience/list'];
 
 /** 768px 미만에서만 위쪽에 MobileNavbar를 둔다. PC에서는 본문만 보인다. */
-export function MobileNavbarLayout({ children }: { children: ReactNode }) {
+export function MobileNavbarLayout({
+  children,
+  showDivider = true,
+}: {
+  children: ReactNode;
+  showDivider?: boolean;
+}) {
   const router = useRouter();
   const { pathname, items, secondaryItems, account } = useNavigation();
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
@@ -38,7 +44,7 @@ export function MobileNavbarLayout({ children }: { children: ReactNode }) {
       // 약관처럼 메뉴에 없는 화면은 본문에 제목이 있어 비워 둔다.
       pageTitle: [...items, ...secondaryItems].find((item) => item.current)
         ?.label,
-      showDivider: !NO_DIVIDER_PATHS.includes(pathname),
+      showDivider: showDivider && !NO_DIVIDER_PATHS.includes(pathname),
     };
   };
 
