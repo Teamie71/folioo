@@ -76,13 +76,13 @@ export class AttachmentConsistencyRepository {
         };
     }
 
-    /** 선점을 지금부터 `leaseMs`만큼 연장한다. 선점을 잃었으면 false. */
+    /** 선점을 지금부터 `leaseMs`만큼 연장한다. 선점을 잃었거나 만료됐으면 false. */
     async renew(token: string, leaseMs: number): Promise<boolean> {
         const rows = rowsOf<{ id: number }>(
             await this.attachmentRepository.query(
                 `UPDATE attachment_consistency_check
                     SET lease_until = now() + ${ms('$2')}, updated_at = now()
-                  WHERE id = 1 AND lease_token = $1
+                  WHERE id = 1 AND lease_token = $1 AND lease_until > now()
                 RETURNING id`,
                 [token, leaseMs]
             )
@@ -90,7 +90,7 @@ export class AttachmentConsistencyRepository {
         return rows.length > 0;
     }
 
-    /** 성공을 기록하고 선점을 푼다. `alerted`면 알림 시각도 남긴다. 선점을 잃었으면 false. */
+    /** 성공을 기록하고 선점을 푼다. `alerted`면 알림 시각도 남긴다. 선점을 잃었거나 만료됐으면 false. */
     async finishSuccess(
         token: string,
         summary: ConsistencySummary & { durationMs: number },
@@ -107,7 +107,7 @@ export class AttachmentConsistencyRepository {
                         last_fingerprint = $3,
                         last_alerted_at = CASE WHEN $4::boolean THEN now() ELSE last_alerted_at END,
                         updated_at = now()
-                  WHERE id = 1 AND lease_token = $1
+                  WHERE id = 1 AND lease_token = $1 AND lease_until > now()
                 RETURNING id`,
                 [token, JSON.stringify(summary), fingerprint, alerted]
             )
@@ -115,7 +115,7 @@ export class AttachmentConsistencyRepository {
         return rows.length > 0;
     }
 
-    /** 실패를 기록하고 `retryMs` 뒤까지 다시 선점하지 못하게 한다. */
+    /** 실패를 기록하고 `retryMs` 뒤까지 다시 선점하지 못하게 한다. 선점이 만료됐으면 기록하지 않는다. */
     async finishFailure(token: string, message: string, retryMs: number): Promise<void> {
         await this.attachmentRepository.query(
             `UPDATE attachment_consistency_check
@@ -124,7 +124,7 @@ export class AttachmentConsistencyRepository {
                     last_failed_at = now(),
                     last_error = $2,
                     updated_at = now()
-              WHERE id = 1 AND lease_token = $1`,
+              WHERE id = 1 AND lease_token = $1 AND lease_until > now()`,
             [token, message, retryMs]
         );
     }
