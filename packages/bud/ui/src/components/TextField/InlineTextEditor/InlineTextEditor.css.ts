@@ -1,6 +1,7 @@
 import { text, vars } from '@bud-design/tokens';
 import { globalStyle, style, styleVariants } from '@vanilla-extract/css';
 
+import { hoverTiming } from '../../../interactions/Hover/Hover.css';
 import { pressTransition } from '../../../interactions/Press/Press.css';
 import { componentLayer } from '../../../layers.css';
 
@@ -85,6 +86,9 @@ export const field = style({
           backgroundColor: vars.color.bg.default,
           boxShadow: `inset 0 0 0 1px ${vars.color.border.placeholder}`,
         },
+        '&[data-editing]:has(> input:focus)': {
+          boxShadow: `inset 0 0 0 1px ${vars.color.border.focus}`,
+        },
       },
     },
   },
@@ -153,12 +157,31 @@ export const button = styleVariants({
   },
 });
 
-const visibleEditButton = { opacity: 1, pointerEvents: 'auto' } as const;
-
+// Hover는 IconButton의 S · Transparent · Muted와 같은 배경과 아이콘 색을 쓴다.
 export const editButton = style({
   '@layer': {
     [componentLayer]: {
       selectors: { '&:enabled': { color: vars.color.icon.default } },
+      '@media': {
+        '(hover: hover)': {
+          selectors: {
+            '&:enabled:hover': {
+              backgroundColor: vars.color.bg.hover,
+              color: vars.color.icon.defaultHover,
+            },
+          },
+        },
+      },
+    },
+  },
+});
+
+const visibleEditButton = { opacity: 1, pointerEvents: 'auto' } as const;
+
+/** 값 영역에 마우스를 올리거나 키보드로 포커스했을 때만 수정 버튼을 보여 준다. */
+export const editButtonOnHover = style({
+  '@layer': {
+    [componentLayer]: {
       '@media': {
         '(hover: hover)': {
           opacity: 0,
@@ -171,7 +194,7 @@ export const editButton = style({
         '(hover: hover) and (prefers-reduced-motion: no-preference)': {
           selectors: {
             [`${row} > &`]: {
-              transition: `background-color 120ms ease-out, color 120ms ease-out, ${pressTransition}, opacity 150ms cubic-bezier(0.4, 0, 0.2, 1)`,
+              transition: `background-color ${hoverTiming}, color ${hoverTiming}, ${pressTransition}, opacity 150ms cubic-bezier(0.4, 0, 0.2, 1)`,
             },
           },
         },

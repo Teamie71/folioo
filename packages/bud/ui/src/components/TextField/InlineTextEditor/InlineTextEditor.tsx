@@ -16,6 +16,8 @@ type InlineTextEditorBaseProps = {
   label: string;
   value: string;
   mode?: InlineTextEditorMode;
+  /** 수정 버튼을 보여 주는 때. hover가 없는 터치 기기에서는 항상 보인다. */
+  editButton?: 'hover' | 'always';
   maxLength?: number;
   onModeChange?: (mode: InlineTextEditorMode) => void;
   onSave: (value: string) => boolean | void | Promise<boolean | void>;
@@ -174,6 +176,7 @@ export function InlineTextEditor({
   label,
   value,
   mode,
+  editButton = 'hover',
   maxLength,
   onModeChange,
   onSave,
@@ -231,7 +234,11 @@ export function InlineTextEditor({
       <IconButton
         ref={editButtonRef}
         size="hug"
-        className={cx(styles.button[device], styles.editButton)}
+        className={cx(
+          styles.button[device],
+          styles.editButton,
+          editButton === 'hover' && styles.editButtonOnHover,
+        )}
         aria-label={`${label} 수정`}
         icon={<EditIcon className={styles.pencil} />}
         onClick={() => changeMode('edit')}
