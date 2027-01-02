@@ -1,3 +1,5 @@
+import { TermsContent } from '@/features/terms/TermsContent';
+
 export default function TermsPage() {
-  return <h1>Terms Page</h1>;
+  return <TermsContent />;
 }
