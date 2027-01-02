@@ -7,6 +7,7 @@ import { ContentContainer } from '@/components/layout/ContentContainer';
 import { LayoutContainer } from '@/components/layout/LayoutContainer';
 import { LandingFadeIn } from './LandingFadeIn';
 import { LandingIntroduction } from './LandingIntroduction';
+import { useAutoPlayFallback } from './useAutoPlayFallback';
 
 const SOLUTIONS = [
   {
@@ -88,6 +89,8 @@ function ExperienceVideo({
   poster?: string;
   label: string;
 }) {
+  const autoPlayFallback = useAutoPlayFallback();
+
   return (
     <Video
       src={src}
@@ -97,6 +100,7 @@ function ExperienceVideo({
       loop
       aspectRatio='16 / 9'
       aria-label={label}
+      {...autoPlayFallback}
     />
   );
 }

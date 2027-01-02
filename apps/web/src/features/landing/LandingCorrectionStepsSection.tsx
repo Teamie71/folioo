@@ -8,6 +8,7 @@ import { ActivityPreviewArrowIcon } from '@/components/bud/Icons';
 import { Tabs } from '@/components/bud/Select/Tabs';
 import { LayoutContainer } from '@/components/layout/LayoutContainer';
 import { Icon } from '@/components/ui/icon';
+import { useAutoPlayFallback } from './useAutoPlayFallback';
 
 // 휴대폰에서만 줄을 바꾼다. 360px보다 좁으면 자연스럽게 흐르게 둔다.
 const MobileBreak = () => <br className='max-[22.49rem]:hidden md:hidden' />;
@@ -102,6 +103,7 @@ function StepArrowButton({
 /** 첨삭 진행 단계. 탭, 화살표, 좌우 스크롤로 단계를 옮긴다. */
 export function LandingCorrectionStepsSection() {
   const [activeIndex, setActiveIndex] = useState(0);
+  const { showPlaybackControl, onAutoPlayBlocked } = useAutoPlayFallback();
   const trackRef = useRef<HTMLDivElement>(null);
   // 탭이나 화살표로 옮기는 동안, 지나가는 단계가 선택되지 않게 목표 단계를 기억한다.
   const targetIndexRef = useRef<number | null>(null);
@@ -221,6 +223,8 @@ export function LandingCorrectionStepsSection() {
                       loop
                       aspectRatio='16 / 9'
                       aria-label={`${title} 시연 영상`}
+                      showPlaybackControl={isActive && showPlaybackControl}
+                      onAutoPlayBlocked={onAutoPlayBlocked}
                     />
                   </div>
                 );
