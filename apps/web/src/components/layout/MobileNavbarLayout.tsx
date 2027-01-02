@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { MobileNavbar } from '@/components/bud/Navigation/MobileNavbar';
-import { LogoutModal } from '@/components/common/LogoutModal';
+import { LogoutFlow } from '@/components/common/LogoutFlow';
 import { useNavigation } from '@/hooks/useNavigation';
 
 /** 구분선 없이 본문과 이어지는 화면 */
@@ -20,7 +20,7 @@ export function MobileNavbarLayout({
 }) {
   const router = useRouter();
   const { pathname, items, secondaryItems, account } = useNavigation();
-  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const [isLogoutOpen, setIsLogoutOpen] = useState(false);
   // 메뉴를 연 화면을 기억해서, 브라우저 뒤로가기로 화면이 바뀌어도 메뉴가 닫히게 한다.
   const [menuPathname, setMenuPathname] = useState<string | null>(null);
 
@@ -63,15 +63,12 @@ export function MobileNavbarLayout({
           ? {
               ...account,
               profileHref: '/profile',
-              onLogoutClick: () => setIsLogoutModalOpen(true),
+              onLogoutClick: () => setIsLogoutOpen(true),
             }
           : account)}
       />
       {children}
-      <LogoutModal
-        open={isLogoutModalOpen}
-        onOpenChange={setIsLogoutModalOpen}
-      />
+      <LogoutFlow open={isLogoutOpen} onOpenChange={setIsLogoutOpen} />
     </>
   );
 }

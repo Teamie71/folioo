@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { Sidebar } from '@/components/bud/Navigation/Sidebar';
-import { LogoutModal } from '@/components/common/LogoutModal';
+import { LogoutFlow } from '@/components/common/LogoutFlow';
 import { useNavigation } from '@/hooks/useNavigation';
 import { MobileNavbarLayout } from './MobileNavbarLayout';
 
@@ -20,7 +20,7 @@ export function SidebarLayout({
   showDivider?: boolean;
 }) {
   const { items, secondaryItems, account } = useNavigation();
-  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const [isLogoutOpen, setIsLogoutOpen] = useState(false);
 
   return (
     <MobileNavbarLayout showDivider={showDivider}>
@@ -35,16 +35,13 @@ export function SidebarLayout({
             ? {
                 ...account,
                 // TODO: 프로필 모달을 이관하면 onProfileClick에서 연다.
-                onLogoutClick: () => setIsLogoutModalOpen(true),
+                onLogoutClick: () => setIsLogoutOpen(true),
               }
             : account)}
         />
         <main className='min-w-0 flex-1'>{children}</main>
       </div>
-      <LogoutModal
-        open={isLogoutModalOpen}
-        onOpenChange={setIsLogoutModalOpen}
-      />
+      <LogoutFlow open={isLogoutOpen} onOpenChange={setIsLogoutOpen} />
     </MobileNavbarLayout>
   );
 }

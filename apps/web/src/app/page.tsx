@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { Navbar } from '@/components/bud/Navigation/Navbar';
-import { LogoutModal } from '@/components/common/LogoutModal';
+import { LogoutFlow } from '@/components/common/LogoutFlow';
 import { ContentContainer } from '@/components/layout/ContentContainer';
 import { FooterLayout } from '@/components/layout/FooterLayout';
 import { LayoutContainer } from '@/components/layout/LayoutContainer';
@@ -20,7 +20,7 @@ const NAV_ITEMS = [
 // TODO: 본문은 랜딩을 이관할 때 채운다.
 export default function HomePage() {
   const { status } = useAuth();
-  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const [isLogoutOpen, setIsLogoutOpen] = useState(false);
 
   const accountProps =
     status === 'signedIn'
@@ -32,7 +32,7 @@ export default function HomePage() {
             {
               value: 'logout',
               label: '로그아웃',
-              onSelect: () => setIsLogoutModalOpen(true),
+              onSelect: () => setIsLogoutOpen(true),
             },
           ],
         }
@@ -62,10 +62,7 @@ export default function HomePage() {
             </ContentContainer>
           </LayoutContainer>
         </main>
-        <LogoutModal
-          open={isLogoutModalOpen}
-          onOpenChange={setIsLogoutModalOpen}
-        />
+        <LogoutFlow open={isLogoutOpen} onOpenChange={setIsLogoutOpen} />
       </FooterLayout>
     </MobileNavbarLayout>
   );

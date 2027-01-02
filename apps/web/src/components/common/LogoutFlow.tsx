@@ -4,7 +4,8 @@ import { useRouter } from 'next/navigation';
 import { ConfirmModal } from '@/components/bud/Modal/ConfirmModal';
 import { useAuth } from '@/hooks/useAuth';
 
-export function LogoutModal({
+/** 로그아웃할지 물어보고, 확인하면 로그아웃한 뒤 홈으로 보낸다. */
+export function LogoutFlow({
   open,
   onOpenChange,
 }: {
