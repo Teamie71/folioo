@@ -21,7 +21,7 @@ export const field = style({
       backgroundColor: vars.color.bg.default,
       selectors: {
         '&:has(> input:focus)': {
-          boxShadow: `inset 0 0 0 1px ${vars.color.border.primary}`,
+          boxShadow: `inset 0 0 0 1px ${vars.color.border.focus}`,
         },
       },
     },

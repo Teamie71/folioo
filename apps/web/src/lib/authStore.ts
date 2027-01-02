@@ -3,6 +3,18 @@ export type AuthStatus = 'restoring' | 'signedIn' | 'signedOut';
 // TODO(auth): 실제 인증을 연결하면 저장된 임시 상태 대신 세션 복원 결과를 사용한다.
 const STORAGE_KEY = 'folioo-temporary-auth';
 
+/**
+ * 지난번에 로그인한 사용자인지 html에 표시해, 로그인 확인 중에도 화면이 밀리지 않게 한다.
+ * 화면이 그려지기 전에 실행하도록 루트 레이아웃의 head에 그대로 넣는다.
+ * 확인이 끝난 뒤에는 바뀌지 않으므로 status가 'restoring'일 때만 사용한다.
+ */
+export const LAST_AUTH_SCRIPT = `(function () {
+  try {
+    if (localStorage.getItem('${STORAGE_KEY}') !== 'signedIn') return;
+    document.documentElement.dataset.lastAuth = 'signedIn';
+  } catch (error) {}
+})();`;
+
 const listeners = new Set<() => void>();
 /** 저장하지 못한 상태. 브라우저가 저장소를 막아도 이 탭에서는 바뀐 상태를 유지한다. */
 let unsavedStatus: AuthStatus | null = null;

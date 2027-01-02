@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { Sidebar } from '@/components/bud/Navigation/Sidebar';
 import { LogoutFlow } from '@/components/common/LogoutFlow';
+import { ProfileFlow } from '@/components/common/ProfileFlow';
 import { useNavigation } from '@/hooks/useNavigation';
 import { MobileNavbarLayout } from './MobileNavbarLayout';
 
@@ -23,6 +24,7 @@ export function SidebarLayout({
   showFeedbackRequest?: boolean;
 }) {
   const { items, secondaryItems, account } = useNavigation();
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
 
   return (
@@ -40,13 +42,14 @@ export function SidebarLayout({
           {...(account.accountState === 'signedIn'
             ? {
                 ...account,
-                // TODO: 프로필 모달을 이관하면 onProfileClick에서 연다.
+                onProfileClick: () => setIsProfileOpen(true),
                 onLogoutClick: () => setIsLogoutOpen(true),
               }
             : account)}
         />
         <main className='min-w-0 flex-1'>{children}</main>
       </div>
+      <ProfileFlow open={isProfileOpen} onOpenChange={setIsProfileOpen} />
       <LogoutFlow open={isLogoutOpen} onOpenChange={setIsLogoutOpen} />
     </MobileNavbarLayout>
   );

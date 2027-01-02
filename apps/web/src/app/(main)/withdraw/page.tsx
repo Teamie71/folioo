@@ -1,3 +1,5 @@
+import { WithdrawContent } from '@/features/withdraw/WithdrawContent';
+
 export default function WithdrawPage() {
-  return <h1>Withdraw Page</h1>;
+  return <WithdrawContent />;
 }

@@ -1,5 +1,4 @@
-// 가입 약관 아코디언의 스크롤과 조항 계층을 확인하는 예제 데이터다.
-// 서비스는 제품 Figma의 PC 예시와 레거시 가입 약관을, 개인정보와 마케팅은 레거시 가입 화면을 기준으로 했다.
+// 가입할 때 동의받는 약관 본문. 레거시 가입 화면과 같은 내용이다.
 type TermsList = {
   type: 'ordered' | 'bullets';
   items: readonly { text: string; notes?: readonly string[] }[];

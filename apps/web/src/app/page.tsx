@@ -1,16 +1,18 @@
 'use client';
 
+import { color } from '@bud-design/tokens';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Navbar } from '@/components/bud/Navigation/Navbar';
 import { FeedbackRequest } from '@/components/common/FeedbackRequest';
 import { LogoutFlow } from '@/components/common/LogoutFlow';
+import { ProfileFlow } from '@/components/common/ProfileFlow';
 import { ContentContainer } from '@/components/layout/ContentContainer';
 import { FooterLayout } from '@/components/layout/FooterLayout';
 import { LayoutContainer } from '@/components/layout/LayoutContainer';
 import { MobileNavbarLayout } from '@/components/layout/MobileNavbarLayout';
+import { LandingContent } from '@/features/landing/LandingContent';
 import { useAuth } from '@/hooks/useAuth';
-import { color, text } from '@bud-design/tokens';
 
 const NAV_ITEMS = [
   { label: '직무 찾기', href: '/recommendation' },
@@ -18,9 +20,9 @@ const NAV_ITEMS = [
   { label: '포트폴리오 첨삭', href: '/correction' },
 ];
 
-// TODO: 본문은 랜딩을 이관할 때 채운다.
 export default function HomePage() {
   const { status } = useAuth();
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
 
   const accountProps =
@@ -28,8 +30,11 @@ export default function HomePage() {
       ? {
           accountState: status,
           accountMenuItems: [
-            // TODO: 프로필 모달을 이관하면 여기서 연다.
-            { value: 'profile', label: '프로필' },
+            {
+              value: 'profile',
+              label: '프로필',
+              onSelect: () => setIsProfileOpen(true),
+            },
             {
               value: 'logout',
               label: '로그아웃',
@@ -58,12 +63,9 @@ export default function HomePage() {
           <FeedbackRequest layout='desktop' />
         </div>
         <main>
-          <LayoutContainer>
-            <ContentContainer className='py-[2rem]'>
-              <h1 className={text.header.h1}>랜딩페이지</h1>
-            </ContentContainer>
-          </LayoutContainer>
+          <LandingContent />
         </main>
+        <ProfileFlow open={isProfileOpen} onOpenChange={setIsProfileOpen} />
         <LogoutFlow open={isLogoutOpen} onOpenChange={setIsLogoutOpen} />
       </FooterLayout>
     </MobileNavbarLayout>

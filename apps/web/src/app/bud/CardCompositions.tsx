@@ -1,21 +1,18 @@
-import { useId } from 'react';
 import { color, radius, text } from '@bud-design/tokens';
 import { ActionButton } from '@/components/bud/Button/ActionButton';
 import { Card } from '@/components/bud/Card/Card';
 import {
-  CorrectionPortfolioIcon,
-  ExperienceIcon,
-  JobSearchIcon,
   NumberBadge1Icon,
   NumberBadge2Icon,
   NumberBadge3Icon,
   StarIcon,
 } from '@/components/bud/Icons';
 import { RadioGroup } from '@/components/bud/Select/RadioGroup';
+import { LandingFaqList } from '@/features/landing/LandingFaqList';
+import { LandingServiceIcon } from '@/features/landing/LandingServiceIcon';
 
 import { ActivityDetailExample } from './ActivityDetailExample';
 import { AgentPromptExamples } from './FilesAgentSamples';
-import { LandingFaqExample } from './LandingFaqExample';
 import { RecommendationResultExample } from './RecommendationResultExample';
 import { ExperienceMapCard } from './CardScreenExamples';
 import * as styles from './CardCompositions.css';
@@ -23,29 +20,23 @@ import * as styles from './CardCompositions.css';
 const services = [
   {
     title: '직무 찾기',
-    Icon: JobSearchIcon,
-    width: 89,
-    height: 89,
+    service: 'recommendation',
     body: '어렵고 막막한 진로 고민,\n3분 테스트로 찾는 나의 직무',
     action: '테스트 시작하기',
   },
   {
     title: '경험 정리',
-    Icon: ExperienceIcon,
-    width: 107.5,
-    height: 100,
+    service: 'experience',
     body: '흩어진 경험의 기록을 모아\n취업 준비의 핵심 자산으로',
     action: '경험 정리하기',
   },
   {
     title: '포트폴리오 첨삭',
-    Icon: CorrectionPortfolioIcon,
-    width: 96,
-    height: 96,
+    service: 'correction',
     body: '매번 새로 쓰는 부담 없이,\n공고마다 빠르게, 맞춤 전략으로',
     action: '첨삭 의뢰하기',
   },
-];
+] as const;
 
 const ranks = [
   {
@@ -75,7 +66,6 @@ const ranks = [
 ];
 
 export function CardCompositions() {
-  const gradientId = useId();
   return (
     <>
       <section
@@ -144,22 +134,7 @@ export function CardCompositions() {
           랜딩
         </h4>
         <h5 className={text.header.h5}>서비스 소개</h5>
-        {/* 공통 단색 아이콘의 도형을 유지하고 서비스 소개에서만 그라데이션을 입힌다. */}
-        <div className='relative grid gap-6 lg:grid-cols-3'>
-          <svg
-            aria-hidden='true'
-            focusable='false'
-            width='0'
-            height='0'
-            className='absolute'
-          >
-            <defs>
-              <linearGradient id={gradientId} x1='0' y1='0' x2='0' y2='1'>
-                <stop stopColor='#3C69C3' />
-                <stop offset='1' stopColor='#A2AEFB' />
-              </linearGradient>
-            </defs>
-          </svg>
+        <div className='grid gap-6 lg:grid-cols-3'>
           {services.map((service) => (
             <Card
               key={service.title}
@@ -168,16 +143,8 @@ export function CardCompositions() {
             >
               <div className='flex min-h-[25.125rem] grow flex-col items-center justify-evenly gap-3 p-4 text-center'>
                 <h6 className={text.header.h2}>{service.title}</h6>
-                <div className='grid size-[7.5rem] place-items-center'>
-                  <service.Icon
-                    aria-hidden
-                    focusable={false}
-                    width={service.width}
-                    height={service.height}
-                    preserveAspectRatio='none'
-                    className={`${styles.serviceIllustration} ${service.Icon === JobSearchIcon ? '' : 'opacity-75'}`}
-                    style={{ fill: `url(#${gradientId}) currentColor` }}
-                  />
+                <div className='flex size-[7.5rem] items-center justify-center'>
+                  <LandingServiceIcon service={service.service} />
                 </div>
                 <p className={`whitespace-pre-line ${text.body.body2.regular}`}>
                   {service.body}
@@ -191,11 +158,11 @@ export function CardCompositions() {
         </div>
         <h5 className={text.header.h5}>FAQ · PC</h5>
         <div className='max-w-[66rem]'>
-          <LandingFaqExample />
+          <LandingFaqList headingLevel={5} />
         </div>
         <h5 className={text.header.h5}>FAQ · 모바일</h5>
         <div className='max-w-[20.5rem]'>
-          <LandingFaqExample />
+          <LandingFaqList headingLevel={5} />
         </div>
       </section>
       <section

@@ -1,22 +1,27 @@
-import { useRef, useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { color, radius, text, vars } from '@bud-design/tokens';
 
-import { IconButton } from '@/components/bud/Button/IconButton';
 import { TextButton } from '@/components/bud/Button/TextButton';
-import {
-  CheckIcon,
-  ChevronRightIcon,
-  KakaoIcon,
-  NaverIcon,
-  EditIcon,
-} from '@/components/bud/Icons';
+import { ChevronRightIcon, KakaoIcon, NaverIcon } from '@/components/bud/Icons';
 import { Toggle } from '@/components/bud/Select/Toggle';
+import {
+  InlineTextEditor,
+  type InlineTextEditorMode,
+} from '@/components/bud/TextField/InlineTextEditor';
 import { Icon } from '@/components/ui/icon';
 
-import { profileName, traitName } from './ShowcaseDialogContent.css';
+import { traitName } from './ShowcaseDialogContent.css';
 
 type ProfileVariant = 'view' | 'editing' | 'kakao' | 'naver';
+
+const MOBILE_QUERY = '(width < 48rem)';
+
+function subscribeMobile(onChange: () => void) {
+  const media = window.matchMedia(MOBILE_QUERY);
+  media.addEventListener('change', onChange);
+  return () => media.removeEventListener('change', onChange);
+}
 
 const accountIcons = {
   // 소셜 로그인 제공자 정보가 아직 없을 때 표시하는 기본 배지.
@@ -81,82 +86,29 @@ export function ProfileExampleContent({
 }) {
   const profile = profiles[variant];
   const [name, setName] = useState(profile.name);
-  const [draftName, setDraftName] = useState(profile.name);
-  const [isEditing, setIsEditing] = useState(variant === 'editing');
-  const nextFocus = useRef<'edit-button' | 'name-input' | null>(null);
-  const trimmedName = draftName.trim();
-  const canSaveName = trimmedName.length > 0;
+  const [mode, setMode] = useState<InlineTextEditorMode>(
+    variant === 'editing' ? 'edit' : 'display',
+  );
+  const isMobile = useSyncExternalStore(
+    subscribeMobile,
+    () => window.matchMedia(MOBILE_QUERY).matches,
+    () => false,
+  );
 
   return (
     <div className='flex flex-col gap-6'>
       <div className='flex flex-col gap-3 px-4 py-3 sm:gap-4 sm:px-7 sm:py-6'>
-        <form
-          className='flex min-w-0 items-center gap-3 sm:gap-5'
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!canSaveName) return;
-            setName(trimmedName);
-            nextFocus.current = 'edit-button';
-            setIsEditing(false);
-          }}
-        >
-          {isEditing ? (
-            <>
-              <input
-                ref={(input) => {
-                  if (input && nextFocus.current === 'name-input') {
-                    nextFocus.current = null;
-                    input.focus();
-                  }
-                }}
-                aria-label='이름'
-                value={draftName}
-                onChange={(event) => setDraftName(event.currentTarget.value)}
-                required
-                className={`min-w-0 flex-1 rounded-md border px-3 py-1 ${color.border.button} ${text.body.body2.semibold}`}
-              />
-              <IconButton
-                key='save-name'
-                type='submit'
-                aria-label='이름 저장'
-                disabled={!canSaveName}
-                icon={
-                  <span
-                    className={`grid size-5 place-items-center rounded-full ${canSaveName ? color.bg.primary : color.bg.unactive}`}
-                  >
-                    <Icon
-                      color={vars.color.icon.inverse}
-                      size={14}
-                      svg={<CheckIcon focusable={false} />}
-                    />
-                  </span>
-                }
-              />
-            </>
-          ) : (
-            <>
-              <p className={`min-w-0 flex-1 wrap-anywhere ${profileName}`}>
-                {name}
-              </p>
-              <IconButton
-                key='edit-name'
-                ref={(button) => {
-                  if (button && nextFocus.current === 'edit-button') {
-                    nextFocus.current = null;
-                    button.focus();
-                  }
-                }}
-                aria-label='이름 수정'
-                icon={<EditIcon focusable={false} />}
-                onClick={() => {
-                  nextFocus.current = 'name-input';
-                  setDraftName(name);
-                  setIsEditing(true);
-                }}
-              />
-            </>
-          )}
-        </form>
+        <InlineTextEditor
+          className='w-full md:gap-5 data-[mode=display]:[&>div]:px-0'
+          device={isMobile ? 'mobile' : 'pc'}
+          label='이름'
+          editButton='always'
+          value={name}
+          maxLength={25}
+          mode={mode}
+          onModeChange={setMode}
+          onSave={setName}
+        />
         {profile.accounts.map(({ icon, badgeClassName, email }) => (
           <p
             key={email}

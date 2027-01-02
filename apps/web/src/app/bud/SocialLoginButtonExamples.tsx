@@ -72,7 +72,7 @@ export function SocialLoginButtonExamples() {
         className={`flex flex-col items-start gap-3 rounded-lg border p-4 ${color.bg.default} ${color.border.divider}`}
       >
         <h4 className={text.body.body2.semibold}>로그인 화면</h4>
-        <div className='flex w-[19rem] max-w-full flex-col gap-[0.75rem]'>
+        <div className='flex w-[19rem] max-w-full flex-col gap-[1.25rem]'>
           <SocialLoginButton socialType='kakao' href='#social-login-button' />
           <SocialLoginButton socialType='naver' href='#social-login-button' />
         </div>
