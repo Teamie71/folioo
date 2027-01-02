@@ -1,3 +1,5 @@
+import { LoginContent } from '@/features/login/LoginContent';
+
 export default function LoginPage() {
-  return <h1>Login Page</h1>;
+  return <LoginContent />;
 }
