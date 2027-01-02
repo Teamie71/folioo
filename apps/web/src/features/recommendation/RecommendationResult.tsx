@@ -1,7 +1,7 @@
 import { ShareIcon } from '@/components/bud/Icons';
 import { Icon } from '@/components/ui/icon';
 import { color, radius, text, vars } from '@bud-design/tokens';
-import { RecommendationShareBanner } from './RecommendationShareBanner';
+import { RecommendationTestInvitation } from './RecommendationTestInvitation';
 
 export function RecommendationResult({
   isShare = false,
@@ -22,7 +22,7 @@ export function RecommendationResult({
         </h1>
       </header>
 
-      {isShare && <RecommendationShareBanner />}
+      {isShare && <RecommendationTestInvitation />}
 
       <div
         className={`mx-auto w-full max-w-[46.625rem] max-md:px-[1rem] ${isShare ? 'max-md:pt-[1.25rem]' : 'max-md:pt-[0.75rem]'}`}
