@@ -18,7 +18,10 @@ import {
 import { ExperienceTextExamples } from './ExperienceTextExamples';
 import * as styles from './TextFieldExamples.css';
 
-type EditorLayout = Pick<InlineTextEditorProps, 'size' | 'width' | 'device'>;
+type EditorLayout = Pick<
+  InlineTextEditorProps,
+  'size' | 'width' | 'device' | 'editButton'
+>;
 type PreviewProps = {
   label: string;
   className?: string;
@@ -47,6 +50,7 @@ function EditorPreview({
       : { device: layout.device }),
     label,
     className,
+    editButton: layout.editButton,
     value,
     maxLength,
     onModeChange: preserveDisplayHeight
@@ -159,6 +163,7 @@ export function InlineTextEditorExamples() {
         <Card title='M · Fixed · PC'>
           <EditorPreview
             label='PC 이름'
+            editButton='always'
             initialValue='김폴리오'
             maxLength={25}
           />
@@ -167,6 +172,7 @@ export function InlineTextEditorExamples() {
           <div className='max-w-[18.5rem]'>
             <EditorPreview
               label='모바일 이름'
+              editButton='always'
               initialValue='김폴리오'
               device='mobile'
               maxLength={25}
@@ -190,6 +196,7 @@ export function InlineTextEditorExamples() {
           <EditorPreview
             className={styles.profileModalNameEditor}
             label='프로필 이름'
+            editButton='always'
             initialValue={longName}
             maxLength={25}
           >
@@ -200,6 +207,7 @@ export function InlineTextEditorExamples() {
           <EditorPreview
             className={styles.profileModalNameEditor}
             label='프로필 이름'
+            editButton='always'
             initialValue={longName}
             maxLength={25}
           >
@@ -210,6 +218,7 @@ export function InlineTextEditorExamples() {
           <div className={legacyProfileClassName}>
             <EditorPreview
               label='프로필 이름'
+              editButton='always'
               initialValue={longName}
               maxLength={25}
             >
@@ -221,6 +230,7 @@ export function InlineTextEditorExamples() {
           <div className={legacyProfileClassName}>
             <EditorPreview
               label='프로필 이름'
+              editButton='always'
               initialValue='이름이름이름'
               maxLength={25}
             >
@@ -232,6 +242,7 @@ export function InlineTextEditorExamples() {
           <div className='max-w-[18.5rem]'>
             <EditorPreview
               label='프로필 이름'
+              editButton='always'
               device='mobile'
               initialValue='김수진'
               maxLength={25}
@@ -242,6 +253,7 @@ export function InlineTextEditorExamples() {
           <div className='max-w-[18.5rem]'>
             <EditorPreview
               label='프로필 이름'
+              editButton='always'
               device='mobile'
               initialValue={longName}
               maxLength={25}
@@ -252,6 +264,7 @@ export function InlineTextEditorExamples() {
           <div className='max-w-[18.5rem]'>
             <EditorPreview
               label='프로필 이름'
+              editButton='always'
               device='mobile'
               initialValue={longName.slice(0, 15)}
               maxLength={25}
