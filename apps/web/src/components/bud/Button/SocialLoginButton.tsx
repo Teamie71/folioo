@@ -16,7 +16,7 @@
  *
  * @example 로그인 화면 · 카카오톡 이동 모달
  * ```tsx
- * <div className="flex w-full max-w-[19rem] flex-col gap-[0.75rem]">
+ * <div className="flex w-full max-w-[19rem] flex-col gap-[1.25rem]">
  *   <SocialLoginButton socialType="kakao" href={getKakaoLoginUrl()} />
  *   <SocialLoginButton socialType="naver" href={getNaverLoginUrl()} />
  *   <SocialLoginButton socialType="kakao">카카오톡에서 정리하기</SocialLoginButton>

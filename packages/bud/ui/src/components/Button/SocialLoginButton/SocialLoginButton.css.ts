@@ -1,6 +1,7 @@
 import { vars } from '@bud-design/tokens';
 import { createVar, style, styleVariants } from '@vanilla-extract/css';
 import { componentLayer } from '../../../layers.css';
+import { hoverTiming } from '../../../interactions/Hover/Hover.css';
 import { pressTransition, pressable } from '../../../interactions/Press/Press.css';
 
 /** 로고 색. 서비스마다 정해지고 Disabled에서 라벨과 같은 색이 된다. */
@@ -43,7 +44,7 @@ export const root = style([
         cursor: 'pointer',
         userSelect: 'none',
         WebkitTapHighlightColor: 'transparent',
-        transition: `background-color 120ms ease-out, color 120ms ease-out, ${pressTransition}`,
+        transition: `background-color ${hoverTiming}, color ${hoverTiming}, ${pressTransition}`,
         selectors: {
           // ActionButton과 같은 버튼 바깥 2px 간격 + 1.5px 링
           '&:focus-visible': {
