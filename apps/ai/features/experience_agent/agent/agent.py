@@ -5,7 +5,7 @@
 
 작성자: 최진혁
 최초 작성일: 2026.12.15
-최근 수정일: 2027.01.02
+최근 수정일: 2027.01.03
 
 ## 수정 이력
 
@@ -14,6 +14,7 @@
 | 2026.12.22 | 최진혁 | 맵을 확인하지 않고 이미 바뀌었다고 답하면 다시 확인하도록 수정 [FO-256] |
 | 2026.12.28 | 최진혁 | 답을 다시 만들 때만 실행 확인을 한 번 더 하도록 변경, 단계별 시간 기록 [FO-280] |
 | 2027.01.02 | 이상우 | 맵 확인 및 누락된 경험 정리 여부를 함께 검사하고 재시도 제한 [FO-293] |
+| 2027.01.03 | 이상우 | 변경안을 만들지 못하고 끝난 정리도 한 번 다시 시도 [FO-293] |
 """
 
 import json
@@ -35,6 +36,9 @@ from features.experience_agent.agent.state import AgentState
 from features.experience_agent.agent.timing import measure
 from features.experience_agent.config import AgentExecutionSettings
 from features.experience_agent.tools import ToolRegistry
+from features.experience_agent.tools.experience_organize.selection.selection_resume import (
+    retryable_plan_reason,
+)
 from features.experience_agent.tools.intent import IntentModel, recent_excerpts
 
 if TYPE_CHECKING:
@@ -50,7 +54,7 @@ MISSED_EXPERIENCE_NOTICE = (
     "단순 조회, 저장 제외·보류, 무관한 말이면 저장하지 마세요."
 )
 ORGANIZE_FAILED_NOTICE = (
-    "방금 답은 전송하지 않았습니다. 정리가 실패해 아직 저장된 것이 없습니다. 사용자에게 고르게 하거나 허락을 "
+    "방금 답은 전송하지 않았습니다. 정리가 실패해 그 경험은 저장되지 않습니다. 사용자에게 고르게 하거나 허락을 "
     "구하지 말고, 거절 이유를 고쳐 experience_organize를 한 번 더 호출하세요."
 )
 # 사용자에게 물을 것 없이 다시 정리하면 되는 실패.
@@ -124,26 +128,33 @@ async def _ask_model(messages: list[BaseMessage], execution: AgentExecutionConte
 
 
 def _organize_failed(state: AgentState) -> bool:
-    """마지막 정리가 다시 시도하면 되는 이유로 실패했는지 확인한다."""
+    """마지막 정리가 다시 시도하면 되는 이유로 실패했는지 확인한다.
+
+    다른 편집의 변경안이 있으면 정리가 마지막 도구일 때만 본다. 실패한 뒤 직접 고쳐 넣었을 수 있다.
+    """
+    tools = [message["data"] for message in state.tool_messages if message["type"] == "tool"]
+    if state.draft.items:
+        tools = tools[-1:]
     results = [
-        json.loads(message["data"]["content"])
-        for message in state.tool_messages
-        if message["type"] == "tool" and message["data"].get("name") == "experience_organize"
+        json.loads(data["content"]) for data in tools if data.get("name") == "experience_organize"
     ]
-    return bool(results) and results[-1].get("code") in _RETRYABLE_ORGANIZE_ERRORS
+    return bool(results) and (
+        results[-1].get("code") in _RETRYABLE_ORGANIZE_ERRORS
+        or retryable_plan_reason(results[-1]) is not None
+    )
 
 
 async def _retry_notice(
     state: AgentState, execution: AgentExecutionContext, response: AIMessage
 ) -> str | None:
     """변경 도구 없이 끝내려는 답만 확인한다. 같은 요청의 조회가 이어져도 재시도는 한 번이다."""
-    if response.tool_calls or not response.text.strip() or state.draft.items:
+    if response.tool_calls or not response.text.strip():
         return None
     # 도구 호출을 남기지 않은 모델 응답이 이전에 있었다면 이미 한 번 돌려보낸 요청이다.
     first_time = state.model_calls <= 1 + sum(m["type"] == "ai" for m in state.tool_messages)
     if first_time and _organize_failed(state):
         return ORGANIZE_FAILED_NOTICE
-    if execution.intent is None:
+    if execution.intent is None or state.draft.items:
         return None
     used = [m["data"].get("name") for m in state.tool_messages if m["type"] == "tool"]
     enabled = execution.tools.enabled_names

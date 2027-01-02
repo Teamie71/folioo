@@ -86,6 +86,8 @@ _HINTS = {
     "content_required": "내용을 쓰세요.",
 }
 MAX_PLAN_INPUT_BYTES = 240_000
+# 같은 원문으로 다시 불러도 달라지지 않는 실패.
+TOO_LONG_REASON = "원문이 너무 길어 한 번에 정리할 수 없습니다. 경험을 나눠 골라 주세요."
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 _ASPIRATION = re.compile(r"(?:싶|겠)(?:다|음|습니다|어요)(?:고 (?:했|말했|생각했)다)?[.!]?$")
 _ALIAS = re.compile(r"\b(?:act|b_\d+)\b")
@@ -886,7 +888,7 @@ class TwoStepPlanner:
             return self._stop(
                 selected,
                 "failed",
-                "원문이 너무 길어 한 번에 정리할 수 없습니다. 경험을 나눠 골라 주세요.",
+                TOO_LONG_REASON,
             )
         quote_refs = {source.source_id for bundle in value.bundles for source in bundle.quotes}
         require_all = (

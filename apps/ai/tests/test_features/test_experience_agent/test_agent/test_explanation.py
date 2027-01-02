@@ -71,3 +71,13 @@ def test_many_explanations_leave_room_for_the_answer():
     (answer,) = with_experience_explanation(before).final_responses
     assert answer.count("경험으로 보고 기록했어요") == 3 and "이 밖에 2건" in answer
     assert len(answer) < 600
+
+
+def test_long_answer_keeps_one_explanation_and_fits_the_limit():
+    ids = [str(n) for n in range(5)]
+    items = [block(i, f"{i}번 " + "가" * 200, i) for i in ids]
+    before = state(items, [source(i) for i in ids], ids)
+    before.final_responses = ("나" * 750,)
+    (answer,) = with_experience_explanation(before).final_responses
+    assert answer.count("경험으로 보고 기록했어요") == 1 and "이 밖에 4건" in answer
+    assert len(answer) <= 1000 and answer.endswith("나" * 750)

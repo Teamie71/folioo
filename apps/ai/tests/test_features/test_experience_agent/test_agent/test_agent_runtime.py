@@ -30,6 +30,7 @@ from features.experience_agent.storage import ExperienceRepository
 from features.experience_agent.storage.turns import TurnInput
 from features.experience_agent.tools import ToolRegistry
 from features.experience_agent.tools.contracts import ToolDispatchError, ToolResult
+from features.experience_agent.tools.experience_organize.planning.planner import TOO_LONG_REASON
 from tests.test_features.test_experience_agent.fake_intent import FakeIntent
 
 
@@ -1145,13 +1146,17 @@ async def test_answer_is_sent_back_at_most_once(open_saver, repo, user_id, verdi
     assert len(model.calls) - 1 == result.state.model_calls == len(answers)
 
 
-async def _run_with_organize(open_saver, repo, user_id, intent, answers, failures=0):
+async def _run_with_organize(
+    open_saver, repo, user_id, intent, answers, failures=0, failed_plan=None
+):
     """정리 도구가 있는 첫 요청을 실행한다. 최근 대화는 없다."""
     organized = []
 
     async def organize(arguments, context):
         organized.append(arguments)
         if len(organized) <= failures:
+            if failed_plan:
+                return ToolResult(data={"plan": failed_plan})
             raise ToolDispatchError("invalid_plan", "원문에 없는 값이 있습니다.")
         return ToolResult(data={"status": "no_candidates"})
 
@@ -1256,3 +1261,24 @@ async def test_giving_up_after_failed_organize_is_sent_back_once(
     assert result.message.ai_responses == ["정리하지 못했어요."]
     assert len(organized) == 1 + retries
     assert "정리가 실패해" in str(model.calls[2][-1].content)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("reason", "organized_count"),
+    [("내용인지 판단하지 못했습니다.", 2), (TOO_LONG_REASON, 1)],
+)
+async def test_organize_finished_without_a_plan_is_retried_once(
+    open_saver, repo, user_id, reason, organized_count
+):
+    _, organized, result = await _run_with_organize(
+        open_saver,
+        repo,
+        user_id,
+        None,
+        ["organize", AIMessage(content="못 했어요."), "organize", AIMessage(content="확인했어요.")],
+        failures=1,
+        failed_plan={"status": "failed", "followup": {"reason": reason}},
+    )
+    assert len(organized) == organized_count
+    assert result.message.ai_responses == ["확인했어요." if organized_count == 2 else "못 했어요."]

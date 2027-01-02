@@ -174,6 +174,15 @@ def test_written_lines_are_grouped_by_real_category_name():
     }
 
 
+def test_written_lines_use_the_category_name_changed_in_the_same_request():
+    blocks = (*BLOCKS, row("34", "20", 3, content="협업 경험"))
+    items = [
+        {"item_id": "rename", "action": "update", "target_id": "34", "content": "팀 활동"},
+        add("own", parent_id="34", content="역할 조율"),
+    ]
+    assert written_by_category(items, {"own"}, blocks) == {"팀 활동": ["역할 조율"]}
+
+
 def test_valid_new_category_anchor_and_template_slots_pass():
     items = [
         add("c", parent_id="20", section_kind="ACHIEVEMENT"),

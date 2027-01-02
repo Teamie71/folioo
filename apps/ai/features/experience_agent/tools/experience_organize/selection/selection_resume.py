@@ -5,7 +5,7 @@ checkpoint에 넣을 값만 만들고, 제출 확보(claim_waiting_selection)와
 
 작성자: 최진혁
 최초 작성일: 2026.12.21
-최근 수정일: 2027.01.02
+최근 수정일: 2027.01.03
 
 ## 수정 이력
 
@@ -14,6 +14,7 @@ checkpoint에 넣을 값만 만들고, 제출 확보(claim_waiting_selection)와
 | 2026.12.29 | 최진혁 | 일부만 고르면 고른 경험만 적은 지시로 정리 [FO-281] |
 | 2026.12.30 | 최진혁 | 고르기 전에 만든 변경안을 빼고 고른 경험을 다시 정리 [FO-281] |
 | 2027.01.02 | 이상우 | 고른 뒤 정리가 거절되면 고른 경험의 원문으로 다시 정리 [FO-293] |
+| 2027.01.03 | 이상우 | 고른 경험을 AI가 취소하지 못하게 하고, 정리 결과로 완료 여부 판단 [FO-293] |
 """
 
 import json
@@ -22,11 +23,12 @@ from langchain_core.messages import AIMessage, ToolMessage, messages_from_dict, 
 from pydantic import JsonValue
 
 from features.experience_agent.agent.state import AgentState, SourceEvidence
-from features.experience_agent.tools.contracts import ToolDispatchError
+from features.experience_agent.tools.contracts import ToolDispatchError, ToolResult
 from features.experience_agent.tools.experience_organize.contracts import (
     ExperienceSelection,
     SelectionSubmission,
 )
+from features.experience_agent.tools.experience_organize.planning.planner import TOO_LONG_REASON
 from features.experience_agent.tools.experience_organize.selection.early_drafts import (
     exclude_early_drafts,
 )
@@ -46,6 +48,11 @@ CHOSEN_CALL_PREFIX = "selection-"
 
 # 고른 경험을 정리하다 실패했을 때 처음 시도를 포함한 최대 횟수.
 MAX_CHOSEN_ATTEMPTS = 3
+# 선택 뒤의 정리 호출은 서버가 남기므로, 알려 주지 않으면 모델이 스스로 고른 것으로 오해해 취소한다.
+_CHOSEN_NOTICE = (
+    "여기 정리한 경험은 사용자가 선택 화면에서 직접 고른 것입니다. 선택은 이미 끝났으니 "
+    "변경안에서 빼거나 다시 고르게 하지 마세요."
+)
 
 
 def waiting_selection(state: AgentState) -> ExperienceSelection | None:
@@ -203,30 +210,63 @@ def selection_resume_values(
     }
 
 
-def chosen_scope_args(state: AgentState, args: dict) -> dict:
-    """경험을 고른 뒤의 정리 호출을 고른 경험의 원문으로 제한한다.
+def retryable_plan_reason(payload: dict) -> str | None:
+    """도구는 끝났지만 변경안을 만들지 못했고, 다시 부르면 나아질 수 있을 때의 이유."""
+    data = payload.get("data")
+    plan = data.get("plan") if isinstance(data, dict) else None
+    if not isinstance(plan, dict) or plan.get("status") not in ("failed", "needs_clarification"):
+        return None
+    reason = str((plan.get("followup") or {}).get("reason") or "정리하지 못했습니다.")
+    return None if reason == TOO_LONG_REASON else reason
 
-    모델은 변경안이 거절되면 고르기 전 원문으로 다시 부르는 일이 잦다. 그대로 두면 선택을 또 묻거나
-    고르지 않은 경험이 들어가고, 막기만 하면 저장이 빠진다. 그래서 서버가 남긴 호출에 거절 이유를 더해 쓴다.
-    """
-    messages = messages_from_dict(list(state.tool_messages))
+
+def _chosen_call(state: AgentState) -> tuple[dict | None, list[dict]]:
+    """경험을 고른 뒤 서버가 남긴 정리 호출과 그때부터의 정리 결과."""
     chosen, results = None, []
-    for message in messages:
+    for message in messages_from_dict(list(state.tool_messages)):
         if isinstance(message, AIMessage):
             for call in message.tool_calls:
                 if call["name"] == TOOL_NAME and str(call["id"]).startswith(CHOSEN_CALL_PREFIX):
                     chosen, results = call, []
         elif isinstance(message, ToolMessage) and message.name == TOOL_NAME and chosen:
             results.append(json.loads(message.content))
+    return chosen, results
+
+
+def _chosen_sources(state: AgentState, chosen: dict) -> dict[str, str]:
+    """고른 경험의 원문 ID와 그 경험의 ID."""
+    selection_id = chosen["id"].removeprefix(CHOSEN_CALL_PREFIX)
+    return {
+        source.source_id: str(source.location.get("candidate_id"))
+        for source in state.sources
+        if source.location.get("selection_id") == selection_id
+    }
+
+
+def chosen_scope_args(state: AgentState, args: dict) -> dict:
+    """경험을 고른 뒤의 정리 호출을 고른 경험의 원문으로 제한한다.
+
+    모델은 변경안이 거절되면 고르기 전 원문으로 다시 부르는 일이 잦다. 그대로 두면 선택을 또 묻거나
+    고르지 않은 경험이 들어가고, 막기만 하면 저장이 빠진다. 그래서 서버가 남긴 호출에 거절 이유를 더해 쓴다.
+    직접 수정한 변경안이 남아 있을 수 있으므로 끝났는지는 변경안이 아니라 정리 결과로 판단한다.
+    """
+    chosen, results = _chosen_call(state)
     if chosen is None or not results:
         return args
-    selection_id = chosen["id"].removeprefix(CHOSEN_CALL_PREFIX)
-    allowed = {s.source_id for s in state.sources if s.location.get("selection_id") == selection_id}
     refs = args.get("source_refs")
-    if isinstance(refs, (list, tuple)) and refs and all(ref in allowed for ref in refs):
-        return args
-    last = results[-1]
-    if state.draft.items or last.get("status") != "error":
+    allowed = _chosen_sources(state, chosen)
+    in_scope = (
+        isinstance(refs, (list, tuple))
+        and bool(refs)
+        and all(isinstance(ref, str) and ref in allowed for ref in refs)
+    )
+    reasons = [
+        str(result.get("message"))
+        if result.get("status") == "error"
+        else retryable_plan_reason(result)
+        for result in results
+    ]
+    if not in_scope and None in reasons:
         raise ToolDispatchError(
             "selection_already_resolved",
             "경험 선택과 정리가 끝났습니다. 다시 정리하거나 선택을 요청하지 말고 처리 결과를 안내하세요.",
@@ -234,18 +274,57 @@ def chosen_scope_args(state: AgentState, args: dict) -> dict:
     if len(results) >= MAX_CHOSEN_ATTEMPTS:
         raise ToolDispatchError(
             "selection_not_organized",
-            "고른 경험을 정리하지 못했습니다. 다시 시도하지 말고 저장하지 못한 이유만 안내하세요.",
+            "고른 경험을 더 정리할 수 없습니다. 다시 시도하지 말고 저장되는 내용과 정리하지 못한 이유만 안내하세요.",
         )
+    if in_scope:
+        return args
     instruction = (
         f"{chosen['args']['instruction']}\n"
-        f"지난 변경안은 아래 이유로 거절됐습니다. 그 부분을 고쳐 정리합니다.\n{last.get('message')}"
+        f"지난 변경안은 아래 이유로 거절됐습니다. 그 부분을 고쳐 정리합니다.\n{reasons[-1]}"
     )
     return {**chosen["args"], "instruction": instruction}
 
 
+def with_chosen_notice(state: AgentState, result: ToolResult) -> ToolResult:
+    """고른 뒤의 정리 결과에 사용자가 직접 고른 경험임을 적는다."""
+    if _chosen_call(state)[0] is None or result.draft is None:
+        return result
+    notices = [*(result.data.get("notices") or ()), _CHOSEN_NOTICE]
+    return result.model_copy(update={"data": {**result.data, "notices": notices}})
+
+
+def check_chosen_kept(state: AgentState, args: dict) -> None:
+    """고른 경험의 변경안을 통째로 빼는 보정을 막는다.
+
+    고른 뒤에는 사용자의 새 말이 없으므로, 고른 경험을 모두 빼는 것은 사용자가 시킨 일이 아니다.
+    """
+    removed = args.get("remove_item_ids")
+    chosen, _ = _chosen_call(state)
+    if chosen is None or args.get("action") != "revise_draft" or not isinstance(removed, list):
+        return
+    owners = _chosen_sources(state, chosen)
+    before: set[str] = set()
+    after: set[str] = set()
+    for item in state.draft.items:
+        refs = item.get("source_refs")
+        used = {owners[ref] for ref in refs if ref in owners} if isinstance(refs, list) else set()
+        before |= used
+        if item["item_id"] not in removed:
+            after |= used
+    if before - after:
+        raise ToolDispatchError(
+            "chosen_experience_removed",
+            "사용자가 선택 화면에서 직접 고른 경험이라 변경안에서 모두 뺄 수 없습니다. "
+            "변경안을 그대로 두고 정리한 결과를 안내하세요.",
+        )
+
+
 __all__ = [
+    "check_chosen_kept",
     "chosen_scope_args",
     "overlapping_candidates",
+    "retryable_plan_reason",
     "selection_resume_values",
     "waiting_selection",
+    "with_chosen_notice",
 ]

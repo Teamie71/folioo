@@ -734,7 +734,9 @@ async def test_default_runtime_creates_category_and_grounded_child_atomically(
         "removed": [choose, remove_child],
         "repositioned": [create_only, reposition, organize_into],
     }.get(mode, [choose])
-    model = ScriptedModel([*steps, AIMessage(content="경험을 정리했어요.")])
+    # 정리에 실패한 답은 한 번 돌려보낸다.
+    answers = [AIMessage(content="경험을 정리했어요.")] * (2 if unsupported else 1)
+    model = ScriptedModel([*steps, *answers])
     async with open_saver() as (_, saver):
         runtime = assembly.build_agent_runtime(
             integration_pool,
