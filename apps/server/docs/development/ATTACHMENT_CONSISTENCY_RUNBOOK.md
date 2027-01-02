@@ -102,8 +102,13 @@ READY 후보가 200개를 넘으면 넘는 만큼은 "다시 확인하지 못한
 대응한 뒤에는 다음 점검(하루 뒤)에서 해소됐는지 확인합니다. 바로 다시 점검하려면 다음을 실행합니다(10분 안에 한 서버가 점검합니다).
 
 ```sql
-UPDATE attachment_consistency_check SET last_succeeded_at = NULL, lease_until = NULL WHERE id = 1;
+UPDATE attachment_consistency_check
+   SET last_succeeded_at = NULL, lease_until = NULL
+ WHERE id = 1
+   AND (lease_until IS NULL OR lease_until < now());
 ```
+
+- 결과가 `UPDATE 0`이면 점검이 실행 중입니다. 실행 중인 점검이 끝날 때 성공 시각을 다시 기록해 재점검 요청이 사라지므로, `lease_until`이 비거나 지난 뒤(최대 10분) 다시 실행합니다.
 
 ## dev 환경 주의
 
