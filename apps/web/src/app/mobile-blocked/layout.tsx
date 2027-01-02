@@ -7,6 +7,8 @@ export default function MobileBlockedLayout({
   children: ReactNode;
 }) {
   return (
-    <MobileNavbarLayout showDivider={false}>{children}</MobileNavbarLayout>
+    <MobileNavbarLayout showDivider={false} showFeedbackRequest={false}>
+      {children}
+    </MobileNavbarLayout>
   );
 }

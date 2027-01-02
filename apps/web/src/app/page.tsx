@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { Navbar } from '@/components/bud/Navigation/Navbar';
+import { FeedbackRequest } from '@/components/common/FeedbackRequest';
 import { LogoutFlow } from '@/components/common/LogoutFlow';
 import { ContentContainer } from '@/components/layout/ContentContainer';
 import { FooterLayout } from '@/components/layout/FooterLayout';
@@ -54,6 +55,7 @@ export default function HomePage() {
               />
             </ContentContainer>
           </LayoutContainer>
+          <FeedbackRequest layout='desktop' />
         </div>
         <main>
           <LayoutContainer>

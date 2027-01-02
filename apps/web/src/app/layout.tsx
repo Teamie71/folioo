@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
+import { FEEDBACK_REQUEST_SCRIPT } from '@/lib/feedbackRequest';
 import { MOBILE_VIEWPORT_SCRIPT } from '@/lib/mobileViewport';
 import { AppProviders } from '@/providers/AppProviders';
 import '@/styles/globals.css';
@@ -30,12 +31,15 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     // 모바일은 위쪽 MobileNavbar 높이(56px)를 알려야, 화면을 옮길 때 Next.js가 맨 위로 올린다.
+    // suppressHydrationWarning: head의 스크립트가 html에 속성을 먼저 붙여 서버와 달라진다.
     <html
       lang='ko'
+      suppressHydrationWarning
       className={`${pretendard.variable} max-md:scroll-pt-[3.5rem]`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: MOBILE_VIEWPORT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: FEEDBACK_REQUEST_SCRIPT }} />
       </head>
       <body>
         <AppProviders>{children}</AppProviders>

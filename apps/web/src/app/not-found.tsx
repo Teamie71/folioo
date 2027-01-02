@@ -3,7 +3,7 @@ import { SidebarLayout } from '@/components/layout/SidebarLayout';
 
 export default function NotFound() {
   return (
-    <SidebarLayout showDivider={false}>
+    <SidebarLayout showDivider={false} showFeedbackRequest={false}>
       <ErrorContent />
     </SidebarLayout>
   );

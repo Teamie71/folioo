@@ -14,16 +14,22 @@ import { MobileNavbarLayout } from './MobileNavbarLayout';
 export function SidebarLayout({
   children,
   showDivider,
+  showFeedbackRequest,
 }: {
   children: ReactNode;
   /** 모바일 상단바의 구분선 */
   showDivider?: boolean;
+  /** 모바일 상단바 아래의 피드백 요청 */
+  showFeedbackRequest?: boolean;
 }) {
   const { items, secondaryItems, account } = useNavigation();
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
 
   return (
-    <MobileNavbarLayout showDivider={showDivider}>
+    <MobileNavbarLayout
+      showDivider={showDivider}
+      showFeedbackRequest={showFeedbackRequest}
+    >
       <div className='md:flex md:min-h-dvh'>
         <Sidebar
           className='sticky top-0 z-40 h-dvh self-start max-md:hidden'

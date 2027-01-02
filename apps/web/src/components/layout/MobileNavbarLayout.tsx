@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { MobileNavbar } from '@/components/bud/Navigation/MobileNavbar';
+import { FeedbackRequest } from '@/components/common/FeedbackRequest';
 import { LogoutFlow } from '@/components/common/LogoutFlow';
 import { useNavigation } from '@/hooks/useNavigation';
 
@@ -14,9 +15,11 @@ const NO_DIVIDER_PATHS = ['/experience', '/experience/list'];
 export function MobileNavbarLayout({
   children,
   showDivider = true,
+  showFeedbackRequest = true,
 }: {
   children: ReactNode;
   showDivider?: boolean;
+  showFeedbackRequest?: boolean;
 }) {
   const router = useRouter();
   const { pathname, items, secondaryItems, account } = useNavigation();
@@ -67,6 +70,12 @@ export function MobileNavbarLayout({
             }
           : account)}
       />
+      {showFeedbackRequest && pathname !== '/profile' && (
+        <FeedbackRequest
+          layout='mobile'
+          className='sticky top-[3.5rem] z-30 md:hidden'
+        />
+      )}
       {children}
       <LogoutFlow open={isLogoutOpen} onOpenChange={setIsLogoutOpen} />
     </>

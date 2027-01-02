@@ -5,7 +5,7 @@ import { SidebarLayout } from '@/components/layout/SidebarLayout';
 
 export default function Error() {
   return (
-    <SidebarLayout showDivider={false}>
+    <SidebarLayout showDivider={false} showFeedbackRequest={false}>
       <ErrorContent />
     </SidebarLayout>
   );
