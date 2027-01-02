@@ -4,51 +4,34 @@ import { color, radius, text, vars } from '@bud-design/tokens';
 import { RecommendationShareBanner } from './RecommendationShareBanner';
 
 export function RecommendationResult({
-  isMobile = false,
   isShare = false,
 }: {
-  isMobile?: boolean;
   isShare?: boolean;
 }) {
-  const buttonClassName = `${color.border.button} ${radius.lg} flex ${isMobile ? 'flex-1' : 'w-[9.75rem]'} cursor-pointer items-center justify-center border px-[0.625rem] py-[0.75rem]`;
+  const buttonClassName = `${color.border.button} ${radius.lg} flex flex-1 md:w-[9.75rem] md:flex-none cursor-pointer items-center justify-center border px-[0.625rem] py-[0.75rem]`;
 
   return (
-    <div
-      className={
-        isMobile
-          ? 'min-h-[calc(100dvh-52px)] pb-[2.5rem]'
-          : 'mx-auto min-h-[100dvh] w-full max-w-[64rem] pb-[6.25rem]'
-      }
-    >
-      {!isMobile && (
-        <header
-          className={`${color.bg.secondary} flex h-[2.625rem] items-center`}
+    <div className='mx-auto min-h-[calc(100dvh-3.5rem)] w-full max-w-[64rem] pb-[2.5rem] md:min-h-[100dvh] md:pb-[6.25rem]'>
+      <header
+        className={`${color.bg.secondary} flex h-[2.625rem] items-center max-md:hidden`}
+      >
+        <h1
+          className={`${text.header.h4} ${color.text.selected} mx-auto w-full max-w-[46.625rem]`}
         >
-          <h1
-            className={`${text.header.h4} ${color.text.selected} mx-auto w-full max-w-[46.625rem]`}
-          >
-            직무 찾기 결과
-          </h1>
-        </header>
-      )}
+          직무 찾기 결과
+        </h1>
+      </header>
 
       {isShare && <RecommendationShareBanner />}
 
       <div
-        className={
-          isMobile
-            ? `px-[1rem] ${isShare ? 'pt-[1.25rem]' : 'pt-[0.75rem]'}`
-            : 'mx-auto w-full max-w-[46.625rem]'
-        }
+        className={`mx-auto w-full max-w-[46.625rem] max-md:px-[1rem] ${isShare ? 'max-md:pt-[1.25rem]' : 'max-md:pt-[0.75rem]'}`}
       >
-        <p
-          className={
-            isMobile
-              ? text.body.body2.semibold
-              : `${text.body.body2.bold} mt-[1.25rem]`
-          }
-        >
-          {isMobile ? 'USERNAME 님은...' : 'userName님은...'}
+        <p className={`${text.body.body2.semibold} md:hidden`}>
+          USERNAME 님은...
+        </p>
+        <p className={`${text.body.body2.bold} mt-[1.25rem] max-md:hidden`}>
+          userName님은...
         </p>
         <h2 className={`${text.header.h3} mt-[1.5rem] text-center`}>
           일과 삶의 균형을 중시하는
@@ -63,7 +46,7 @@ export function RecommendationResult({
             전공
           </span>
           <span className={text.caption.caption1.regular}>
-            {isMobile ? '전공' : '전공 결과'}
+            전공<span className='max-md:hidden'> 결과</span>
           </span>
         </div>
 
@@ -111,9 +94,7 @@ export function RecommendationResult({
           결과를 공유해 보세요!
         </p>
 
-        <div
-          className={`mt-[2.5rem] flex gap-[1rem] ${isMobile ? '' : 'items-center justify-center'}`}
-        >
+        <div className='mt-[2.5rem] flex gap-[1rem] md:items-center md:justify-center'>
           <button type='button' className={`${buttonClassName} gap-[0.375rem]`}>
             <Icon
               svg={<ShareIcon />}
