@@ -1,5 +1,6 @@
 import { text, vars } from '@bud-design/tokens';
 import { globalStyle, style } from '@vanilla-extract/css';
+import { hoverTiming } from '../../../interactions/Hover/Hover.css';
 import {
   pressable,
   pressedAttribute,
@@ -125,7 +126,7 @@ export const iconActionButton = style([
         backgroundColor: 'transparent',
         cursor: 'pointer',
         WebkitTapHighlightColor: 'transparent',
-        transition: `background-color 120ms ease-out, ${pressTransition}`,
+        transition: `background-color ${hoverTiming}, ${pressTransition}`,
         selectors: {
           '&:focus-visible': {
             outline: `1.5px solid ${color.border.focus}`,
@@ -397,6 +398,8 @@ export const accountSuffix = style([
   {
     '@layer': {
       [componentLayer]: {
+        // 이름과는 8px, 화살표와는 4px 떨어진다.
+        marginInlineStart: spacing['2xs'],
         color: color.text.default,
         flexShrink: 0,
         whiteSpace: 'nowrap',
