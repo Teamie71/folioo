@@ -22,8 +22,9 @@ const pretendard = localFont({
 });
 
 export const metadata: Metadata = {
-  title: 'Folioo — 스타일 개발 환경',
-  description: 'BUD 토큰과 vanilla-extract 스타일 통합 확인',
+  title: 'Folioo',
+  description:
+    '인사이트 기록부터 AI 컨설턴트와의 쉽고 체계적인 경험 정리, 지원 맞춤 포트폴리오 첨삭까지. Folioo와 함께 나의 경쟁력을 발굴하세요.',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
