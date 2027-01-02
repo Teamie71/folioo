@@ -16,9 +16,6 @@ globalStyle(`${serviceCard} > div`, {
   boxShadow: vars.shadow.chatCard,
 });
 
-export const serviceIllustration = style({});
-globalStyle(`${serviceIllustration} > path`, { fill: 'inherit' });
-
 export const preview = style({
   position: 'relative',
   width: '100%',

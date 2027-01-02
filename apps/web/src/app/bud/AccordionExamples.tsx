@@ -4,8 +4,8 @@ import type { ReactNode } from 'react';
 import { color, radius, text } from '@bud-design/tokens';
 import { CheckCircleIcon, MinusIcon } from '@/components/bud/Icons';
 import { Accordion } from '@/components/bud/Select/Accordion';
+import { LandingFaqList } from '@/features/landing/LandingFaqList';
 import { ActivityDetailExample } from './ActivityDetailExample';
-import { LandingFaqExample } from './LandingFaqExample';
 import { RecommendationResultExample } from './RecommendationResultExample';
 import { SignupTermsExample } from './SignupTermsExample';
 
@@ -115,7 +115,7 @@ export function AccordionExamples() {
         <SignupTermsExample />
       </Example>
       <Example title='랜딩 FAQ' className='w-full max-w-[66rem]'>
-        <LandingFaqExample />
+        <LandingFaqList headingLevel={5} />
       </Example>
       <Example title='추천 결과' className='w-full max-w-[46.625rem]'>
         <RecommendationResultExample />
